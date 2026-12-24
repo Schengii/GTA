@@ -27,7 +27,9 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
 - **Wahrzeichen aus Blender** – `world/landmarks.ts`, `scripts/blender/wahrzeichen.py`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
+- **Umland aus Blender** – `world/country.ts`, `world/specialScene.ts`, `scripts/blender/umland.py`
 - **Schiffe aus Blender** – `world/umland.ts`, `scripts/blender/schiffe.py`
+- **Autobahn aus Blender** – `world/highway.ts`, `world/rampMesh.ts`, `scripts/blender/autobahn.py`
 - **Raststätte aus Blender** – `world/restStop.ts`, `scripts/blender/raststaette.py`
 - **Flugsicht und Fernstadt** – `world/farCity.ts`, `render/atmosphere.ts`
 - **Nebel und Sandsturm** – `main.ts`, `render/sandstorm.ts`
@@ -64,7 +66,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Stadtfluss** – `world/river.ts`, `world/riverScene.ts`
 - **Landschaft** – `world/fields.ts`, `wild.ts`
 - **Props-Material**
-- **Strand** – `world/beach.ts`, `terrain.ts`
+- **Strand** – `world/beach.ts`, `world/withModel.ts`, `world/beachLife.ts`, `scripts/blender/strand.py`
 - **Strandweg** – `world/beachPath.ts`
 - **Stunt-Rampen** – `world/ramps.ts`, `gameplay/stunts.ts`
 - **Kopfgeld** – `gameplay/bounty.ts`, `gameplay/bountyWiring.ts`

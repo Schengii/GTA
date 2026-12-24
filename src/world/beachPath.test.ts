@@ -21,7 +21,7 @@ describe('Strandweg', () => {
     const texts = c.flatMap((d) => d.labels.map((l) => l.text));
     expect(texts).toContain('ZUM STRAND');
     expect(texts).toContain('INNENSTADT');
-    expect(c.flatMap((d) => d.glows).filter((g) => Math.abs(g.x - (PIER_X - 2.8)) < 0.1).length).toBeGreaterThan(8);
+    expect(c.flatMap((d) => d.glows).filter((g) => Math.abs(g.x - (PIER_X - 2.55)) < 0.1).length).toBeGreaterThan(8);
   });
   it('ist frei von Bewuchs und ohne steile Stufen', () => {
     for (const d of chunks()) expect(d.trees.filter((t) => inBeachPath(t.x, t.z))).toEqual([]);

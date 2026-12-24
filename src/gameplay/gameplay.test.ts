@@ -92,7 +92,8 @@ describe('Tag und Nacht', () => {
   });
 });
 
-import { MissionManager, generateMission, wildDropoff } from './missions';
+import { HEIST_CONTACT, MissionManager, generateMission, wildDropoff } from './missions';
+import { intersectionCenter } from '../traffic/trafficAI';
 import { SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 describe('Missionen', () => {
@@ -120,6 +121,11 @@ describe('Missionen', () => {
     let offered = null;
     for (let i = 0; i < 80 && offered !== 'offer'; i++) offered = mm.update(0.1, 0, 0, false);
     expect(offered).toBe('offer');
+  });
+  it('bietet nie einen Auftrag am Treffpunkt des Bankraubs an', () => {
+    let n = 0;
+    const mm = new MissionManager(() => { n = (n * 9301 + 49297) % 233280; return n / 233280; }), h = intersectionCenter(HEIST_CONTACT.ci, HEIST_CONTACT.cj);
+    for (let i = 0; i < 2000; i++) { mm.offerNear(55, 55); expect(Math.hypot(mm.offer.x - h.x, mm.offer.z - h.z)).toBeGreaterThan(20); }
   });
   it('Zeitablauf scheitert, Fahrzeugpflicht wird beachtet', () => {
     const mm = new MissionManager(seeded());

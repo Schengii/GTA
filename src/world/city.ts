@@ -1,4 +1,4 @@
-import { special, type Owned, type Special } from './specials';
+import { special, type Owned, type Special, dropClearedSpecials } from './specials';
 import { markLot, turnLot } from './turnLot';
 import { addCrown } from './crowns';
 import { carveRail, clearRailTrees, railGround } from './rail';
@@ -61,6 +61,8 @@ export interface ChunkData {
   dashes: { x: number; z: number; alongX: boolean }[];
   /** Feine Straßenmöbel-Modelle für den Nahbereich (siehe `Furniture`). */
   furniture?: Furniture[];
+  /** Menschen am Strand (siehe `BeachPerson`). */
+  people?: BeachPerson[];
   /** Sondergebäude mit Modell aus Blender (`specials.ts`); ihre einfachen Teile verweisen darauf (`sp`). */
   specials: Special[];
   /** Dachaufbauten (Klimaanlagen, Treppenhäuser); y = Unterkante. */
@@ -86,7 +88,7 @@ export interface ChunkData {
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind; /** Eingang nach -z statt +z (`turnLot`) */ turned?: boolean }[];
-  shops: { sp?: Special; x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { sp?: Special; /** Verkauf über den Tresen: ohne Schild, Fußmatte und Tür */ open?: boolean; x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** längstes Fahrzeug, das hier passt (Parkhaus) */ len?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -117,7 +119,9 @@ export interface Collider { x: number; z: number; r: number; h: number; y?: numb
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush' | 'dune' | 'fruit' | 'flowers';
 /** Feines Modell aus Blender für ein Möbel: ersetzt im Nahbereich die Teile `br` [von, bis) der Props, in der Ferne bleiben diese. Vorderseite bei `ry` = 0 nach +z. */
-export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; /** Farbe der Aufstellung (Tuch der Marktstände); ohne: Farben des Modells */ color?: number; br: [number, number] }
+export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; /** Neigung (rad) um die eigene z-Achse: +x geht nach oben */ tilt?: number; /** Farbe für weiße Modelle (`-Farbe`) */ tint?: number; /** Reichweite gegenüber der üblichen nach Größe (Standard 1) */ reach?: number; br: [number, number] }
+/** Badegast oder Verkäufer: in der Ferne Quader (`br`), nah eine Spielfigur (`beachLife.ts`). `ry` = Blickrichtung (liegend: Füße). */
+export interface BeachPerson { pose: 'stand' | 'lie' | 'swim' | 'play' | 'fish' | 'sell'; x: number; y: number; z: number; ry: number; skin: number; cloth: number; br: [number, number]; /** Volleyball: Spielfeld */ team?: string }
 export interface Prop extends Owned { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
 
 /** Drehung, mit der die Vorderseite eines Modells von der Blockkante zur Straße zeigt (`inward` = Richtung ins Blockinnere quer zur Kante). */
@@ -983,10 +987,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
   dropOrphanSigns(data); // nach allen Räumschritten
-  { const kept = new Set<Special | undefined>([...data.buildings, ...data.shops, ...data.props].map((b) => b.sp)); data.specials = data.specials.filter((s) => kept.has(s) || data.specials.some((o) => o !== s && kept.has(o) && o.x === s.x && o.z === s.z));
-    const stays = (o: { sp?: Special }) => !o.sp || data.specials.includes(o.sp); // Dachaufbauten und Beete eines geräumten Hauses gehen mit
-    if (data.props.some((p) => !stays(p))) filterProps(data, stays);
-    data.trims = data.trims.filter(stays); data.glows = data.glows.filter(stays); data.roofs = data.roofs.filter(stays); data.antennas = data.antennas.filter(stays); } // Bahn oder Fluss haben das Haus geräumt
+  dropClearedSpecials(data);
   separateTops(data, SIDEWALK_H); // Gesimse bündig mit dem Dach flimmerten
   return data;
 }

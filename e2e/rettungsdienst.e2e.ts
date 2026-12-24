@@ -14,7 +14,7 @@ test('Rettungswagen holt einen gefundenen Toten ab, ohne Krankenhaus und ohne Le
     g.pedestrians.damage(ped, 999, 1, 0);
     let lying = 0, called = -1, police = -1, arrive = -1, carried = false, hospital = false, hearseCar = false, dead = false, gone = -1;
     const phases = new Set<string>();
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < (called < 0 ? 2000 : called * 20 + 3000); i++) { // höchstens 100 s bis zum Fund, danach 150 s für den Einsatz
       g.step(0.05);
       const t = i * 0.05, job = g.medics.incidents.find((j: any) => j.ped === ped);
       if (job?.dead) dead = true;
@@ -75,7 +75,10 @@ test('Viele Verletzte und gefallene Beamte: Erste Hilfe, Großraum-Rettungswagen
     g.ui.start(); g.step(0.05);
     g.tp(30, 62, 0); for (let i = 0; i < 100; i++) g.step(0.05);
     const pp = g.player.position;
-    const hit = g.pedestrians.peds.filter((p: any) => p.state === 'walk').sort((a: any, b: any) => Math.hypot(a.x - pp.x, a.z - pp.z) - Math.hypot(b.x - pp.x, b.z - pp.z)).slice(0, 4);
+    // dichteste Vierergruppe in der Nähe: Der Großraumwagen kommt nur, wenn die Opfer beieinander liegen
+    const walk = g.pedestrians.peds.filter((p: any) => p.state === 'walk' && Math.hypot(p.x - pp.x, p.z - pp.z) < 80);
+    const four = (c: any) => { const l = walk.map((p: any) => ({ p, d: Math.hypot(p.x - c.x, p.z - c.z) })).sort((a: any, b: any) => a.d - b.d).slice(0, 4); return { peds: l.map((o: any) => o.p), span: l[3]?.d ?? 1e9 }; };
+    const hit: any[] = walk.map(four).sort((a: any, b: any) => a.span - b.span)[0].peds;
     hit.forEach((p: any, i: number) => { g.pedestrians.damage(p, i < 2 ? p.hp - 3 : 999, 1, 0); p.called = true; });
     const cops: any[] = [];
     for (let k = 0; k < 2; k++) { const o = g.police.spawnOfficerAt(hit[0].x + 2 + k * 2, hit[0].z + 1.5, true); o.hp = 0; o.state = 'down'; o.human.fall(1); cops.push(o); }

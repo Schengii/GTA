@@ -10,6 +10,8 @@ export type MissionEvent = 'start' | 'step' | 'complete' | 'fail' | 'offer';
 export const cellOf = (v: number) => Math.round((v - ROAD_CENTER) / CELL);
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** Treffpunkt für den Bankraub (`bankHeist.ts`). Aufträge starten dort nie: Sie beginnen beim Betreten und würden die Planung sperren. */
+export const HEIST_CONTACT = { ci: 1, cj: -2 } as const;
 /** Zufällige Kreuzung im Abstand von minCells..maxCells Zellen (Rastermaß) um einen Punkt. */
 export function randomJunction(rand: () => number, x: number, z: number, minCells: number, maxCells: number) {
   const r = minCells + rand() * (maxCells - minCells), a = rand() * Math.PI * 2;
@@ -215,13 +217,17 @@ export class MissionManager {
 
   /** Neuen Startmarker in der Nähe des Spielers setzen. */
   offerNear(px: number, pz: number) {
-    const p = (!inCity(px, pz) && wildOffer(this.rand, px, pz)) || randomJunction(this.rand, px, pz, 2, 4); // Umland: fester Boden statt Rasterkreuzung
+    const p = (!inCity(px, pz) && wildOffer(this.rand, px, pz)) || this.junction(px, pz); // Umland: fester Boden statt Rasterkreuzung
     this.offer = { x: p.x, z: p.z };
     this.phase = 'offer';
     this.def = null;
   }
 
   /** Auftrag erzwingen (SMS): Startmarker nahe dem Spieler, auch während der Pause nach einem Fehlschlag. */
+  private junction(px: number, pz: number) {
+    const p = randomJunction(this.rand, px, pz, 2, 4), h = intersectionCenter(HEIST_CONTACT.ci, HEIST_CONTACT.cj);
+    return p.x === h.x && p.z === h.z ? intersectionCenter(HEIST_CONTACT.ci + 1, HEIST_CONTACT.cj) : p;
+  }
   forceOffer(px: number, pz: number) { this.pending = false; this.offerNear(px, pz); }
 
   get target(): Step | { x: number; z: number; radius: number; needVehicle: boolean; label: string } | null {

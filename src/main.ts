@@ -6,7 +6,7 @@ import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
-import { ChunkManager, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
+import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
@@ -40,7 +40,7 @@ import { AutoBlinker, routeTurn } from './vehicles/autoBlinker';
 import { DIFFICULTIES } from './gameplay/difficulty';
 import { statRows } from './ui/statRows';
 import { ramps } from './world/ramps';
-import { buildRampMesh } from './world/rampMesh';
+import { buildRampMesh, RampDetail } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
 import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
@@ -400,6 +400,9 @@ let trainHitCd = 0;
 const TRAM_HIT_DAMAGE = 80;
 let countryTraffic = null as CountryTraffic | null;
 const countryReady = retryLoad(() => import('./traffic/countryTraffic')).then((m) => { countryTraffic = new m.CountryTraffic(scene, vehicles, 9); countryTraffic.onHorn = (x, z) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (d < 160) sfx.carHorn(hornGain(d)); }; });
+/** Badegäste am Strand (nachgeladen, `world/beachLife.ts`). */
+let beachLife: import('./world/beachLife').BeachLife | null = null;
+const beachLifeReady = retryLoad(() => import('./world/beachLife')).then((m) => { beachLife = new m.BeachLife(scene); }).catch(() => {});
 let wildlife = null as Wildlife | null;
 const wildlifeReady = retryLoad(() => import('./world/wildlife')).then((m) => { wildlife = new m.Wildlife(scene, 14); });
 const album = new PhotoAlbum();
@@ -967,7 +970,8 @@ const pitchMin = () => (settings.ego ? PITCH_MIN_EGO : aiming() || carAiming() ?
 const minimap = new Minimap();
 let minimapElapsed = 1 / 15;
 // Stunt-Rampen im Umland (ein InstancedMesh) und Wertung der Sprünge im eigenen Fahrzeug
-scene.add(buildRampMesh(ramps()));
+const rampDetail = new RampDetail(buildRampMesh(ramps()), ramps());
+scene.add(rampDetail.far);
 /** Stahlbögen der Flussbrücken im Norden (nur in Spielernähe). */
 const bridgeArches = new BridgeArches(scene);
 /** Ausstattung von Flughafen und Basis: Modul erst in der Nähe nachladen (spart Startgröße). */
@@ -2617,6 +2621,7 @@ function stepTraffic(dt: number) {
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   parkedCars.update(dt, player.position.x, player.position.z, city, driving);
   album.update(dt);
+  beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
     ...vehicles.filter((v) => v.speed > 1 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 200).map((v) => ({ x: v.x, z: v.z, speed: v.speed })),
@@ -2765,7 +2770,7 @@ function stepGameplay(dt: number) {
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
   city.update(player.position.x, player.position.z);
-  bridgeArches.update(player.position.x, player.position.z);
+  bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
   updateAirArms(dt);
   ground.position.set(player.position.x, -14.5, player.position.z);
@@ -3052,7 +3057,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3140,7 +3145,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   get trams() { return trams; },
   vehicles,
   traffic,
-  get wildlife() { return wildlife!; },
+  get wildlife() { return wildlife!; }, get beachLife() { return beachLife; },
   get countryTraffic() { return countryTraffic!; },
   parkedCars,
   pedestrians,
@@ -3189,7 +3194,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials, state === 'playing' ? dt : 0); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
     if (shotPending) saveScreenshot();
   }

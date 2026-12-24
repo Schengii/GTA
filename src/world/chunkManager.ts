@@ -6,7 +6,7 @@ import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
-import { BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
@@ -73,9 +73,11 @@ const PROP_BOOST = 1.9;
 /** Instanzen eines Props: seine Meshes (Naturformen nah und fern) und das feine Modell, das ihn vertritt. */
 type Slot = [THREE.InstancedMesh, number][];
 /** Größtes Maß eines Möbelmodells (m). */
-const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1); };
+const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1) * (f.reach ?? 1); };
+/** Bis hierher (m) stehen am Strand Spielfiguren statt der Blockfiguren (höchstens `treeReach`). */
+export const PEOPLE_REACH = 45;
 /** Große Möbel werfen Schatten; bei den kleinen lohnt der zusätzliche Zeichenaufruf nicht. */
-const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast', 'Stand-Dach', 'Stand-Dach-Pult', 'Marktportal', 'Fasstisch', 'Imbisswagen', 'Paketstation', 'Altglas', 'Standuhr']);
+const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast', 'Schilderbruecke', 'Schutzwand', 'Schutzwand-Ende', 'Strandschirm', 'Strandschirm-Farbe', 'Rettungsturm', 'Strandkiosk', 'Kioskmarkise-Farbe', 'Kiosktisch', 'Pierstueck', 'Stand-Dach', 'Stand-Dach-Pult', 'Marktportal', 'Fasstisch', 'Imbisswagen', 'Paketstation', 'Altglas', 'Standuhr']);
 /** Größe (m), nach der Laternen und Ampeln auf die Fernfassung wechseln (`nearReach`). */
 const POLE_SIZE = 3.5;
 const glowMat = new THREE.MeshBasicMaterial();
@@ -137,6 +139,7 @@ interface LoadedChunk {
   pumps: NonNullable<ChunkData['pumps']>;
   stalls: NonNullable<ChunkData['stalls']>;
   seats: NonNullable<ChunkData['seats']>;
+  people: NonNullable<ChunkData['people']>;
   parking: ChunkData['parking'];
   busStops: ChunkData['busStops'];
   towers: ChunkData['towers'];
@@ -359,9 +362,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
   if (walled.length) add(owned(wm, walled.map((o) => o.g)));
 
   // Laden: Leuchtschild über der Tür und farbige Bodenmatte davor
-  const ss = instanced(unitBox, signMat, data.shops.length);
-  const sm2 = instanced(unitBox, doorMatMat, data.shops.length);
-  data.shops.forEach((s, i) => {
+  const doors = data.shops.filter((s) => !s.open);
+  const ss = instanced(unitBox, signMat, doors.length);
+  const sm2 = instanced(unitBox, doorMatMat, doors.length);
+  doors.forEach((s, i) => {
     const alongZ = s.nx !== 0; // Fassade steht senkrecht zur x-Achse -> Schild ist in z breit
     mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
     ss.setMatrixAt(i, mtx);
@@ -370,17 +374,17 @@ function buildChunk(data: ChunkData): LoadedChunk {
     sm2.setMatrixAt(i, mtx);
     sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
   });
-  addDetail(owned(ss, data.shops)); addDetail(sm2);
+  addDetail(owned(ss, doors)); addDetail(sm2);
   // sichtbare Tür: Rahmen und dunkles Türblatt in der Fassade (Wand liegt etwa 0,95 m hinter dem Türpunkt)
-  const df = instanced(unitBox, doorFrameMat, data.shops.length), dl = instanced(unitBox, doorLeafMat, data.shops.length);
-  data.shops.forEach((s, i) => {
+  const df = instanced(unitBox, doorFrameMat, doors.length), dl = instanced(unitBox, doorLeafMat, doors.length);
+  doors.forEach((s, i) => {
     const alongZ = s.nx !== 0, y = SIDEWALK_H; // `unitBox` steht mit der Unterkante auf y: die Tür beginnt am Gehweg (vorher 1,25 m darüber, schwebte)
     mtx.compose(new THREE.Vector3(s.x - s.nx * 0.93, y, s.z - s.nz * 0.93), q, alongZ ? new THREE.Vector3(0.14, 2.45, 1.55) : new THREE.Vector3(1.55, 2.45, 0.14));
     df.setMatrixAt(i, mtx);
     mtx.compose(new THREE.Vector3(s.x - s.nx * 0.88, y + 0.02, s.z - s.nz * 0.88), q, alongZ ? new THREE.Vector3(0.1, 2.2, 1.25) : new THREE.Vector3(1.25, 2.2, 0.1));
     dl.setMatrixAt(i, mtx);
   });
-  addDetail(owned(df, data.shops)); addDetail(owned(dl, data.shops));
+  addDetail(owned(df, doors)); addDetail(owned(dl, doors));
 
   // Antennen mit Warnleuchte
   const an = instanced(antennaGeo, poleMat, data.antennas.length, true);
@@ -533,6 +537,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
   pm2.userData.slots = slots;
   const modelOf = new Map<number, Furniture>(); // Prop-Index → feines Modell, das ihn im Nahbereich ersetzt
   for (const f of data.furniture ?? []) for (let i = f.br[0]; i < f.br[1]; i++) modelOf.set(i, f);
+  const personOf = new Map<number, BeachPerson>();
+  for (const p of data.people ?? []) for (let i = p.br[0]; i < p.br[1]; i++) personOf.set(i, p);
   for (const [shape, idx] of byShape) {
     if (isNature(shape)) { // je Fassung ein Mesh nah und eines fern mit denselben Instanzen (wie die Bäume)
       const kinds = NATURE[shape], mat = shape === 'bush' ? bushMat : shape === 'fronds' ? frondMat : natureMat, casts = shape === 'rock' || shape === 'cactus' || shape === 'palm' || shape === 'fronds';
@@ -563,7 +569,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
       slots[pi] = [[m, k]];
     });
     if (shape !== 'glass') m.userData.sizes = Float32Array.from(idx, (pi) => Math.max(data.props[pi].w, data.props[pi].h, data.props[pi].d)); // für `PROP_CULL`
-    if (idx.some((pi) => modelOf.has(pi))) m.userData.model = Float32Array.from(idx.flatMap((pi) => { const f = modelOf.get(pi); return f ? [f.x, f.z, nearReach(modelSize(f))] : [0, 0, 0]; }));
+    if (idx.some((pi) => modelOf.has(pi) || personOf.has(pi))) m.userData.model = Float32Array.from(idx.flatMap((pi) => { const f = modelOf.get(pi), h = personOf.get(pi); return h ? [h.x, h.z, PEOPLE_REACH] : f ? [f.x, f.z, nearReach(modelSize(f))] : [0, 0, 0]; }));
     addDetail(owned(m, idx.map((pi) => data.props[pi])));
   }
   // Feine Straßenmöbel aus Blender, nur im Nahbereich (`lod` 0); in der Ferne stehen ihre einfachen Teile
@@ -571,8 +577,9 @@ function buildChunk(data: ChunkData): LoadedChunk {
     const list = data.furniture!.filter((f) => f.model === model), m = instanced(streetGeometry(model), natureMat, list.length, MODEL_SHADOW.has(model));
     m.userData.sizes = Float32Array.from(list, modelSize); m.userData.lod = 0; m.userData.furniture = true;
     list.forEach((f, k) => {
-      mtx.compose(new THREE.Vector3(f.x, f.y, f.z), turn.setFromAxisAngle(UP, f.ry), new THREE.Vector3().setScalar(f.s ?? 1));
-      m.setMatrixAt(k, mtx); m.setColorAt(k, f.color === undefined ? col.setScalar(model === 'Leitkegel' ? 1 : PROP_BOOST) : col.setHex(f.color).multiplyScalar(PROP_BOOST));
+      turn.setFromAxisAngle(UP, f.ry); if (f.tilt) turn.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), f.tilt));
+      mtx.compose(new THREE.Vector3(f.x, f.y, f.z), turn, new THREE.Vector3().setScalar(f.s ?? 1));
+      m.setMatrixAt(k, mtx); m.setColorAt(k, (f.tint === undefined ? col.setScalar(1) : col.setHex(f.tint)).multiplyScalar(model === 'Leitkegel' ? 1 : PROP_BOOST));
       slots[f.br[0]].push([m, k]); // verschwindet mit seinem ersten Teil
     });
     addDetail(m);
@@ -605,7 +612,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     x: b.x, z: b.z,
     holes: data.props.filter((p) => p.y < 0.6 && p.shape !== 'bush' && Math.abs(p.x - b.x) < BLOCK / 2 && Math.abs(p.z - b.z) < BLOCK / 2),
   }));
-  return { lend: (data.furniture ?? []).filter((f) => LENDABLE.has(f.model)), lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { lend: (data.furniture ?? []).filter((f) => LENDABLE.has(f.model)), lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], people: data.people ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**
@@ -816,6 +823,13 @@ export class ChunkManager {
       if (Math.abs(t.x - x) > m || Math.abs(t.z - z) > m) continue;
       out.push(crownOf(t.x, t.y ?? SIDEWALK_H, t.z, t.s, t.kind));
     }
+    return out;
+  }
+
+  /** Menschen am Strand im Umkreis (Spielfiguren stellt `beachLife.ts`). */
+  peopleNear(x: number, z: number, r: number): BeachPerson[] {
+    const out: BeachPerson[] = [];
+    for (const c of this.chunks.values()) for (const p of c.people) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);
     return out;
   }
 

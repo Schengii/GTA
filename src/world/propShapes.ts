@@ -60,11 +60,15 @@ export type RestModel = 'Rasthaus' | 'Tankdach' | 'Zapfsaeule-Rast' | 'Motelbau'
 export type MarketModel = 'Stand-Obst' | 'Stand-Gemuese' | 'Stand-Blumen' | 'Stand-Brot' | 'Stand-Dach' | 'Stand-Dach-Pult' | 'Marktportal' | 'Standuhr' | 'Marktkarre' | 'Steigen-1' | 'Steigen-2' | 'Fasstisch' | 'Imbisswagen';
 /** Gehwege und Fahrbahnrand (`scripts/blender/gehweg.py`, gesetzt in `walkways.ts`, `roadMarks.ts`). */
 export type WalkModel = 'Baumscheibe' | 'Baumgitter' | 'Kanaldeckel' | 'Strassenablauf' | 'Stadtplan' | 'Paketstation' | 'Altglas' | 'Ladesaeule' | 'Zeitungskasten' | 'E-Roller' | 'Schwengelpumpe' | 'Pollerkette' | 'Pflasterarbeiten' | 'Stadtrad' | 'Stadtrad-blau';
+/** Autobahn aus Blender (`scripts/blender/autobahn.py`), aufgestellt in `highway.ts`. */
+export type HighwayModel = 'Schutzwand' | 'Schutzwand-Ende' | 'Schutzplanke' | 'Planke-Ende-R' | 'Planke-Ende-L' | 'Schilderbruecke' | 'Leitpfosten' | 'Notrufsaeule';
+/** Strand, Pier und Promenade aus Blender (`scripts/blender/strand.py`); `-Farbe` = weiße Teile, die `Furniture.tint` einfärbt. */
+export type BeachModel = 'Strandschirm' | 'Strandschirm-Farbe' | 'Handtuch-Farbe' | 'Strandliege' | 'Volleyballnetz' | 'Rettungsturm' | 'Strandkiosk' | 'Kioskwand-Farbe' | 'Kioskmarkise' | 'Kioskmarkise-Farbe' | 'Kiosktisch' | 'Pierstueck' | 'Pierlaterne' | 'Laternenring' | 'Pierende' | 'Steg-Ruderboot' | 'Angelplatz' | 'Bohlenweg';
 /** Stadttechnik (`scripts/blender/stadttechnik.py`): Abfall, Schildermasten, Bremsschwelle. */
 export type TechModel = 'Muelleimer' | 'Muelleimer-alt' | 'Trennstation' | 'Muelltonnen' | 'Schildmast' | 'Strassenmast' | 'Strassenmast-alt' | 'Bremsschwelle';
 /** Weitere Teile aus derselben Datei, die eigene Meshes bekommen (`chunkManager.ts`, `cameraMesh.ts`, `tramTrack.ts`, `refuse.ts`). */
-export type FixtureModel = 'Laterne' | 'Laterne-zentrum' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf' | 'Ampelarm' | 'Kameramast' | 'Kamerawand' | 'Kamerakopf' | 'Fahrleitung' | 'Tonne-Rumpf' | 'Tonne-Deckel';
-export type StreetModel = MarketModel | WalkModel | TechModel | 'Bank' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel;
+export type FixtureModel = 'Laterne' | 'Laterne-zentrum' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf' | 'Ampelarm' | 'Kameramast' | 'Kamerawand' | 'Kamerakopf' | 'Fahrleitung' | 'Tonne-Rumpf' | 'Tonne-Deckel' | 'Stunt-Rampe';
+export type StreetModel = MarketModel | WalkModel | TechModel | 'Bank' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel | HighwayModel | BeachModel;
 const street = new Map<string, THREE.BufferGeometry>();
 export function streetGeometry(model: StreetModel | FixtureModel) {
   let g = street.get(model);

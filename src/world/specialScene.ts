@@ -3,8 +3,9 @@ import { loadModels } from '../vehicles/carData';
 import { facadeGeometry, facadeMaterial } from './facadeScene';
 import type { Special } from './specials';
 import url from './special.bin?url';
+import countryUrl from './country.bin?url';
 
-export const loadSpecials = () => loadModels(url);
+export const loadSpecials = () => Promise.all([loadModels(url), loadModels(countryUrl)]);
 
 /** Modell eines Sondergebäudes; gespiegelt mit umgekehrter Punktfolge, damit die Außenseiten außen bleiben. */
 export function specialGeometry(model: string, mirror = false): THREE.BufferGeometry {
@@ -37,6 +38,7 @@ export class SpecialScene {
   private ids = new Map<Special, number>();
   private points = START_POINTS; private used = 0; private count = START_COUNT;
   private shown: readonly Special[] = [];
+  private spinning: Special[] = []; private turn = 0;
 
   constructor(scene: THREE.Scene) {
     this.group.name = 'sonderbauten';
@@ -48,12 +50,15 @@ export class SpecialScene {
   /** Gerade gezeichnete Gebäude (für Tests und Messungen). */
   get size() { return this.ids.size; }
 
-  update(near: readonly Special[]) {
-    if (near === this.shown) return;
+  /** `dt` dreht, was sich dreht (`Special.spin`). */
+  update(near: readonly Special[], dt = 0) {
+    this.turn += dt;
+    if (near === this.shown) { if (dt) for (const s of this.spinning) this.mesh.setMatrixAt(this.ids.get(s)!, this.pose(s)); return; }
     this.shown = near;
     const want = new Set(near);
     for (const [s, id] of this.ids) if (!want.delete(s)) { this.mesh.deleteInstance(id); this.ids.delete(s); }
     for (const s of want) this.add(s);
+    this.spinning = [...this.ids.keys()].filter((s) => s.spin);
     this.mesh.visible = this.ids.size > 0;
   }
 
@@ -86,10 +91,15 @@ export class SpecialScene {
     return false;
   }
 
+  private pose(s: Special) {
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tilt ?? 0, s.ry, s.spin ? (this.turn * s.spin + s.x) % (Math.PI * 2) : s.roll ?? 0, 'YXZ'));
+    return new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), turn, new THREE.Vector3(s.sx ?? 1, s.sy ?? 1, s.sz ?? 1));
+  }
+
   private add(s: Special) {
     if (this.ids.size >= this.count) this.mesh.setInstanceCount(this.count *= 2);
     const id = this.mesh.addInstance(this.geometry(s.model, !!s.mirror));
-    this.mesh.setMatrixAt(id, new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.ry), new THREE.Vector3(s.sx ?? 1, s.sy ?? 1, s.sz ?? 1)));
+    this.mesh.setMatrixAt(id, this.pose(s));
     this.mesh.setColorAt(id, new THREE.Color(s.color));
     this.ids.set(s, id);
   }
