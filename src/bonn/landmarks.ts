@@ -39,6 +39,7 @@ function townHallStairs(): Parts {
 
 export const LANDMARKS: readonly Landmark[] = [
   { ...townHallStairs(), model: 'Altes-Rathaus', a: [-9870.2, -396.4], b: [-9882.9, -373.4], y: 13.15, over: [[-9865, -380], [-9847.6, -383.3]], reach: 260 },
+  { model: 'Muenster', a: [-10139.64, -217.02], b: [-10070.76, -204.52], y: 11.2, over: [[-10106, -212], [-10091.5, -217]], reach: 420 },
 ];
 
 /** Lage des Modells in der Welt. */

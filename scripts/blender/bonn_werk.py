@@ -423,3 +423,19 @@ def huelle(b, haus, putz, geschosse, rahmen=WHITE, fasche=None, nur=lambda w: Tr
                 for mat, y, h, o in band:
                     if y + h < eck + 0.6:
                         v.bar(mat, 0, v.L, y, y + h, 0, o)
+
+
+def vereint(*teile):
+    """Führt Baugruppen zusammen. Gleiche Farben bekommen eine Stufe Abstand, weil ein Teil der Datei höchstens 65 535 Punkte haben darf."""
+    out = {}
+    for skins in teile:
+        for mat, s in skins.items():
+            while mat in out and isinstance(mat, int):
+                mat += 1
+            while mat in out and '#' in mat:
+                name, rgb = mat.split('#')
+                mat = f'{name}#{int(rgb, 16) + 1:06x}'
+            if mat in out:
+                mat += '@' + str(len(out))
+            out[mat] = s
+    return out
