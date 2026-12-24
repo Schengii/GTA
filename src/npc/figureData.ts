@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchBin } from '../binFile';
 import url from './figures.bin?url';
 import clothUrl from './cloth.webp?url';
 import { clothRelief } from './humanBody';
@@ -25,9 +26,9 @@ export function setFigureData(buf: ArrayBuffer) {
 }
 
 export async function loadFigures() {
-  const [res, img] = await Promise.all([fetch(url), fetch(clothUrl)]);
-  if (!res.ok || !img.ok) throw new Error(`Figurenmodelle fehlen (${res.status}, ${img.status})`);
-  setFigureData(await res.arrayBuffer());
+  const [figures, img] = await Promise.all([fetchBin(url), fetch(clothUrl)]);
+  if (!img.ok) throw new Error(`Stoffbild fehlt (${img.status})`);
+  setFigureData(figures);
   clothRelief.image = await createImageBitmap(await img.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   clothRelief.needsUpdate = true;
 }

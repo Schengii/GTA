@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { fetchBin } from '../binFile';
 import url from './weapons.bin?url';
 
 /**
- * In Blender modellierte Waffen (`scripts/blender/waffen.py`), einmal beim Start geholt (`weaponsLoad.ts`).
+ * In Blender modellierte Waffen (`scripts/blender/waffen.py`), einmal beim Start geholt (`modelsLoad.ts`).
  * Aufbau: Länge (u32), JSON {Waffe: [Punkte, Indizes]}, je Waffe int16 Lage (0,05 mm), int8 Normale, u8 Farbe (sRGB), u16 Indizes.
  */
 const shapes = new Map<string, THREE.BufferGeometry>();
@@ -22,9 +23,7 @@ export function setWeaponData(buf: ArrayBuffer) {
 }
 
 export async function loadWeapons() {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Waffenmodelle fehlen (${res.status})`);
-  setWeaponData(await res.arrayBuffer());
+  setWeaponData(await fetchBin(url));
 }
 
 /** Geteilte Geometrie einer Waffe (nie verändern oder freigeben). */

@@ -9,10 +9,7 @@ import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower } from '.
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
-import './npc/figuresLoad';
-import './vehicles/carsLoad';
-import './world/treesLoad';
-import './combat/weaponsLoad';
+import './modelsLoad';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';

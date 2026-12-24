@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+// @ts-expect-error Node-Typen sind im Projekt nicht installiert
+import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -37,8 +39,17 @@ const glsl = (): Plugin => ({
   transform: (code, id) => (/\/src\/.*\.ts$/.test(id) && /#include <|\/\* glsl \*\//.test(code) ? { code: shrinkGlsl(code), map: null } : null),
 });
 
+/** Modelldateien gepackt ablegen (13 statt 34 MB); `src/binFile.ts` packt sie im Browser aus. */
+const packedModels = (): Plugin => ({
+  name: 'modelle-packen',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    for (const f of Object.values(bundle)) if (f.type === 'asset' && f.fileName.endsWith('.bin')) f.source = gzipSync(f.source, { level: 9 });
+  },
+});
+
 export default defineConfig({
-  plugins: [csp(), glsl()],
+  plugins: [csp(), glsl(), packedModels()],
   // Die Stadterzeugung in einigen Tests braucht auf einem ausgelasteten Rechner länger als die üblichen 5 s.
   assetsInclude: ['**/*.bin'], // Figurenmodelle aus Blender
   test: { testTimeout: 30_000, setupFiles: ['src/testSetup.ts'] },

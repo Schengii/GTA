@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { fetchBin } from '../binFile';
 import url from './trees.bin?url';
 import atlasUrl from './trees.webp?url';
 import type { TreeForm } from './treeLook';
 
 /**
- * In Blender modellierte Bäume (`scripts/blender/baeume.py`), einmal beim Start geholt (`treesLoad.ts`).
+ * In Blender modellierte Bäume (`scripts/blender/baeume.py`), einmal beim Start geholt (`modelsLoad.ts`).
  * Aufbau: Länge (u32), JSON {Form: [[Punkte, Indizes] nah, fern]}, je Stufe int16 Lage (0,25 mm), int8 Normale,
  * u16 Atlaslage, u8 Kennung (Schattierung, Laub ja/nein), u16 Indizes.
  */
@@ -36,9 +37,9 @@ export function setTreeData(buf: ArrayBuffer) {
 }
 
 export async function loadTrees() {
-  const [geo, img] = await Promise.all([fetch(url), fetch(atlasUrl)]);
-  if (!geo.ok || !img.ok) throw new Error(`Baummodelle fehlen (${geo.status}, ${img.status})`);
-  setTreeData(await geo.arrayBuffer());
+  const [geo, img] = await Promise.all([fetchBin(url), fetch(atlasUrl)]);
+  if (!img.ok) throw new Error(`Baumbilder fehlen (${img.status})`);
+  setTreeData(geo);
   treeAtlas.image = await createImageBitmap(await img.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
   treeAtlas.needsUpdate = true;
 }
