@@ -77,13 +77,14 @@ const WARES = ['Schaufenster', 'Schaufenster-Mode', 'Schaufenster-Technik'] as c
 /** Häuser mit eigener Ladentür behalten ihre Front (dieselbe Regel wie `ownShopOf` in chunkManager.ts). */
 const ownShop = (src: FacadeSource, b: Box) => src.shops.some((s) => Math.abs(s.x - b.x) < b.w / 2 + 1.5 && Math.abs(s.z - b.z) < b.d / 2 + 1.5);
 
-/** Alle Fassadenteile eines Chunks, je Wand gesammelt. */
-export function facadeWalls(src: FacadeSource): FacadeWall[] {
+/** Fassadenteile eines Chunks, je Wand gesammelt; `part` von `parts` = nur jedes `parts`-te Haus (Rechnung auf mehrere Bilder verteilt). */
+export function facadeWalls(src: FacadeSource, part = 0, parts = 1): FacadeWall[] {
+  const mine = (_: unknown, i: number) => i % parts === part;
   const out: FacadeWall[] = [], neons = nightSpots(src.boxes).neons;
   const rows = src.boxes.filter((b) => b.row);
-  for (const b of rows) house(b, { x: b.x, z: b.z, w: b.w, d: b.d, h: b.h, y: ownShop(src, b) ? SIDEWALK_H : SHOP_ROW_Y, named: !ownShop(src, b) }, lin(b.color));
-  for (const t of src.towers) if (t.h > 5 && rows.some((b) => Math.abs(b.x - t.x) < b.w / 2 && Math.abs(b.z - t.z) < b.d / 2)) house(t, { x: t.x, z: t.z, w: t.w, d: t.d, h: t.h, y: t.y, named: false }, lin(t.color, 0.92));
-  for (const g of src.gables) if (rows.some((b) => Math.abs(b.x - g.x) < 0.1 && Math.abs(b.z - g.z) < 0.1 && Math.abs(SIDEWALK_H + b.h - g.y) < 0.1)) roof(g);
+  for (const b of rows.filter(mine)) house(b, { x: b.x, z: b.z, w: b.w, d: b.d, h: b.h, y: ownShop(src, b) ? SIDEWALK_H : SHOP_ROW_Y, named: !ownShop(src, b) }, lin(b.color));
+  for (const t of src.towers.filter(mine)) if (t.h > 5 && rows.some((b) => Math.abs(b.x - t.x) < b.w / 2 && Math.abs(b.z - t.z) < b.d / 2)) house(t, { x: t.x, z: t.z, w: t.w, d: t.d, h: t.h, y: t.y, named: false }, lin(t.color, 0.92));
+  for (const g of src.gables.filter(mine)) if (rows.some((b) => Math.abs(b.x - g.x) < 0.1 && Math.abs(b.z - g.z) < 0.1 && Math.abs(SIDEWALK_H + b.h - g.y) < 0.1)) roof(g);
   return out;
 
   function house(self: Box, b: Block, wallC: RGB) {

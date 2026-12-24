@@ -89,7 +89,10 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
 /** Teile eines Modells an einer Wand: Matrizen und Farben hintereinander. */
 interface Batch { model: FacadeModel; ring: Ring; n: number; m: Float32Array; c: Float32Array }
 interface Panel { x: number; y: number; z: number; r: number; nx: number; nz: number; batches: Batch[] }
-interface Entry { src: LotSource; panels: Panel[] }
+/** Wände eines Chunks; `part`: so viele der `PARTS` Portionen sind gerechnet. */
+interface Entry { src: LotSource; panels: Panel[]; part: number }
+/** Ein Chunk am Stück kostet rund 10 ms: in Portionen, je Bild eine und weitere nur innerhalb von `BUDGET` ms. */
+const PARTS = 6, BUDGET = 2;
 /** Aufrechte Teile aus `Part` in Instanzmatrizen (Drehung um y, Streckung). */
 function panel(w: FacadeWall): Panel {
   const by = new Map<FacadeModel, FacadeWall['parts']>();
@@ -140,7 +143,7 @@ export class FacadeScene {
 
   /** Je Bild vor dem Zeichnen; `scale` streckt die Sichtweiten mit der Grafikstufe. Rechnet höchstens einen Chunk neu. */
   update(lots: ReadonlyMap<string, LotSource>, camera: THREE.PerspectiveCamera, scale = 1) {
-    const p = camera.position;
+    const p = camera.position, t0 = performance.now();
     let fresh = false;
     for (const [k, e] of this.entries) if (lots.get(k) !== e.src) { this.entries.delete(k); fresh = true; }
     for (const r of Object.keys(REACH) as Ring[]) this.reach[r].value = REACH[r] * scale;
@@ -150,7 +153,12 @@ export class FacadeScene {
       const d = Math.hypot(Math.max(src.ox - p.x, 0, p.x - src.ox - CHUNK_SIZE), Math.max(src.oz - p.z, 0, p.z - src.oz - CHUNK_SIZE));
       if (d < best) { best = d; next = [k, src]; }
     }
-    if (next) { this.entries.set(next[0], { src: next[1], panels: facadeWalls(next[1]).map(panel) }); fresh = true; }
+    if (next) this.entries.set(next[0], { src: next[1], panels: [], part: 0 });
+    let some = false;
+    for (const e of this.entries.values()) while (e.part < PARTS && !(some && performance.now() - t0 > BUDGET)) {
+      e.panels.push(...facadeWalls(e.src, e.part++, PARTS).map(panel));
+      some = fresh = true;
+    }
 
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

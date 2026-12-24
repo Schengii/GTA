@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Schnelles Fahren ruckelt kaum noch: Neue Stadtteile rechnet ein zweiter Prozessorkern, Wagen und Figuren entstehen im Leerlauf vorab, neue Schilder übertragen nur noch ihr eigenes Feld. In der Messfahrt (115 km/h quer durch die Stadt) gibt es statt 15 Aussetzern über 50 ms keinen mehr, das längste Bild dauert 40 statt 160 ms.
+- Behoben: Mit einem Ziel auf der Karte flackerte die Zeile oben zwischen „Gelber Marker“ und „Markierung“.
 - Schaufenster aller Ladenzeilen zeigen Auslagen und Verkaufsräume, die in Blender modelliert und gerendert sind (Mode, Lebensmittel, Technik, Blumen und mehr), statt bunter Rechtecke. Auf der Fahrbahn liegen keine Flicken mehr als Platten, Ausbesserungen und Risse sitzen im Asphalt; Hofzufahrten haben Betonpflaster mit Moosfugen.
 - Das Spiel startet deutlich schneller: Beim ersten Besuch läuft es bei 50 Mbit/s nach knapp 7 statt 26 Sekunden flüssig, danach nach 5 statt 11 Sekunden. Die Modelldateien sind gepackt (13 statt 34 MB) und laden gleichzeitig, die Grafikkarte bereitet alles vor dem ersten Bild vor, statt die Seite anzuhalten. Bis dahin steht ein Bild der Stadt mit Fortschrittsbalken hinter dem Menü. „Spiel starten“ lädt die Seite beim ersten Mal nicht mehr neu.
 - Das erste Bild im Spiel ist frei: Die Figur blickt zur Kreuzung, die Kamera steht dahinter. Markisen, Vordächer, Balkone und Erker, die zwischen Kamera und Figur geraten, werden ausgeblendet.

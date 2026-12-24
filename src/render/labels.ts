@@ -17,12 +17,12 @@ export type LabelStyle = 'nostop' | 'noparking' | 'children' | 'street' | 'numbe
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 export type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
-interface Atlas { cw: number; ch: number; cols: number; rows: number; canvas: HTMLCanvasElement | null; ctx: CanvasRenderingContext2D | null; tex: THREE.CanvasTexture | null; pool: CellPool }
+interface Atlas { cw: number; ch: number; cols: number; rows: number; /** Zeichenfläche eines Felds */ ctx: CanvasRenderingContext2D | null; tex: THREE.DataTexture | null; pool: CellPool }
 const ATLAS: Record<AtlasName, Atlas> = {
-  wide: { cw: 256, ch: 32, cols: 8, rows: 32, canvas: null, ctx: null, tex: null, pool: newPool(8 * 32) },
-  sq: { cw: 256, ch: 256, cols: 8, rows: 8, canvas: null, ctx: null, tex: null, pool: newPool(8 * 8) },
-  shop: { cw: 256, ch: 64, cols: 4, rows: 16, canvas: null, ctx: null, tex: null, pool: newPool(4 * 16) },
-  guide: { cw: 512, ch: 80, cols: 2, rows: 24, canvas: null, ctx: null, tex: null, pool: newPool(2 * 24) },
+  wide: { cw: 256, ch: 32, cols: 8, rows: 32, ctx: null, tex: null, pool: newPool(8 * 32) },
+  sq: { cw: 256, ch: 256, cols: 8, rows: 8, ctx: null, tex: null, pool: newPool(8 * 8) },
+  shop: { cw: 256, ch: 64, cols: 4, rows: 16, ctx: null, tex: null, pool: newPool(4 * 16) },
+  guide: { cw: 512, ch: 80, cols: 2, rows: 24, ctx: null, tex: null, pool: newPool(2 * 24) },
 };
 
 const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' || s === 'motorway' ? 'guide' : 'sq');
@@ -32,15 +32,26 @@ const ONE_SIDED = new Set<LabelStyle>(['nostop', 'noparking', 'children', 'speed
 const glows = (s: LabelStyle) => s === 'poster' || s === 'motorway' || s.startsWith('shop');
 
 function ensure(a: Atlas) {
-  if (a.canvas) return;
-  a.canvas = document.createElement('canvas');
-  a.canvas.width = a.cw * a.cols; a.canvas.height = a.ch * a.rows;
-  a.ctx = a.canvas.getContext('2d')!;
-  a.tex = new THREE.CanvasTexture(a.canvas);
+  if (a.tex) return;
+  const w = a.cw * a.cols, h = a.ch * a.rows, cell = document.createElement('canvas');
+  cell.width = a.cw; cell.height = a.ch;
+  a.ctx = cell.getContext('2d', { willReadFrequently: true })!;
+  a.tex = new THREE.DataTexture(new Uint8Array(w * h * 4), w, h);
   a.tex.colorSpace = THREE.SRGBColorSpace;
+  a.tex.magFilter = THREE.LinearFilter; a.tex.minFilter = THREE.LinearMipmapLinearFilter; a.tex.generateMipmaps = true;
   a.tex.anisotropy = 4;
 }
-
+/** Zeichnet ein Feld und meldet nur dessen Zeilen an: Den ganzen Atlas (bis 16 MB) zu übertragen hielt das Bild beim Fahren je neuem Schild bis zu 100 ms an. */
+function paintCell(a: Atlas, col: number, row: number, style: LabelStyle, text: string) {
+  art!.paint(a.ctx!, atlasOf(style), style, text, 0, 0, a.cw, a.ch);
+  const from = a.ctx!.getImageData(0, 0, a.cw, a.ch).data, to = a.tex!.image.data as Uint8Array, w = a.cw * a.cols, n = a.cw * 4;
+  for (let j = 0; j < a.ch; j++) { // Bildzeilen liegen in der Textur von unten nach oben
+    const at = ((a.rows * a.ch - 1 - row * a.ch - j) * w + col * a.cw) * 4;
+    to.set(from.subarray(j * n, (j + 1) * n), at);
+    a.tex!.addUpdateRange(at, n);
+  }
+  a.tex!.needsUpdate = true;
+}
 
 /** Zeichner der Schilder (`labelArt.ts`), nachgeladen: Felder, die vorher gebraucht werden, holt `late` nach. */
 let art: typeof import('./labelArt') | null = null, artLoad: Promise<void> | null = null;
@@ -53,7 +64,7 @@ function cellFor(style: LabelStyle, text: string): [number, number, number, numb
   const key = `${style}|${text}`;
   const { idx, fresh } = cellOf(a.pool, key);
   if (fresh) {
-    const x = (idx % a.cols) * a.cw, y = Math.floor(idx / a.cols) * a.ch, paint = () => { art!.paint(a.ctx!, atlasOf(style), style, text, x, y, a.cw, a.ch); a.tex!.needsUpdate = true; };
+    const paint = () => paintCell(a, idx % a.cols, Math.floor(idx / a.cols), style, text);
     if (art) paint();
     else { late.push(() => { if (a.pool.owner[idx] === key) paint(); }); void loadArt(); }
   }
@@ -91,7 +102,7 @@ function materialFor(an: AtlasName, glow: boolean) {
         .replace('labelUv(vEmissiveMapUv)).rgb;\n#endif', 'labelUv(vEmissiveMapUv)).rgb;\n#endif\ntotalEmissiveRadiance *= (0.12 + uNight * 0.5);');
     }
   };
-  m.customProgramCacheKey = () => `gta-label-${key}`;
+  m.customProgramCacheKey = () => `gta-label${glow ? '-glow' : ''}`; // ein Programm für alle Atlanten: Nur die Textur unterscheidet sie
   matCache.set(key, m);
   return m;
 }

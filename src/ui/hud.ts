@@ -23,6 +23,20 @@ export const ARC = 75;
 export const dialTop = (maxSpeed: number) => Math.max(60, Math.ceil((maxSpeed * 3.6) / 20) * 20);
 export const starsHtml = (n: number, searching: boolean) => '★'.repeat(n) + `<span class="off">${'★'.repeat(5 - n)}</span>` + (searching ? ' <span class="srch">POLIZEI SUCHT</span>' : '');
 
+/**
+ * Zielzeile, in die mehrere Stellen je Bild schreiben (Story, Mission, Taxi, Einsatz, Karte). Gesammelt wird hier, `show` bringt einmal je Bild
+ * das Ergebnis in die Seite, und nur wenn es sich geändert hat: Auch gleicher Text baut das Element sonst jedes Mal neu auf.
+ */
+export function createLine(el: Pick<HudEl, 'textContent'>) {
+  let shown: string | null = null;
+  return {
+    textContent: '' as string | null,
+    show() { if (this.textContent !== shown) el.textContent = shown = this.textContent; },
+  };
+}
+/** Die Zeile zur Kartenmarkierung verdrängt nur das Angebot (Gelber Marker), nie ein laufendes Ziel. */
+export const wayBeats = (line: string | null) => !line || line.startsWith('Gelber Marker');
+
 export function createHud(get: (id: string) => HudEl) {
   const last = new Map<string, string>();
   const changed = (key: string, v: string) => last.get(key) !== v && (last.set(key, v), true);

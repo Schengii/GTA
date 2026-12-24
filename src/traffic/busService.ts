@@ -1,4 +1,5 @@
 import { CHUNK_SIZE, generateChunk } from '../world/city';
+import type { ChunkFeed } from '../world/chunkFeed';
 import { HUB_CENTER, HUB_LOOPS } from '../world/hub';
 import { ZOB_BUS_STOPS } from '../world/busStation';
 import { isCityChunk } from '../world/terrain';
@@ -29,6 +30,8 @@ const LINE_COLORS = [0x2f6fb5, 0x3c8d4f, 0x8a4fb0];
 export class BusService {
   readonly lines = new Map<string, BusLine>();
   private chunkCache = new Map<string, RawStop[]>();
+  /** Haltestellen aus dem Hintergrund (`world/chunkFeed.ts`); ohne ihn wird hier gerechnet. */
+  feed: ChunkFeed | null = null;
   /** Kurse, die nicht befahrbar sind oder keine Haltestelle haben: werden nie gebaut. */
   private rejected = new Set<string>();
 
@@ -49,12 +52,16 @@ export class BusService {
   /** Alle Haltestellen in den Chunks, die den Kurs überdecken. */
   private stopsAround(L: BusLoop): RawStop[] { return this.chunksOf(L).flatMap(([cx, cz]) => this.chunkStops(cx, cz)); }
 
-  /** Schrittweise bauen: je Aufruf von `ensureNear` höchstens einen Chunk erzeugen (mehrere auf einmal hielten das Bild bis 250 ms an). */
+  /** Schrittweise bauen: je Aufruf von `ensureNear` höchstens einen Chunk bestellen oder erzeugen (mehrere auf einmal hielten das Bild bis 250 ms an). */
   private stepwise = false;
   /** Fehlt für den Kurs noch ein Chunk, genau einen erzeugen und true liefern (der Kurs kommt dann bei einem späteren Aufruf dran). */
   private prepare(L: BusLoop): boolean {
     if (!this.stepwise) return false;
-    for (const [cx, cz] of this.chunksOf(L)) if (!this.chunkCache.has(`${cx},${cz}`)) { this.chunkStops(cx, cz); return true; }
+    for (const [cx, cz] of this.chunksOf(L)) if (!this.chunkCache.has(`${cx},${cz}`)) {
+      const v = this.feed?.take('stops', cx, cz);
+      if (v) this.chunkCache.set(`${cx},${cz}`, v); else if (v === undefined) this.chunkStops(cx, cz);
+      return true;
+    }
     return false;
   }
 

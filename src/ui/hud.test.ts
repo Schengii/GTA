@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARC, createHud, DELTA_SHOW, dialTop, starsHtml, XP_SHOW, type HudStats } from './hud';
+import { ARC, createHud, createLine, DELTA_SHOW, dialTop, starsHtml, wayBeats, XP_SHOW, type HudStats } from './hud';
 
 function setup() {
   let writes = 0;
@@ -70,4 +70,15 @@ describe('HUD', () => {
     expect(dialTop(5)).toBe(60);
   });
   it('Sterne', () => { expect(starsHtml(2, true)).toContain('★★<span class="off">★★★</span>'); });
+});
+
+describe('Zielzeile', () => {
+  it('kommt einmal je Bild in die Seite und nur bei neuem Text', () => {
+    const writes: (string | null)[] = [], line = createLine({ get textContent() { return ''; }, set textContent(v) { writes.push(v); } });
+    for (const t of ['Fahr hin · 9 m', 'Fahr hin · 9 m', 'Fahr hin · 8 m']) { line.textContent = ''; line.textContent = t; line.show(); }
+    expect(writes).toEqual(['Fahr hin · 9 m', 'Fahr hin · 8 m']);
+  });
+  it('Kartenmarkierung verdrängt nur das Angebot', () => {
+    expect([null, '', 'Gelber Marker: Botenfahrt · 40 m', 'Taxi: Fahrgast abholen · 12 m', 'Botenfahrt: Abholen · 40 m · 90 s'].map(wayBeats)).toEqual([true, true, true, false, false]);
+  });
 });

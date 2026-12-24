@@ -1,13 +1,15 @@
 /**
  * Ferne Stadt und fernes Gelände für den Blick aus der Luft (nachgeladen beim ersten Aufstieg): Häuser, Blöcke und Asphalt aller
  * Stadt-Chunks, die der `ChunkManager` gerade nicht geladen hat, in wenigen zusammengelegten Netzen mit denselben Materialien;
- * im Umland ein grobes Geländenetz je Chunk. Die Stadt-Chunks rechnet ein Web Worker (`farCity.worker.ts`). Keine Schatten, keine Kleinteile, keine Hindernisse.
+ * im Umland ein grobes Geländenetz je Chunk. Die Stadt-Chunks rechnet ein Web Worker (`chunkFeed.ts`). Keine Schatten, keine Kleinteile, keine Hindernisse.
  */
 import * as THREE from 'three';
 import { CHUNK_SIZE, generateChunk } from './city';
 import { asphaltMat, blockMeshes, buildTerrainMesh, buildingMesh } from './chunkManager';
+import type { ChunkFeed } from './chunkFeed';
 import { farData, type FarData } from './farData';
 import { isCityChunk } from './terrain';
+import { terrainNet } from './terrainNet';
 
 /** Zellen je Seite des groben Geländenetzes (nah: `TERRAIN_N` = 32). */
 const COARSE_N = 8;
@@ -17,19 +19,11 @@ interface Tile { cx: number; cz: number; terrain: THREE.Mesh | null; parts: THRE
 
 /** Rechnet einen Stadt-Chunk und liefert ihn später über den Rückruf. */
 export type ChunkSource = (cx: number, cz: number, done: (d: FarData) => void) => void;
-/** Web Worker; fällt er aus (alter Browser, gesperrt), rechnet das Hauptprogramm, ein Chunk je halbe Sekunde. */
-export function workerSource(): ChunkSource {
-  const waiting = new Map<string, (d: FarData) => void>();
-  const local: ChunkSource = (cx, cz, done) => { setTimeout(() => done(farData(generateChunk(cx, cz))), 500); };
-  let worker: Worker | null = null;
-  const fail = () => { worker?.terminate(); worker = null; for (const [k, done] of waiting) { const [cx, cz] = k.split(',').map(Number); local(cx, cz, done); } waiting.clear(); };
-  try {
-    worker = new Worker(new URL('./farCity.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<FarData>) => { const k = e.data.cx + ',' + e.data.cz, done = waiting.get(k); waiting.delete(k); done?.(e.data); };
-    worker.onerror = fail;
-  } catch { worker = null; }
-  return (cx, cz, done) => { if (!worker) return local(cx, cz, done); waiting.set(cx + ',' + cz, done); worker.postMessage([cx, cz]); };
-}
+/** Aus dem gemeinsamen Vorrat; fällt sein Worker aus (alter Browser, gesperrt), rechnet das Hauptprogramm, ein Chunk je halbe Sekunde. */
+export const feedSource = (feed: ChunkFeed): ChunkSource => (cx, cz, done) => {
+  const local = () => { setTimeout(() => done(farData(generateChunk(cx, cz))), 500); };
+  if (!feed.order('far', cx, cz, done, local)) local();
+};
 
 /** Abstand eines Punkts zur Fläche eines Chunks (0 darin). */
 export function tileDist(cx: number, cz: number, x: number, z: number): number {
@@ -47,7 +41,7 @@ export class FarCity {
   private ordered = '';
 
   /** `loaded`: Chunk steht schon in voller Ausstattung. */
-  constructor(scene: THREE.Scene, private loaded: (key: string) => boolean, private source: ChunkSource = workerSource()) { this.group.visible = false; scene.add(this.group); }
+  constructor(scene: THREE.Scene, private loaded: (key: string) => boolean, private source: ChunkSource) { this.group.visible = false; scene.add(this.group); }
 
   /** Je Bild vor dem Zeichnen: `reach` = Sichtweite in m, 0 = am Boden (nichts zu zeichnen). Baut höchstens `builds` Umland-Kacheln und bestellt den nächsten Stadt-Chunk. */
   update(x: number, z: number, reach: number, builds = 1) {
@@ -77,7 +71,7 @@ export class FarCity {
   }
 
   private buildWild(cx: number, cz: number) {
-    const terrain = buildTerrainMesh(cx, cz, COARSE_N);
+    const terrain = buildTerrainMesh(terrainNet(cx, cz, COARSE_N));
     terrain.visible = false; this.group.add(terrain);
     this.tiles.set(cx + ',' + cz, { cx, cz, terrain, parts: [] });
   }

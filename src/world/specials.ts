@@ -6,7 +6,7 @@ import { filterProps } from './propFilter';
  * (`scripts/blender/sonderbau.py`, gezeichnet in `world/specialScene.ts`). Ursprung in der Mitte des Hauptbaus auf dem Gehweg,
  * Vorderseite bei `ry` = 0 nach +z; `mirror` spiegelt links und rechts (Läden mit `side`, deren Tür nicht in der Mitte liegt).
  */
-export interface Special { model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Neigung um die eigene x-Achse (Hang, Gefälle) */ tilt?: number; /** Seitenneigung um die eigene z-Achse */ roll?: number; /** Drehung um die eigene z-Achse in rad/s (Windrad) */ spin?: number; /** Wandfarbe */ color: number }
+export interface Special { /** Reicht über mehrere Chunks (`sharedSpecial`) */ many?: boolean; model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Neigung um die eigene x-Achse (Hang, Gefälle) */ tilt?: number; /** Seitenneigung um die eigene z-Achse */ roll?: number; /** Drehung um die eigene z-Achse in rad/s (Windrad) */ spin?: number; /** Wandfarbe */ color: number }
 /** Teile mit Verweis auf ihr Sondergebäude verschwinden, solange dessen Modell steht. */
 export interface Owned { sp?: Special }
 /** Anteil der Sichtweite: Kleinbauten kürzer, weithin sichtbare Flughafengebäude viel weiter. */
@@ -25,10 +25,19 @@ export function special(data: ChunkData, s: Special, build: () => void): Special
 const shared = new Map<string, Special>();
 /** Wie `special` für Bauten, die über mehrere Chunks reichen: Alle Chunks verweisen auf dasselbe Haus, einer ohne Teile davon lässt es weg. */
 export function sharedSpecial(data: ChunkData, s: Special, build: () => void) {
-  const id = `${s.model}|${s.x}|${s.z}`, one = shared.get(id) ?? s, size = () => LISTS.reduce((n, k) => n + data[k].length, 0), n = size();
+  const id = `${s.model}|${s.x}|${s.z}`, one = shared.get(id) ?? { ...s, many: true }, size = () => LISTS.reduce((n, k) => n + data[k].length, 0), n = size();
   shared.set(id, one);
   special(data, one, build);
   if (size() === n) data.specials.pop();
+}
+
+/** Chunk aus dem Hintergrund (`chunkFeed.ts`): Beim Übertragen entstehen Kopien, Bauten über mehrere Chunks zeigen danach wieder auf dasselbe Haus. */
+export function adoptSpecials(data: ChunkData) {
+  const swap = new Map<Special, Special>();
+  for (const s of data.specials) if (s.many) { const id = `${s.model}|${s.x}|${s.z}`, one = shared.get(id) ?? s; shared.set(id, one); if (one !== s) swap.set(s, one); }
+  if (!swap.size) return;
+  data.specials = data.specials.map((s) => swap.get(s) ?? s);
+  for (const k of LISTS) for (const o of data[k] as Owned[]) if (o.sp) o.sp = swap.get(o.sp) ?? o.sp;
 }
 
 /** Drehung und Spiegelung für Häuser, deren Straßenseite in x liegt (`side` +1 Osten, -1 Westen). */

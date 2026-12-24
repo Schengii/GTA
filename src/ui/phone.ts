@@ -60,7 +60,7 @@ const CSS = `
 #phone .ph-disc{display:flex;align-items:center;gap:14px}#phone .ph-disc span{width:54px;height:54px;border-radius:50%;flex:none;background:repeating-radial-gradient(#23272d 0 2px,#101215 3px 4px);box-shadow:inset 0 0 0 17px #0000,inset 0 0 0 27px #0000;position:relative}
 #phone .ph-disc span::after{content:"";position:absolute;inset:18px;border-radius:50%;background:conic-gradient(#ff5d8f,#ffb14a,#ff5d8f)}#phone .ph-disc.on span{animation:ph-spin 2.4s linear infinite}@keyframes ph-spin{to{transform:rotate(1turn)}}
 #ph-note{position:fixed;right:24px;bottom:28px;width:270px;box-sizing:border-box;display:flex;gap:10px;align-items:center;padding:10px 13px;border-radius:17px;background:#161b22ee;box-shadow:0 6px 22px #0009;color:#fff;font:500 13px "Segoe UI",system-ui,sans-serif;line-height:1.3;z-index:19;pointer-events:none;opacity:0;transform:translateY(24px);transition:opacity .25s,transform .25s}
-#ph-note.on{opacity:1;transform:none}#ph-note b{display:block;font-size:12px}#ph-note .ph-ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;background:linear-gradient(#5fe07a,#22a843)}#ph-note svg{width:62%;height:62%;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round}
+#ph-note.on{opacity:1;transform:none}#ph-note.warm{display:flex !important;opacity:.01;transform:none}#ph-note b{display:block;font-size:12px}#ph-note .ph-ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;background:linear-gradient(#5fe07a,#22a843)}#ph-note svg{width:62%;height:62%;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round}
 #ph-note p{margin:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#ph-note.car{bottom:190px}
 .in-map #ph-note,.in-menu #ph-note,.frozen #ph-note,.phone-open #ph-note{display:none}
 /* Niedrige Fenster: über die volle Höhe links neben der Anzeige, Listen in zwei Spalten */
@@ -125,8 +125,9 @@ export function createPhoneView(menu: PhoneMenu, look: PhoneLook) {
   const el = document.createElement('div'), note = document.createElement('div'), finder = document.createElement('canvas');
   el.id = 'phone'; note.id = 'ph-note';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Handy');
-  note.setAttribute('role', 'status');
+  const fill = (from: string, text: string) => { note.innerHTML = `<span class="ph-ico"><svg viewBox="0 0 24 24"><path d="${ICONS.sms[0]}"/></svg></span><div><b>${esc(from)}</b><p>${esc(text)}</p></div>`; };
   document.body.append(el, note);
+  note.setAttribute('role', 'status');
   let shown = '', page = '', noteT = 0, camera = false;
 
   function render() {
@@ -160,9 +161,11 @@ export function createPhoneView(menu: PhoneMenu, look: PhoneLook) {
     render,
     /** Zeichenfläche für das Sucherbild, solange die Kamera offen ist. */
     get finder() { return camera ? finder : null; },
+    /** Einblendung einmal fast unsichtbar über das laufende Spiel legen (hinter Startbild oder Menü hilft es nicht): Die erste Nachricht hielt die Fahrt sonst zweimal 60 ms an. */
+    warm() { fill('Handy', 'Nachricht'); note.className = 'warm'; note.setAttribute('aria-hidden', 'true'); setTimeout(() => { note.classList.remove('warm'); note.removeAttribute('aria-hidden'); }, 600); },
     /** Einblendung einer neuen Nachricht, wenn das Handy zu ist. */
     notify(m: PhoneMessage, inCar: boolean) {
-      note.innerHTML = `<span class="ph-ico"><svg viewBox="0 0 24 24"><path d="${ICONS.sms[0]}"/></svg></span><div><b>${esc(m.from)}</b><p>${esc(m.text)}</p></div>`;
+      fill(m.from, m.text);
       note.className = inCar ? 'on car' : 'on'; noteT = 6;
     },
     tick(dt: number) { if (noteT > 0 && (noteT -= dt) <= 0) note.classList.remove('on'); },

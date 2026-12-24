@@ -160,7 +160,7 @@ const PHONE_POSE = {
   read: { arm: [-0.45, -0.477, -0.146, -1.584], fingers: -0.75, at: [0.016, -0.038, 0.046], rot: [1.962, -0.803, -1.009] },
 } as const;
 /** Mobiltelefon in der rechten Hand; Geometrie und Material teilen sich alle. */
-let handsetGeo: THREE.BufferGeometry | null = null, handsetMat: THREE.MeshStandardMaterial | null = null;
+let handsetGeo: THREE.BufferGeometry | null = null, handsetMat: THREE.MeshLambertMaterial | null = null;
 function handset(): THREE.Mesh {
   return ownRandom(() => {
     if (!handsetGeo) {
@@ -170,7 +170,7 @@ function handset(): THREE.Mesh {
         return g;
       });
       handsetGeo = mergeGeometries(parts)!;
-      handsetMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1 });
+      handsetMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     }
     return new THREE.Mesh(handsetGeo, handsetMat!);
   });

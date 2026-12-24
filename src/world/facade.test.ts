@@ -16,6 +16,11 @@ const box = new Map((Object.keys(REACH_OF) as FacadeModel[]).map((m) => { const 
 const at = (p: Part, u: number, o: number) => ({ x: p.x + u * Math.cos(p.ry) + o * Math.sin(p.ry), z: p.z - u * Math.sin(p.ry) + o * Math.cos(p.ry) });
 const show = (p: Part) => `${p.m} ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
 
+it('Portionen ergeben zusammen dieselben Wände wie der Chunk am Stück', () => {
+  const src = { ...chunks[0], boxes: chunks[0].buildings, posters: chunks[0].labels.filter((l) => l.style === 'poster') }, key = (w: ReturnType<typeof facadeWalls>[number]) => JSON.stringify(w);
+  expect([0, 1, 2, 3, 4, 5].flatMap((k) => facadeWalls(src, k, 6)).map(key).sort()).toEqual(facadeWalls(src).map(key).sort());
+});
+
 describe('Fassadenteile aus Blender', () => {
   it('rechnen mit denselben Zahlen wie der Wand-Shader', () => {
     const mat = patchBuildingMaterial(new THREE.MeshLambertMaterial()), sh = { ...THREE.ShaderLib.lambert, uniforms: { ...THREE.ShaderLib.lambert.uniforms } };

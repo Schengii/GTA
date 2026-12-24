@@ -36,7 +36,7 @@ export function createPhoneKit(deps: KitDeps) {
     call: () => (callT > 0 ? `Leitstelle · 0:0${Math.min(9, Math.floor(CALL_TIME - callT))}` : ''),
   });
   const news = createNews(inbox, { playSeconds: () => deps.progress.playSeconds, jobWait: env.jobWait!, goals: env.goals!, achievements: env.achievements!, cars: env.cars!, weather: env.weather!, earned: deps.earned });
-  let live = false;
+  let live = false, warmed = false;
   inbox.onNew = (m) => { if (!live || muted || menu.open) return; view.notify(m, !!deps.driving()); deps.ding(); };
 
   return {
@@ -44,6 +44,7 @@ export function createPhoneKit(deps: KitDeps) {
     close() { menu.hide(); view.render(); },
     /** Je Bild; `ok`: Spiel läuft und das Handy ist erlaubt. */
     tick(dt: number, ok: boolean) {
+      if (ok && !warmed) { warmed = true; view.warm(); }
       live = ok;
       if (menu.open && (!ok || deps.indoors())) this.close();
       if (ok) news.update(dt);

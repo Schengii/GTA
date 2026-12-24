@@ -1,4 +1,4 @@
-import { special, type Owned, type Special, dropClearedSpecials } from './specials';
+import { adoptSpecials, special, type Owned, type Special, dropClearedSpecials } from './specials';
 import { markLot, turnLot } from './turnLot';
 import { addCrown } from './crowns';
 import { carveRail, clearRailTrees, railGround } from './rail';
@@ -21,6 +21,7 @@ import { TRAM_MASTS, TRAM_MAST_SIDE, TRAM_STOP_SPOTS, inTramCorridor, tramBeside
 import { districtAt, streetName, type District } from './names';
 import type { Label } from '../render/labels';
 import { isCityChunk, roadDistance, terrainSurface } from './terrain';
+import type { TerrainNet } from './terrainNet';
 import { RAMP_H, rampAt } from './ramps';
 import { overpassAxis, overpassHeight, overpassCenter } from './overpass';
 import { clearRamps, rampPush, wedgePush } from './rampSolid';
@@ -104,6 +105,10 @@ export interface ChunkData {
   lit?: { x: number; y: number; z: number; w: number; d: number }[];
   /** Bushaltestellen: Haltepunkt der Busmitte auf der rechten Spur und Fahrtrichtung. */
   busStops: { x: number; z: number; dx: number; dz: number }[];
+  /** Parkhäuser mit befahrbaren Ebenen (`groundHeight`). */
+  decks?: Deck[];
+  /** Fertiges Geländenetz (nur Wildnis, nur aus dem Hintergrund). */
+  net?: TerrainNet;
   /** Runde Hindernisse (Laternen, Ampelmasten, Baumstämme, Hydranten, Mülleimer, Haltestellenpfosten): Kreis r, Höhe h über dem Gehweg. */
   colliders: Collider[];
   /** Grundstücke mit eigener Ausstattung (`world/lotScene.ts`). */
@@ -194,6 +199,16 @@ export const DECK_RISE = 3.0, DECK_AISLE = 2.9, DECK_CAP = 4, DECK_LEVELS = 2;
 /** Anteil der Rampe (0 = Einfahrt, 1 = Dach), in dem die Wand zu Ebene 1 offen ist. */
 export const DECK_GAP: [number, number] = [0.33, 0.67];
 const decks = new Map<string, Deck[]>();
+function addDeck(d: Deck) {
+  const k = `${Math.floor(d.cx / CHUNK_SIZE)},${Math.floor(d.cz / CHUNK_SIZE)}`, l = decks.get(k) ?? [];
+  if (!l.some((o) => o.cx === d.cx && o.cz === d.cz)) decks.set(k, [...l, d]);
+}
+/** Übernimmt einen Chunk aus dem Hintergrund (`chunkFeed.ts`): Was `generateChunk` neben den Daten einträgt, fehlt dem Hauptprogramm sonst. */
+export function adoptChunk(d: ChunkData): ChunkData {
+  for (const o of d.decks ?? []) addDeck(o);
+  adoptSpecials(d);
+  return d;
+}
 
 function deckHeights(d: Deck, x: number, z: number): number[] {
   const u = x - d.cx, w = z - d.cz;
@@ -611,8 +626,7 @@ function addParkingLot(data: ChunkData, cx: number, cz: number, size: number, i:
   }
   if (covered) { // Parkhaus: zwei Ebenen auf Pfeilern. Den sichtbaren Bau zeichnet `world/deckDetail.ts`; hier stehen Höhen, Hindernisse, Licht und Schilder
     const roofY = H + DECK_RISE - 0.4, A = DECK_AISLE, strip = half - A, top = H + DECK_LEVELS * DECK_RISE;
-    const dk = decks.get(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`) ?? [];
-    dk.push({ cx, cz, half, top }); decks.set(`${Math.floor(cx / CHUNK_SIZE)},${Math.floor(cz / CHUNK_SIZE)}`, dk.filter((d, k) => dk.findIndex((o) => o.cx === d.cx && o.cz === d.cz) === k));
+    (data.decks ??= []).push({ cx, cz, half, top }); addDeck({ cx, cz, half, top });
     const wall = (x: number, z: number, w: number, d: number, wy: number) => {
       const n = Math.max(1, Math.round(Math.max(w, d) / 1.6));
       for (let k = 0; k < n; k++) { // Kollision als Kreisreihe

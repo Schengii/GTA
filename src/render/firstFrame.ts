@@ -9,7 +9,7 @@ import type { WebGLRenderer } from 'three';
 /** Anteil des Balkens, den die Übersetzung füllt (davor läuft er per CSS bis zu diesem Punkt, siehe `@keyframes boot`). */
 const FROM = 0.55;
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
-type Program = { isReady?: () => boolean };
+type Program = { isReady?: () => boolean; getUniforms?: () => unknown; getAttributes?: () => unknown };
 
 /** Wartet, bis der Treiber alle angelegten Programme übersetzt hat (höchstens `limit` ms), und meldet den Fortschritt 0..1. */
 export async function programsReady(programs: () => readonly Program[], report: (k: number) => void, limit = 30000, step = 40) {
@@ -20,6 +20,8 @@ export async function programsReady(programs: () => readonly Program[], report: 
     await wait(step);
   }
 }
+/** Fragt je Programm einmal Uniforms und Attribute ab. Three.js täte das erst bei der ersten Benutzung und wartet dabei auf die Grafikkarte (unterwegs bis 200 ms). */
+export const touchPrograms = (programs: readonly Program[]) => { for (const p of programs) if (p.isReady?.() !== false) { p.getUniforms?.(); p.getAttributes?.(); } };
 export const programsOf = (r: WebGLRenderer) => () => (r.info.programs ?? []) as unknown as readonly Program[];
 
 /** Wartet auf alle (auch gescheiterte) Startteile, aber nicht länger als `limit` ms: Eine langsame Leitung soll das erste Bild nicht aufhalten. */

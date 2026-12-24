@@ -6,13 +6,15 @@ import { nightUniform, powerUniform } from '../render/daynight';
 import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
-import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import type { ChunkFeed } from './chunkFeed';
+import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, adoptChunk, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
-import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
+import { isCityChunk } from './terrain';
+import { terrainNet, type TerrainNet } from './terrainNet';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
 
@@ -236,41 +238,33 @@ export const nearReach = (size: number) => 8 + 9 * size;
 const cylReach = (size: number) => 10 + 30 * size;
 /** Quader bis zu dieser Höhe (m), die auf Fahrbahn oder Gehweg liegen, zeichnen nur ihre Oberseite. */
 const FLAT_H = 0.03;
+/** So viele Bilder hintereinander darf das Vereinen warten, während Chunks dazukommen. */
+const SETTLE = 4;
+const WHITE = new Float32Array([1, 1, 1]);
+/** Schreibt in einen vereinten Puffer und merkt sich, was sich geändert hat: Nur dieses Stück geht zur Grafikkarte (meist ein Siebtel, oft gar nichts). */
+class Dirty {
+  private lo = Infinity; private hi = 0;
+  constructor(private to: Float32Array) {}
+  put(from: Float32Array, at: number, n: number, o: number) {
+    const to = this.to;
+    for (let k = 0; k < n; k++) if (to[o + k] !== from[at + k]) { to[o + k] = from[at + k]; if (o + k < this.lo) this.lo = o + k; if (o + k >= this.hi) this.hi = o + k + 1; }
+  }
+  send(a: THREE.InstancedBufferAttribute) {
+    if (this.hi <= this.lo) return;
+    a.addUpdateRange(this.lo, this.hi - this.lo); a.needsUpdate = true;
+  }
+}
 /** Rasterweite (m), in der die Spielerposition die Baumauswahl neu anstößt. */
 const TREE_LOD_STEP = 12;
 
-/** Geländenetz eines Wildnis-Chunks: Höhen und Normalen aus der Höhenfunktion (nahtlos zu Nachbarn), Vertexfarben nach Gebiet. */
-export function buildTerrainMesh(cx: number, cz: number, N = TERRAIN_N): THREE.Mesh {
-  const step = CHUNK_SIZE / N, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-  const W = N + 3; // Höhenraster mit je einem Rand für Normalen
-  const hs = new Float32Array(W * W);
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) hs[j * W + i] = terrainHeightExact(x0 + (i - 1) * step, z0 + (j - 1) * step);
-  const H = (i: number, j: number) => hs[(j + 1) * W + (i + 1)];
-  const V = (N + 1) * (N + 1);
-  const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), colr = new Float32Array(V * 3), road = new Float32Array(V).fill(1);
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-    const k = j * (N + 1) + i, x = x0 + i * step, z = z0 + j * step, h = H(i, j);
-    const dx = (H(i + 1, j) - H(i - 1, j)) / (2 * step), dz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
-    const inv = 1 / Math.hypot(dx, 1, dz);
-    pos.set([x, h, z], k * 3); nor.set([-dx * inv, inv, -dz * inv], k * 3);
-    colr.set(terrainColor(x, z, h, Math.hypot(dx, dz)), k * 3);
-    // Keine Asphaltfarbe auf dem Berg über dem Tunnel und unter Brücken
-    const bz = bridgeNear(z, 8);
-    if ((Math.abs(x - TUNNEL_X) < 40 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF - 6) || (bz && Math.abs(x - bz.xc) < BRIDGE_HALF + 4)) road[k] = 0;
-  }
-  const idx = new Uint32Array(N * N * 6);
-  let t = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (tunnelGapCell(x0 + i * step, z0 + j * step)) continue; // Portal: keine schräge Fläche quer durch die Röhre
-    const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
-    idx.set([a, c, b, b, c, d], t); t += 6;
-  }
+/** Geländenetz eines Wildnis-Chunks (`terrainNet.ts`); `n` kommt für nahe Chunks fertig aus dem Hintergrund. */
+export function buildTerrainMesh(n: TerrainNet): THREE.Mesh {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
-  g.setIndex(new THREE.BufferAttribute(t < idx.length ? idx.slice(0, t) : idx, 1));
+  g.setAttribute('position', new THREE.BufferAttribute(n.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(n.nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(n.color, 3));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(n.road, 1));
+  g.setIndex(new THREE.BufferAttribute(n.idx, 1));
   g.computeBoundingSphere(); g.computeBoundingBox();
   const m = new THREE.Mesh(g, terrainMat);
   m.receiveShadow = true;
@@ -316,7 +310,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const group = new THREE.Group();
   const extras: THREE.Mesh[] = [];
   if (data.kind === 'wild') {
-    const tm = buildTerrainMesh(data.cx, data.cz);
+    const tm = buildTerrainMesh(data.net ?? terrainNet(data.cx, data.cz));
     extras.push(tm); group.add(tm);
   } else { // Asphalt unter der Stadt
     const gm = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE), asphaltMat);
@@ -714,6 +708,9 @@ export interface Smashed {
   whole?: THREE.Group;
 }
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
+/** Näher als das (m) wird nicht auf den Hintergrund gewartet: Der Spieler stünde sonst im Leeren. */
+const FEED_GAP = 60;
+
 export class ChunkManager {
   private chunks = new Map<string, LoadedChunk>();
   /** Raster (16 m) über alle geladenen Kreishindernisse: Abfragen prüfen nur Zellen in der Nähe statt tausender Kreise. */
@@ -944,7 +941,7 @@ export class ChunkManager {
     c.meshes.forEach((m) => { m.dispose(); if (m.geometry.getAttribute('aRect')) m.geometry.dispose(); });
     this.gridRemove(c.colliders);
     this.chunks.delete(key);
-    this.mergedDirty = true;
+    if (this.visibleKeys.has(key)) this.mergedDirty = true;
   }
   /** Wirft den Chunk an dieser Stelle weg; der nächste update() baut ihn neu (z. B. nach einer Aufstockung). */
   reloadChunkAt(x: number, z: number) { this.dropChunk(Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE)); }
@@ -965,9 +962,13 @@ export class ChunkManager {
   cull(camera: THREE.Camera) {
     camera.updateMatrixWorld();
     (this.view ??= new THREE.Frustum()).setFromProjectionMatrix(this.viewMtx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (this.settling) return;
     this.updateVisible(this.lastX, this.lastZ);
     if (this.mergedDirty) this.rebuildMerged();
   }
+  /** In diesem Bild kam ein Chunk dazu: Das Vereinen wartet, höchstens `SETTLE` Bilder. */
+  private settling = false;
+  private settled = 0;
   /** Bis zu dieser Entfernung zeichnen Bäume die volle Form (Grafikstufe, Standard `TREE_LOD_REACH`). Ändern setzt `mergedDirty`. */
   get treeReach() { return this.treeReachM; }
   set treeReach(m: number) { if (m !== this.treeReachM) { this.treeReachM = m; this.mergedDirty = true; } }
@@ -1110,33 +1111,46 @@ export class ChunkManager {
       const colArr = colored ? (mesh.instanceColor ?? (mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.userData.cap * 3).fill(1), 3))).array as Float32Array : null;
       const rect = label ? (mesh.geometry.getAttribute('aRect') as THREE.InstancedBufferAttribute) : null;
       let o = 0;
+      const dm = new Dirty(mat), dc = colArr && new Dirty(colArr), dr = rect && new Dirty(rect.array as Float32Array);
       for (const m of list) {
-        const idx = picks.get(m);
-        if (idx) {
-          const src = m.instanceMatrix.array as Float32Array, sc = m.instanceColor?.array as Float32Array | undefined;
-          for (const i of idx) {
-            mat.set(src.subarray(i * 16, i * 16 + 16), o * 16);
-            if (colArr) { if (sc) colArr.set(sc.subarray(i * 3, i * 3 + 3), o * 3); else colArr.fill(1, o * 3, o * 3 + 3); }
-            o++;
-          }
-          continue;
+        const idx = picks.get(m), n = idx?.length ?? m.count, src = m.instanceMatrix.array as Float32Array, sc = m.instanceColor?.array as Float32Array | undefined;
+        if (idx) for (let k = 0; k < n; k++) { dm.put(src, idx[k] * 16, 16, (o + k) * 16); if (dc) dc.put(sc ?? WHITE, sc ? idx[k] * 3 : 0, 3, (o + k) * 3); }
+        else {
+          dm.put(src, 0, n * 16, o * 16);
+          if (dc) { if (sc) dc.put(sc, 0, n * 3, o * 3); else for (let k = 0; k < n; k++) dc.put(WHITE, 0, 3, (o + k) * 3); }
+          if (dr) dr.put(m.geometry.getAttribute('aRect').array as Float32Array, 0, n * 4, o * 4);
         }
-        mat.set((m.instanceMatrix.array as Float32Array).subarray(0, m.count * 16), o * 16);
-        if (colArr) {
-          if (m.instanceColor) colArr.set((m.instanceColor.array as Float32Array).subarray(0, m.count * 3), o * 3);
-          else colArr.fill(1, o * 3, (o + m.count) * 3);
-        }
-        if (rect) rect.array.set((m.geometry.getAttribute('aRect').array as Float32Array).subarray(0, m.count * 4), o * 4);
-        o += m.count;
+        o += n;
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      if (rect) rect.needsUpdate = true;
+      dm.send(mesh.instanceMatrix);
+      if (dc) dc.send(mesh.instanceColor!);
+      if (dr) dr.send(rect!);
     }
   }
 
   /** Erzeugte, noch nicht gebaute Daten des nächsten Chunks (im laufenden Spiel zwei Bilder je Chunk: erst Daten, dann Meshes). */
   private drafted: ChunkData | null = null;
+
+  /** Chunks aus dem Hintergrund (`chunkFeed.ts`); fehlt im Startaufbau und in Browsertests mit `?manual`, dann rechnet der Manager selbst. */
+  feed: ChunkFeed | null = null;
+  /** Höchstens einen fertigen Chunk aufstellen, die nächsten bestellen. False: selbst rechnen (kein Worker, oder der Spieler steht gleich darauf). */
+  private placeFromFeed(todo: readonly [number, number][], px: number, pz: number): boolean {
+    if (!this.feed || !todo.length) return false;
+    for (const [cx, cz] of todo.slice(0, 3)) {
+      const d = this.feed.take('all', cx, cz);
+      if (d) { this.place(adoptChunk(d)); return true; }
+      if (d === undefined || Math.hypot(Math.max(cx * CHUNK_SIZE - px, 0, px - (cx + 1) * CHUNK_SIZE), Math.max(cz * CHUNK_SIZE - pz, 0, pz - (cz + 1) * CHUNK_SIZE)) < FEED_GAP) return false;
+    }
+    return true;
+  }
+  private place(d: ChunkData) {
+    const c = buildChunk(d);
+    c.ox = d.cx * CHUNK_SIZE; c.oz = d.cz * CHUNK_SIZE;
+    this.gridAdd(c.colliders);
+    this.colorLenses(c);
+    this.scene.add(c.group);
+    this.chunks.set(d.cx + ',' + d.cz, c); // vereint wird erst, wenn er in Sicht ist (`updateVisible`)
+  }
 
   update(px: number, pz: number, maxBuildsPerFrame = 1) {
     const ccx = Math.floor(px / CHUNK_SIZE);
@@ -1155,18 +1169,17 @@ export class ChunkManager {
     }
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);
     todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
-    todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
+    const before = this.chunks.size;
+    if (maxBuildsPerFrame > 1 || !this.placeFromFeed(todo, px, pz)) todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const ready = this.drafted?.cx === cx && this.drafted.cz === cz ? this.drafted : null;
       if (!ready && maxBuildsPerFrame === 1) { this.drafted = generateChunk(cx, cz); return; }
       this.drafted = null;
-      const c = buildChunk(ready ?? generateChunk(cx, cz));
-      c.ox = cx * CHUNK_SIZE; c.oz = cz * CHUNK_SIZE;
-      this.gridAdd(c.colliders);
-      this.colorLenses(c);
-      this.scene.add(c.group);
-      this.chunks.set(cx + ',' + cz, c);
-      this.mergedDirty = true;
+      this.place(ready ?? generateChunk(cx, cz));
     });
+    this.lastX = px; this.lastZ = pz;
+    this.settling = maxBuildsPerFrame === 1 && this.chunks.size > before && this.settled++ < SETTLE;
+    if (this.settling) return; // Aufstellen und Vereinen nie im selben Bild; drei neue Chunks kosten so einen Neuaufbau statt dreier
+    this.settled = 0;
     this.updateVisible(px, pz);
     if (this.mergedDirty) this.rebuildMerged();
   }

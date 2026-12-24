@@ -54,7 +54,7 @@ function newBoard(title: string, x: number, z: number, seed: number, group: THRE
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const side = (ry: number, z: number) => new THREE.PlaneGeometry(1.1, 0.69).rotateY(ry).translate(lx, ly, lz + z); // beide Seiten in einem Aufruf
   group.add(new THREE.Mesh(mergeGeometries([side(0, 0.055), side(Math.PI, -0.055)])!, new THREE.MeshBasicMaterial({ map: tex })));
-  boards.push({ tex, ctx: canvas.getContext('2d')!, x, z, seed, last: '', title, stop });
+  boards.push({ tex, ctx: canvas.getContext('2d', { willReadFrequently: true })!, x, z, seed, last: '', title, stop });
 }
 
 /** Abfahrtstext: Einfahrt/Jetzt, darunter Sekunden, sonst Minuten (echte Zeit, wie bei der Straßenbahn: ein Spieltag dauert nur 10 Minuten). */
@@ -277,7 +277,7 @@ class ZobBoard {
   private last = '';
   constructor() {
     const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 355;
-    this.ctx = canvas.getContext('2d')!;
+    this.ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     this.tex = new THREE.CanvasTexture(canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
     const face = new THREE.MeshBasicMaterial({ map: this.tex }), back = new THREE.MeshLambertMaterial({ color: 0x1b1f24 });
     const { w, h } = ZOB_BOARD;

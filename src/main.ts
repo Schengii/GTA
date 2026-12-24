@@ -2,9 +2,10 @@ import { manualTime, noRender } from './devFlags';
 import { frameSteps } from './timestep';
 import { createFaultGuard, isOwnError, retryLoad, type FaultView } from './faultGuard';
 import { createFuel } from './gameplay/fuel';
-import { createHud, dialTop } from './ui/hud';
+import { createHud, createLine, dialTop, wayBeats } from './ui/hud';
 import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
+import { ChunkFeed } from './world/chunkFeed';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -78,7 +79,7 @@ import { createSpray } from './render/spray';
 import { ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
 import { skipHidden, splitShadowMaterials, warmDepth } from './render/drawCost';
-import { createBoot, programsOf, programsReady, settled } from './render/firstFrame';
+import { createBoot, programsOf, programsReady, settled, touchPrograms } from './render/firstFrame';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
@@ -508,6 +509,8 @@ function updateSandstorm(dt: number) {
 }
 /** Ferne Stadt für den Blick aus der Luft (world/farCity.ts, beim ersten Aufstieg nachgeladen). */
 let farCity = null as import('./world/farCity').FarCity | null, farCityLoading = false;
+/** Stadtteile aus dem Hintergrund (`world/chunkFeed.ts`), ab dem ersten Bild. Mit `?manual` rechnet das Hauptprogramm selbst, damit Tests Schritt für Schritt gleich ablaufen. */
+let chunkFeed: ChunkFeed | null = null;
 /** Blick aus der Höhe 0..1 und die daraus folgende Sichtweite als Faktor. */
 let viewLift = 0, viewDist = 1;
 /** Je Bild mit der endgültigen Kameralage: Fernebene, Himmel und Fernstadt der Höhe anpassen. */
@@ -521,7 +524,7 @@ function updateAirView(builds = 1) {
   }
   if (viewLift > 0 && !farCity && !farCityLoading) {
     farCityLoading = true;
-    void retryLoad(() => import('./world/farCity')).then((m) => { farCity = new m.FarCity(scene, (key) => city.has(key)); }).catch(() => { farCityLoading = false; });
+    void retryLoad(() => import('./world/farCity')).then((m) => { farCity = new m.FarCity(scene, (key) => city.has(key), m.feedSource(chunkFeed ??= new ChunkFeed())); }).catch(() => { farCityLoading = false; });
   }
   farCity?.update(camera.position.x, camera.position.z, viewLift > 0 ? fog.far : 0, builds);
 }
@@ -833,8 +836,10 @@ let bannerT = 0;
 // HUD
 const hud = createHud((id) => document.getElementById(id)!);
 const bannerEl = document.getElementById('banner')!;
-const missionEl = document.getElementById('mission')!;
-const storyEl = document.getElementById('story')!;
+const goalBox = [document.getElementById('mission')!, document.getElementById('story')!];
+const missionEl = createLine(goalBox[0]), storyEl = createLine(goalBox[1]);
+/** Entfernung und Richtung zur Kartenmarkierung; leer ohne Markierung. */
+let wayLine = '';
 const dialogEl = document.getElementById('dialog')!;
 const shopEl = document.getElementById('shop')!;
 const dialogWho = document.getElementById('dialogWho')!;
@@ -2537,7 +2542,7 @@ function updatePolice(dt: number, px: number, pz: number) {
 /** Anzeige: Sterne, Minikarte, Geld, Leben, Level. */
 function updateHud(dt: number, px: number, pz: number) {
   weaponMenu.update();
-  storyEl.style.display = missionEl.style.display = interior ? 'none' : '';
+  for (const el of goalBox) el.style.display = interior ? 'none' : '';
   minimap.visible = !interior;
   if (!interior) {
     if (waypoint && Math.hypot(waypoint.x - px, waypoint.z - pz) < 18) { waypoint = null; banner('ZIEL ERREICHT'); }
@@ -2546,10 +2551,8 @@ function updateHud(dt: number, px: number, pz: number) {
       minimapElapsed %= 1 / 15;
       const dots = [...(kit?.minimapDots(mapSource(250), px, pz) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
       const route = shownRoute = navRoute(dt, px, pz);
-      if (waypoint && route?.length && routeDirection && missions.phase !== 'active' && !taxiJob.target) {
-        const meters = route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0);
-        missionEl.textContent = `Markierung · ${Math.round(meters)} m · ${routeDirection(route)}`;
-      }
+      wayLine = waypoint && route?.length && routeDirection
+        ? `Markierung · ${Math.round(route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0))} m · ${routeDirection(route)}` : '';
       minimap.draw({ px, pz, yaw, dots, targets: withWaypoint(), route, zone: police.searching && police.lastSeen ? { x: police.lastSeen.x, z: police.lastSeen.z, r: 90 } : null });
     }
   } else minimapElapsed = 1 / 15;
@@ -2576,6 +2579,8 @@ function updateGameplay(dt: number) {
   dutyRun.update(dt, px, pz);
   updateBusiness(dt);
   updateHud(dt, px, pz);
+  if (wayLine && wayBeats(missionEl.textContent)) missionEl.textContent = wayLine;
+  missionEl.show(); storyEl.show();
 }
 
 const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
@@ -3293,10 +3298,15 @@ async function firstFrame() {
     void warmShaders(scene); void warmShaders(sample.group, scene);
     warmDepth(renderer, scene, camera); postFx?.warm();
     await programsReady(programsOf(renderer), boot.report);
+    touchPrograms(programsOf(renderer)());
   } catch (e) { console.warn('Shader-Vorbereitung:', e); } finally { sample.dispose(); }
   drawing = true;
   requestAnimationFrame(() => requestAnimationFrame(boot.done));
-  void Promise.allSettled(parts).then(() => warmShaders(scene)); // was erst danach ankam
+  if (!manualTime) {
+    city.feed = traffic.busService.feed = chunkFeed ??= new ChunkFeed();
+    void import('./render/prebuild').then((m) => m.inIdle(m.prebuild(), () => (state === 'playing' ? 7 : 2)), () => { /* dann eben beim ersten Auftauchen */ });
+  }
+  void Promise.allSettled(parts).then(() => warmShaders(scene)).then(() => touchPrograms(programsOf(renderer)())); // was erst danach ankam
 }
 if (!noRender) void firstFrame();
 renderer.setAnimationLoop(tick);

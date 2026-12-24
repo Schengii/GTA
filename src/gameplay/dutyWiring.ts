@@ -28,7 +28,7 @@ export interface DutyEnv {
   /** Markierung des Einsatzorts (Kopie des Taxi-Markers, Kind 1 dreht sich). */
   marker: THREE.Object3D;
   mapTargets: MapDot[];
-  missionEl: HTMLElement;
+  missionEl: { textContent: string | null };
   driving: () => Vehicle | null;
   /** Ob gerade nichts anderes läuft (Innenraum, Story, Mission). */
   blocked: () => boolean;
