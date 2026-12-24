@@ -147,4 +147,16 @@ export class HotGoods {
     const w = this.worth; this.clear(); return w;
   }
   clear() { this.worth = 0; this.t = 0; }
+  toJSON(): GoodsSave | undefined { return this.worth ? { worth: this.worth, x: Math.round(this.x), z: Math.round(this.z) } : undefined; }
+}
+
+/** Beute, die der Hehler noch nicht bezahlt hat, und ausgeräumte Gebäude (Tür → Spielzeit) im Spielstand. */
+export interface GoodsSave { worth: number; x: number; z: number }
+export interface LootSave { goods?: GoodsSave; empty?: [string, number][] }
+const sane = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+/** Gespeicherten Stand prüfen; Unsinn fällt einzeln heraus. */
+export function parseLoot(raw: unknown): LootSave {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, g = (o.goods && typeof o.goods === 'object' ? o.goods : {}) as Record<string, unknown>;
+  const empty = (Array.isArray(o.empty) ? o.empty : []).filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && /^-?\d+,-?\d+$/.test(e[0]) && sane(e[1], 0, 1e10)).slice(-40);
+  return { ...(sane(g.worth, 1, 1e5) && sane(g.x, -1e6, 1e6) && sane(g.z, -1e6, 1e6) ? { goods: { worth: Math.floor(g.worth), x: g.x, z: g.z } } : {}), ...(empty.length ? { empty } : {}) };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from './blackout';
-import { ARM_TIME, BED, CALL_TIME, HotGoods, LOOT, LockPick, MAX_MISS, PANEL, PINS, RESPONSE, Raid, standPoint, type RaidEvent, type RaidInput, type RaidKind } from './burglary';
+import { ARM_TIME, BED, CALL_TIME, HotGoods, LOOT, LockPick, MAX_MISS, PANEL, PINS, RESPONSE, Raid, parseLoot, standPoint, type RaidEvent, type RaidInput, type RaidKind } from './burglary';
 import { DOOR_Z } from '../world/interiorLayout';
 import { doorAccess, nightClosed } from './doorAccess';
 
@@ -67,5 +67,13 @@ describe('Einbruch bei Nacht', () => {
     const go = (stars: number, x: number, sec: number) => { let s = 0; for (let t = 0; t < sec; t += 0.1) s += g.update(0.1, stars, x, 0); return s; };
     expect(go(0, 20, 20)).toBe(0); expect(go(2, 300, 20)).toBe(0); expect(go(0, 300, 6)).toBe(900); expect(go(0, 300, 20)).toBe(0);
     expect(DOOR_Z).toBeGreaterThan(PANEL.z);
+  });
+
+  it('unbezahlte Beute und ausgeräumte Gebäude überstehen den Spielstand, Unsinn fällt heraus', () => {
+    const g = new HotGoods(); expect(g.toJSON()).toBeUndefined();
+    g.add(740, 12.4, -80.6);
+    const back = parseLoot(JSON.parse(JSON.stringify({ goods: g.toJSON(), empty: [['12,-81', 300]] })));
+    expect(back).toEqual({ goods: { worth: 740, x: 12, z: -81 }, empty: [['12,-81', 300]] });
+    for (const bad of [undefined, null, 5, 'x', { goods: { worth: -3, x: 0, z: 0 } }, { goods: { worth: 1e9, x: 0, z: 0 } }, { empty: [['<b>', 3], ['1,2', 'x'], 7] }]) expect(parseLoot(bad)).toEqual({});
   });
 });

@@ -10,7 +10,7 @@ const base = (): GameSnapshot => ({
   progress: { ...emptyProgress(), kills: 5, xp: 400 }, home: emptyHome(), fleet: [{ kind: 'boat', x: 10, z: 20, heading: 1.5 }], canisters: 2,
   heat: 0, lethal: false, jail: 0,
   business: { owned: [{ kind: 'food', x: 10.5, z: -3, till: 250, staff: 1, security: 0, ads: 0 }], earned: 900, defended: 1 },
-  bounty: { target: 'x', reward: 500 }, air: { best: { a: 12 } }, gear: { nvg: true, charges: 2 }, // Kopfgeld, Flugrekorde und Ausrüstung müssen den Rundlauf überstehen
+  bounty: { target: 'x', reward: 500 }, air: { best: { a: 12 } }, gear: { nvg: true, charges: 2 }, loot: { goods: { worth: 740, x: 12, z: -81 }, empty: [['12,-81', 300]] }, // Kopfgeld, Flugrekorde, Ausrüstung und Einbruchsbeute müssen den Rundlauf überstehen
 });
 
 describe('Spielstand-Zustand', () => {
@@ -80,6 +80,14 @@ describe('Spielstand-Zustand', () => {
       const armed = { ...dying(), weapons: { owned: ['pistol', 'smg', 'grenade'], ammo: { pistol: [5, 60], smg: [30, 90], grenade: [0, 4] }, bat: true } };
       expect(settlePendingDeath(armed, pending(true)).weapons).toEqual({ owned: ['pistol'], ammo: { pistol: [12, 0] }, bat: true });
       expect(settlePendingDeath(armed, pending(false)).weapons).toEqual(armed.weapons);
+    });
+
+    it('unbezahlte Beute ist nach Tod oder Festnahme weg, ausgeräumte Häuser bleiben leer, Flugrekorde bleiben', () => {
+      for (const busted of [true, false]) {
+        const d = snapshotToSave(settlePendingDeath(dying(), pending(busted)));
+        expect(JSON.parse(JSON.stringify(d.loot))).toEqual({ empty: [['12,-81', 300]] });
+        expect(d.air).toEqual({ best: { a: 12 } });
+      }
     });
 
     it('Neuladen nach dem Abrechnen ergibt denselben Stand', () => {

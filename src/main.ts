@@ -1250,13 +1250,13 @@ const cineCtl = createCine({
 const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineCtl.update, updateDoors = cineCtl.updateDoors;
 
 /** Einbrüche bei Nacht (gameplay/burglaryWiring.ts, Regeln in burglary.ts), nachgeladen. */
-let burglary: import('./gameplay/burglaryWiring').BurglaryRun | null = null;
+let burglary = null as import('./gameplay/burglaryWiring').BurglaryRun | null, lootSave: unknown;
 const burglaryReady = retryLoad(() => import('./gameplay/burglaryWiring')).then((m) => { burglary = m.createBurglary({
   player: () => player, pressed, keys, hint: hintEl, gunDown, playSeconds: () => progress.playSeconds, stars: () => wanted.stars,
   offense: (pts, o) => { wanted.offense(pts, o); }, report: (x, z) => { police.report(x, z); }, hunt: (x, z, heat) => { wanted.atLeast(heat); police.tip(x, z); },
   parkedCar: (x, z) => (lastDriven && lastDriven !== driving && Math.hypot(lastDriven.x - x, lastDriven.z - z) < 30 ? lastDriven : null), notePlate: (x, z, v) => plates?.reported(x, z, 'witness', v),
   startCine, enter: (k, x, z, p) => enterShop(k, x, z, p), leave: () => leaveShop(), pay: (n) => { stats.earn(n); progress.burglaries++; gainXp(XP.burglary); saveGame(); }, message: (f, t) => phoneKit?.inbox.add(f, t), banner, sfx,
-}); }).catch(() => {});
+}, lootSave); }).catch(() => {});
 let footActions: ReturnType<typeof import('./playKit').createFootActions> | null = null;
 void kitLoad.then((m) => { footActions = m.createFootActions({
   city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
@@ -2875,7 +2875,7 @@ function saveGame(): boolean {
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
-    business: bizRun.save(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave, gear: gear.toJSON(),
+    business: bizRun.save(), bounty: bountyRun ? bountyRun.save() : bountySave, air: airOps ? airOps.record : airSave, gear: gear.toJSON(), loot: burglary ? burglary.save() : lootSave,
   };
   const pending = pendingDeath();
   return writeSave(snapshotToSave(pending ? settlePendingDeath(snap, pending) : snap));
@@ -2905,6 +2905,8 @@ if (loaded) {
   bizRun.load(saved.business);
   bountySave = saved.bounty;
   bountyRun?.load(saved.bounty);
+  lootSave = saved.loot;
+  burglary?.load(saved.loot);
   airSave = saved.air;
   airOps?.load(saved.air);
   if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
@@ -3018,7 +3020,7 @@ const menus = new Menus({
     const price = bailOffer; deathInfo = null; bailOffer = null;
     setState('respawn');
     stats.earn(-price);
-    wanted.clear(); police.clear(); plates?.clear(); burglary?.reset(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.load(undefined); airSave = undefined;
+    wanted.clear(); police.clear(); plates?.clear(); burglary?.reset(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.abort(); // Einsatz vorbei, die Flugrekorde bleiben
     banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
   onRespawn: () => {

@@ -25,6 +25,8 @@ export interface GameSnapshot {
   bounty?: unknown;
   air?: unknown;
   gear?: unknown;
+  /** Einbruchsbeute (`LootSave`), ungeprüft durchgereicht wie das Kopfgeld. */
+  loot?: unknown;
 }
 
 /** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
@@ -42,6 +44,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     ...(s.bounty ? { bounty: s.bounty } : {}),
     ...(s.air ? { air: s.air } : {}),
     ...(s.gear ? { gear: s.gear } : {}),
+    ...(s.loot ? { loot: s.loot } : {}),
   };
 }
 
@@ -66,7 +69,7 @@ export function settlePendingDeath(s: GameSnapshot, p: PendingDeath): GameSnapsh
     ...s,
     money: s.money - penaltyLoss(s.money, p.penalty, p.cap, p.keep),
     health: p.maxHealth, armor: 0, x: p.spot.x, z: p.spot.z,
-    heat: 0, lethal: false, jail: p.busted ? p.jail : 0, bounty: undefined, // Tod oder Festnahme beendet das Kopfgeld
+    heat: 0, lethal: false, jail: p.busted ? p.jail : 0, bounty: undefined, loot: s.loot && { ...s.loot, goods: undefined }, // Tod oder Festnahme beendet das Kopfgeld, unbezahlte Beute ist weg
     weapons: p.busted ? confiscatedSave(s.weapons) : s.weapons,
     progress: { ...s.progress, blessed: 0 }, // der Segen ist mit diesem Verlust verbraucht
   };
@@ -84,7 +87,7 @@ export function saveToState(d: SaveData): RestoredState {
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     business: (d.business && typeof d.business === 'object' ? d.business : { owned: [], earned: 0, defended: 0 }) as BusinessSave, // geprüft wird beim Laden (`Business.parse`)
-    bounty: d.bounty, air: d.air, gear: d.gear,
+    bounty: d.bounty, air: d.air, gear: d.gear, loot: d.loot,
     maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }

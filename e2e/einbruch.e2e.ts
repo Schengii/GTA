@@ -49,6 +49,29 @@ test.describe('Einbruch bei Nacht', () => {
     expect(r.bag).toBeGreaterThan(500); expect(r.paid).toBe(r.bag);
   });
 
+  test('Neuladen: Beute wartet weiter auf den Hehler, das Haus bleibt leer', async ({ page }) => {
+    await start(page, 'house');
+    const before = await page.evaluate(async () => {
+      const w = window as any, g = w.__game, B = await import('/src/gameplay/burglary.ts' as any);
+      w.crack(); const l = g.burglary.raid.spots[0], at = B.standPoint('house', l); w.to(at.x, at.z); w.run(1.5); w.hold('KeyE', l.time + 0.6);
+      const bag = g.burglary.raid.bag; w.run(3); w.to(0, 4.6); w.run(0.5); w.tap('KeyE'); w.run(1.5);
+      g.police.clear(); g.wanted.clear();
+      return { bag, worth: g.burglary.goods.worth, money: g.stats.money, door: { x: w.door.x, z: w.door.z } };
+    });
+    expect(before.bag).toBeGreaterThan(50); expect(before.worth).toBe(before.bag);
+    await page.reload();
+    await page.waitForFunction(() => !!(window as any).__game?.burglary);
+    const after = await page.evaluate((door) => {
+      const g = (window as any).__game, run = (s: number) => { for (let i = 0; i < s * 20; i++) { g.stats.hp = 200; g.step(0.05); } };
+      g.ui.start(); g.setTestMode?.(true); g.step(0.05);
+      const worth = g.burglary.goods.worth;
+      g.setTime(0.95); g.tp(door.x, door.z, 0); run(0.3); const hint = document.getElementById('hint')!.textContent;
+      const money = g.stats.money; g.tp(door.x + 150, door.z, 0); g.police.clear(); g.wanted.clear(); run(7);
+      return { worth, hint, paid: g.stats.money - money };
+    }, before.door);
+    expect(after).toEqual({ worth: before.bag, hint: 'Hier ist nichts mehr zu holen', paid: before.bag });
+  });
+
   test('Juwelier: Alarmanlage nicht abgeschaltet, die Polizei kommt', async ({ page }) => {
     await start(page, 'jewelry');
     const r = await page.evaluate(() => {

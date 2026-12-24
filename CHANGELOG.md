@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 - Neu: Friseure in der ganzen Stadt, begehbar und auf der Karte (✂). Neun Frisuren, drei Bärte und sieben Haarfarben, die Wahl gilt für jedes Outfit und bleibt im Spielstand. Wer frisch vom Friseur kommt, auf den passt die Beschreibung älterer Zeugen nicht mehr. Ladenfront mit Barbiersäulen und Einrichtung (Frisierplätze mit Glühlampenspiegeln, Waschbecken, Trockenhaube) aus Blender, am Stuhl schneidet eine Friseurin.
+- Einbruchsbeute, die der Hehler noch nicht bezahlt hat, übersteht das Neuladen, und ein ausgeräumtes Haus bleibt danach leer.
+- Fix: Wer Kaution zahlte, verlor seine Flugrekorde (Zielflug-Bestzeit, gestoppte Konvois).
 - Lange Ladenmenüs (Friseur, Kommando) sind enger gesetzt und passen auch bei 720 Zeilen ganz auf den Schirm.
 - Alle Innenräume neu gestaltet: Dielen, Fischgrät, Marmor, Fliesen und Teppich statt einfarbiger Böden, dazu Tapeten, Kassettenwände, Stuck, Balken- und Rasterdecken, Fenster mit Ausblick, Heizkörpern und Vorhängen, passende Lampen und Türen je Raum. Möbel werfen weiche Schatten, nachts wird es hinter den Scheiben dunkel. Das Wohnhaus hat Leseecke und Arbeitsplatz, das Fitnessstudio Kraftstation, Boxsack, Rudergerät und Ergometer, der Kindergarten Spielhaus und Schaukelpferd. Im eigenen Zuhause gibt es eine Kochecke, die Einrichtungsstufen bringen Lesesessel, Fernseher, Bilder und eine Hausbar.
 - Behoben: Beim ersten Betreten eines Raums stand das Spiel bis zu zehn Sekunden still. Jetzt dauert es weniger als eine Zehntelsekunde. Auch beim Losgehen nach dem Start, beim ersten Einsteigen, beim ersten Zielfernrohr und bei der ersten Explosion hakt nichts mehr.

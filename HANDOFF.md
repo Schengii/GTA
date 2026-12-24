@@ -6,7 +6,6 @@
 - Feuerwehrwagen blieb stehen: Ursache waren Streifenwagen am Tatort mitten auf der Straße, sie halten jetzt am Rand (`traffic/kerbPark.ts`).
 - Fahndung nach dem Kennzeichen (`gameplay/plateWatch.ts`) und Einbrüche bei Nacht (`gameplay/burglary.ts`).
 - CI-Ausfall in Teil 4 (`rettungsdienst`): Helfer blieb vor einem Verletzten an der Hauswand stehen, behoben in `npc/firstAid.ts`.
-- Bekannte Lücke: Beute aus einem Einbruch, die der Hehler noch nicht bezahlt hat, steht nicht im Spielstand.
 - Mögliche nächste Schritte: Schalldämpfer und Taser, Blitzer und Rotlicht, Fahrräder und Fallschirm, Parkhaus von außen, Hallen der Militärbasis, neue Wahrzeichen.
 
 # Früherer Stand (2026-12-21, PR #167)

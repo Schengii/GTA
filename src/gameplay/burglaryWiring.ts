@@ -4,7 +4,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, type Human } from '../npc/human';
 import { money } from '../ui/html';
 import { SHOPS, type ShopKind } from './shops';
-import { BACKUP, BED, DISARM_TIME, HotGoods, LockPick, MAX_MISS, PANEL, PINS, RESPONSE, Raid, isRaidKind, standPoint, type RaidEvent, type RaidKind } from './burglary';
+import { BACKUP, BED, DISARM_TIME, HotGoods, LockPick, MAX_MISS, PANEL, PINS, RESPONSE, Raid, isRaidKind, parseLoot, standPoint, type LootSave, type RaidEvent, type RaidKind } from './burglary';
 
 /** Verdrahtung der Einbrüche (Regeln in `burglary.ts`): Tür, Raum bei Nacht, Alarm, Hehler. Nachgeladen, in `main.ts` nur als Hülle. */
 export interface BurglaryEnv {
@@ -61,7 +61,7 @@ function createPanel() {
   };
 }
 
-export function createBurglary(env: BurglaryEnv) {
+export function createBurglary(env: BurglaryEnv, saved?: unknown) {
   const panel = createPanel(), goods = new HotGoods(), emptied = new Map<string, number>(), jammed = new Map<string, number>();
   let pick: { p: LockPick; k: string } | null = null, atDoor = false;
   let raid: Raid | null = null, room: Interior | null = null, at = { x: 0, z: 0 }, next: { kind: RaidKind; loud: boolean } | null = null;
@@ -223,7 +223,19 @@ export function createBurglary(env: BurglaryEnv) {
     },
     /** Tod, Festnahme, neues Spiel: Beute weg. */
     reset() { pick = null; lost = true; telling = null; goods.clear(); panel.hide(); },
+    /** Für den Spielstand: offene Beute und Gebäude, die noch leer sind. */
+    save(): LootSave | undefined {
+      const now = env.playSeconds(), g = goods.toJSON(), empty = [...emptied].filter(([, at]) => now - at < RAID_COOLDOWN).map(([k, at]): [string, number] => [k, Math.round(at)]);
+      return g || empty.length ? { ...(g ? { goods: g } : {}), ...(empty.length ? { empty } : {}) } : undefined;
+    },
+    load(raw: unknown) {
+      const d = parseLoot(raw);
+      goods.clear(); emptied.clear();
+      if (d.goods) goods.add(d.goods.worth, d.goods.x, d.goods.z);
+      for (const [k, at] of d.empty ?? []) emptied.set(k, at);
+    },
   };
+  api.load(saved);
   return api;
 }
 export type BurglaryRun = ReturnType<typeof createBurglary>;
