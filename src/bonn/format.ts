@@ -1,0 +1,121 @@
+/**
+ * Dateiformat der Bonner Kacheln (`public/bonn/<cx>_<cz>.bin`): geschrieben von `scripts/bonn/kacheln.mjs`, gelesen vom Hintergrund-
+ * Programm (`bonn.worker.ts`). Eine Kachel ist so groß wie ein Chunk des Spiels. Lagen in Zentimetern ab der Nordwestecke, Höhen in
+ * Zentimetern über y = 0; Folgen von Zahlen als Unterschied zum Vorgänger (packt sich mit gzip auf rund ein Drittel).
+ * Ohne Abhängigkeiten, damit Node die Datei direkt einlesen kann.
+ */
+export const VERSION = 1;
+/** Höhenpunkte je Seite einer Kachel: 64 Felder zu 3,875 m, dazu ringsum ein Punkt Rand (für nahtlose Normalen). */
+export const HN = 67;
+
+/** Bodenbeläge; die Nummern stehen in den Dateien. Fahrbahnen (`LOW`) liegen eine Bordsteinhöhe tiefer als alles andere. */
+export const Ground = {
+  rasen: 0, wiese: 1, garten: 2, wald: 3, acker: 4, beet: 5, kies: 6, erde: 7, sand: 8, asphalt: 9, gehasphalt: 10, platten: 11, pflaster: 12, kopfstein: 13,
+  naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23,
+} as const;
+export type GroundKind = (typeof Ground)[keyof typeof Ground];
+export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz]);
+
+/** Bauweise eines Hauses (bestimmt Fenster, Farben und Schmuck). */
+export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, modern: 4, buero: 5, halle: 6, kirche: 7, prunk: 8, glas: 9, einfamilien: 10, dach: 11, treibhaus: 12 } as const;
+/** Art einer Fassade: fensterlose Brandwand, zur Straße, zum Hof. */
+export const Side = { blind: 0, strasse: 1, hof: 2 } as const;
+
+/** Fläche eines Belags: Außenring und Löcher, je [x, z, x, z, …] in cm. */
+export interface Area { kind: number; rings: number[][] }
+/** Fassade: Fußpunkt (x, z) in cm, Richtung (dx, dz) als Einheitsvektor × 10000, sichtbare Flächen als [s, y, s, y, …] in cm (s entlang der Wand, y absolut). */
+export interface Facade { x: number; z: number; dx: number; dz: number; side: number; polys: number[][]; /** Läden im Erdgeschoss: Mitte entlang der Wand (cm) und Art (`SHOPS`) */ shops: [number, number][] }
+/** Dachfläche: Ring [x, y, z, …] in cm. */
+export interface Roof { rings: number[][] }
+export interface House {
+  style: number; /** Farbe der Wände und des Dachs (0xRRGGBB, 0 = nach Bauweise wählen) */ color: number; roofColor: number;
+  /** Boden und Traufe (cm), Geschosse, Zufallszahl 0–255 */ base: number; eave: number; levels: number; seed: number;
+  /** Straße und Hausnummer, Name (nur bekannte Bauten) */ adr: string; name: string;
+  /** Grundrisse der Teile für Kollision: Oberkante (cm) und Ring [x, z, …] */ solids: { top: number; ring: number[] }[];
+  facades: Facade[]; roofs: Roof[];
+}
+/** Linienzug mit Art und bis zu drei Zahlen (Breite, Höhe … in cm). */
+export interface Line { kind: number; a: number; b: number; pts: number[]; name?: string }
+/** Einzelnes Ding: Art, Lage, Drehung (0–255 = volle Umdrehung), Zahl, Text. */
+export interface Thing { kind: number; x: number; z: number; ry: number; n: number; text?: string }
+
+/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse). */
+export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10 } as const;
+/** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn). */
+export interface Deck { kind: number; w: number; pts: number[] }
+export const ThingKind = {
+  laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11, denkmal: 12, brunnen: 13,
+  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, parkplatz: 19, senke: 20, kunst: 21, automat: 22, fahne: 23, /** Laterne der Nachbarkachel: nur ihr Licht */ lichtrand: 24,
+} as const;
+
+export interface BonnTile {
+  /** `HN` × `HN` Höhen (cm), zeilenweise von Nordwest, erster Punkt ein Feld außerhalb */ heights: Int16Array;
+  areas: Area[]; lines: Line[]; decks: Deck[]; houses: House[]; things: Thing[];
+  /** Wasserflächen über Teichen: Höhe (cm) und Ringe */ water: { y: number; rings: number[][] }[];
+}
+
+/** Schreibt Bytes, Zahlen mit variabler Länge und kurze Texte. */
+export class Writer {
+  private b = new Uint8Array(1 << 16); private n = 0;
+  private room(k: number) { if (this.n + k > this.b.length) { const c = new Uint8Array(this.b.length * 2 + k); c.set(this.b); this.b = c; } }
+  u8(v: number) { this.room(1); this.b[this.n++] = v; }
+  /** Ganze Zahl ≥ 0. */
+  u(v: number) { this.room(6); v = Math.round(v); while (v > 127) { this.b[this.n++] = (v % 128) | 128; v = Math.floor(v / 128); } this.b[this.n++] = v; }
+  /** Ganze Zahl mit Vorzeichen. */
+  i(v: number) { v = Math.round(v); this.u(v < 0 ? -v * 2 - 1 : v * 2); }
+  text(s: string) { const t = new TextEncoder().encode(s); this.u(t.length); this.room(t.length); this.b.set(t, this.n); this.n += t.length; }
+  /** Liste von Tupeln der Länge `d` als Unterschiede. */
+  ring(p: readonly number[], d = 2) { this.u(p.length / d); for (let i = 0; i < p.length; i++) this.i(Math.round(p[i]) - (i >= d ? Math.round(p[i - d]) : 0)); }
+  done() { return this.b.slice(0, this.n); }
+}
+export class Reader {
+  private p = 0; private b: Uint8Array;
+  constructor(b: Uint8Array) { this.b = b; }
+  u8() { return this.b[this.p++]; }
+  u() { let v = 0, m = 1, c; do { c = this.b[this.p++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; }
+  i() { const v = this.u(); return v % 2 ? -(v + 1) / 2 : v / 2; }
+  text() { const n = this.u(), s = new TextDecoder().decode(this.b.subarray(this.p, this.p + n)); this.p += n; return s; }
+  ring(d = 2) { const n = this.u() * d, o = new Array<number>(n); for (let i = 0; i < n; i++) o[i] = this.i() + (i >= d ? o[i - d] : 0); return o; }
+  list<T>(f: () => T): T[] { const n = this.u(), o: T[] = []; for (let i = 0; i < n; i++) o.push(f()); return o; }
+}
+
+export function writeTile(t: BonnTile): Uint8Array {
+  const w = new Writer(), list = <T>(l: readonly T[], f: (v: T) => void) => { w.u(l.length); l.forEach(f); };
+  w.u8(VERSION);
+  for (let i = 0; i < HN * HN; i++) w.i(t.heights[i] - (i % HN ? t.heights[i - 1] : i ? t.heights[i - HN] : 0));
+  list(t.areas, (a) => { w.u8(a.kind); list(a.rings, (r) => w.ring(r)); });
+  list(t.water, (a) => { w.i(a.y); list(a.rings, (r) => w.ring(r)); });
+  list(t.lines, (l) => { w.u8(l.kind); w.u(l.a); w.u(l.b); w.ring(l.pts); w.text(l.name ?? ''); });
+  list(t.decks, (d) => { w.u8(d.kind); w.u(d.w); w.ring(d.pts, 3); });
+  list(t.things, (h) => { w.u8(h.kind); w.i(h.x); w.i(h.z); w.u8(h.ry & 255); w.u(h.n); w.text(h.text ?? ''); });
+  list(t.houses, (h) => {
+    w.u8(h.style); w.u(h.color); w.u(h.roofColor); w.i(h.base); w.i(h.eave - h.base); w.u(h.levels); w.u8(h.seed); w.text(h.adr); w.text(h.name);
+    list(h.solids, (s) => { w.i(s.top - h.base); w.ring(s.ring); });
+    list(h.facades, (f) => { w.i(f.x); w.i(f.z); w.i(f.dx); w.i(f.dz); w.u8(f.side); list(f.polys, (p) => w.ring(p.map((v, i) => (i % 2 ? v - h.base : v)))); list(f.shops, (s) => { w.i(s[0]); w.u8(s[1]); }); });
+    list(h.roofs, (r) => list(r.rings, (p) => w.ring(p.map((v, i) => (i % 3 === 1 ? v - h.base : v)), 3)));
+  });
+  return w.done();
+}
+
+export function readTile(bytes: Uint8Array): BonnTile {
+  const r = new Reader(bytes), v = r.u8();
+  if (v !== VERSION) throw new Error(`Bonn-Kachel: Fassung ${v}, erwartet ${VERSION}`);
+  const heights = new Int16Array(HN * HN);
+  for (let i = 0; i < heights.length; i++) heights[i] = r.i() + (i % HN ? heights[i - 1] : i ? heights[i - HN] : 0);
+  const areas = r.list(() => ({ kind: r.u8(), rings: r.list(() => r.ring()) }));
+  const water = r.list(() => ({ y: r.i(), rings: r.list(() => r.ring()) }));
+  const lines = r.list(() => ({ kind: r.u8(), a: r.u(), b: r.u(), pts: r.ring(), name: r.text() }));
+  const decks = r.list(() => ({ kind: r.u8(), w: r.u(), pts: r.ring(3) }));
+  const things = r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u(), text: r.text() }));
+  const houses = r.list((): House => {
+    const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), adr = r.text(), name = r.text();
+    const solids = r.list(() => ({ top: base + r.i(), ring: r.ring() }));
+    const facades = r.list((): Facade => ({ x: r.i(), z: r.i(), dx: r.i(), dz: r.i(), side: r.u8(), polys: r.list(() => r.ring().map((q, i) => (i % 2 ? q + base : q))), shops: r.list((): [number, number] => [r.i(), r.u8()]) }));
+    const roofs = r.list(() => ({ rings: r.list(() => r.ring(3).map((q, i) => (i % 3 === 1 ? q + base : q))) }));
+    return { style, color, roofColor, base, eave, levels, seed, adr, name, solids, facades, roofs };
+  });
+  return { heights, areas, water, lines, decks, things, houses };
+}
+
+/** Läden nach Art; die Nummern stehen in den Dateien, die Namen erfindet das Spiel (`names.ts`). */
+export const SHOPS = ['laden', 'baeckerei', 'kleidung', 'gaststaette', 'cafe', 'imbiss', 'apotheke', 'friseur', 'kiosk', 'supermarkt', 'optiker', 'juwelier', 'buch', 'bank', 'blumen', 'fahrrad', 'schuhe', 'technik', 'arzt', 'hotel'] as const;
