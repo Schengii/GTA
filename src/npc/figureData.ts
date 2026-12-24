@@ -7,21 +7,23 @@ import { clothRelief } from './humanBody';
 /**
  * In Blender modellierte Körperteile (`scripts/blender/figuren.py`). Die Datei wird einmal beim Start geholt
  * (`loadFigures` in `main.ts`), erst danach lassen sich Figuren bauen.
- * Aufbau: Länge (u32), JSON [[Name, Punkte, Indizes]], je Teil int16 Lage (0,1 mm), int8 Normale, u16 Indizes.
+ * Aufbau: Länge (u32), JSON [[Name, Punkte, Indizes, 1 = mit Haardaten]], je Teil int16 Lage (0,1 mm), int8 Normale,
+ * bei Haar int16 Strähne quer, Länge, Helligkeit (1/1000), u16 Indizes.
  */
-interface Part { position: Float32Array; normal: Float32Array; index: Uint16Array }
+interface Part { position: Float32Array; normal: Float32Array; strand: Float32Array | null; index: Uint16Array }
 const parts = new Map<string, Part>();
 
 export function setFigureData(buf: ArrayBuffer) {
   const len = new DataView(buf).getUint32(0, true);
-  const list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as [string, number, number][];
+  const list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as [string, number, number, 1?][];
   let at = 4 + len;
-  for (const [name, verts, indices] of list) {
+  for (const [name, verts, indices, hair] of list) {
     const position = scaled(new Int16Array(buf, at, verts * 3), 10000); at += verts * 6;
     const normal = scaled(new Int8Array(buf, at, verts * 3), 127); at += verts * 3;
     at += at % 2;
+    const strand = hair ? scaled(new Int16Array(buf, at, verts * 3), 1000) : null; if (hair) at += verts * 6;
     const index = new Uint16Array(buf.slice(at, at + indices * 2)); at += indices * 2;
-    parts.set(name, { position, normal, index });
+    parts.set(name, { position, normal, strand, index });
   }
 }
 
@@ -45,6 +47,7 @@ export function figurePart(name: string, mirror = false): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  if (p.strand) g.setAttribute('strand', new THREE.BufferAttribute(p.strand, 3)); // nimmt `finish` in aHead auf
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }

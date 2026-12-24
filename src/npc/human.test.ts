@@ -133,7 +133,8 @@ describe('Figur: Nachladen', () => {
     const plain = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0, shortSleeves: true });
     const shirt = createHuman({ shirt: 0x2f6fb5, pants: 0x223355, skin: 0xf0c8a0, shortSleeves: true, top: 2, accent: 0xffffff, legs: 0 });
     const g = (h: ReturnType<typeof createHuman>) => meshes(h)[0].geometry;
-    expect(g(shirt).attributes.position.count).toBeGreaterThan(g(plain).attributes.position.count);
+    const top = (h: ReturnType<typeof createHuman>) => { const p = g(h).attributes.position, c = g(h).attributes.color; let y = 0; for (let i = 0; i < p.count; i++) if (c.getZ(i) > c.getX(i) * 1.5) y = Math.max(y, p.getY(i)); return y; };
+    expect(top(plain)).toBeGreaterThan(1.41); expect(top(shirt)).toBeGreaterThan(top(plain) + 0.005); // Bündchen am Hals, darüber der Hemdkragen
     const cl = g(shirt).getAttribute('aCloth'), pos = g(shirt).attributes.position;
     const codes = new Set<number>();
     let headCode = -1;
@@ -227,7 +228,7 @@ describe('Vielfalt der Passanten', () => {
   it('mischt Frisuren, Alter, Statur, Kleidung und Taschen; Widersprüche kommen nicht vor', () => {
     const ls = Array.from({ length: 600 }, () => strollLook());
     const share = (f: (l: (typeof ls)[0]) => boolean) => ls.filter(f).length / ls.length;
-    expect(new Set(ls.map((l) => l.hairStyle)).size).toBe(12);
+    expect(new Set(ls.map((l) => l.hairStyle)).size).toBe(15);
     expect(share((l) => !!l.female)).toBeGreaterThan(0.35); expect(share((l) => !!l.female)).toBeLessThan(0.65);
     for (const f of [(l: (typeof ls)[0]) => !!l.old, (l: (typeof ls)[0]) => l.bag === 1, (l: (typeof ls)[0]) => l.bag === 3, (l: (typeof ls)[0]) => l.top === 7, (l: (typeof ls)[0]) => l.legs === 2, (l: (typeof ls)[0]) => !!l.beard]) expect(share(f)).toBeGreaterThan(0.02);
     expect(ls.some((l) => l.female && l.beard)).toBe(false);

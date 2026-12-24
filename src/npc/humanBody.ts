@@ -8,7 +8,7 @@ import { figurePart } from './figureData';
  * Körper einer Figur als ein verformbares Mesh (Skelett statt starrer Quader). Rumpf, Kopf mit Gesichtsrelief, Frisuren,
  * Hände, Glieder, Schuhe, Kragen und Kapuze sind in Blender modelliert (`scripts/blender/figuren.py` → `figures.bin`),
  * Mantel, Rock und Taschen entstehen hier. Farben als Vertexfarben, das Gesicht zeichnet der Shader (aHead: Lage relativ zur Kopfmitte;
- * w ab 1 Kopfhaut mit Merkmalen und Eigenart, -1 Haar, -2 Locken, -3 Strick).
+ * w ab 1 Kopfhaut mit Merkmalen und Eigenart, -1 Haarbüschel (xyz dann Strähne quer, Länge, Helligkeit), -2 Locken, -3 Strick, -4 Haar in der Ferne, -5 geschoren).
  * Alle Maße in Metern bei Größe 1 (Figur steht auf y = 0, Blick nach +z).
  */
 export const BODY = {
@@ -28,9 +28,9 @@ export type TopStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type LegStyle = 0 | 1 | 2;
 /**
  * Frisur: 0 kahl, 1 kurz, 2 lang, 3 Schirmmütze, 4 Pferdeschwanz, 5 Dutt, 6 Locken, 7 Bob, 8 Seitenscheitel,
- * 9 Strickmütze, 10 Haarkranz, 11 Kopftuch.
+ * 9 Strickmütze, 10 Haarkranz, 11 Kopftuch, 12 lange Wellen, 13 geschoren, 14 Rastazöpfe.
  */
-export type HairStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export type HairStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 /** Tasche: 0 keine, 1 Rucksack, 2 Umhängetasche, 3 Tragetasche in der linken Hand. */
 export type BagStyle = 0 | 1 | 2 | 3;
 
@@ -90,8 +90,8 @@ const col = new THREE.Color();
 
 /** Teil mit Farbe (fest oder je Punkt), Knochenzuordnung und Kopfmarke anhängen. */
 function finish(g: THREE.BufferGeometry, color: number | ((v: THREE.Vector3) => number), skin: Skin, head = 0, cloth: (v: THREE.Vector3) => number = () => 0, accent = 0) {
-  const n = g;
-  n.deleteAttribute('uv');
+  const n = g, strand = g.getAttribute('strand')?.array;
+  n.deleteAttribute('uv'); n.deleteAttribute('strand');
   if (!n.index) n.setIndex([...Array(n.attributes.position.count).keys()]); // alle Teile indiziert, sonst lassen sie sich nicht verschmelzen
   const p = n.attributes.position as THREE.BufferAttribute, c = p.count;
   const colors = new Float32Array(c * 3), si = new Float32Array(c * 4), sw = new Float32Array(c * 4), hd = new Float32Array(c * 4), cl = new Float32Array(c * 4);
@@ -105,7 +105,8 @@ function finish(g: THREE.BufferGeometry, color: number | ((v: THREE.Vector3) => 
     colors.set([col.r, col.g, col.b], i * 3);
     const [a, b, w, d = 0, wd = 0] = skin(tmp);
     si.set([a, b, d, 0], i * 4); sw.set([(1 - w) * (1 - wd), w * (1 - wd), wd, 0], i * 4);
-    if (head) hd.set([tmp.x, tmp.y - BODY.headY, tmp.z, head], i * 4);
+    if (strand) hd.set([strand[i * 3], strand[i * 3 + 1], strand[i * 3 + 2], head], i * 4);
+    else if (head) hd.set([tmp.x, tmp.y - BODY.headY, tmp.z, head], i * 4);
     cl.set([cloth(tmp), ac.r, ac.g, ac.b], i * 4);
   }
   n.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -187,6 +188,7 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   if (!far && cut === 1) parts.push(finish(new THREE.BoxGeometry(0.046, 0.03, 0.012).translate(0, 0.892, 0.109), 0xb8a46a, fixed(BONE.root)));
   if (l.legs === 2) parts.push(finish(flare(0.9, 0.47, 0.168, 0.205, far), l.pants, flareSkin, 0, () => CLOTH_SKIRT));
   if (cut === 4) parts.push(finish(flare(0.94, 0.5, 0.174, 0.216, far), l.shirt, flareSkin, 0, () => CLOTH_COAT, l.accent));
+  if (!far && cut === 0) parts.push(finish(part('crew'), dark(l.shirt, 0.88), spine)); // Halsbündchen
   // Kragen (Hemd, Jacke, Mantel), Kapuze im Nacken
   if (!far && cut && cut !== 3) parts.push(finish(part(`collar${cut === 1 ? 1 : 2}`), dark(l.shirt, cut === 1 ? 1.08 : 0.82), spine));
   if (!far && (cut === 2 || cut === 4)) parts.push(finish(extra('lapel'), dark(l.shirt, 0.86), torsoSkin)); // Revers
@@ -227,12 +229,14 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
 
 /** Frisur oder Kopfbedeckung. */
 function hairParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
-  const st = l.hairStyle, B = BODY, parts: THREE.BufferGeometry[] = [], h = fixed(BONE.head), mark = st === 6 ? -2 : st === 9 ? -3 : st === 3 || st === 11 ? 0 : -1;
+  const st = l.hairStyle, B = BODY, parts: THREE.BufferGeometry[] = [], h = fixed(BONE.head), mark = st === 9 ? -3 : st === 3 || st === 11 ? 0 : st === 13 && !far ? -5 : !far ? -1 : st === 6 ? -2 : -4;
   if (!st) return parts;
   const part = (name: string) => figurePart(name + (far ? '_f' : ''));
   // Langes Haar fällt auf die Schultern und folgt dort dem Oberkörper
-  parts.push(finish(part(`hair${st}`), l.hair, st === 2 ? joint(BONE.head, BONE.spine, B.headY - 0.07, B.headY - 0.2) : h, mark));
+  parts.push(finish(part(`hair${st}`), l.hair, st === 2 || st === 12 || st === 14 ? joint(BONE.head, BONE.spine, B.headY - 0.07, B.headY - 0.2) : h, mark));
   if (st === 3) parts.push(finish(part('brim'), dark(l.hair, 0.8), h));
+  if (st === 3 && !far) parts.push(finish(part('capseams'), dark(l.hair, 0.78), h));
+  if ((st === 3 || st === 9) && !far) parts.push(finish(part('underhair'), recording ? roleHex(ROLE.brow) : browColor(l), h, -1)); // Schläfen und Nacken unter der Mütze
   if (st === 9) parts.push(finish(part('bobble'), dark(l.hair, 1.15), h, mark));
   if (st === 11) parts.push(finish(part('scarf'), dark(l.hair, 0.93), joint(BONE.head, BONE.spine, B.headY - 0.1, B.headY - 0.19)));
   return parts;
@@ -273,7 +277,9 @@ const frameOf = (l: BodyLook) => (l.extras?.shades ? 3 : !l.glasses ? 0 : (l.see
 const neckOf = (l: BodyLook) => { const c = cutOf(l.top), n = l.extras?.neck ?? 0; return n === 2 ? (c === 0 ? 2 : 0) : n && (c === 1 || (c === 2 && l.vest === undefined)) ? n : 0; };
 const watchOf = (l: BodyLook) => !!l.extras?.watch && l.shortSleeves;
 /** Schlüssel der Form des Zubehörs (leer: keins). */
-const extrasKey = (l: BodyLook) => [frameOf(l), l.extras?.ears ?? 0, neckOf(l), neckOf(l) ? cutOf(l.top) : 0, watchOf(l) ? 1 : 0].join('');
+const extrasKey = (l: BodyLook) => [frameOf(l), l.extras?.ears ?? 0, neckOf(l), neckOf(l) ? cutOf(l.top) : 0, watchOf(l) ? 1 : 0, fullBeard(l) ? 1 : 0].join('');
+/** Vollbart statt Stoppeln (dieselbe Grenze wie im Shader: `sd`). */
+const fullBeard = (l: BodyLook) => !!l.beard && (l.seed ?? 0.3) * 0.97 > 0.45;
 
 /** Brille, Kopfhörer, Schmuck, Krawatte, Ausweis und Uhr (`scripts/blender/figuren.py`, nur nah). */
 function extraParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
@@ -282,6 +288,7 @@ function extraParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   const head = fixed(BONE.head), torso = joint(BONE.root, BONE.spine, 0.95, 1.12), c = l.extras?.color ?? EXTRA_COLOR, cut = Math.min(cutOf(l.top), 2);
   const add = (name: string, color: number, s: Skin, mirror = false) => parts.push(finish(ownRandom(() => figurePart(name, mirror)), color, s));
   const frame = frameOf(l), neck = neckOf(l);
+  if (fullBeard(l)) parts.push(finish(ownRandom(() => figurePart('beard')), recording ? roleHex(ROLE.brow) : browColor(l), head, -1));
   if (frame) add(`glasses${frame}`, frame === 1 ? 0x6b5a34 : 0x14110f, head);
   if (frame === 3) add('shades', 0x07080b, head);
   if (l.extras?.ears === 1) { add('headphones', c, head); add('cushions', 0x101114, head); }
@@ -337,18 +344,21 @@ const ATTRS = ['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'aHead'
 type Template = Record<(typeof ATTRS)[number] | 'index', Float32Array | Uint16Array>;
 const templates = new Map<string, Template | null>();
 
-/** Vorlage eines Bausteins (Körper, Frisur, Tasche): je Form einmal gebaut, Farben je Rolle aufgezeichnet. */
+/**
+ * Vorlage eines Bausteins (Körper, Frisur, Tasche): je Form einmal gebaut, Farben je Rolle aufgezeichnet. Eigener Zufallsstrom: Wann eine
+ * Vorlage zum ersten Mal entsteht, hängt vom Vorbauen im Leerlauf ab und darf den Spielablauf nicht verschieben.
+ */
 function template(kind: string, build: (l: BodyLook, far: boolean) => THREE.BufferGeometry[], l: BodyLook, far: boolean): Template | null {
   const key = `${kind}|${far ? 1 : 0}`;
   let t = templates.get(key);
   if (t !== undefined) return t;
   recording = true;
   try {
-    const parts = build({
+    const parts = ownRandom(() => build({
       ...l, shirt: roleHex(ROLE.shirt), pants: roleHex(ROLE.pants), skin: roleHex(ROLE.skin), hair: roleHex(ROLE.hair), shoes: roleHex(ROLE.shoes), accent: roleHex(ROLE.accent), bagColor: roleHex(ROLE.bag),
       extras: { ...l.extras, color: roleHex(ROLE.extra) },
-    }, far);
-    const g = parts.length ? mergeGeometries(parts)! : null;
+    }, far));
+    const g = parts.length ? ownRandom(() => mergeGeometries(parts)!) : null;
     parts.forEach((p) => p.dispose());
     t = g && Object.fromEntries([...ATTRS.map((n) => [n, g.getAttribute(n).array]), ['index', g.index!.array]]) as Template;
   } finally { recording = false; }
@@ -364,7 +374,7 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
   const ts = [
     template(`k${cutOf(l.top)}|${l.shortSleeves ? 1 : 0}|${l.shorts ? 1 : 0}|${l.legs === 2 ? 1 : 0}|${l.vest ?? ''}`, bodyParts, l, far),
     template(`h${l.hairStyle}`, hairParts, l, far), template(`t${l.bag ?? 0}`, bagParts, l, far),
-    ...(far ? [] : [ownRandom(() => template(`x${extrasKey(l)}`, extraParts, l, far))]),
+    ...(far ? [] : [template(`x${extrasKey(l)}`, extraParts, l, far)]),
   ].filter((t): t is Template => !!t);
   const g = new THREE.BufferGeometry(), n = ts.reduce((a, t) => a + t.position.length / 3, 0);
   for (const name of ATTRS) {
@@ -399,16 +409,16 @@ clothRelief.generateMipmaps = true;
 clothRelief.minFilter = THREE.LinearMipmapLinearFilter;
 clothRelief.flipY = false; // ImageBitmap: schon beim Einlesen gedreht
 
-/** Haarsträhnen 0..1 um den Kopf herum: breite Büschel, darin feine Strähnen; rundum ohne Naht. */
+/** Haarsträhnen 0..1 quer zum Büschel: breite, mittlere und feine. */
 const HAIR = /* glsl */ `
-      float strandRow(float a, float n, float k) {
-        float v = a * 0.15915494 * n, i = floor(v), f = v - i;
+      float strandRow(float v, float k) {
+        float i = floor(v), f = v - i;
         f = f * f * (3.0 - 2.0 * f);
-        return mix(fract(sin(mod(i, n) * 12.9898 + k) * 43758.5453), fract(sin(mod(i + 1.0, n) * 12.9898 + k) * 43758.5453), f);
+        return mix(fract(sin(i * 12.9898 + k) * 43758.5453), fract(sin((i + 1.0) * 12.9898 + k) * 43758.5453), f);
       }
-      float strands(vec3 h) {
-        float a = atan(h.x, h.z) + 0.05 * sin(h.y * 38.0) + 0.02 * sin(h.y * 95.0 + 3.0 * h.x);
-        return 0.5 * strandRow(a, 38.0, 1.7) + 0.32 * strandRow(a + 0.03 * sin(h.y * 70.0), 96.0, 4.1) + 0.18 * strandRow(a, 230.0, 7.3);
+      float strands(vec2 h) {
+        float a = h.x + 0.5 * sin(h.y * 7.0 + h.x * 0.4);
+        return 0.4 * strandRow(a * 0.55, 1.7) + 0.35 * strandRow(a * 1.3, 4.1) + 0.25 * strandRow(a * 2.9, 7.3);
       }`;
 
 /** Gemeinsames Material aller Figuren: Vertexfarben, Gesicht (Augen, Brauen, Mund) aus aHead im Shader. */
@@ -491,11 +501,13 @@ export const bodyMat = (() => {
         }
         if (vHead.w < -0.5) { // Haar: Strähnen und Glanzband, Locken, Strickrippen
           vec3 h = vHead.xyz; float a = atan(h.x, h.z);
-          if (vHead.w > -1.5) { // Büschel und feine Strähnen mit Relief, Glanz bricht an den Strähnen
-            float near = 1.0 - smoothstep(4.0, 14.0, length(vViewPosition)), s0 = strands(h);
-            clothH = 0.006 * near * vec2(strands(h + hdx) - s0, strands(h + hdy) - s0);
-            diffuseColor.rgb *= 0.55 + 0.75 * s0 + 0.34 * s0 * exp(-pow((h.y - 0.07 - 0.02 * s0) / 0.02, 2.0));
+          if (vHead.w > -1.5) { // Büschel: feine Strähnen mit Relief, dunkel in der Tiefe, Glanzband bricht an den Strähnen
+            float near = 1.0 - smoothstep(4.0, 14.0, length(vViewPosition)), s0 = mix(0.5, strands(h.xy), near);
+            clothH = 0.0016 * near * vec2(strands(h.xy + hdx.xy) - s0, strands(h.xy + hdy.xy) - s0);
+            diffuseColor.rgb *= mix(0.42, 1.12, h.z) * (0.72 + 0.56 * s0) * (0.92 + 0.22 * h.y) + 0.5 * h.z * s0 * exp(-pow((vObj.y - 1.62 - 0.03 * s0) / 0.024, 2.0));
           }
+          else if (vHead.w < -4.5) diffuseColor.rgb *= 0.75 + 0.5 * fract(sin(dot(floor(vObj * 620.0), vec3(12.99, 78.23, 37.72))) * 43758.5); // geschoren
+          else if (vHead.w < -3.5) diffuseColor.rgb *= 0.92 + 0.25 * exp(-pow((h.y - 0.08) / 0.024, 2.0));
           else if (vHead.w > -2.5) diffuseColor.rgb *= 0.85 + 0.3 * sin(h.x * 190.0 + 2.0 * sin(h.y * 130.0)) * sin(h.y * 170.0 + 2.0 * sin(h.z * 150.0)) * sin(h.z * 180.0 + 1.0);
           else diffuseColor.rgb *= h.y < 0.07 ? 0.82 + 0.1 * sin(a * 60.0) : 0.95 + 0.1 * sin(a * 44.0);
         }
@@ -519,8 +531,8 @@ export const bodyMat = (() => {
           bool lips = lu > 0.0 && my < 0.0062 * lu && my > -0.0078 * lu && vHead.z > 0.05;
           // Bart: Stoppeln oder Vollbart, an den Wangen hoch bis zu den Koteletten
           if ((fl & 4) > 0 && !lips) {
-            float edge = -0.04 + max(ax - 0.028, 0.0) * 0.85;
-            float k = smoothstep(edge + 0.006, edge - 0.004, q.y) * (sd > 0.45 ? 0.86 : 0.3);
+            float edge = -0.04 + max(ax - 0.028, 0.0) * 0.72 + 0.0025 * sin(q.x * 520.0) * sin(q.y * 610.0);
+            float k = smoothstep(edge + 0.007, edge - 0.007, q.y) * smoothstep(-0.014, 0.012, vHead.z) * (sd > 0.45 ? 0.86 : 0.3);
             skin = mix(skin, hairC * (0.88 + 0.07 * sin(q.x * 900.0 + 300.0 * q.y)), k);
           }
           if (lips) {
@@ -562,6 +574,6 @@ export const bodyMat = (() => {
           normal = normalize(abs(det) * normal - sign(det) * (clothH.x * r1 + clothH.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => 'human-body-6';
+  m.customProgramCacheKey = () => 'human-body-7';
   return m;
 })();

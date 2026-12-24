@@ -96,7 +96,7 @@ const HAIRS = [0x1a1410, 0x3b2616, 0x6b4423, 0xb98a3e, 0x8f7a5a, 0x8a2c1a, 0x222
 const GREYS = [0xc9c0b0, 0xa8a49c, 0xe0ddd6, 0x7d7a75];
 const SHOES = [0x1a1a1a, 0x3a2a1a, 0xdddddd, 0x3b4a5e, 0x7a3b33, 0x6b6f75, 0xc9b28a, 0xe8e4d8, 0x4b5a4a];
 const BAGS = [0x2f343c, 0x5a3b24, 0x8a2f2a, 0x2d4a66, 0x6b6a45, 0xb08a55, 0x1b1b1e];
-const HAIR_F: HairStyle[] = [2, 2, 2, 4, 4, 5, 7, 7, 1, 6, 9, 11], HAIR_M: HairStyle[] = [1, 1, 1, 8, 8, 8, 0, 3, 9, 6, 10, 4];
+const HAIR_F: HairStyle[] = [2, 2, 12, 12, 4, 4, 5, 7, 7, 1, 6, 14, 9, 11], HAIR_M: HairStyle[] = [1, 1, 1, 8, 8, 8, 13, 13, 0, 3, 9, 6, 14, 10, 4];
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 /** Weitere Merkmale aus einer schon gezogenen Zahl: kein zusätzlicher Wurf, damit der Zufallsstrom der `?seed`-Tests gleich bleibt. */
 const derive = (seed: number) => (k: number) => { const v = Math.sin(seed * 9176.3 + k * 12.9898) * 43758.5453; return v - Math.floor(v); };

@@ -141,6 +141,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Studio, Bibliothek, Kirche** – `gameplay/wellness.ts`
 - **Juwelier** – `gameplay/hiding.ts`, `gameplay/phone.ts`
 - **Figuren-Körper** – `npc/humanBody.ts`, `npc/umbrellas.ts`
+- **Frisuren und Bärte** – `npc/humanBody.ts`, `scripts/blender/haare.py`
 - **Figuren-Posen** – `npc/human.ts`, `main.ts`
 - **Militärfahrzeuge, Zweiräder, Boote** – `vehicles/militaryModel.ts`, `vehicles/riderModel.ts`
 - **Propellermaschinen** – `airport.ts`, `airfield.ts`

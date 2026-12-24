@@ -8,9 +8,13 @@ import json
 import math
 import os
 import struct
+import sys
 
 import bpy
 import bmesh
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(globals().get('__file__') or globals()['FIGURES_PY'])))
+import haare  # noqa: E402
 
 SCENE = 'Figuren'
 HIP_Y, HIP_X, THIGH, SHIN = 0.84, 0.095, 0.4, 0.4
@@ -177,9 +181,14 @@ def scene():
     return sc
 
 
+STRANDS = {}  # Haardaten je Punkt (u quer, v Länge, Helligkeit)
+
+
 def make(sc, name, part, remesh=0.0, smooth_it=0, tris=0):
     """Mesh anlegen, bei Bedarf verschmelzen (Voxel), glätten und auf `tris` Dreiecke verringern."""
-    v, f = part
+    v, f = part[:2]
+    if len(part) > 2:
+        STRANDS[name] = part[2]
     me = bpy.data.meshes.new(name)
     me.from_pydata([(x, -z, y) for x, y, z in v], [], f)
     me.validate()
@@ -366,12 +375,12 @@ def pelvis(far):
 
 
 def neck(far):
-    rows = [(1.375, 0.062, 0.048, 0.062, 0.0, 0.0), (1.41, 0.052, 0.046, 0.055, -0.002, 0.0), (1.45, 0.047, 0.047, 0.052, 0.0, 0.0), (1.49, 0.05, 0.05, 0.055, 0.0, 0.0)]
+    rows = [(1.375, 0.066, 0.05, 0.064, 0.0, 0.0), (1.41, 0.0555, 0.048, 0.057, -0.002, 0.0), (1.45, 0.0515, 0.049, 0.055, -0.002, 0.0), (1.49, 0.054, 0.052, 0.058, -0.002, 0.0)]
 
     def shape(a, y):
         b = angdist(a, math.pi / 2)
         # Kopfwender und Kehlkopf
-        return 0.004 * (bump(b, 0.75 * (y - 1.37) * 7, 0.2) + bump(b, -0.75 * (y - 1.37) * 7, 0.2)) * bump(y, 1.42, 0.04) + 0.0025 * bump(b, 0, 0.18) * bump(y, 1.445, 0.012)
+        return 0.0052 * (bump(b, 0.75 * (y - 1.37) * 7, 0.2) + bump(b, -0.75 * (y - 1.37) * 7, 0.2)) * bump(y, 1.42, 0.04) + 0.0025 * bump(b, 0, 0.18) * bump(y, 1.445, 0.012)
 
     return loft(rows, levels(1.375, 1.49, 0.06 if far else 0.014), 6 if far else 12, shape)
 
@@ -379,7 +388,7 @@ def neck(far):
 def arm(far):
     """Rechter Arm (x > 0, Spiegelung im Spiel). Oben nach innen gerückt wie `armShift`."""
     profile = [  # y, radius
-        (WRIST, 0.027), (WRIST + 0.035, 0.028), (WRIST + 0.09, 0.035), (WRIST + 0.17, 0.043), (ELBOW - 0.02, 0.039),
+        (WRIST, 0.0245), (WRIST + 0.035, 0.0268), (WRIST + 0.09, 0.035), (WRIST + 0.17, 0.043), (ELBOW - 0.02, 0.039),
         (ELBOW + 0.03, 0.041), (ELBOW + 0.11, 0.049), (ELBOW + 0.18, 0.047), (SHOULDER_Y - 0.06, 0.052),
         (SHOULDER_Y - 0.02, 0.046), (SHOULDER_Y + 0.004, 0.033), (SHOULDER_Y + 0.022, 0.01)]
 
@@ -477,8 +486,10 @@ def hand_flat(far):
     hx, top = SHOULDER_X + 0.004, WRIST
     if far:
         return ellipsoid((hx, top - 0.045, 0.006), (0.024, 0.05, 0.016), 6, 4)
-    parts = [capsule((hx, top + 0.012, 0.0), (hx, top - 0.02, 0.003), 0.021, 0.022, 12),
-             ellipsoid((hx, top - 0.033, 0.004), (0.027, 0.03, 0.0135), 14, 10)]
+    wrist = [(top - 0.028, 0.0265, 0.0175, 0.0165, 0.004, hx), (top - 0.012, 0.0258, 0.0195, 0.0185, 0.002, hx), (top + 0.004, 0.0262, 0.0215, 0.0215, 0.0, hx), (top + 0.022, 0.0272, 0.0225, 0.0225, 0.0, hx)]
+    parts = [loft(wrist, levels(top - 0.028, top + 0.022, 0.006), 16, None, 1.0),
+             ellipsoid((hx, top - 0.033, 0.004), (0.0285, 0.03, 0.0145), 14, 10),
+             ellipsoid((hx + 0.014, top - 0.028, 0.012), (0.012, 0.02, 0.009), 10, 8), ellipsoid((hx - 0.015, top - 0.036, 0.009), (0.01, 0.02, 0.008), 10, 8)]
     for k, (off, ln, r) in enumerate(((0.0195, 0.064, 0.0082), (0.0065, 0.071, 0.0084), (-0.0068, 0.067, 0.0081), (-0.0195, 0.054, 0.0074))):
         x = hx + off  # Zeigefinger auf der Daumenseite
         p = (x, top - 0.052, 0.004)
@@ -538,10 +549,10 @@ def head_point(n, t):
     """Kopfoberfläche in Richtung n (Einheitsvektor), Grundform wie `headAt` im Spiel, um t nach außen."""
     nx, ny, nz = n
     down, ax = max(0.0, -ny), abs(nx)
-    z = nz * (HEAD_R * (0.99 - 0.06 * down) if nz > 0 else HEAD_R * 1.06 * (1 - 0.3 * down))
+    z = nz * (HEAD_R * (0.99 - 0.06 * down) if nz > 0 else HEAD_R * 1.08 * (1 - 0.36 * down ** 1.4))
     if nz > 0.4:
         z += 0.009 * smooth(down, 0.55, 0.8) * (1 - smooth(ax, 0.1, 0.45))
-    return [nx * (HEAD_R * 0.87 * (1 - 0.3 * down ** 1.5) + t), ny * (HEAD_R * 1.13 + t), z + nz * t]
+    return [nx * (HEAD_R * 0.87 * (1 - 0.31 * down ** 1.9 + 0.045 * bump(ny, 0.35, 0.3)) + t), ny * (HEAD_R * 1.13 + t), z + nz * t]
 
 
 def face_relief(x, y):
@@ -555,14 +566,17 @@ def face_relief(x, y):
     ridge = lerp(0.002, 0.022, t ** 1.4) * (1 - smooth(-y, 0.024, 0.034)) * (1 - smooth(y, 0.018, 0.03))
     d += ridge * bump(x, 0, lerp(0.0062, 0.0095, t))
     d += 0.0085 * bump(ax, 0.0115, 0.0055) * bump(y, -0.022, 0.0065)
+    d -= 0.0035 * bump(ax, 0.0062, 0.003) * bump(y, -0.0292, 0.003)                     # Nasenlöcher
+    d -= 0.002 * bump(ax, 0.02, 0.006) * bump(y, -0.03, 0.011)                          # Falte neben den Nasenflügeln
+    d += 0.0016 * bump(ax, 0.034, 0.016) * bump(y, 0.0225, 0.003)                       # Oberlidfalte
     d += 0.0042 * bump(y, -0.047, 0.0042) * bump(x, 0, 0.019)                           # Oberlippe
     d += 0.0042 * bump(y, -0.0595, 0.0045) * bump(x, 0, 0.016)                          # Unterlippe
     d -= 0.0022 * bump(y, -0.0532, 0.0016) * bump(x, 0, 0.022)                          # Mundspalte
     d -= 0.0016 * bump(x, 0, 0.0028) * bump(y, -0.038, 0.008)                           # Rinne unter der Nase
     d -= 0.0024 * bump(y, -0.069, 0.005) * bump(x, 0, 0.02)                             # Kinnfurche
-    d += 0.0036 * bump(y, -0.082, 0.009) * bump(x, 0, 0.02)                             # Kinn
+    d += 0.0062 * bump(y, -0.083, 0.0095) * bump(x, 0, 0.021)                           # Kinn
     d += 0.004 * bump(ax, 0.058, 0.016) * bump(y, -0.014, 0.014)                        # Wangenknochen
-    d -= 0.003 * bump(ax, 0.05, 0.014) * bump(y, -0.048, 0.018)                         # Wangen
+    d -= 0.0052 * bump(ax, 0.05, 0.015) * bump(y, -0.05, 0.018)                         # Wangen
     return d
 
 
@@ -625,13 +639,28 @@ def hairline(az):
     return lerp(a[1], b[1], clamp((az - a[0]) / (b[0] - a[0])))
 
 
-def thickness(style, n):
+def thickness(style, n, near=False):
     nx, ny, nz = n
     az = math.atan2(abs(nx), nz)
     top = smooth(ny, 0.3, 1)
 
     def up(limit, t, soft=0.22):
         return t * smooth(ny - limit, -0.04, soft) - 0.005
+
+    if style == 'under':  # Haar unter Mütze und Kappe
+        return min(up(hairline(az) + 0.01, 0.0085, 0.08), 0.0085 * smooth(0.34 - ny, 0, 0.1) - 0.003)
+    if near and style in haare.STYLES:  # nur Untergrund, die Büschel kommen aus haare.py
+        if style == 10:
+            return min(up(hairline(az) + 0.03, 0.0085, 0.1), 0.0085 * smooth(0.55 - ny, 0, 0.12) - 0.005)
+        if style == 8:  # Tolle
+            return up(hairline(az) + 0.02, 0.0085 + 0.013 * top * smooth(nz, -0.5, 0.5) * smooth(nx, -0.42, -0.1), 0.16)
+        return up(hairline(az) + 0.02, 0.019 if style == 6 else 0.0085 + (0.006 * top if style == 1 else 0.009 * top if style in (2, 7, 12, 14) else 0), 0.14)
+    if style == 13:
+        return up(hairline(az) + 0.01, 0.0072 if near else 0.009, 0.07)
+    if style == 12:
+        return up(hairline(az), 0.028 + 0.008 * top)
+    if style == 14:
+        return up(hairline(az), 0.019 + 0.004 * top)
 
     if style == 2:
         return up(hairline(az), 0.021 + 0.008 * top)
@@ -664,22 +693,22 @@ def relief(style, n, t):
         return k * 0.0055 * math.sin(n[0] * 19) * math.sin(ny * 17 + 1) * math.sin(n[2] * 18 + 2)
     if style == 9:
         return k * (0.0016 * math.sin(az * 30) if ny < 0.62 else 0.0008 * math.sin(az * 22))
-    if style in (3, 11):
+    if style in (3, 11, 13):
         return 0.0
     part = -0.006 * bump(n[0], -0.3, 0.05) * smooth(ny, 0.6, 0.8) if style == 8 else 0.0
     return k * (0.0022 * math.sin(az * 17 + ny * 9 + 1.6 * math.sin(ny * 7 + az * 3)) + 0.0012 * math.sin(az * 31 - ny * 13)) + part
 
 
-def shell(style, far):
-    dirs, faces = sphere_grid(10, 8, False) if far else sphere_grid(40, 30, False)
-    ts = [thickness(style, n) for n in dirs]
+def shell(style, far, near=False):
+    dirs, faces = sphere_grid(10, 8, False) if far else sphere_grid(26, 20, False) if near else sphere_grid(40, 30, False)
+    ts = [thickness(style, n, near) for n in dirs]
     verts, used, out = [], {}, []
     for f in faces:
         if max(ts[i] for i in f) <= 0:
             continue
         for i in f:
             if i not in used:
-                x, y, z = head_point(dirs[i], ts[i] + (0 if far else relief(style, dirs[i], ts[i])))
+                x, y, z = head_point(dirs[i], ts[i] + (0 if far or near else relief(style, dirs[i], ts[i])))
                 used[i] = len(verts)
                 verts.append((x, y + HEAD_Y, z + 0.004))
         out.append(tuple(used[i] for i in f))
@@ -699,7 +728,7 @@ def falling(rings, seg, ys_step, wave=0.0028, strands=17):
 def hair(style, far):
     seg, step = (6, 0.08) if far else (40, 0.014)
     parts = [shell(style, far)]
-    if style == 2:
+    if style in (2, 12, 14):
         parts.append(falling([(-0.245, 0.06, 0.016, 0.022, -0.082), (-0.2, 0.104, 0.036, 0.04, -0.072), (-0.1, 0.108, 0.05, 0.062, -0.05), (0.02, 0.112, 0.055, 0.08, -0.04), (0.07, 0.08, 0.04, 0.06, -0.04)], seg, step))
     if style == 7:
         parts.append(falling([(-0.125, 0.1, 0.06, 0.07, -0.03), (-0.1, 0.115, 0.068, 0.085, -0.03), (0.02, 0.118, 0.062, 0.09, -0.034), (0.07, 0.09, 0.04, 0.07, -0.034)], seg, step))
@@ -708,6 +737,70 @@ def hair(style, far):
     if style == 5:
         parts.append(ellipsoid((0, HEAD_Y + 0.072, -0.1), (0.044, 0.04, 0.04), 5 if far else 18, 4 if far else 13))
     return join(*parts)
+
+
+def off_body(p):
+    """Hält Haar aus Hals, Schultern und Rücken heraus."""
+    x, y, z = p
+    if y > 1.5:
+        return p
+    if y > 1.41:
+        w, zf, zb = 0.062, 0.056, 0.066
+    else:
+        w, zf, zb, _, _ = spline(TORSO, max(y, 1.0))
+        w, zf, zb = w + 0.011, zf + 0.018, zb + 0.026
+    d = zf if z > 0.03 else zb
+    if (x / w) ** 2 + (z / d) ** 2 >= 1:
+        return p
+    # nach hinten (oder vorn) über die Schulter statt seitlich hinaus
+    return haare.np.array((x, y, (1 if z > 0.03 else -1) * d * math.sqrt(max(0.0, 1 - (x / w) ** 2))))
+
+
+def locks(style):
+    """Nahe Frisur aus Büscheln (`haare.py`): Punkte, Flächen und Haardaten."""
+    def surface(n, t):
+        x, y, z = head_point(n, t)
+        return x, y + HEAD_Y, z + 0.004
+
+    h = haare.Hair(surface, hairline, off_body, 40 + (style if isinstance(style, int) else 90))
+    if style == 'beard':
+        haare.beard(h, face_relief)
+    elif style == 'under':
+        h.cap(shell('under', False, True))
+        haare.under_cap(h)
+    else:
+        h.cap(shell(style, False, True))
+        haare.STYLES[style](h)
+    return h.part()
+
+
+def cap_seams():
+    """Knopf und Nähte der Schirmmütze."""
+    parts = [ellipsoid((0, HEAD_Y + 0.1265 + 0.023, 0.004), (0.0075, 0.0045, 0.0075), 8, 5)]
+    for k in range(6):
+        az = TAU * (k + 0.5) / 6
+        pts = []
+        for i in range(7):
+            th = lerp(math.pi / 2 - 0.04, 0.42 if abs(math.sin(az)) < 0.9 or math.cos(az) > 0 else 0.3, i / 6)
+            n = (math.cos(th) * math.sin(az), math.sin(th), math.cos(th) * math.cos(az))
+            x, y, z = head_point(n, thickness(3, n) + 0.0004)
+            pts.append((x, y + HEAD_Y, z + 0.004))
+        parts.append(tube(pts, 0.0011, 4))
+    return join(*parts)
+
+
+def crew():
+    """Halsbündchen an Shirt und Pulli."""
+    seg, rows = 26, []
+    for r, y in ((0.004, -0.006), (0.0068, 0.0), (0.0062, 0.0075), (0.002, 0.0115), (-0.004, 0.009)):
+        ring = []
+        for i in range(seg + 1):
+            a = TAU * i / seg
+            c, s = math.cos(a), math.sin(a)
+            ring.append((c * (0.0555 + r), 1.411 + y - 0.004 * max(0.0, s) + 0.003 * max(0.0, -s), -0.002 + s * ((0.0485 if s > 0 else 0.0575) + r)))
+        rows.append(ring)
+    v, f = strip(rows)
+    return v, [tuple(q[::-1]) for q in f]
 
 
 def cap_brim(far):
@@ -981,20 +1074,27 @@ def build():
             parts[f'sleeve{n}{s}'] = make(sc, f'sleeve{n}{s}', sleeve(far, short))
             parts[f'trouser{n}{s}'] = make(sc, f'trouser{n}{s}', trouser(far, short))
         parts['vest' + s] = make(sc, 'vest' + s, vest(far))
-        parts['hand' + s] = make(sc, 'hand' + s, hand(far), 0 if far else 0.0022, 0 if far else 2, 0 if far else 440)
+        parts['hand' + s] = make(sc, 'hand' + s, hand(far), 0 if far else 0.0022, 0 if far else 2, 0 if far else 640)
         parts['shoe' + s] = make(sc, 'shoe' + s, shoe(far))
         parts['sole' + s] = make(sc, 'sole' + s, shoe(far, True))
-        parts['head' + s] = make(sc, 'head' + s, head(far), 0, 0, 0 if far else 1400)
+        parts['head' + s] = make(sc, 'head' + s, head(far), 0, 0, 0 if far else 1700)
         parts['ear' + s] = make(sc, 'ear' + s, ear(far), 0 if far else 0.0022, 0 if far else 2, 0 if far else 150)
         parts['hood' + s] = make(sc, 'hood' + s, hood(far), 0, 0, 0 if far else 260)
-        for st in range(1, 12):
-            parts[f'hair{st}{s}'] = make(sc, f'hair{st}{s}', hair(st, far), 0, 0, 0 if far else (800 if st == 6 else 550))
+        for st in range(1, 15):
+            if far or st not in haare.STYLES:
+                parts[f'hair{st}{s}'] = make(sc, f'hair{st}{s}', hair(st, far), 0, 0, 0 if far else 700)
+            else:
+                parts[f'hair{st}'] = make(sc, f'hair{st}', locks(st))
         parts['brim' + s] = make(sc, 'brim' + s, cap_brim(far))
         parts['bobble' + s] = make(sc, 'bobble' + s, bobble(far))
         parts['scarf' + s] = make(sc, 'scarf' + s, scarf(far), 0, 0, 0 if far else 500)
     parts['lapel'] = make(sc, 'lapel', lapel())
     parts['pouches'] = make(sc, 'pouches', pouches())
     parts['laces'] = make(sc, 'laces', laces())
+    parts['beard'] = make(sc, 'beard', locks('beard'))
+    parts['underhair'] = make(sc, 'underhair', locks('under'))
+    parts['capseams'] = make(sc, 'capseams', cap_seams())
+    parts['crew'] = make(sc, 'crew', crew())
     parts['collar1'] = make(sc, 'collar1', collar(1))
     parts['collar2'] = make(sc, 'collar2', collar(2))
     extras = {'glasses1': glasses(1), 'glasses2': glasses(2), 'glasses3': glasses(3), 'shades': shades(), 'headphones': headphones(), 'cushions': cushions(), 'earrings': earrings(), 'necklace': necklace(),
@@ -1007,7 +1107,7 @@ def build():
 
 
 def export(parts, path):
-    """Kopf: Länge (u32) und JSON [[Name, Punkte, Indizes]]; je Teil int16 Lage (0,1 mm), int8 Normale, u16 Indizes."""
+    """Kopf: Länge (u32) und JSON [[Name, Punkte, Indizes, 1 = mit Haardaten]]; je Teil int16 Lage (0,1 mm), int8 Normale, int16 Haardaten (1/1000), u16 Indizes."""
     index, blobs = [], []
     for name, ob in parts.items():
         me = ob.data
@@ -1020,15 +1120,20 @@ def export(parts, path):
         for p in me.polygons:
             idx += list(p.vertices)
         nv = len(me.vertices)
-        index.append([name, nv, len(idx)])
+        strand = STRANDS.get(name)
+        assert not strand or len(strand) == nv, name
+        index.append([name, nv, len(idx)] + ([1] if strand else []))
         blob = struct.pack(f'<{len(pos)}h', *pos) + struct.pack(f'<{len(nor)}b', *nor)
-        blob += b'\0' * (len(blob) % 2) + struct.pack(f'<{len(idx)}H', *idx)
+        blob += b'\0' * (len(blob) % 2)
+        if strand:
+            blob += struct.pack(f'<{nv * 3}h', *[round(max(-32, min(32, c)) * 1000) for s in strand for c in s])
+        blob += struct.pack(f'<{len(idx)}H', *idx)
         blobs.append(blob)
     head_json = json.dumps(index, separators=(',', ':')).encode()
     head_json += b' ' * (-(4 + len(head_json)) % 2)
     with open(path, 'wb') as f:
         f.write(struct.pack('<I', len(head_json)) + head_json + b''.join(blobs))
-    return os.path.getsize(path), {n: i // 3 for n, _, i in index}
+    return os.path.getsize(path), {n: i // 3 for n, _, i, *_ in index}
 
 
 def arrange(sc, parts):
@@ -1053,6 +1158,9 @@ def arrange(sc, parts):
         if name in ('arm', 'leg', 'hand', 'shoe', 'sole', 'laces', 'ear'):
             m = ob.modifiers.new('spiegeln', 'MIRROR')
             m.use_axis = (True, False, False)
+
+
+TORSO = torso_form(0)[0]
 
 
 def main():

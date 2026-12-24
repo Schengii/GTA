@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Figuren neu gestaltet: Frisuren aus einzelnen Haarbüscheln statt glatter Hauben, dazu lange Wellen, geschorener Kopf und Rastazöpfe. Vollbärte mit Schnurrbart, Haar unter Mütze und Kappe, Nähte an der Kappe, Halsbündchen am Pullover. Hände gehen ohne Absatz in den Unterarm über, Gesichter haben Nasenlöcher, Lidfalten und ein deutlicheres Kinn.
 - Schnelles Fahren ruckelt kaum noch: Neue Stadtteile rechnet ein zweiter Prozessorkern, Wagen und Figuren entstehen im Leerlauf vorab, neue Schilder übertragen nur noch ihr eigenes Feld. In der Messfahrt (115 km/h quer durch die Stadt) gibt es statt 15 Aussetzern über 50 ms keinen mehr, das längste Bild dauert 40 statt 160 ms.
 - Behoben: Mit einem Ziel auf der Karte flackerte die Zeile oben zwischen „Gelber Marker“ und „Markierung“.
 - Schaufenster aller Ladenzeilen zeigen Auslagen und Verkaufsräume, die in Blender modelliert und gerendert sind (Mode, Lebensmittel, Technik, Blumen und mehr), statt bunter Rechtecke. Auf der Fahrbahn liegen keine Flicken mehr als Platten, Ausbesserungen und Risse sitzen im Asphalt; Hofzufahrten haben Betonpflaster mit Moosfugen.
