@@ -79,6 +79,16 @@ function drawShop(c: Ctx, style: LabelStyle, text: string, x: number, y: number)
     c.fillStyle = '#e8e8e4'; c.fillRect(-5, -22, 10, 44); c.beginPath(); c.arc(0, -24, 10, 0, Math.PI * 2); c.fill(); c.fillStyle = '#1f5fbf'; c.fillRect(-4, -36, 8, 12);
     c.beginPath(); c.arc(0, 24, 9, 0, Math.PI * 2); c.fillStyle = '#e8e8e4'; c.fill(); c.restore();
     label('#ffffff', 28);
+  } else if (style === 'shopbarber') { // dunkelblau mit rot-weiß-blauen Schrägstreifen, Schere
+    c.fillStyle = '#1b2a44'; c.fillRect(x, y, W, H);
+    for (const top of [0, H - 8]) for (let k = -1; k < W / 12 + 1; k++) { c.fillStyle = ['#c8321f', '#f4f0e4', '#3a62b0', '#f4f0e4'][(k + 4) % 4]; poly(c, [[x + k * 12, y + top + 8], [x + k * 12 + 12, y + top + 8], [x + k * 12 + 20, y + top], [x + k * 12 + 8, y + top]]); c.fill(); }
+    c.save(); c.translate(x + 42, y + 32); c.rotate(-0.5); c.lineCap = 'round';
+    for (const s of [-1, 1]) {
+      c.strokeStyle = '#f1ece0'; c.lineWidth = 5; c.beginPath(); c.moveTo(-6, -s * 3); c.lineTo(23, s * 8); c.stroke();
+      c.strokeStyle = '#d9b45a'; c.lineWidth = 4; c.beginPath(); c.arc(-14, -s * 7, 6.5, 0, 7); c.stroke();
+    }
+    c.fillStyle = '#d9b45a'; c.beginPath(); c.arc(2, 0, 2.6, 0, 7); c.fill(); c.restore();
+    label('#f4ead0', 30);
   } else { // shopdealer: türkis, Auto
     const g = c.createLinearGradient(x, y, x, y + H); g.addColorStop(0, '#22c2b5'); g.addColorStop(1, '#127c78');
     c.fillStyle = g; c.fillRect(x, y, W, H);

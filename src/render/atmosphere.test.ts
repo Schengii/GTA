@@ -15,7 +15,7 @@ function setup(over: Partial<AtmosphereEnv> & { time?: number } = {}) {
   scene.background = new THREE.Color();
   const weather = new Weather();
   const env: AtmosphereEnv = {
-    timeOfDay: () => over.time ?? 0.5, dust: () => 0, interior: () => false, indoorLight: () => 1, tunnelLight: () => 0, driving: () => null, viewScale: () => 1, outfit: () => 0,
+    timeOfDay: () => over.time ?? 0.5, dust: () => 0, interior: () => false, indoorLight: () => 1, tunnelLight: () => 0, driving: () => null, viewScale: () => 1, look: () => ({ shirt: 1, skin: 2, hair: 3 }),
     carDetail: () => null, postFx: () => null, camera: new THREE.PerspectiveCamera(), player: new THREE.Object3D(), scene,
     fog: new THREE.Fog(0, 130, 340), sun: new THREE.DirectionalLight(), hemi: new THREE.HemisphereLight(), weather, lightning: new Lightning(), skyUniforms,
     stars: new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial()), vehicles: [], traffic: { night: -1 }, police: { night: -1 },

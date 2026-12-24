@@ -139,6 +139,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Läden Details** – `world/interior.ts`, `interiorLayout.ts`
 - **Gefängnis** – `world/prisonLayout.ts`, `gameplay/custody.ts`, `scripts/blender/gefaengnis.py`
 - **Studio, Bibliothek, Kirche** – `gameplay/wellness.ts`
+- **Friseur** – `gameplay/barber.ts`, `gameplay/playerLook.ts`, `scripts/blender/friseur.py`
 - **Juwelier** – `gameplay/hiding.ts`, `gameplay/phone.ts`
 - **Figuren-Körper** – `npc/humanBody.ts`, `npc/umbrellas.ts`
 - **Frisuren und Bärte** – `npc/humanBody.ts`, `scripts/blender/haare.py`

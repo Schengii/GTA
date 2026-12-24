@@ -1,6 +1,7 @@
 /** Kauflogik der Läden (nachgeladen: nur im Laden gebraucht). Daten und Typen stehen in `shops.ts`. */
 import { TUNE_KEYS } from './tuning';
 import { FLEET_KINDS, MIL_FLEET } from './fleet';
+import { restyled } from './barber';
 import { CHARGES_PACK, SMOKES_PACK } from './gear';
 import { DEALER_STOCK, MAX_OWNED, REALTOR_STOCK, SHOPS, type BuyResult, type ShopCtx, type ShopKind } from './shops';
 
@@ -27,6 +28,14 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
     return { ok: true, msg: 'Verkauft! Der Wagen steht vor der Tür.' };
   }
 
+  if (kind === 'barber') {
+    const next = restyled(ctx.hair, index);
+    if (!next) return { ok: false, msg: 'So trägst du es schon.' };
+    if (!ctx.restyle) return { ok: false, msg: 'Gerade ist kein Stuhl frei.' };
+    pay(); ctx.restyle(next);
+    if (ctx.capped && !item.label.startsWith('Bart')) return { ok: true, msg: 'Fertig! Unter der Mütze sieht man davon noch nichts.' };
+    return { ok: true, msg: item.label.startsWith('Bart') ? 'Ein warmes Tuch, ein paar Züge mit dem Messer: fertig.' : 'Frisch vom Friseur. Ältere Beschreibungen passen nicht mehr auf dich.' };
+  }
   if (kind === 'jewelry') {
     if (stats.armor >= 100) return { ok: false, msg: 'Deine Weste ist noch intakt.' };
     pay(); stats.addArmor(index === 0 ? 30 : 70);

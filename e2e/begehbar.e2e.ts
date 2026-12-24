@@ -95,3 +95,36 @@ test('Studio, Bibliothek und Kirche: Aktion hinten im Raum, Stand bleibt beim Ne
   const after = await page.evaluate(() => { const q = (window as any).__game; q.ui.start(); q.step(0.05); return { max: q.stats.maxHealth, money: q.stats.money, blessed: q.progress.blessed, fitness: q.progress.fitness }; });
   expect(after).toEqual({ max: 208, money: 770, blessed: 1, fitness: 1 });
 });
+
+test('Friseur: Frisur, Bart und Farbe kaufen, der Look bleibt beim Neuladen', async ({ page }) => {
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(() => { const q = (window as any).__game; q.ui.start(); q.step(0.05); q.stats.money = 1000; });
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game;
+    const key = (code: string, shiftKey = false) => { window.dispatchEvent(new KeyboardEvent('keydown', { code, shiftKey })); g.step(0.02); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const path = '/src/world/city.ts';
+    const c = await import(/* @vite-ignore */ path);
+    let door: any = null;
+    for (let cx = -4; cx <= 4 && !door; cx++) for (let cz = -4; cz <= 4 && !door; cz++) door = c.generateChunk(cx, cz).shops.find((s: any) => s.kind === 'barber') ?? null;
+    if (!door) return { found: false };
+    g.tp(door.x + door.nx * 1.2, door.z + door.nz * 1.2, Math.atan2(-door.nx, -door.nz));
+    for (let i = 0; i < 60; i++) g.step(0.05);
+    key('KeyE');
+    for (let i = 0; i < 30; i++) g.step(0.05);
+    const old = g.playerHuman;
+    g.player.position.z -= 6; for (let i = 0; i < 5; i++) g.step(0.05); // zum Tresen
+    key('KeyE');
+    const menu = g.shop.state().menu;
+    key('Digit4'); key('Digit2', true); key('Digit8', true); key('Digit4'); // Locken, Vollbart, Blau, noch einmal Locken
+    const msg = document.querySelector('.sh-msg')?.textContent, money = g.stats.money, changed = g.playerHuman !== old;
+    key('Escape'); g.shop.leave();
+    for (let i = 0; i < 20; i++) g.step(0.05);
+    return { found: true, menu, msg, money, changed, saved: JSON.parse(localStorage.getItem('gta-save-v1')!).home.hair };
+  });
+  expect(r).toEqual({ found: true, menu: 'barber', msg: 'So trägst du es schon.', money: 1000 - 70 - 35 - 95, changed: true, saved: { cut: 6, beard: 2, tint: 0x2456a8 } });
+  await page.reload();
+  await page.waitForFunction(() => !!(window as any).__game);
+  const hair = await page.evaluate(() => { const q = (window as any).__game; q.ui.start(); q.step(0.05); window.dispatchEvent(new Event('beforeunload')); return JSON.parse(localStorage.getItem('gta-save-v1')!).home.hair; });
+  expect(hair).toEqual({ cut: 6, beard: 2, tint: 0x2456a8 });
+});

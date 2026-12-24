@@ -1,4 +1,5 @@
 import { esc, money } from './html';
+import { restyled, type HairChoice } from '../gameplay/barber';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { TUNES, TUNE_KEYS, TUNE_MAX, tuneCost, type Tune } from '../gameplay/tuning';
 
@@ -20,6 +21,8 @@ export interface ShopMenuView {
   /** Inhaber-Vorteil: Artikel gratis; Faktor auf Tuning-Preise. */
   free?: (index: number) => boolean;
   tuneFactor?: number;
+  /** Friseur: aktuelle Wahl (Getragenes ist markiert). */
+  hair?: HairChoice;
   /** Zusätzliche Posten unten (Unternehmen), fortlaufend nummeriert. */
   extra?: readonly string[];
 }
@@ -33,6 +36,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
     if (v.kind === 'kiosk' && i === 0) return item(1, 'Tankrechnung bezahlen', v.fuelDebt > 0 ? money(Math.ceil(v.fuelDebt)) : 'keine offen');
     if (v.kind === 'bank') return item(i + 1, esc(it.label));
     if (v.kind === 'police' && i < 2 && v.stars === 0) return item(i + 1, esc(it.label), 'keine Fahndung');
+    if (v.kind === 'barber' && !restyled(v.hair, i)) return item(i + 1, esc(it.label), 'trägst du');
     if (v.free?.(i)) return item(i + 1, esc(it.label), 'gratis');
     if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), it.price ? money(it.price * v.priceFactor) : 'gratis');
     const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
@@ -44,7 +48,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
     lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', money(v.patient.bribe)), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
     maxKey = 5;
   }
-  return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + lines.join('') +
+  return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + (lines.length > 12 ? `<div class="sh-long">${lines.join('')}</div>` : lines.join('')) + // lange Listen enger, damit sie bei 720 Zeilen ganz zu sehen sind
     `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">${esc(maxKey > 10 ? 'Taste 1-0 (ab 11: Umschalt + Ziffer)' : `Taste 1-${maxKey}`)}: wählen · E/Esc: schließen</div>`;
 }
 
@@ -55,12 +59,12 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', station: 'E: Reisezentrum (Imbiss, Reiseproviant)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)', fbi: 'E: Agent (Lagebesprechung)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { barber: 'E: Friseurin (Frisur, Bart, Haarfarbe)', airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', station: 'E: Reisezentrum (Imbiss, Reiseproviant)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)', fbi: 'E: Agent (Lagebesprechung)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {
   bounty: 'Büro', fire: 'Feuerwache', rescue: 'Rettungswache', station: 'Bahnhof', fbi: 'FBI-Hauptquartier',
-  kiosk: 'Laden', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
+  kiosk: 'Laden', barber: 'Salon', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
   bank: 'Bank', hospital: 'Krankenhaus', infirmary: 'Sanitätsstation', police: 'Wache', prison: 'Gefängnis', home: 'Wohnung', house: 'Wohnung',
   office: 'Büro', school: 'Schule', kinder: 'Kindergarten', church: 'Kirche', library: 'Bibliothek', cafe: 'Café', gym: 'Fitnessstudio', hotel: 'Hotel', airport: 'Terminal',
 };

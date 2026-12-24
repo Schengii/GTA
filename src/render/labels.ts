@@ -8,7 +8,7 @@ import { retryLoad } from '../faultGuard';
  * Verkehrszeichen und Absperrtafeln (quadratische Zellen, gezeichnet in `labelArt.ts` und `trafficSigns.ts`), Wegweiser und Geschäftsschilder.
  * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
-export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
+export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer' | 'shopbarber';
 /**
  * Text 'l', 'r', 's' = links, rechts, geradeaus bei `detour` (Umleitung), `turn` (vorgeschriebene Fahrtrichtung, auch kombiniert), `oneway` und `bake`;
  * `guide`: Wegweiserzeile „Richtung:Ziel“; `motorway`: blaue Zeile der Schilderbrücke; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.

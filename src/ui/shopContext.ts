@@ -1,3 +1,5 @@
+import type { HairChoice } from '../gameplay/barber';
+import { OUTFITS } from '../gameplay/home';
 import { visit } from '../gameplay/wellness';
 import type { ProgressData } from '../gameplay/progress';
 import type { ShopCtx, BuyResult, OwnedVehicle, ShopKind } from '../gameplay/shops';
@@ -44,6 +46,8 @@ export interface ShopEnv {
   free?: (kind: ShopKind, index: number) => boolean;
   tuneFactor?: () => number;
   setTimeOfDay: (t: number) => void;
+  /** Friseur: neue Wahl übernehmen. */
+  restyle: (next: HairChoice) => void;
   save: () => void;
   /** Kanister in die Tasche (false, wenn voll). */
   addCanister: () => boolean;
@@ -64,6 +68,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
     priceFactor: priceFactor(level()),
     free: env.free,
     ownedCap: ownedCapFor(level()),
+    hair: env.home.hair, capped: OUTFITS[env.home.outfit]?.hairStyle === 3, restyle: env.restyle,
     repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 && !v.scarred ? 'full' : (v.repair(), 'ok'); },
     loadout: env.loadout,
     gear: env.gear,

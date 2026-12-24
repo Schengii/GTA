@@ -3,7 +3,7 @@ import { interiorBoxes, pushOutOfBoxes, ROOM } from './interior';
 
 describe('Innenraum: Möbelkollision', () => {
   it('jede Art außer ohne Möbel hat Körper innerhalb des Raums', () => {
-    for (const k of ['food', 'gun', 'garage', 'dealer', 'home', 'kiosk', 'jewelry'] as const) {
+    for (const k of ['food', 'gun', 'garage', 'dealer', 'home', 'kiosk', 'jewelry', 'barber'] as const) {
       const boxes = interiorBoxes(k);
       expect(boxes.length).toBeGreaterThan(0);
       for (const b of boxes) { expect(Math.abs(b.x) + b.hx).toBeLessThanOrEqual(ROOM.hx + 0.01); expect(Math.abs(b.z) + b.hz).toBeLessThanOrEqual(ROOM.hz + 0.01); }

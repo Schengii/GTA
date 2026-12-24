@@ -158,6 +158,10 @@ export class Sfx {
   }
   /** Kamera: Verschluss und Blitz. */
   shutter() { this.noise(0.03, 0.5, 3800, 'highpass'); setTimeout(() => this.noise(0.05, 0.3, 2200, 'bandpass'), 60); }
+  /** Schere: ein paar schnelle Schnitte. */
+  snip() {
+    for (let k = 0; k < 6; k++) setTimeout(() => { this.noise(0.03, 0.3, 5200, 'highpass'); setTimeout(() => this.noise(0.02, 0.22, 3400, 'highpass'), 60); }, k * 180 + (k > 2 ? 160 : 0));
+  }
   /** Zapfsäule: Klacken des Zapfhahns, dann gluckerndes Rauschen. */
   pump() {
     this.noise(0.04, 0.45, 3000, 'highpass');

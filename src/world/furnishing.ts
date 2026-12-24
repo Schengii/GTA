@@ -24,10 +24,11 @@ export type DutyFitting = 'Zellengitter' | 'Zellenpritsche' | 'Zellensanitaer' |
   | 'Wandloescher' | 'Einsatzspind' | 'Atemschutzwand' | 'Schlauchhaspel' | 'Geraetewand' | 'Schlauchregal' | 'Rutschstange' | 'Kuehlschrank' | 'Notfallrucksack' | 'Sauerstoffgestell'
   | 'Materialregal' | 'Medikamentenschrank' | 'Defibrillator' | 'Verbandkasten' | 'Behandlungsliege' | 'Infusionsstaender' | 'Waschplatz' | 'Vitalmonitor' | 'Trennvorhang' | 'Rollstuhl'
   | 'Snackautomat' | 'Kartenautomat' | 'Schliessfaecher' | 'Baeckertheke' | 'Checkin' | 'Roentgenband' | 'Infosaeule' | 'DutyFree' | 'Trage-Liege' | 'Trage-Beine' | 'Trage-Rollen';
-/** Tower, Hangar, Autohaus, Makler, FBI, Kaserne, Hotel, Fitnessstudio und Kindergarten (`scripts/blender/raeume.py` → `rooms.bin`). */
+/** Tower, Hangar, Autohaus, Makler, FBI, Kaserne, Hotel, Fitnessstudio, Kindergarten und Friseur (`scripts/blender/raeume.py` → `rooms.bin`). */
 export type RoomFitting = 'Lotsenpult' | 'Flugstreifen' | 'Planungstisch' | 'Fernglas' | 'Tragflaeche' | 'Triebwerk' | 'Wandpropeller' | 'Flugzeugraeder' | 'Lagerregal' | 'Preisstaender'
   | 'Prospektstaender' | 'Felgenwand' | 'Podest' | 'Viertelmodell' | 'Zugangsschleuse' | 'Fusskiste' | 'Hotelsaeule' | 'Aufzugtuer' | 'Schluesselfaecher'
-  | 'Kraftstation' | 'Boxsack' | 'Rudergeraet' | 'Ergometer' | 'Spielhaus' | 'Schaukelpferd' | 'Spielzeugregal';
+  | 'Kraftstation' | 'Boxsack' | 'Rudergeraet' | 'Ergometer' | 'Spielhaus' | 'Schaukelpferd' | 'Spielzeugregal'
+  | 'Frisierstuhl' | 'Frisierplatz' | 'Waschsessel' | 'Trockenhaube' | 'Barbiersaeule' | 'Produktregal' | 'Friseurwagen' | 'Friseurumhang' | 'Haarreste';
 /** Zellentrakt, Aufnahme und Requisiten der Haft (`scripts/blender/gefaengnis.py` → `prison.bin`). */
 export type PrisonFitting = 'Zellentrakt' | 'Zellentuer' | 'Schleusentor' | 'Hafttisch' | 'Zellenpult' | 'Fotowand' | 'Fotostativ' | 'Kleiderkammer' | 'Besuchertelefon' | 'Namenstafel' | 'Handschellen' | 'Effektenkiste'
   | 'Eisensaege' | 'Gefaengnistor';

@@ -46,8 +46,11 @@ export interface Interior {
 /** Kundin oder Kunde: Platz (lokal), Blickrichtung und bei Sitzenden die Höhe der Sitzfläche. */
 export interface Guest { x: number; z: number; ry: number; seat?: number }
 const R = Math.PI / 2;
+/** Friseur: Frisierplätze an der linken Wand (z), Stühle davor (x), Waschplätze rechts (z). */
+export const SALON = { places: [-2.4, -0.2, 2.0, 4.2], chair: -6.25, wash: [-1.9, -0.45, 1.0] } as const;
 export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
   food: [{ x: -6.75, z: 0.4, ry: R, seat: 0.65 }, { x: -4.85, z: 3.0, ry: -R, seat: 0.65 }, { x: 6.75, z: 3.0, ry: -R, seat: 0.65 }, { x: -1.8, z: -0.4, ry: Math.PI, seat: 0.82 }],
+  barber: [{ x: SALON.chair, z: 2.0, ry: -R, seat: 0.65 }, { x: SALON.chair + 0.62, z: 1.98, ry: -R }, { x: 6.86, z: 3.35, ry: -R, seat: 0.55 }, { x: 4.0, z: 4.95, ry: Math.PI, seat: 0.5 }], // unter dem Umhang, dahinter die Friseurin, unter der Trockenhaube, wartend
   cafe: [{ x: -5.25, z: 0.2, ry: R, seat: 0.48 }, { x: -3.75, z: 0.2, ry: -R, seat: 0.48 }, { x: 2.25, z: 3.2, ry: -R, seat: 0.48 }, { x: 3.75, z: 0.2, ry: R, seat: 0.48 }],
   bank: [{ x: 4.4, z: -0.2, ry: Math.PI, seat: 0.5 }, { x: 5.2, z: 1.4, ry: Math.PI, seat: 0.5 }],
   kiosk: [{ x: -3.3, z: 1.6, ry: -R }],
@@ -83,6 +86,11 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) out.push(b(sx * 5.8, z, 1.25, 0.65)); // Sitzecken
     for (const x of [-1.8, -0.6, 0.6, 1.8]) out.push(b(x, -0.4, 0.25, 0.25)); // Hocker
     out.push(b(-3.4, -0.6, 0.3, 0.25), b(3.4, -0.6, 0.3, 0.25), b(-ROOM.hx + 0.42, 4.7, 0.4, 0.45), b(ROOM.hx - 0.36, 4.95, 0.35, 0.45)); // Bestellterminals, Müllstation, Jukebox
+  } else if (kind === 'barber') {
+    out.push(b(-ROOM.hx + 0.24, 1.6, 0.24, 3.45)); // Frisierplätze
+    for (const z of SALON.places.slice(1)) out.push(b(SALON.chair, z, 0.55, 0.36));
+    for (const z of SALON.wash) out.push(b(ROOM.hx - 0.75, z, 0.7, 0.36));
+    out.push(b(7.0, 3.35, 0.5, 0.35), b(3.7, 5.05, 1.15, 0.32), b(3.7, 3.75, 0.45, 0.28), b(-5.3, 0.95, 0.22, 0.24), b(-5.3, 3.2, 0.22, 0.24), b(ROOM.hx - 0.6, 4.9, 0.3, 0.3)); // Trockenhaube, Wartebank, Tisch, Wagen, Pflanze
   } else if (kind === 'gun') {
     out.push(b(ROOM.hx - 0.4, 0.2, 0.3, 2.8)); // Gewehrständer
     out.push(b(-5.95, 4.3, 1.0, 0.35)); // Munitionskisten

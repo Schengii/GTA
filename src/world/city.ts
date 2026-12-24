@@ -90,7 +90,7 @@ export interface ChunkData {
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind; /** Eingang nach -z statt +z (`turnLot`) */ turned?: boolean }[];
-  shops: { sp?: Special; /** Verkauf über den Tresen: ohne Schild, Fußmatte und Tür */ open?: boolean; x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { sp?: Special; /** Verkauf über den Tresen: ohne Schild, Fußmatte und Tür */ open?: boolean; x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'barber' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** längstes Fahrzeug, das hier passt (Parkhaus) */ len?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
@@ -502,6 +502,7 @@ const SHOP_LOOK = {
   gun: { style: 'shopgun', name: 'Waffen & Schutz' },
   garage: { style: 'shopgarage', name: 'Werkstatt' },
   dealer: { style: 'shopdealer', name: 'Autohaus' },
+  barber: { style: 'shopbarber', name: 'Friseur' },
 } as const;
 
 /**
@@ -552,6 +553,16 @@ function decorateShops(data: ChunkData) {
       for (let y = 0; y < 0.75; y += 0.25) B(2.3, 0.3, y, 0.8, 0.8, 0.25, 0x1b1b1d); // Reifenstapel
       C(2.3, 0.3, 0.55, 0.75);
       B(1.5, 0.55, 0, 0.55, 0.55, 0.95, 0x1f5fbf); B(1.5, 0.55, 0.95, 0.5, 0.5, 0.05, 0x14407f); C(1.5, 0.55, 0.4, 1.0); // Ölfass
+    } else if (s.kind === 'barber') {
+      for (let k = -3; k < 3; k++) { const c = k % 2 ? 0xf1ece0 : 0x1b2a44; B(k * 0.58 + 0.29, -0.35, 2.6, 0.58, 1.2, 0.1, c); B(k * 0.58 + 0.29, 0.22, 2.42, 0.58, 0.06, 0.2, c); } // Markise
+      for (const sg of [-1, 1]) { // Schaufenster, darin Spiegel; Barbiersäulen neben der Tür
+        B(sg * 2.05, -0.9, 0.6, 2.1, 0.05, 2.0, DOOR_GLASS);
+        for (let y = 0; y < 3; y++) B(sg, -0.67, 1.2 + y * 0.24, 0.16, 0.16, 0.24, [0xb5241c, 0xf0efe8, 0x1f3f86][y]);
+        B(sg, -0.67, 1.1, 0.2, 0.2, 0.1, 0xc9ced3); B(sg, -0.67, 1.92, 0.2, 0.2, 0.1, 0xc9ced3);
+      }
+      B(1.95, 0.2, 0, 0.66, 0.4, 1.05, 0x23282a); C(1.95, 0.2, 0.4, 1.1); // Preistafel
+      B(-3.0, -0.38, 0, 1.3, 0.44, 0.45, 0x8a5c3a); B(-3.0, -0.56, 0.5, 1.3, 0.06, 0.38, 0x8a5c3a); C(-2.65, -0.38, 0.3, 0.9); C(-3.35, -0.38, 0.3, 0.9); // Wartebank
+      B(-4.35, -0.3, 0, 0.5, 0.5, 0.5, 0x3a3f45); B(-4.35, -0.3, 0.5, 0.6, 0.6, 0.6, 0x3f6b34); C(-4.35, -0.3, 0.32, 1.1); // Buchskübel
     } else { // dealer
       for (const sg of [-1, 1]) {
         B(sg * 2.3, -0.88, 0.2, 1.9, 0.05, 2.5, DOOR_GLASS); B(sg * 2.3, -0.84, 0.2, 1.95, 0.02, 0.08, 0x2a3a44); B(sg * 2.3, -0.84, 2.6, 1.95, 0.02, 0.08, 0x2a3a44);
@@ -567,7 +578,7 @@ function decorateShops(data: ChunkData) {
       B(-4.9, 1.1, 0, 0.7, 0.08, 1.0, 0xf2c200); B(-4.9, 1.1, 0.6, 0.55, 0.04, 0.3, 0x1a1a1a); // Aufsteller „Probefahrt“
     }
     // Nasenschild quer zur Fassade (Ausleger, Tafel, Leuchtkante) und je Art ein Vordach
-    const blade = { food: 0xc8321f, gun: 0x23262b, garage: 0x1f5fbf, dealer: 0x20b2aa }[s.kind];
+    const blade = { food: 0xc8321f, gun: 0x23262b, garage: 0x1f5fbf, dealer: 0x20b2aa, barber: 0x1b2a44 }[s.kind];
     B(2.9, -0.5, 3.5, 0.08, 1.0, 0.08, 0x2a2c30); B(2.9, 0.2, 2.75, 0.12, 0.9, 0.9, blade); B(2.9, 0.2, 2.7, 0.14, 0.95, 0.06, 0xf2f2f2); G(2.9, 0.2, 2.76, 0.16, 0.7, 0.05, 0xffe9b8);
     if (s.kind === 'gun') { B(0, -0.45, 2.78, 2.6, 1.1, 0.1, 0x3a3f46); B(0, 0.1, 2.72, 2.6, 0.06, 0.08, 0xc8281c); }
     else if (s.kind === 'garage') { B(0, -0.45, 2.78, 2.6, 1.1, 0.1, 0x1f5fbf); for (let k = 0; k < 6; k++) B(-1.1 + k * 0.44, 0.12, 2.7, 0.22, 0.06, 0.08, k % 2 ? 0x24262a : 0xf2c200); }
@@ -876,16 +887,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
           addCrown(data, { x: topX, z: topZ, w: topW, d: topD, y: topY, color }, hashCoords(i * 2 + lx, j * 2 + lz, 6100), roofsBefore, antennasBefore);
 
           // Laden: Eingang an einer zur Straße gewandten Fassade
-          if (!isL && h < 30 && drng() < 0.2) {
-            const alongX = drng() < 0.5;
-            const kind = shopKindFor(district, drng());
-            if (alongX) {
-              const nx = lx === 0 ? -1 : 1;
-              data.shops.push({ x: bxc + nx * (w / 2 + 1.0), z: bzc, nx, nz: 0, kind });
-            } else {
-              const nz = lz === 0 ? -1 : 1;
-              data.shops.push({ x: bxc, z: bzc + nz * (d / 2 + 1.0), nx: 0, nz, kind });
-            }
+          const openShop = (alongX: boolean, kind: 'food' | 'gun' | 'garage' | 'barber') => {
+            const nx = lx === 0 ? -1 : 1, nz = lz === 0 ? -1 : 1;
+            data.shops.push(alongX ? { x: bxc + nx * (w / 2 + 1.0), z: bzc, nx, nz: 0, kind } : { x: bxc, z: bzc + nz * (d / 2 + 1.0), nx: 0, nz, kind });
+          };
+          if (!isL && h < 30) {
+            const salon = hashCoords(i * 2 + lx, j * 2 + lz, 6400);
+            if (drng() < 0.2) openShop(drng() < 0.5, shopKindFor(district, drng()));
+            // Friseure nur an Häusern ohne Laden und ohne Zufallsstrom: Gekaufte Läden aus alten Spielständen bleiben, was sie sind
+            else if (!lmk && w > 7 && d > 7 && salon % 1000 < 42) openShop((salon & 4096) > 0, 'barber');
           }
 
           // Markise über den Schaufenstern einer zufälligen Fassade

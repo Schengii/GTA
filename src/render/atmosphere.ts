@@ -9,7 +9,6 @@ import { vehicleLightGlow, roadConditions } from '../vehicles/vehicle';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { CarDetail } from '../vehicles/carDetail';
 import type { PostFx } from './post';
-import { OUTFITS } from '../gameplay/home';
 import { biomeSky, isCityChunk } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/city';
 import { setLampNight } from '../world/chunkManager';
@@ -33,7 +32,8 @@ export interface AtmosphereEnv {
   tunnelLight(): number;
   driving(): Vehicle | null;
   viewScale(): number;
-  outfit(): number;
+  /** Aussehen der Spielerfigur (Fahrer im eigenen Wagen). */
+  look(): { shirt: number; skin: number; hair: number };
   carDetail(): CarDetail | null;
   postFx(): PostFx | null;
   camera: THREE.Camera;
@@ -114,7 +114,7 @@ export function createAtmosphere(env: AtmosphereEnv) {
     traffic.night = a.night;
     police.night = a.night;
     aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
-    { const o = OUTFITS[env.outfit()] ?? OUTFITS[0]; env.carDetail()?.update(vehicles, driving, camera.position, { shirt: o.shirt, skin: 0xf0c8a0, hair: o.hair ?? 0x2a1c12 }); }
+    env.carDetail()?.update(vehicles, driving, camera.position, env.look());
     carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
     wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
     (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - Math.max(r, f, d) * 2.5); // bei Regen, Nebel, Sandsturm bedeckt

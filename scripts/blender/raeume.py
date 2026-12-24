@@ -1,5 +1,5 @@
 """Modelliert die Ausstattung von Tower, Hangar, Autohaus, Makler, FBI, Kaserne und Hotel und schreibt sie mit den Geräten
-aus `nutzraum.py` (Fitnessstudio, Kindergarten) nach src/world/rooms.bin.
+aus `nutzraum.py` (Fitnessstudio, Kindergarten) und `friseur.py` nach src/world/rooms.bin.
 
 Aufruf:  blender -b --factory-startup -P scripts/blender/raeume.py
 Wie `laden.py`: Meter, Fuß bei y = 0, Vorderseite +z; Wandteile haben die Rückseite bei z = 0.
@@ -16,6 +16,7 @@ from baustelle import beam  # noqa: E402
 from karosserie import Teile  # noqa: E402
 from laden import front, tyre  # noqa: E402
 from moebel import lathe  # noqa: E402
+from friseur import FRISEUR  # noqa: E402
 from nutzraum import NUTZRAUM  # noqa: E402
 
 BLACK, DARK, STEEL, CHROME, WHITE = 0x17181a, 0x2a2d31, 0x8d949b, 0xc9ced3, 0xf0efe8
@@ -616,7 +617,7 @@ def pigeonholes():
 MODELS = {
     'Lotsenpult': console, 'Flugstreifen': strips, 'Planungstisch': plan_table, 'Fernglas': binoculars, 'Tragflaeche': wing, 'Triebwerk': engine, 'Wandpropeller': propeller, 'Flugzeugraeder': wheels, 'Lagerregal': crate_shelf,
     'Preisstaender': price_stand, 'Prospektstaender': brochures, 'Felgenwand': rims, 'Podest': podium, 'Viertelmodell': city_model, 'Zugangsschleuse': turnstile, 'Fusskiste': footlocker,
-    'Hotelsaeule': column, 'Aufzugtuer': elevator, 'Schluesselfaecher': pigeonholes, **NUTZRAUM,
+    'Hotelsaeule': column, 'Aufzugtuer': elevator, 'Schluesselfaecher': pigeonholes, **NUTZRAUM, **FRISEUR,
 }
 
 

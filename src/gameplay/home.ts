@@ -1,3 +1,4 @@
+import { parseHair, type HairChoice } from './barber';
 import { WEAPON_IDS, WEAPONS, type Loadout, type WeaponId } from '../combat/weapons';
 import { DEALER_STOCK } from './shops';
 import type { PlayerStats } from './health';
@@ -63,6 +64,8 @@ export interface HomeState {
   /** aufgelaufene, noch nicht abgeholte Miete je Immobilie */
   rent: Record<string, number>;
   outfit: number;
+  /** Wahl beim Friseur (Frisur, Farbe, Bart) */
+  hair?: HairChoice;
   /** Aufwertungsstufen je Immobilie */
   upgrades: Record<string, Partial<Record<UpgradeKey, number>>>;
 }
@@ -164,6 +167,8 @@ export function parseHome(raw: unknown): HomeState {
     }
   }
   if (typeof o.outfit === 'number' && Number.isInteger(o.outfit) && o.outfit >= 0 && o.outfit < OUTFITS.length) h.outfit = o.outfit;
+  const hair = parseHair(o.hair);
+  if (hair) h.hair = hair;
   return h;
 }
 

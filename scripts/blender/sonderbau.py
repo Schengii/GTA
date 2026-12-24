@@ -18,6 +18,7 @@ from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand,
 import bruecken  # noqa: E402
 from karosserie import Teile, clamp  # noqa: E402
 from gehweg import show_scooter  # noqa: E402
+from friseur import CHROME, pole  # noqa: E402
 import gefaengnis  # noqa: E402
 import verkehrsbau  # noqa: E402
 
@@ -1806,14 +1807,14 @@ def ladenfront(art):
     b = Bau()
     on = b.on
     v = Wand(on, (-3.4, 0), (3.4, 0))
-    mat, akz = {'food': (0x7a2418, 0xf2c200), 'gun': (0x3a3f36, 0xc8281c), 'garage': (0x1f4f9f, 0xf2c200), 'dealer': (0x20333c, 0x20b2aa)}[art]
+    mat, akz = {'food': (0x7a2418, 0xf2c200), 'gun': (0x3a3f36, 0xc8281c), 'garage': (0x1f4f9f, 0xf2c200), 'dealer': (0x20333c, 0x20b2aa), 'barber': (0x1b2a44, 0xc9a24a)}[art]
     # Rückwand vor der gemalten Fassade, Öffnungen für Tür und Schaufenster
     links, rechts = Loch(1.35, 0.6, 2.2, 2.05, cols=2, rows=(0.8,), rahmen=mat, b=0.06), Loch(5.45, 0.6, 2.2, 2.05, cols=2, rows=(0.8,), rahmen=mat, b=0.06)
     if art == 'garage':
         rechts = Loch(1.45, 0.03, 2.6, 2.6, 'tor', rahmen=0xaeb4b9)
         links = Loch(5.45, 0.9, 2.0, 1.7, cols=2, rows=(0.5,), rahmen=mat, b=0.06)
-    loch = [links, rechts, Loch(3.4, 0.03, 1.5, 2.6, 'glastuer' if art in ('food', 'dealer') else 'tuer', rahmen=mat, tuer=mat)]
-    wand = {'food': 0xe9dcc0, 'gun': lit('klinker', 0x6a5a4c), 'garage': 0xc9ced2, 'dealer': 0xe8ecee}[art]
+    loch = [links, rechts, Loch(3.4, 0.03, 1.5, 2.6, 'glastuer' if art in ('food', 'dealer', 'barber') else 'tuer', rahmen=mat, tuer=mat)]
+    wand = {'food': 0xe9dcc0, 'gun': lit('klinker', 0x6a5a4c), 'garage': 0xc9ced2, 'dealer': 0xe8ecee, 'barber': 0xe6ded0}[art]
     v.flaeche(wand, 0, 3.1, loch, t=0.14, o=0.2, laibung=mat)
     for u, e in ((0, -1), (6.8, 1)):
         on(wand).face([v.P(u, 0, 0), v.P(u, 0, 0.2), v.P(u, 3.1, 0.2), v.P(u, 3.1, 0)], (e, 0, 0))
@@ -1825,7 +1826,7 @@ def ladenfront(art):
     if art != 'garage':
         for u in (1.35, 5.45):
             v.bar(mat, u - 1.08, u + 1.08, 0, 0.56, 0.2, 0.26, bottom=False)
-            v.bar(akz if art == 'food' else 0x565c60, u - 0.85, u + 0.85, 0.14, 0.44, 0.26, 0.28)
+            v.bar(akz if art in ('food', 'barber') else 0x565c60, u - 0.85, u + 0.85, 0.14, 0.44, 0.26, 0.28)
     if art == 'food':  # Theke, Speisekarten, Lampen hinter der Scheibe
         for u in (0.75, 1.35, 1.95):
             v.q(0xf6e6b8, u - 0.24, u + 0.24, 1.35, 2.1, 0.085)
@@ -1855,6 +1856,23 @@ def ladenfront(art):
             v.bar(0xb8bec4, 4.7 + q * 0.36, 4.74 + q * 0.36, 1.85, 2.3 - 0.05 * (q % 3), 0.07, 0.09)
         for q in range(9):
             v.q(0x24262a if q % 2 else 0xf2c200, 0.2 + q * 0.267, 0.2 + (q + 1) * 0.267, 2.7, 2.92, 0.215)
+    elif art == 'barber':
+        for u in (1.35, 5.45):  # Frisierplätze hinter der Scheibe: Spiegel mit Glühlampen, Stuhl von hinten, halbhoher Vorhang an Messingstange
+            for s in (-0.52, 0.52):
+                v.q(0xc9a24a, u + s - 0.3, u + s + 0.3, 1.28, 2.36, 0.082)
+                v.q(0xa9bcc6, u + s - 0.26, u + s + 0.26, 1.32, 2.32, 0.085)
+                v.poly(0xc6d6de, [(u + s - 0.16, 1.34), (u + s - 0.04, 1.34), (u + s + 0.2, 2.3), (u + s + 0.08, 2.3)], 0.0865)
+                for q in range(4):
+                    for e in (-0.36, 0.36):
+                        x, _, z = v.P(u + s + e, 0, 0.095)
+                        on(L).ellipsoid((x, 1.42 + q * 0.27, z), (0.028, 0.028, 0.02), 6, 4)
+                v.poly(0x7a1f1c, [(u + s - 0.17, 1.1), (u + s + 0.17, 1.1), (u + s + 0.15, 1.6), (u + s - 0.15, 1.6)], 0.1)
+                v.q(0x7a1f1c, u + s - 0.09, u + s + 0.09, 1.65, 1.78, 0.1)
+                v.q(0xc9ced3, u + s - 0.015, u + s + 0.015, 1.58, 1.67, 0.099)
+            v.bar(0xc9a24a, u - 1.0, u + 1.0, 1.16, 1.18, 0.112, 0.128)
+            for q in range(20):
+                v.bar(0xf0ead8 if q % 2 else 0xe2d9c2, u - 1.0 + q * 0.1, u - 0.9 + q * 0.1, 0.66, 1.15 + 0.01 * (q % 2), 0.11, 0.118 + 0.006 * (q % 2))
+        v.bar(0xc9a24a, 0.3, 6.5, 3.0, 3.03, 0.3, 0.33)
     else:
         for u in (1.35, 5.45):
             v.q(0x9ad8d4, u - 0.7, u + 0.7, 2.28, 2.4, 0.09)
@@ -2329,7 +2347,37 @@ def ladenhof(art, eng=False):
     rnd = random.Random(art)
     b.on(IRON).tube([(-1.15, 3.1, 0.05), (-1.15, 3.22, 0.3), (-1.15, 3.12, 0.5)], 0.018, seg=4, caps=False)
     b.dreh(DARK, -1.15, 0.5, [(0.12, 2.98), (0.11, 3.03), (0.04, 3.12)], 9)
-    if art == 'food':
+    if art == 'barber':
+        _vordach(b, -1.75, 1.75, 2.55, 1.2, (0x1b2a44, 0xf1ece0))
+        for x in (-1.0, 1.0):  # Barbiersäulen beiderseits der Tür
+            pole(on, x, 1.05, 0.33, 0.085, 0.72)
+            b.quader(CHROME, x - 0.04, x + 0.04, 1.2, 1.24, 0.1, 0.3)
+            b.quader(CHROME, x - 0.04, x + 0.04, 1.86, 1.9, 0.1, 0.3)
+        _tafel(frei, -1.95, 1.2, 0x23282a, [(0.84, 0.92, 0.2, 0xc9a24a), (0.7, 0.735, 0.22, 0xf2f2e8), (0.6, 0.635, 0.17, 0xf2f2e8), (0.5, 0.535, 0.22, 0xf2f2e8), (0.28, 0.4, 0.13, 0xc8321f)])
+        x, z = 3.0, 0.62  # Wartebank mit Kissen, daneben ein Buchskübel
+        for s in (-1, 1):
+            for e in (-0.16, 0.16):
+                frei.quader(IRON, x + s * 0.55 - 0.02, x + s * 0.55 + 0.02, 0, 0.42, z + e - 0.02, z + e + 0.02)
+            frei.quader(IRON, x + s * 0.55 - 0.02, x + s * 0.55 + 0.02, 0.42, 0.86, z - 0.2, z - 0.17)
+        for k in range(4):
+            frei.quader(lit('holz', 0x8a5c3a), x - 0.66, x + 0.66, 0.42, 0.455, z - 0.19 + k * 0.1, z - 0.105 + k * 0.1)
+        for k in range(3):
+            frei.quader(lit('holz', 0x8a5c3a), x - 0.66, x + 0.66, 0.54 + k * 0.12, 0.63 + k * 0.12, z - 0.17, z - 0.145)
+        x, z = 4.35, 0.7
+        frei.dreh(0x3a3f45, x, z, [(0.17, 0), (0.19, 0.02), (0.25, 0.46), (0.27, 0.48), (0.27, 0.52), (0.22, 0.52)], 14, False)
+        frei.dreh(0x3a2c20, x, z, [(0.23, 0.5), (0.01, 0.51)], 14, False)
+        frei.on(0x3f6b34).ellipsoid((x, 0.8, z), (0.31, 0.33, 0.31), 14, 9)
+        for k in range(46):
+            a, h = k * 2.4, -0.8 + 1.7 * k / 45
+            r = 0.31 * math.sqrt(max(0.0, 1 - h * h))
+            frei.on((0x4f8040, 0x355c2c, 0x5b8f48)[k % 3]).ellipsoid((x + r * math.cos(a), 0.8 + 0.33 * h, z + r * math.sin(a)), (0.055, 0.05, 0.055), 5, 3)
+        schere = []
+        for s in (-1, 1):
+            schere.append((0xf1ece0, [(s * 0.03, -0.02), (-s * 0.17, 0.3), (-s * 0.125, 0.31), (s * 0.075, -0.02)]))
+            schere.append((0xc9a24a, _kreis(s * 0.12, -0.17, 0.115, 14)))
+            schere.append((0x1b2a44, _kreis(s * 0.12, -0.17, 0.066, 12)))
+        _nase(b, 0x1b2a44, schere)
+    elif art == 'food':
         _vordach(b, -1.85, 1.85, 2.5, 1.35, (0xc8321f, 0xf4f0e4))
         _tafel(frei, -1.95, 1.15, 0x23282a, [(0.84, 0.92, 0.2, 0xf2c200), (0.68, 0.72, 0.22, 0xf2f2e8), (0.56, 0.6, 0.17, 0xf2f2e8), (0.44, 0.48, 0.22, 0xf2f2e8), (0.22, 0.36, 0.12, 0xc8321f)])
         z = 0.5  # Riesenburger auf dem Schild
@@ -2454,9 +2502,9 @@ MODELS = {
     **{f'Immobilie-{n}': (lambda h=h, s=s: immo_haus(h, s)) for n, (h, s) in IMMO.items()},
     **{f'Stockwerk-{s}': (lambda s=s: immo_stock(s)) for s in sorted({s for _, s in IMMO.values()})},
     **{f'Dach-{s}': (lambda s=s: immo_dach(s, 7)) for s in sorted({s for _, s in IMMO.values()})}, 'Dach-Herrenhaus': lambda: immo_dach('villa', 11),
-    **{f'Ladenfront-{a}': (lambda a=a: ladenfront(a)) for a in ('food', 'gun', 'garage', 'dealer')},
-    **{f'Ladenhof-{a}': (lambda a=a: ladenhof(a)) for a in ('food', 'gun', 'garage', 'dealer')},
-    **{f'Ladenhof-{a}-eng': (lambda a=a: ladenhof(a, True)) for a in ('food', 'gun', 'garage', 'dealer')},
+    **{f'Ladenfront-{a}': (lambda a=a: ladenfront(a)) for a in ('food', 'gun', 'garage', 'dealer', 'barber')},
+    **{f'Ladenhof-{a}': (lambda a=a: ladenhof(a)) for a in ('food', 'gun', 'garage', 'dealer', 'barber')},
+    **{f'Ladenhof-{a}-eng': (lambda a=a: ladenhof(a, True)) for a in ('food', 'gun', 'garage', 'dealer', 'barber')},
     **verkehrsbau.MODELS,
     **bruecken.MODELS,
     **gefaengnis.AUSSEN,

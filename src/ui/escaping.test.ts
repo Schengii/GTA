@@ -22,7 +22,7 @@ const REVIEWED: Record<string, string[]> = {
     '(pct / 100) * 19', "pct > 20 ? '#fff' : '#ff5a46'", 'it.badge', 'Math.round(it.bar * 100)', 'barColor(it.bar)', // Zahlen und Farben daraus
     "v.hero ? heroHtml(v.hero) : ''", 'bar', 'body', // oben schon mit esc gebaut
   ],
-  'ui/shopMenu.ts': ['label', 'right', 'maxKey'], // item(): Aufrufer escapen Bezeichnungen, Preise sind Zahlen
+  'ui/shopMenu.ts': ['label', 'right', 'maxKey', "lines.join('')"], // item(): Aufrufer escapen Bezeichnungen, Preise sind Zahlen; die Zeilen kommen fertig aus item()
   'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\'', 'weaponIcon(id)'], // WeaponId, Munitionszahlen, festes SVG aus ui/weaponIcons.ts
 };
 

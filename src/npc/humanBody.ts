@@ -532,7 +532,7 @@ export const bodyMat = (() => {
           // Bart: Stoppeln oder Vollbart, an den Wangen hoch bis zu den Koteletten
           if ((fl & 4) > 0 && !lips) {
             float edge = -0.04 + max(ax - 0.028, 0.0) * 0.72 + 0.0025 * sin(q.x * 520.0) * sin(q.y * 610.0);
-            float k = smoothstep(edge + 0.007, edge - 0.007, q.y) * smoothstep(-0.014, 0.012, vHead.z) * (sd > 0.45 ? 0.86 : 0.3);
+            float k = smoothstep(edge + 0.007, edge - 0.007, q.y) * smoothstep(-0.014, 0.012, vHead.z) * (sd > 0.45 ? 0.86 : 0.44);
             skin = mix(skin, hairC * (0.88 + 0.07 * sin(q.x * 900.0 + 300.0 * q.y)), k);
           }
           if (lips) {

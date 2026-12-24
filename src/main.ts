@@ -106,6 +106,8 @@ import { KEYMAP_KEY, REBINDABLE, bindingRows, keyLabel, localizeKeys, parseBindi
 import { prefersReducedMotion, shakeFactor } from './ui/motion';
 import type { AirOps } from './gameplay/airMissionWiring';
 import { saveToState, settlePendingDeath, snapshotToSave, type GameSnapshot, type PendingDeath } from './gameplay/saveState';
+import { NEW_LOOK_TIME, type HairChoice } from './gameplay/barber';
+import { playerLook } from './gameplay/playerLook';
 import { OUTFITS, PROPERTIES, accrueRent, syncVisuals, upgradeLevel, emptyHome, propertyPos } from './gameplay/home';
 import { Pickups, emptyProgress, rollDrop, type Drop } from './gameplay/progress';
 import type { RailAudio } from './audio/railSound';
@@ -260,7 +262,7 @@ city.shadowLight = sun;
 city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
-let playerHuman = createHuman({ shirt: 0xd9531e, pants: 0x223355, skin: 0xf0c8a0, scale: 1.1 });
+let ownLook = playerLook({ outfit: 0 }), playerHuman = createHuman(ownLook);
 let player = playerHuman.group;
 player.position.set(PLAYER_START.x, 0, PLAYER_START.z);
 player.rotation.y = Math.PI; // blickt zur Kreuzung, Kamera dahinter (yaw 0)
@@ -909,6 +911,7 @@ police.investigations.casualties = casualtiesNear;
 police.investigations.covered = (x, z) => rescue.incidents.some((n) => Math.hypot(n.wreck.x - x, n.wreck.z - z) < 40); // Wrack-Einsatz bringt eigene Streife mit
 pedestrians.onTestimony.push((x, z, culprit) => { // Täterbeschreibung: die Fahndung flammt wieder auf
   if (!culprit || jailer.state) return;
+  if (wanted.stars === 0 && newLookT > 0) { banner('NEUE FRISUR: DIE BESCHREIBUNG PASST NICHT MEHR'); return; }
   if (wanted.stars === 0) banner('EIN ZEUGE HAT DICH BESCHRIEBEN');
   wanted.atLeast(STAR_THRESHOLDS[0]); police.tip(x, z);
 });
@@ -1480,23 +1483,33 @@ function updateCameraBase(dt: number) {
 
 /** Trägt gerade Anstaltskleidung (Haft; nach einem Ausbruch, bis die Fahndung vorbei ist). */
 let inmate = false;
-/** Kleidung wechseln: neue Figur mit denselben Maßen an derselben Stelle. */
+/** Kleidung wechseln. */
 function setOutfit(i: number) {
   if (!OUTFITS[i]) return;
   home.outfit = i;
   inmate = false;
-  wear(OUTFITS[i]);
+  wear();
+}
+/** Restzeit (s), in der die Beschreibung älterer Zeugen nicht mehr passt (neue Frisur). */
+let newLookT = 0;
+/** Friseur: neue Wahl übernehmen. */
+function restyle(next: HairChoice) {
+  home.hair = next;
+  newLookT = NEW_LOOK_TIME;
+  sfx.snip();
+  wear();
+  saveGame();
 }
 /** Anstaltskleidung an- und ausziehen. */
 function dress(who: 'own' | 'inmate') {
   if (inmate === (who === 'inmate')) return;
   inmate = !inmate;
-  const o = OUTFITS[home.outfit] ?? OUTFITS[0];
-  wear(inmate ? { shirt: 0xe0691a, pants: 0xd9611a, shoes: 0xe8e4d8, accent: 0xf2f2f2, shortSleeves: true, hair: o.hair, hairStyle: o.hairStyle === 3 ? 1 : o.hairStyle } : o);
+  wear();
 }
-function wear(o: Partial<(typeof OUTFITS)[number]> & { shirt: number; pants: number; shoes?: number }) {
+/** Neue Figur mit denselben Maßen an derselben Stelle. */
+function wear() {
   const old = player;
-  playerHuman = createHuman({ shirt: o.shirt, pants: o.pants, shoes: o.shoes, skin: 0xf0c8a0, scale: 1.1, hair: o.hair, hairStyle: o.hairStyle, top: o.top, accent: o.accent, shortSleeves: o.shortSleeves, shorts: o.shorts });
+  playerHuman = createHuman(ownLook = playerLook(home, inmate));
   player = playerHuman.group;
   player.position.copy(old.position); player.rotation.copy(old.rotation); player.visible = old.visible;
   scene.remove(old); scene.add(player);
@@ -1746,7 +1759,7 @@ function renderShopMenu(msg = '') {
     const info = shopMenu === 'bank' ? `Bargeld ${money(stats.money)} · Konto ${money(stats.bank)}` : `Du hast ${money(stats.money)}`;
     const sm = shopMenu;
     shopEl.innerHTML = kit.shopMenuHtml({
-      kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, msg: msg || info,
+      kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, hair: home.hair, msg: msg || info,
       free: (i) => perkFree(bizRun.owns, sm, i), tuneFactor: bizRun.owns('garage') ? TUNE_DISCOUNT : 1, extra: bizItemsNow().map((it) => it.label),
     });
   }
@@ -1896,7 +1909,7 @@ const shopCtx = (m: typeof import('./playKit')) => m.createShopCtx({
   xp: () => progress.xp, progress: () => progress, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
   free: (k, i) => perkFree(bizRun.owns, k, i), tuneFactor: () => (bizRun.owns('garage') ? TUNE_DISCOUNT : 1),
-  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(),
+  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(), restyle,
   addCanister: () => fuel.addCanister(),
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => fleetMgr.add(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
@@ -2135,7 +2148,7 @@ const kitReady = kitLoad.then((m) => {
   police.onHeliFire.push(shots.heliFire);
   gunplay = { shots, fire: m.createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
-  sleeve: () => OUTFITS[home.outfit]?.shirt ?? 0xd9531e,
+  sleeve: () => ownLook.shirt,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
   onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
@@ -2457,6 +2470,7 @@ function updateCombat(dt: number) {
   if (!driving && !interior && pressed.has('KeyV') && meleeCd <= 0) { meleeT = 1; melee(); }
   updateHeld();
   recoilT = Math.max(0, recoilT - dt); shakeT = Math.max(0, shakeT - dt);
+  newLookT = wanted.stars > 0 ? 0 : Math.max(0, newLookT - dt); // neue Tat: neue Beschreibung
   const wtxt = (driving && !carAiming()) || flying || interior ? '' : loadout.hud(); // im Auto nur beim Zielen
   if (wtxt !== weaponTxt) { weaponTxt = wtxt; weaponEl.replaceChildren(); if (wtxt) { weaponEl.insertAdjacentHTML('afterbegin', weaponIcon(loadout.current)); weaponEl.append(wtxt); } } // nur bei Änderung neu aufbauen
   weaponEl.classList.toggle('empty', !driving && loadout.total() === 0);
@@ -2588,7 +2602,7 @@ const placeEl = document.getElementById('place')!;
 const updatePlace = createPlaceLabel(placeEl);
 const atmosphere = createAtmosphere({
   timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, indoorLight: () => (burglary?.inside ? 0.3 : 1), tunnelLight: () => tunnelLight, driving: () => driving,
-  viewScale: () => viewScale, lift: () => viewLift, outfit: () => home.outfit, carDetail: () => carDetail, postFx: () => postFx,
+  viewScale: () => viewScale, lift: () => viewLift, look: () => ownLook, carDetail: () => carDetail, postFx: () => postFx,
   camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights,
   aimHeadlight: (car, night, rain) => aimHeadlight(car, night, rain, interior?.data.lamps),
   place: updatePlace, clock: (t) => hud.clock(t),
@@ -2893,7 +2907,7 @@ if (loaded) {
   bountyRun?.load(saved.bounty);
   airSave = saved.air;
   airOps?.load(saved.air);
-  if (home.outfit > 0) setOutfit(home.outfit);
+  if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
   timeOfDay = saved.timeOfDay;
@@ -2924,7 +2938,7 @@ let bigMap: BigMap | null = null;
 const bigMapReady = retryLoad(() => import('./ui/bigMap')).then((m) => {
   const map = bigMap = new m.BigMap([
   { heading: 'Läden' },
-  { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' },
+  { color: '#ff9d2e', label: 'Burger-Bude', glyph: 'E', key: 'food' }, { color: '#ff5a4a', label: 'Waffen & Schutz', glyph: 'W', key: 'gun' }, { color: '#3fd0ff', label: 'Werkstatt', glyph: 'K', key: 'garage' }, { color: '#e07b1a', label: 'Tankstelle', glyph: 'T', key: 'kiosk' }, { color: '#ff6bd5', label: 'Autohaus', glyph: 'A', key: 'dealer' }, { color: '#e8c64a', label: 'Juwelier', glyph: 'J', key: 'jewelry' }, { color: '#a8324a', label: 'Friseur', glyph: '✂', key: 'barber' }, { color: '#2e9e5b', label: 'Bank $ / Geldautomat €', glyph: '$', key: 'bank' }, { color: '#3fa34d', label: 'Markt', key: 'market' }, { color: '#b57edc', label: 'Hotel', glyph: 'H', key: 'hotel' }, { color: '#e8c64a', label: 'Immobilienmakler', glyph: 'I', key: 'realtor' },
   { heading: 'Gebäude' },
   { color: '#2a6bff', label: 'Polizeiwache', glyph: 'P', key: 'police' }, ...(['hospital', 'prison', 'school', 'military', 'airport', 'fire', 'ems', 'fbi'] as const).map((k) => ({ color: STATION_SYMBOLS[k].color, label: CIVIC_NAMES[k], glyph: STATION_SYMBOLS[k].glyph, key: 'civic' })), { color: SIGHT_SYMBOL.color, label: 'Wahrzeichen', glyph: SIGHT_SYMBOL.glyph, key: 'civic' }, { color: '#3ddc84', label: 'Immobilien', key: 'home' }, { color: SHOP_COLORS.house, label: 'Wohnhaus (begehbar)', key: 'house' }, { color: SHOP_COLORS.office, label: 'Büro (begehbar)', key: 'office' }, { color: SHOP_COLORS.kinder, label: 'Kindergarten', key: 'kinder' },
   { heading: 'Verkehr' },

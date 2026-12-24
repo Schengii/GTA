@@ -12,7 +12,7 @@ import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRing, drawClosure
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
 const LABEL_GAP = 330;
-const MAP_FILTERS = ['food', 'gun', 'garage', 'kiosk', 'dealer', 'jewelry', 'bank', 'market', 'hotel', 'realtor', 'police', 'civic', 'home', 'house', 'office', 'kinder', 'parking', 'bus', 'tram', 'rail', 'scrap', 'owned', 'stunt'];
+const MAP_FILTERS = ['food', 'gun', 'garage', 'kiosk', 'dealer', 'jewelry', 'barber', 'bank', 'market', 'hotel', 'realtor', 'police', 'civic', 'home', 'house', 'office', 'kinder', 'parking', 'bus', 'tram', 'rail', 'scrap', 'owned', 'stunt'];
 
 export interface BigMapFrame {
   px: number; pz: number;

@@ -1,9 +1,9 @@
 /** Innenräume der Läden und Wohnungen bauen (wird nachgeladen; Maße und Kollision in `interiorLayout.ts`). */
 import * as THREE from 'three';
-import { createHuman, type Human, randomLook } from '../npc/human';
+import { createHuman, type Human, type HumanOpts, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
-import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip, roomOf } from './interiorLayout';
+import { CLERK_Z, ROOM, SALON, type Interior, GUESTS, guestSip, roomOf } from './interiorLayout';
 import { armsRack } from './armsRack';
 import { furnish } from './furnishing';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
@@ -25,6 +25,7 @@ const ACCENT: Record<ShopKind, number> = {
   cafe: 0xc4281c,
   gym: 0x2a9ac8,
   jewelry: 0xc9a227,
+  barber: 0x2c4a7c,
   food: 0xf0a020,
   gun: 0xc8483a,
   garage: 0x2f80e0,
@@ -584,6 +585,9 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   } else if (kind === 'jewelry') {
     board(1.0, 1.0, -4.4, 2.1, 'ZERTIFIKATE', ['Alle Steine geprüft', 'Gold 585 / 750', 'Gravur kostenlos', 'Trauringe auf Wunsch'], '#8a6a1a');
     board(1.0, 0.8, 4.6, 2.1, 'ANKAUF', ['Gold · Silber · Uhren', 'Faire Schätzung', 'Bargeld sofort'], '#2a1a14');
+  } else if (kind === 'barber') {
+    board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Waschen + Schneiden $35', 'Rasur $15', 'Färben ab $60', 'Bart formen $35'], '#1b2a44');
+    board(1.0, 0.8, 4.6, 2.1, 'OHNE TERMIN', ['Einfach hereinkommen', 'Kinderschnitt $18', 'Heute: Haarkur gratis'], '#a8324a');
   } else if (kind === 'realtor') {
     board(1.0, 1.0, -4.4, 2.1, 'ANGEBOTE', ['Loft · 2 Zi · $ 280.000', 'Penthouse · 4 Zi', 'Villa mit Garten', 'Besichtigung täglich'], '#e8c64a', '#f4f1e6', '#2a2c30');
     board(1.0, 0.8, 4.6, 2.1, 'ENERGIEAUSWEIS', ['Klasse A bis C', 'Alle Daten im Exposé'], '#2e9e5b');
@@ -970,6 +974,22 @@ function addJewelryRoom(group: THREE.Group) {
   group.add(vcMesh([-1, 1].flatMap((sx) => [vbox(0.04, 1.8, 1.6, sx * (hx - 0.09), 1.8, -1.6, 0xb8d4e0), vbox(0.06, 1.95, 1.75, sx * (hx - 0.04), 1.8, -1.6, GOLD)]))); // Spiegel vor dem Goldrahmen
 }
 
+/** Friseur: Frisierplätze mit Spiegeln links, Waschplätze und Trockenhaube rechts, Wartebank an der Tür, Pflegeprodukte hinter dem Tresen. */
+function addBarberRoom(group: THREE.Group) {
+  const { hx, hz } = ROOM, R = Math.PI / 2, f = furnish(), leather = 0x8c2a22;
+  f.put('Tresenkurz', 0, CLERK_Z + 1.5, 0, 0x5a3626);
+  for (const z of SALON.places) f.put('Frisierplatz', -hx + 0.02, z, R).put('Frisierstuhl', SALON.chair, z, -R, leather);
+  for (const z of [0.95, 3.2]) f.put('Friseurwagen', -5.3, z, R + 0.2 * z, 0x2c4a7c);
+  f.put('Haarreste', SALON.chair, 2.0, 0.4).put('Haarreste', SALON.chair, -0.2, 2.1);
+  f.put('Friseurumhang', SALON.chair, 2.0, -R, 0x22304c, 1, 0.05);
+  for (const z of SALON.wash) f.put('Waschsessel', hx - 0.72, z, -R, 0x2b2d33);
+  f.put('Schalenstuhl', 6.86, 3.35, -R, leather).put('Trockenhaube', 7.1, 3.35, -R, 0xd8d2c2).put('Wartebank', 3.7, 5.05, Math.PI, leather, [1.5, 1, 1]);
+  f.put('Couchtisch', 3.7, 3.75, 0, 0x5a3626, [0.7, 1, 0.7]).put('Pflanze', hx - 0.6, 4.9, 1, 0x1b2a44);
+  for (const x of [-5.6, -3.7, 3.7, 5.6]) f.put('Produktregal', x, -hz + 0.02, 0, undefined, 1, 0.45);
+  for (const x of [-2.35, 2.35]) f.put('Barbiersaeule', x, -hz + 0.02, 0, undefined, 1.25, 1.5);
+  f.into(group);
+}
+
 function addDealerExtras(group: THREE.Group) {
   const { hx, hz } = ROOM;
   const f = furnish();
@@ -977,6 +997,9 @@ function addDealerExtras(group: THREE.Group) {
   f.into(group);
 }
 
+const STYLIST: HumanOpts = { shirt: 0x24272d, pants: 0x23262b, skin: 0xd9a577, hair: 0x4a1f14, hairStyle: 5, female: true, scale: 1.02, top: 0, shortSleeves: true, shoes: 0xe8e4d8, seed: 0.62, extras: { watch: true } };
+/** Schere in der Hand (Griff bei y = 0, Klingen nach unten vorn). */
+const scissors = () => merge([-1, 1].flatMap((s) => [rod(s * 0.012, 0.0, 0.0, -s * 0.004, -0.13, 0.05, 0.004, 0xd4d8dc, 4), rod(s * 0.016, 0.03, -0.012, s * 0.012, 0.0, 0, 0.007, 0x17181a, 5)]));
 const cupGeo = new THREE.CylinderGeometry(0.04, 0.032, 0.11, 8), cupMat = new THREE.MeshLambertMaterial({ color: 0xf4f0e6 });
 
 export function buildInterior(kind: ShopKind): Interior {
@@ -1003,13 +1026,14 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'station') addStationHall(group);
   else if (kind === 'kiosk') addKioskRoom(group);
   else if (kind === 'jewelry') addJewelryRoom(group);
+  else if (kind === 'barber') addBarberRoom(group);
   else { // Autohaus (und Ersatz für Arten ohne eigene Einrichtung)
     furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, accent).into(group);
     addShowroom(group);
     addDealerExtras(group);
   }
 
-  if (['kiosk', 'food', 'gun', 'garage', 'dealer', 'bank', 'jewelry', 'realtor'].includes(kind)) addShopExtras(group, kind);
+  if (['kiosk', 'food', 'gun', 'garage', 'dealer', 'bank', 'jewelry', 'realtor', 'barber'].includes(kind)) addShopExtras(group, kind);
   const details = detailGeometry(kind);
   if (details) group.add(new THREE.Mesh(details, vcMat));
 
@@ -1042,8 +1066,16 @@ export function buildInterior(kind: ShopKind): Interior {
   }
   /** Sitzende mit Becher (Imbiss, Café): Gelenke des rechten Arms für die Trinkbewegung. */
   const drinkers: { i: number; arm: THREE.Object3D; elbow: THREE.Object3D }[] = [];
+  /** Friseurin am Stuhl: Oberarm, Unterarm, Seite (1 = rechts, mit Schere). */
+  const cutting: { arm: THREE.Object3D; elbow: THREE.Object3D; s: 1 | -1 }[] = [];
   const guests = (GUESTS[kind] ?? []).map((p, i) => {
-    const g = createHuman(randomLook());
+    const stylist = kind === 'barber' && i === 1;
+    const look = randomLook();
+    const g = createHuman(stylist ? STYLIST : kind === 'barber' ? { ...look, old: false, hairStyle: look.female ? 2 : 6 } : look); // im Salon hat jeder Haare
+    if (stylist) {
+      g.hold(new THREE.Mesh(scissors(), vcMat));
+      for (const s of [1, -1] as const) cutting.push({ arm: g.group.getObjectByName(s > 0 ? 'armR' : 'armL')!, elbow: g.group.getObjectByName(s > 0 ? 'elbowR' : 'elbowL')!, s });
+    }
     g.group.position.set(p.x, p.seat === undefined ? 0.1 : p.seat - 0.5, p.z); // Sitzpose senkt die Hüfte auf gut 0,5 m
     g.group.rotation.y = p.ry;
     g.sit(p.seat === undefined ? 0 : 1);
@@ -1059,7 +1091,12 @@ export function buildInterior(kind: ShopKind): Interior {
   const update = (dt: number, scared: boolean, clerkBusy: boolean) => {
     time += dt;
     shell.update(Math.min(1, l1.intensity / full)); // beim Einbruch ist das Licht aus
-    for (const g of guests) { g.handsUp(scared ? 1 : 0); g.animate(0, dt); }
+    guests.forEach((g, i) => { g.handsUp(scared && !(kind === 'barber' && i === 0) ? 1 : 0); g.animate(0, dt); }); // unter dem Umhang bleiben die Hände im Schoß
+    if (!scared) for (const c of cutting) {
+      const beat = Math.sin(time * 1.3) > -0.5 ? Math.sin(time * 9 + c.s) : 0; // schneidet, hält kurz inne und schaut
+      c.arm.rotation.x = -1.02 + 0.05 * Math.sin(time * 0.9 + c.s); c.arm.rotation.z = c.s * (0.1 + 0.03 * Math.sin(time * 0.7));
+      c.elbow.rotation.x = -0.75 - (c.s > 0 ? 0.07 * beat : 0);
+    }
     if (!scared) for (const d of drinkers) { // nach animate: das setzt die Arme jedes Bild neu
       const k = guestSip(d.i, time);
       d.arm.rotation.x += (-0.55 - d.arm.rotation.x) * k; d.arm.rotation.z += (-0.35 - d.arm.rotation.z) * k;

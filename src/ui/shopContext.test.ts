@@ -37,6 +37,7 @@ function setup(over: Partial<ShopEnv> = {}) {
     lastDriven: () => last,
     flying: () => null,
     interior: () => interior,
+    restyle: (h) => { log.push('hair:' + JSON.stringify(h)); },
     bankAction: () => ({ ok: true, msg: 'bank' }),
     payFuelDebt: () => ({ ok: true, msg: 'fuel' }),
     setTimeOfDay: (t) => log.push('time:' + t),

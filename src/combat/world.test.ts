@@ -201,7 +201,7 @@ describe('Hindernisraster', () => {
   });
   it('pushOutCircle und resolveCollisions schieben aus einem Mast heraus wie zuvor', () => {
     const world = loadedWorld();
-    const o = world.collidersNear(55, 55, 120).find((q) => q.r > 0.15 && (q.y ?? 0.25) <= 0.3)!;
+    const near = world.collidersNear(55, 55, 120), o = near.find((q) => q.r > 0.15 && (q.y ?? 0.25) <= 0.3 && !near.some((p) => p !== q && Math.hypot(p.x - q.x, p.z - q.z) < 2.5))!; // frei stehend, sonst schiebt der Nachbar mit
     const push = world.pushOutCircle(o.x + 0.1, o.z, 0.6, 0.25);
     expect(push).not.toBeNull();
     expect(Math.hypot(o.x + 0.1 + push!.x - o.x, o.z + push!.z - o.z)).toBeGreaterThanOrEqual(o.r + 0.6 - 0.05);
