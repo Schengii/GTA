@@ -8,6 +8,7 @@ import { ROAD_CENTER } from '../traffic/trafficAI';
 import { REGION, streetName } from '../world/names';
 import { HW_Z, SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
+import { BONN_BOX, bonnTown, inBonn } from '../bonn/region';
 import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRing, drawClosures, drawRoads, drawSites, drawTerrainTiles, drawTram, houseIcon, placeLabel, roadLines, roadSegments, type MapDot, drawNavRoute } from './minimap';
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
@@ -30,7 +31,7 @@ export function fromMap(mx: number, my: number, px: number, pz: number, size: nu
   return { x: px + (mx - size / 2) / k, z: pz + (my - size / 2) / k };
 }
 
-export const BIGMAP_RANGE = { min: 250, max: 5200, start: 700 };
+export const BIGMAP_RANGE = { min: 250, max: 12000, start: 700 };
 
 /** Halbe Kantenlänge der Karte (Meter) nach einem Zoomschritt; begrenzt auf den erlaubten Bereich. */
 export function zoomRange(range: number, dir: 1 | -1): number {
@@ -146,7 +147,8 @@ export class BigMap {
     // Straßen nach Typ (Weltkoordinaten, Norden oben)
     ctx.save();
     ctx.translate(c, c); ctx.scale(k, k); ctx.translate(-f.px, -f.pz);
-    drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 2400 ? 192 : range > 1100 ? 96 : range > 450 ? 48 : range > 200 ? 24 : 12);
+    drawTerrainTiles(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, range > 5200 ? 384 : range > 2400 ? 192 : range > 1100 ? 96 : range > 450 ? 48 : range > 200 ? 24 : 12);
+    const bonn = bonnTown.map; bonn?.draw(ctx, f.px - range, f.px + range, f.pz - range, f.pz + range, k, range);
     drawSites(ctx);
     drawRoads(ctx, roadSegments(f.px - range - ROAD, f.px + range + ROAD, f.pz - range - ROAD, f.pz + range + ROAD), 2.5 / k, ROAD * k > 6);
     drawRiver(ctx);
@@ -177,6 +179,21 @@ export class BigMap {
         const p = toMap(l.x, l.z, f.px, f.pz, size, range), nm = l.name.toUpperCase();
         if (p.x < 40 || p.y < 20 || p.x > size - 40 || p.y > size - 20 || !placeLabel(placed, p.x, p.y, ctx.measureText(nm).width + 24, fs * 2.2)) continue;
         ctx.strokeText(nm, p.x, p.y); ctx.fillText(nm, p.x, p.y);
+      }
+      ctx.textAlign = 'left';
+    }
+    if (bonn) { // Ortsteile, Sehenswürdigkeiten und Plätze von Bonn
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const write = (nm: string, x: number, z: number, font: string, fill: string, lw: number, gap: number) => { const p = toMap(x, z, f.px, f.pz, size, range); if (p.x < 10 || p.y < 10 || p.x > size - 10 || p.y > size - 10) return; ctx.font = font; if (!placeLabel(placed, p.x, p.y, ctx.measureText(nm).width + 10, gap)) return; ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.fillStyle = fill; ctx.strokeText(nm, p.x, p.y); ctx.fillText(nm, p.x, p.y); };
+      if (range > 2600) write('BONN', -9700, -100, '800 26px sans-serif', 'rgba(255,255,255,0.75)', 4, 40);
+      else for (const q of bonn.places(range)) { if (q.big) write(q.name.toUpperCase(), q.x, q.z, `800 ${range > 1400 ? 13 : 18}px sans-serif`, 'rgba(255,255,255,0.42)', 3, 24); else write(q.name, q.x, q.z, '700 11.5px sans-serif', '#ffe3a8', 3, 15); }
+      if (range <= 1100) { // Straßennamen entlang der Straße, je Name höchstens alle `LABEL_GAP` Pixel
+        const said = new Map<string, { x: number; y: number }[]>(); ctx.font = '600 11px sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#e4e9ee';
+        for (const l of bonn.labels(f.px - range, f.px + range, f.pz - range, f.pz + range, range < 450 ? 6 : range < 800 ? 4 : 3)) {
+          const w = ctx.measureText(l.name).width + 6; if (l.len * k < w * 0.8) continue; const p = toMap(l.x, l.z, f.px, f.pz, size, range), old = said.get(l.name) ?? [];
+          if (old.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < LABEL_GAP)) continue; const c0 = Math.abs(Math.cos(l.rot)), s0 = Math.abs(Math.sin(l.rot)); if (!placeLabel(placed, p.x, p.y, w * c0 + 12 * s0, w * s0 + 12 * c0)) continue;
+          old.push(p); said.set(l.name, old); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(l.rot); ctx.strokeText(l.name, 0, 0); ctx.fillText(l.name, 0, 0); ctx.restore();
+        }
       }
       ctx.textAlign = 'left';
     }
@@ -212,7 +229,7 @@ export class BigMap {
       }
       const hy = c + (HW_Z - f.pz) * k; // Autobahn im Umland
       if (hy > 10 && hy < size - 10) for (const x of xs) {
-        if (!pick(0, x) || city(x + CELL / 2, HW_Z) || terrainHeight(x + CELL / 2, HW_Z) < SEA_LEVEL) continue;
+        if (!pick(0, x) || city(x + CELL / 2, HW_Z) || inBonn(x + CELL / 2, HW_Z) || terrainHeight(x + CELL / 2, HW_Z) < SEA_LEVEL) continue;
         const lx = c + (x - f.px) * k + CELL * k / 2;
         if (lx > 40 && lx < size - 40) label('Autobahn A1', lx, hy - 9, 0);
       }
@@ -274,5 +291,8 @@ export class BigMap {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff'; ctx.fillRect(12, size - 16, bar, 3);
     ctx.font = '600 12px sans-serif'; ctx.fillText(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, 12, size - 24);
+    if (bonn && inBonn(Math.min(Math.max(f.px, BONN_BOX.x0), BONN_BOX.x1 - 1), f.pz) && f.px - range < BONN_BOX.x1) { // Herkunft der Kartendaten (Lizenz ODbL)
+      ctx.textAlign = 'right'; ctx.font = '500 11px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText('© OpenStreetMap-Mitwirkende · Geobasis NRW', size - 12, size - 12); ctx.textAlign = 'left';
+    }
   }
 }

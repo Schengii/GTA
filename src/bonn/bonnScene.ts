@@ -1,0 +1,88 @@
+/**
+ * Hauptstadt Bonn im Spiel: bestellt die Kacheln rund um den Spieler im Hintergrund (`bonn.worker.ts`), stellt Boden, Häuser und Bauteile auf und
+ * beantwortet Kollisionsfragen. Bäume, Laternen und Möbel gibt sie als Chunk-Daten an den `ChunkManager` weiter. Nachgeladen über `gate.ts`.
+ */
+import * as THREE from 'three';
+import { CHUNK_SIZE } from '../world/dims';
+import type { ChunkData } from '../world/city';
+import type { Ray } from '../combat/hitbox';
+import type { BonnBuilt } from './build';
+import { deckAt } from './buildParts';
+import { bonnMaterials, groundMat, markMat, partMat, roofMat, setLight, wallMat } from './materials';
+import type { Geo } from './mesh';
+import { bonnDist, isBonnChunk, setBonnGround } from './region';
+import { solidHit, solidPush, solidRay } from './solids';
+
+interface Tile { cx: number; cz: number; group: THREE.Group; built: BonnBuilt; given: boolean }
+export interface TileWorker { postMessage(m: [string, number, number]): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
+const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
+/** So viele Kacheln je Seite stehen um den Spieler (der Nebel endet bei 340 m). */
+const RING = 2;
+/** Gleichzeitige Bestellungen. */
+const OPEN = 3;
+
+export function toGeometry(g: Geo): THREE.BufferGeometry {
+  const b = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(g.attrs)) b.setAttribute(name, new THREE.BufferAttribute(a.array, a.size, a.normalized));
+  b.setIndex(new THREE.BufferAttribute(g.index, 1)); b.computeBoundingSphere(); return b;
+}
+
+/** Je ein winziges Netz mit jedem Material, nur zum Vorbereiten der Shader. */
+export function sampleMeshes(): THREE.Group {
+  const g = new THREE.Group(), sizes: Record<string, number> = { position: 3, normal: 3, color: 3, aKind: 4, aMark: 2, aWall: 4, aLook: 4, aMore: 4, aRoof: 2, aSort: 4, aPart: 4, aUv: 2 };
+  const b = new THREE.BufferGeometry(); for (const [n, s] of Object.entries(sizes)) b.setAttribute(n, new THREE.Float32BufferAttribute(new Array(3 * s).fill(0), s));
+  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; g.add(q); } return g;
+}
+
+export class BonnScene {
+  readonly group = new THREE.Group();
+  private tiles = new Map<string, Tile>();
+  private asked = new Set<string>();
+  private failed = new Map<string, number>();
+  private waiting: BonnBuilt[] = [];
+  private worker: TileWorker;
+  constructor(scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
+    scene.add(this.group); this.worker = make();
+    this.worker.onmessage = (e: MessageEvent<[number, number, BonnBuilt | null, string?]>) => {
+      const [cx, cz, d, err] = e.data, k = keyOf(cx, cz); this.asked.delete(k);
+      if (d) this.waiting.push(d); else { this.failed.set(k, (this.failed.get(k) ?? 0) + 1); if (import.meta.env.DEV) console.warn('Bonn-Kachel', k, err); }
+    };
+  }
+  private wants(px: number, pz: number): [number, number, number][] {
+    const cx = Math.floor(px / CHUNK_SIZE), cz = Math.floor(pz / CHUNK_SIZE), out: [number, number, number][] = [];
+    for (let i = -RING; i <= RING; i++) for (let j = -RING; j <= RING; j++) if (isBonnChunk(cx + i, cz + j)) out.push([cx + i, cz + j, Math.hypot(cx + i + 0.5 - px / CHUNK_SIZE, cz + j + 0.5 - pz / CHUNK_SIZE)]);
+    return out.sort((a, b) => a[2] - b[2]);
+  }
+  /** Stehen alle Kacheln direkt um diese Stelle (3 × 3)? Für Schnellreise und Tests. */
+  ready(px: number, pz: number) { return this.wants(px, pz).every(([cx, cz, d]) => d > 1.5 || this.tiles.has(keyOf(cx, cz))); }
+  /** Je Bild: Fehlendes bestellen, höchstens `builds` fertige Kacheln aufstellen, Fernes wegräumen. */
+  update(px: number, pz: number, builds = 1) {
+    const list = this.wants(px, pz), wanted = new Set(list.map(([a, b]) => keyOf(a, b)));
+    for (const [k, t] of this.tiles) if (Math.abs(t.cx + 0.5 - px / CHUNK_SIZE) > RING + 1 || Math.abs(t.cz + 0.5 - pz / CHUNK_SIZE) > RING + 1) this.drop(k); // etwas später als nötig, damit Hin- und Herfahren nichts neu baut
+    this.waiting = this.waiting.filter((d) => wanted.has(keyOf(d.cx, d.cz)));
+    this.waiting.sort((a, b) => list.findIndex((l) => l[0] === a.cx && l[1] === a.cz) - list.findIndex((l) => l[0] === b.cx && l[1] === b.cz));
+    for (let n = 0; n < builds && this.waiting.length; n++) this.place(this.waiting.shift()!);
+    for (const [cx, cz] of list) { const k = keyOf(cx, cz); if (this.asked.size >= OPEN) break; if (this.tiles.has(k) || this.asked.has(k) || (this.failed.get(k) ?? 0) > 2 || this.waiting.some((d) => d.cx === cx && d.cz === cz)) continue; this.asked.add(k); this.worker.postMessage([this.url(cx, cz), cx, cz]); }
+  }
+  private place(d: BonnBuilt) {
+    const k = keyOf(d.cx, d.cz); if (this.tiles.has(k)) return; const group = new THREE.Group(), g = d.geos;
+    const add = (geo: Geo, mat: THREE.Material, cast: boolean, receive = true) => { if (!geo.index.length) return; const m = new THREE.Mesh(toGeometry(geo), mat); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; group.add(m); };
+    add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); add(g.parts, partMat, true);
+    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, group, built: d, given: false });
+    const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
+  }
+  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); }
+
+  /** Dinge einer fertigen Kachel für den `ChunkManager`, null solange sie fehlt. */
+  take(cx: number, cz: number): ChunkData | null { return this.tiles.get(keyOf(cx, cz))?.built.things ?? null; }
+  private around(x: number, z: number, r: number) { const out: Tile[] = []; for (const t of this.tiles.values()) { const ox = t.cx * CHUNK_SIZE, oz = t.cz * CHUNK_SIZE; if (x > ox - r && x < ox + CHUNK_SIZE + r && z > oz - r && z < oz + CHUNK_SIZE + r) out.push(t); } return out; }
+  push(x: number, z: number, r: number, y?: number): { x: number; z: number } | null {
+    let px = 0, pz = 0, hit = false; for (const t of this.around(x, z, r + 60)) { const p = solidPush(t.built.solids, x + px, z + pz, r, y); if (p) { px += p.x; pz += p.z; hit = true; } } return hit ? { x: px, z: pz } : null;
+  }
+  hit(x: number, y: number, z: number, r: number) { return this.around(x, z, r + 60).some((t) => solidHit(t.built.solids, x, y, z, r)); }
+  ray(r: Ray, maxT: number): number | null { let best = maxT, any = false; for (const t of this.tiles.values()) { const h = solidRay(t.built.solids, r, best); if (h !== null) { best = h; any = true; } } return any ? best : null; }
+  /** Grundrisse einer geladenen Kachel (Karte). */
+  solids(cx: number, cz: number) { return this.tiles.get(keyOf(cx, cz))?.built.solids ?? null; }
+  get count() { return this.tiles.size; }
+  /** Nur zeichnen, wenn der Spieler in der Nähe ist. */
+  near(px: number, pz: number) { this.group.visible = bonnDist(px, pz) < 600; }
+}

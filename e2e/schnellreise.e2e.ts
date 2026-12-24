@@ -19,6 +19,7 @@ test('Schnellreise: alle Ziele sind frei begehbar', async ({ page }) => {
     for (let i = 0; i < names.length; i++) {
       if (i) await open();
       click(`#menus [data-act="travelto"][data-i="${i}"]`);
+      for (let k = 0; k < 800 && g.ui.state() !== 'playing'; k++) await new Promise((ok) => setTimeout(ok, 25)); // Bonn lädt erst
       const p = g.player.position, x0 = p.x, z0 = p.z;
       for (let k = 0; k < 20; k++) { g.step(0.05); g.police.clear(); g.wanted.clear(); g.stats.health = 200; }
       out.push({ name: names[i], push: +Math.hypot(p.x - x0, p.z - z0).toFixed(1), y: +p.y.toFixed(1), hint: /E[: ][^\n]*betreten/.test(document.body.innerText) });

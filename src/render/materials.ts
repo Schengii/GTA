@@ -105,7 +105,8 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
   mat.alphaTest = 0.42;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
-    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;', '\nvLeaf = aLeaf;');
+    // große Bäume (Bonn, bis 26 m): der Stamm wächst langsamer in die Breite als die Krone
+    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;', '\nvLeaf = aLeaf;\n#ifdef USE_INSTANCING\nif (aLeaf.y < 0.5) transformed.xz *= mix(min(1.0, 1.7 / length(instanceMatrix[0].xyz)), 1.0, smoothstep(1.0, 2.6, position.y));\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nuniform vec3 uFocus;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -1395,7 +1396,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
     {
       // Autobahn A1 (Mitte z = 241): Betonmittelstreifen, zwei Spuren je Richtung, Randlinien, Standstreifen
       float hd = abs(vWPos.z - 241.0);
-      float onHw = (1.0 - smoothstep(10.7, 11.1, hd)) * step(abs(vWPos.x), 6000.0) * step(-0.7, vWPos.y) * vRoad;
+      float onHw = (1.0 - smoothstep(10.7, 11.1, hd)) * step(abs(vWPos.x), 6200.0) * step(-0.7, vWPos.y) * vRoad;
       vec3 hw = vec3(0.19, 0.195, 0.21) * (hd > 8.6 ? 1.12 : 1.0);
       hw = mix(hw, vec3(0.52, 0.53, 0.54), 1.0 - smoothstep(0.85, 1.05, hd));
       float dashL = (1.0 - smoothstep(0.08, 0.17, abs(hd - 4.7))) * step(0.5, fract(vWPos.x / 14.0));
@@ -1702,6 +1703,9 @@ export function makeWaterMaterial() {
         // Stadtfluss: trüber, grüner und fast undurchsichtig, feine Kräuselung
         float river = step(${RX0.toFixed(1)}, vWP.x) * step(vWP.x, ${(RX0 + RIVER_W).toFixed(1)}) * step(abs(vWP.z - 24.0), ${((RIVER_J1 + 0.5) * CELL).toFixed(1)});
         diffuseColor = mix(diffuseColor, vec4(0.045, 0.105, 0.09, 0.95), river * 0.85);
+        // Rhein bei Bonn: graugrün und trüb
+        float rhein = 1.0 - step(-5900.0, vWP.x);
+        diffuseColor = mix(diffuseColor, vec4(0.062, 0.088, 0.066, 0.94), rhein * 0.9);
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
         // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es
         vec2 gq = vWP.xz / 1.3 + vec2(sin(vWP.z * 0.31 + uTime * 0.4), sin(vWP.x * 0.27 - uTime * 0.3)) * 0.6, gc = floor(gq);

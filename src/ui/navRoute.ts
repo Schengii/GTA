@@ -8,6 +8,7 @@ import { isWild } from '../traffic/wildAccess';
 import { exitClosed, roadClosure } from '../traffic/trafficAI';
 import { wildClosure } from '../traffic/wildClosure';
 import { wildRoute } from './wildNav';
+import { bonnTown, inBonn } from '../bonn/region';
 
 export interface NavPoint { x: number; z: number }
 /** So oft wird der Weg neu berechnet (s). */
@@ -40,8 +41,16 @@ function cityEdge(a: NavPoint, b: NavPoint): { city: NavPoint; wild: NavPoint } 
   return null;
 }
 
+/** Übergang der Autobahn A1 in das Bonner Netz: letzter Punkt draußen, erster drinnen. */
+export const BONN_OUT: NavPoint = { x: -6100, z: 241 }, BONN_GATE: NavPoint = { x: -6266, z: 241 };
+
 export function navPath(px: number, pz: number, tx: number, tz: number, heading: number | null): NavPoint[] {
-  const from = { x: px, z: pz }, to = { x: tx, z: tz };
+  const from = { x: px, z: pz }, to = { x: tx, z: tz }, bFrom = inBonn(px, pz), bTo = inBonn(tx, tz);
+  if (bFrom || bTo) { // Bonn hat ein eigenes Straßennetz; hinaus und hinein geht es über die Autobahn
+    const map = bonnTown.map, inner = (a: NavPoint, b: NavPoint) => map?.route(a, b, heading) ?? [];
+    if (bFrom && bTo) return [from, ...inner(from, to), to];
+    return bFrom ? [from, ...inner(from, BONN_GATE), ...navPath(BONN_OUT.x, BONN_OUT.z, tx, tz, null)] : [...navPath(px, pz, BONN_OUT.x, BONN_OUT.z, heading), ...inner(BONN_GATE, to), to];
+  }
   const wildFrom = isWild(px, pz), wildTo = isWild(tx, tz);
   if (wildFrom && wildTo) return wildRoute(from, to, wildClosure.stretches);
   if (wildFrom || wildTo) {

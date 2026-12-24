@@ -52,13 +52,16 @@ export interface ChunkData {
   cx: number; cz: number;
   /** 'wild' = Gelände mit Landstraßen statt Stadtraster. */
   kind: 'city' | 'wild';
+  /** Kachel der Hauptstadt Bonn: Boden und Häuser zeichnet `bonn/bonnScene.ts`, hier stehen nur Bäume, Laternen und Möbel. */
+  bonn?: true;
   buildings: Box[];
   /** Oberstufen von Hochhäusern (Rücksprung); y = Unterkante. Keine eigene Kollision nötig (liegt im Grundriss). */
   towers: (Box & { y: number } & Owned)[];
   blocks: BlockInfo[];
-  lamps: { x: number; z: number }[];
+  /** `y` und `ry` nur außerhalb des Stadtrasters (Bonn): Fußhöhe und Richtung des Auslegers. */
+  lamps: { x: number; z: number; y?: number; ry?: number }[];
   /** kind 0 = Nadelbaum, 1 = Laubbaum */
-  trees: { x: number; z: number; s: number; kind: 0 | 1; y?: number }[];
+  trees: { x: number; z: number; s: number; kind: 0 | 1; y?: number; /** Zierkirsche */ cherry?: true }[];
   dashes: { x: number; z: number; alongX: boolean }[];
   /** Feine Straßenmöbel-Modelle für den Nahbereich (siehe `Furniture`). */
   furniture?: Furniture[];
@@ -94,7 +97,7 @@ export interface ChunkData {
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** längstes Fahrzeug, das hier passt (Parkhaus) */ len?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
-  signals: { x: number; z: number; dx: number; dz: number; /** Ausleger mit zweitem Signalkopf über der Fahrspur (`hangSignals`). */ arm?: boolean }[];
+  signals: { x: number; z: number; dx: number; dz: number; /** Fußhöhe (fehlt in der Stadt) */ y?: number; /** Ausleger mit zweitem Signalkopf über der Fahrspur (`hangSignals`). */ arm?: boolean }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
   props: Prop[];
   /** Straßenbeläge über der Fahrbahn: 0 Kopfsteinpflaster, 1 rote Klinker (Spielstraße), 2 Betonplatten. */

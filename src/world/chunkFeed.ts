@@ -1,6 +1,7 @@
 import { propertyFloors } from '../gameplay/home';
 import type { ChunkData } from './city';
 import type { FarData } from './farData';
+import { bonnBase } from '../bonn/region';
 
 /**
  * Stadtteile aus dem Hintergrund: Ein Web Worker (`chunk.worker.ts`) erzeugt sie, das Hauptprogramm baut nur noch die Netze daraus. Erzeugen
@@ -12,10 +13,12 @@ interface Answer { all: ChunkData; far: FarData; stops: ChunkData['busStops'] }
 export type FeedKind = keyof Answer;
 /** Auftrag: Kennung (kommt mit der Antwort zurück), Art, Chunk, Stockwerke der eigenen Häuser. */
 export type FeedOrder = [key: string, kind: FeedKind, cx: number, cz: number, floors: Record<string, number>];
+/** Höhenraster von Bonn (`basis.bin`): Das Umland dort richtet sich danach. */
+export type FeedBase = [key: '', kind: 'bonn', base: Uint8Array];
 /** Mit den Stockwerken in der Kennung passt eine Antwort von vor dem Aufstocken nicht mehr. */
 const keyOf = (kind: FeedKind, cx: number, cz: number) => `${kind},${cx},${cz},${Object.values(propertyFloors).join('')}`;
 /** Der Teil von `Worker`, den der Vorrat braucht (im Test nachgebildet). */
-export interface FeedWorker { postMessage(m: FeedOrder): void; terminate(): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
+export interface FeedWorker { postMessage(m: FeedOrder | FeedBase): void; terminate(): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
 
 /** So lange (ms) darf eine Antwort ausbleiben; der erste Auftrag wartet mit, bis der Worker geladen ist. */
 const SILENT = 6000;
@@ -26,6 +29,7 @@ export class ChunkFeed {
   private worker: FeedWorker | null = null;
   private asked = new Map<string, { t: number; done: (d: never) => void; lost?: () => void }>();
   private got = new Map<string, Answer[FeedKind]>();
+  private based = false;
 
   constructor(make: () => FeedWorker = () => new Worker(new URL('./chunk.worker.ts', import.meta.url), { type: 'module' }) as unknown as FeedWorker, private now: () => number = () => performance.now()) {
     try {
@@ -47,7 +51,7 @@ export class ChunkFeed {
   /** Bestellt einen Chunk; false = kein Worker, selbst rechnen. `lost`: Der Worker fiel aus, bevor er geantwortet hat. */
   order<K extends FeedKind>(kind: K, cx: number, cz: number, done: (d: Answer[K]) => void, lost?: () => void): boolean {
     if (!this.worker) return false;
-    const k = keyOf(kind, cx, cz);
+    const k = keyOf(kind, cx, cz), base = this.based ? null : bonnBase(); if (base) { this.based = true; this.worker.postMessage(['', 'bonn', base]); }
     this.asked.set(k, { t: this.now(), done: done as (d: never) => void, lost });
     this.worker.postMessage([k, kind, cx, cz, { ...propertyFloors }]);
     return true;

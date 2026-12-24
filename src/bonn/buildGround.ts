@@ -1,0 +1,172 @@
+/**
+ * Boden einer Bonner Kachel als Netz (reine Rechnung, läuft im Hintergrund): Jeder Belag folgt dem Gelände (Felder zu 3,875 m), die Fahrbahn
+ * liegt eine Bordsteinhöhe tiefer. Dazu Bordsteine, Rinne, Fahrbahnmarkierungen und eine Karte der Aufhöhung (`raise`) für Füße und Räder.
+ */
+import { CHUNK_SIZE } from '../world/dims';
+import { type BonnTile, Ground, HN, LOW, LineKind, ThingKind } from './format';
+import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
+import { KERB, meshHeight } from './region';
+
+export const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
+/** Zusätzliche Beläge, die nur im Netz vorkommen. */
+export const BORD = 40, RINNE = 41, UNTEN = 42;
+
+/** Höhen der Kachel in Metern (65 × 65) und Steigungen je Punkt. */
+export function heightField(t: BonnTile) {
+  const h = new Float32Array((N + 1) * (N + 1)), nor = new Float32Array((N + 1) * (N + 1) * 2), at = (i: number, j: number) => t.heights[(j + 1) * HN + i + 1] / 100;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const k = j * (N + 1) + i; h[k] = at(i, j); nor[k * 2] = (at(i - 1, j) - at(i + 1, j)) / (2 * CELL); nor[k * 2 + 1] = (at(i, j - 1) - at(i, j + 1)) / (2 * CELL); }
+  return { h, nor };
+}
+export type Field = ReturnType<typeof heightField>;
+
+/** Stellen mit abgesenktem Bordstein: Mitte und Radius (m). */
+export class Drops {
+  private g = new Map<number, [number, number, number][]>();
+  constructor(t: BonnTile) {
+    for (const o of t.things) if (o.kind === ThingKind.senke) {
+      const x = o.x / 100, z = o.z / 100, r = o.n / 100 + 1; for (let i = Math.floor((x - r) / 8); i <= Math.floor((x + r) / 8); i++) for (let j = Math.floor((z - r) / 8); j <= Math.floor((z + r) / 8); j++) { const k = i * 1000 + j, l = this.g.get(k); if (l) l.push([x, z, r - 1]); else this.g.set(k, [[x, z, r - 1]]); }
+    }
+  }
+  /** Höhe des Gehwegs über der Fahrbahn (m), an Überwegen fast bündig. */
+  raise(x: number, z: number): number {
+    const l = this.g.get(Math.floor(x / 8) * 1000 + Math.floor(z / 8)); if (!l) return KERB; let f = 1;
+    for (const [dx, dz, r] of l) { const d = Math.hypot(x - dx, z - dz) - r; if (d < 1) f = Math.min(f, Math.max(0, d)); }
+    return 0.015 + (KERB - 0.015) * f;
+  }
+  get cells() { return this.g; }
+}
+
+const GRASS: ReadonlySet<number> = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.gebuesch]);
+/** Beläge mit Fugen: Sie richten sich nach der nächsten Straße. */
+const LAID: ReadonlySet<number> = new Set([Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.naturstein, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
+/** Richtung der nächsten Straße je Feld (3°-Schritte in 0–90°, 0–29): Darin liegen Platten und Pflaster. */
+export function layAngles(t: BonnTile): Uint8Array {
+  const out = new Uint8Array(N * N), best = new Float32Array(N * N).fill(1e9), REACH = 9;
+  for (const l of t.lines) {
+    if (l.kind !== LineKind.achse) continue;
+    for (let i = 2; i < l.pts.length; i += 2) {
+      const ax = l.pts[i - 2] / 100 / CELL, az = l.pts[i - 1] / 100 / CELL, dx = l.pts[i] / 100 / CELL - ax, dz = l.pts[i + 1] / 100 / CELL - az, q = dx * dx + dz * dz; if (q < 1e-3) continue;
+      const ang = Math.round((((Math.atan2(dz, dx) / Math.PI) * 180 + 720) % 90) / 3) % 30, len = Math.sqrt(q);
+      for (let j = Math.max(0, Math.floor(Math.min(az, az + dz) - REACH)); j <= Math.min(N - 1, Math.max(az, az + dz) + REACH); j++) for (let c = Math.max(0, Math.floor(Math.min(ax, ax + dx) - REACH)); c <= Math.min(N - 1, Math.max(ax, ax + dx) + REACH); c++) {
+        const px = c + 0.5 - ax, pz = j + 0.5 - az, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / q)), d = Math.hypot(px - dx * k, pz - dz * k) - Math.min(1, len * 0.2); if (d < best[j * N + c]) { best[j * N + c] = d; out[j * N + c] = ang; }
+      }
+    }
+  }
+  return out;
+}
+
+/** Zeilenweise füllen: `put(i0, i1, j)` je Abschnitt innerhalb der Ringe (gerade-ungerade), Raster mit `n` Feldern zu `s` m. */
+export function scan(rings: readonly (readonly number[])[], s: number, n: number, put: (i0: number, i1: number, j: number) => void) {
+  let a = Infinity, b = -Infinity; for (const r of rings) for (let i = 1; i < r.length; i += 2) { a = Math.min(a, r[i]); b = Math.max(b, r[i]); }
+  const xs: number[] = [];
+  for (let j = Math.max(0, Math.floor(a / s)); j <= Math.min(n - 1, Math.floor(b / s)); j++) {
+    const z = (j + 0.5) * s; xs.length = 0;
+    for (const r of rings) for (let i = 0, k = r.length - 2; i < r.length; k = i, i += 2) { const az = r[i + 1], bz = r[k + 1]; if ((az > z) !== (bz > z)) xs.push(r[i] + ((r[k] - r[i]) * (z - az)) / (bz - az)); }
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i += 2) { const i0 = Math.max(0, Math.ceil(xs[i] / s - 0.5)), i1 = Math.min(n - 1, Math.floor(xs[i + 1] / s - 0.5)); if (i1 >= i0) put(i0, i1, j); }
+  }
+}
+
+export interface GroundOut { ground: Geo; marks: Geo; raise: Uint8Array }
+
+export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz: number): GroundOut {
+  const g = new MeshOut({ aKind: ['u8', 4] }), m = new MeshOut({ aMark: ['f', 2] }), { h, nor } = f, raise = new Uint8Array(RN * RN).fill(Math.round(KERB * 100));
+  const Y = (x: number, z: number) => meshHeight(h, x / CELL, z / CELL);
+  const NOR = (x: number, z: number): [number, number, number] => { const i = Math.max(0, Math.min(N, Math.round(x / CELL))), j = Math.max(0, Math.min(N, Math.round(z / CELL))), k = (j * (N + 1) + i) * 2, l = Math.hypot(nor[k], 1, nor[k + 1]); return [nor[k] / l, 1 / l, nor[k + 1] / l]; };
+  const vert = (x: number, z: number, y: number, kind: number, a = 0, b = 0) => { const q = NOR(x, z); return g.vert(ox + x, y, oz + z, q[0], q[1], q[2], kind, a, b, 0); };
+  const lay = layAngles(t), state = new Uint8Array(N * N); // 1 = Rand des Vielecks in diesem Feld, 2 = ganz innen
+  for (const a of t.areas) {
+    const rings = a.rings.map((r) => r.map((v) => v / 100)), low = LOW.has(a.kind), up = (x: number, z: number) => (low ? 0 : drops.raise(x, z));
+    if (low || GRASS.has(a.kind)) scan(rings, 0.5, RN, (i0, i1, j) => raise.fill(low ? 0 : 128 + Math.round(KERB * 100), j * RN + i0, j * RN + i1 + 1));
+    let x0 = N, x1 = -1, z0 = N, z1 = -1; state.fill(0);
+    for (const r of rings) for (let i = 0, k = r.length - 2; i < r.length; k = i, i += 2) {
+      const ax = r[k] / CELL, az = r[k + 1] / CELL, bx = r[i] / CELL, bz = r[i + 1] / CELL, i0 = Math.max(0, Math.floor(Math.min(ax, bx) - 1e-4)), i1 = Math.min(N - 1, Math.floor(Math.max(ax, bx) + 1e-4)), j0 = Math.max(0, Math.floor(Math.min(az, bz) - 1e-4)), j1 = Math.min(N - 1, Math.floor(Math.max(az, bz) + 1e-4));
+      x0 = Math.min(x0, i0); x1 = Math.max(x1, i1); z0 = Math.min(z0, j0); z1 = Math.max(z1, j1);
+      const dx = bx - ax, dz = bz - az;
+      for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) { // Strecke gegen Feld: liegen alle Ecken auf einer Seite, berührt sie es nicht
+        const s = (px: number, pz: number) => dx * (pz - az) - dz * (px - ax), e = 1e-6, q0 = s(c, j), q1 = s(c + 1, j), q2 = s(c, j + 1), q3 = s(c + 1, j + 1);
+        if ((q0 > e && q1 > e && q2 > e && q3 > e) || (q0 < -e && q1 < -e && q2 < -e && q3 < -e)) continue; state[j * N + c] = 1;
+      }
+    }
+    if (x1 < 0) continue;
+    scan(rings, CELL, N, (i0, i1, j) => { for (let i = i0; i <= i1; i++) if (!state[j * N + i]) state[j * N + i] = 2; });
+    const laid = LAID.has(a.kind), turn = (i: number, j: number) => (laid ? lay[j * N + i] : 0);
+    const nodes = new Map<number, number>(), node = (i: number, j: number, w: number) => { const k = j * (N + 1) + i, key = k * 32 + w; let v = nodes.get(key); if (v === undefined) { const x = i * CELL, z = j * CELL; v = vert(x, z, h[k] + up(x, z), a.kind, w); nodes.set(key, v); } return v; };
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (state[j * N + i] === 2) { const w = turn(i, j), p = node(i, j, w), q = node(i + 1, j, w), r = node(i, j + 1, w), s = node(i + 1, j + 1, w); g.tri(p, r, q); g.tri(q, r, s); }
+    const { pts, tris } = triangulate(rings);
+    for (let n = 0; n < tris.length; n += 3) {
+      const A = tris[n] * 2, B = tris[n + 1] * 2, C = tris[n + 2] * 2, tri = [pts[A], pts[A + 1], pts[B], pts[B + 1], pts[C], pts[C + 1]];
+      const s = area2(tri); if (Math.abs(s) < 1e-5) continue; const flip = s > 0;
+      const i0 = Math.max(0, Math.floor(Math.min(tri[0], tri[2], tri[4]) / CELL)), i1 = Math.min(N - 1, Math.floor(Math.max(tri[0], tri[2], tri[4]) / CELL)), j0 = Math.max(0, Math.floor(Math.min(tri[1], tri[3], tri[5]) / CELL)), j1 = Math.min(N - 1, Math.floor(Math.max(tri[1], tri[3], tri[5]) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        let any = false; for (let i = i0; i <= i1; i++) if (state[j * N + i] === 1) any = true; if (!any) continue;
+        const row = clipHalf(clipHalf(tri, 1, j * CELL, 1), 1, (j + 1) * CELL, -1); if (row.length < 6) continue;
+        for (let i = i0; i <= i1; i++) {
+          if (state[j * N + i] !== 1) continue; const p = clipHalf(clipHalf(row, 0, i * CELL, 1), 0, (i + 1) * CELL, -1); if (p.length < 6 || Math.abs(area2(p)) < 2e-5) continue;
+          const w = turn(i, j), v0 = vert(p[0], p[1], Y(p[0], p[1]) + up(p[0], p[1]), a.kind, w); let last = vert(p[2], p[3], Y(p[2], p[3]) + up(p[2], p[3]), a.kind, w);
+          for (let k = 4; k < p.length; k += 2) { const v = vert(p[k], p[k + 1], Y(p[k], p[k + 1]) + up(p[k], p[k + 1]), a.kind, w); if (flip) g.tri(v0, v, last); else g.tri(v0, last, v); last = v; }
+        }
+      }
+    }
+  }
+  // Untergrund: schließt haarfeine Lücken zwischen den Belägen
+  { const S = 2, id: number[] = []; for (let j = 0; j <= N; j += S) for (let i = 0; i <= N; i += S) { id.push(vert(i * CELL, j * CELL, h[j * (N + 1) + i] - 0.35, UNTEN)); } const W = N / S + 1; for (let j = 0; j < N / S; j++) for (let i = 0; i < N / S; i++) { const p = id[j * W + i], q = id[j * W + i + 1], r = id[(j + 1) * W + i], s = id[(j + 1) * W + i + 1]; g.tri(p, r, q); g.tri(q, r, s); } }
+  // Abgesenkte Stellen in der Höhenkarte
+  for (const [key, l] of drops.cells) { const ci = Math.round(key / 1000), cj = key - ci * 1000; if (!l.length) continue; for (let j = Math.max(0, cj * 16); j < Math.min(RN, cj * 16 + 16); j++) for (let i = Math.max(0, ci * 16); i < Math.min(RN, ci * 16 + 16); i++) { const k = j * RN + i; if (raise[k]) raise[k] = (raise[k] & 128) + Math.round(drops.raise((i + 0.5) / 2, (j + 0.5) / 2) * 100); } }
+  kerbs(t, g, Y, drops, ox, oz);
+  marks(t, m, Y, ox, oz);
+  return { ground: g.done(), marks: m.done(), raise };
+}
+
+/** Linienzug in Stücke von höchstens `max` m teilen. */
+export function split(p: readonly number[], max: number): number[] {
+  const o = [p[0], p[1]];
+  for (let i = 2; i < p.length; i += 2) { const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / max)); for (let k = 1; k <= n; k++) o.push(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n); }
+  return o;
+}
+
+/** Bordsteine: senkrechte Kante, 14 cm breite Oberseite, davor die Rinne aus zwei Reihen Kleinpflaster. Die Fahrbahn liegt links der Laufrichtung. */
+function kerbs(t: BonnTile, g: MeshOut, Y: (x: number, z: number) => number, drops: Drops, ox: number, oz: number) {
+  const TOP = 0.14, RIN = 0.28;
+  for (const l of t.lines) {
+    if (l.kind !== LineKind.bord) continue; const p = split(l.pts.map((v) => v / 100), 3), n = p.length / 2; if (n < 2) continue;
+    const closed = Math.hypot(p[0] - p[(n - 1) * 2], p[1] - p[(n - 1) * 2 + 1]) < 0.02; const at: number[][] = [];
+    for (let i = 0; i < n; i++) {
+      const x = p[i * 2], z = p[i * 2 + 1], a = i ? i - 1 : closed ? n - 2 : 0, b = i < n - 1 ? i + 1 : closed ? 1 : n - 1;
+      let ax = x - p[a * 2], az = z - p[a * 2 + 1], bx = p[b * 2] - x, bz = p[b * 2 + 1] - z; const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+      if (la > 0) { ax /= la; az /= la; } if (lb > 0) { bx /= lb; bz /= lb; } if (!la) { ax = bx; az = bz; } if (!lb) { bx = ax; bz = az; }
+      let nx = az + bz, nz = -(ax + bx); const q = Math.hypot(nx, nz) || 1; nx /= q; nz /= q; const mit = Math.min(1.6, 1 / Math.max(0.3, nx * az - nz * ax)); // Gehrung, zeigt zum Gehweg
+      const y = Y(x, z), up = drops.raise(x, z), X = ox + x, Z = oz + z, hx = X + nx * TOP * mit, hz = Z + nz * TOP * mit, rx = X - nx * RIN * mit, rz = Z - nz * RIN * mit;
+      at.push([rx, y + 0.012, rz, X, y + 0.004, Z, y - 0.02, y + up + 0.008, hx, hz, -nx, -nz]);
+    }
+    for (let i = 1; i < n; i++) { // `u` = Lage im Stück (1/80 m, höchstens 3 m), daraus die Stoßfuge je Meter
+      const a = at[i - 1], b = at[i], U = Math.min(255, Math.hypot(b[3] - a[3], b[5] - a[5]) * 80);
+      const row = (q: number[], u: number) => { const v = (px: number, py: number, pz: number, nx: number, ny: number, nz: number, kind: number, w: number) => g.vert(px, py, pz, nx, ny, nz, kind, u, w, 0); return [v(q[0], q[1], q[2], 0, 1, 0, RINNE, 0), v(q[3], q[4], q[5], 0, 1, 0, RINNE, 255), v(q[3], q[6], q[5], q[10], 0, q[11], BORD, 0), v(q[3], q[7], q[5], q[10], 0.2, q[11], BORD, 128), v(q[3], q[7], q[5], 0, 1, 0, BORD, 140), v(q[8], q[7], q[9], 0, 1, 0, BORD, 255)]; };
+      const p0 = row(a, 0), p1 = row(b, U); for (const k of [0, 2, 4]) g.quad(p0[k], p1[k], p1[k + 1], p0[k + 1]);
+    }
+  }
+}
+
+/** Markierungen: Bänder knapp über der Fahrbahn; `aMark` = Lage quer (0…1) und Art (0 weiß, 1 gelb). */
+function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const band = (p: readonly number[], w: number, kind: number) => {
+    let L = -1, R = -1; const n = p.length / 2;
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * w * 0.5, nz = (dx / l) * w * 0.5, x = p[i * 2], z = p[i * 2 + 1];
+      const v = (s: number) => m.vert(ox + x + nx * s, Y(x + nx * s, z + nz * s) + 0.015, oz + z + nz * s, 0, 1, 0, s * 0.5 + 0.5, kind), l1 = v(-1), r1 = v(1); if (i) m.quad(L, l1, r1, R); L = l1; R = r1;
+    }
+  };
+  const at = (p: readonly number[], s: number): [number, number] => { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], l = Math.hypot(dx, dz); if (s <= l || i === p.length - 2) { const k = l ? Math.min(1, s / l) : 0; return [p[i - 2] + dx * k, p[i - 1] + dz * k]; } s -= l; } return [p[0], p[1]]; };
+  const sub = (p: readonly number[], s0: number, s1: number) => { const o = [...at(p, s0)]; let s = 0; for (let i = 2; i < p.length; i += 2) { s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (s > s0 + 0.02 && s < s1 - 0.02) o.push(p[i], p[i + 1]); } o.push(...at(p, s1)); return o; };
+  for (const l of t.lines) {
+    if (l.kind !== LineKind.weiss && l.kind !== LineKind.gelb && l.kind !== LineKind.zebra) continue;
+    const p = l.pts.map((v) => v / 100); let len = 0; for (let i = 2; i < p.length; i += 2) len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    if (l.kind === LineKind.zebra) { // Balken längs zur Fahrbahn, 50 cm breit, dazwischen 50 cm
+      const dx = (p[p.length - 2] - p[0]) / (len || 1), dz = (p[p.length - 1] - p[1]) / (len || 1), w = l.a / 200;
+      for (let s = 0.25; s < len; s += 1) { const x = p[0] + dx * s, z = p[1] + dz * s; band(split([x - dz * w, z + dx * w, x + dz * w, z - dx * w], 2), 0.5, 0); }
+      continue;
+    }
+    const w = l.a / 100, dash = l.b / 100, gap = dash >= 6 ? 12 : dash >= 3 ? 6 : dash * 0.5;
+    if (!dash) band(split(p, 3), w, l.kind === LineKind.gelb ? 1 : 0); else for (let s = gap / 2; s + dash * 0.6 < len; s += dash + gap) band(split(sub(p, s, Math.min(len, s + dash)), 3), w, l.kind === LineKind.gelb ? 1 : 0);
+  }
+}

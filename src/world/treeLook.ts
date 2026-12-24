@@ -14,11 +14,11 @@ const LEAVES: { upTo: number; species: Species; form: TreeForm; w: number; h: nu
 ];
 
 /** `h` in 0..1 (Hash der Lage), `city`: nur dort Zierkirschen. */
-export function treeLook(kind: 0 | 1, h: number, city: boolean): TreeLook {
+export function treeLook(kind: 0 | 1, h: number, city: boolean, cherry = false): TreeLook {
   const v = (h * 37.7) % 1; // Streuung innerhalb der Art
   if (kind === 0) return { species: 'nadel', form: 'pine', w: 0.88 + 0.24 * v, h: 0.94 + 0.18 * h, crown: [0.8 + 0.3 * h, 0.88 + 0.22 * h, 0.8 + 0.2 * (1 - h)] };
-  let s = LEAVES.find((l) => h < l.upTo) ?? LEAVES[0];
-  if (s.species === 'kirsche' && !city) s = LEAVES[1];
+  let s = cherry ? LEAVES[4] : LEAVES.find((l) => h < l.upTo) ?? LEAVES[0];
+  if (s.species === 'kirsche' && !city && !cherry) s = LEAVES[1];
   const tone = 0.86 + 0.28 * v;
   return { species: s.species, form: s.form, w: s.w, h: s.h, crown: [s.crown[0] * tone, s.crown[1] * tone, s.crown[2] * tone] };
 }

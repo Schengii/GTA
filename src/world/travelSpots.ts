@@ -11,6 +11,7 @@ import { FERRIS, LIGHTHOUSE, TV_TOWER } from './landmarkSpots';
 import { GATE } from './powerPlant';
 import { RIVER_I } from './river';
 import { rockSpots } from './umlandSpots';
+import { bonnSpots } from '../bonn/sights';
 
 /** `heading` = Blickrichtung (0 = +z); die Kamera steht rund 5 m dahinter, dort darf keine Wand sein. */
 export interface TravelSpot { name: string; group: string; x: number; z: number; heading: number }
@@ -43,6 +44,9 @@ const CITY: readonly (readonly [group: string, name: string, x: number, z: numbe
   ['Läden und Freizeit', 'Bibliothek', -174, 539.1, Math.PI],
   ['Läden und Freizeit', 'Kirche', -50, -140.7, Math.PI],
 ];
+
+/** Alle Ziele des Menüs: die Spielwelt und die Hauptstadt Bonn. */
+export const allSpots = (...a: Parameters<typeof travelSpots>): TravelSpot[] => [...travelSpots(...a), ...bonnSpots()];
 
 /** Schnellreise-Ziele (Pausenmenü), nach Gruppen am Stück; die Reihenfolge ist die im Menü. */
 export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], startX: number, startZ: number): TravelSpot[] {

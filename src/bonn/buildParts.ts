@@ -1,0 +1,120 @@
+/**
+ * Bauteile einer Bonner Kachel als ein Netz: Mauern, Zäune, Hecken, Treppen, Gleise, Brücken, Teiche und Pfosten offener Dächer. Reine
+ * Rechnung, läuft im Hintergrund. `aPart` = Art, Zahl, 0, 0; `aUv` = Lage entlang und quer oder hoch (m), daraus zeichnet der Shader Muster.
+ */
+import { type BonnTile, type Deck, LineKind } from './format';
+import { split } from './buildGround';
+import { MeshOut, triangulate, type Geo } from './mesh';
+
+export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14 } as const;
+type C3 = [number, number, number];
+type V3 = [number, number, number];
+
+/** Sammler mit den üblichen Formen. */
+class Kit {
+  readonly m = new MeshOut({ color: ['u8n', 3], aPart: ['u8', 4], aUv: ['f', 2] });
+  quad(a: V3, b: V3, c: V3, d: V3, n: V3, col: C3, kind: number, uv: [number, number, number, number], k = 0) {
+    const v = (p: V3, u: number, w: number) => this.m.vert(...p, ...n, ...col, kind, k, 0, 0, u, w);
+    this.m.quad(v(a, uv[0], uv[1]), v(b, uv[2], uv[1]), v(c, uv[2], uv[3]), v(d, uv[0], uv[3]));
+  }
+  box(x: number, y: number, z: number, hx: number, h: number, hz: number, ax: number, az: number, col: C3, kind: number) { // (ax, az) = Richtung der x-Achse
+    const P = (u: number, v: number, w: number): V3 => [x + ax * u * hx - az * w * hz, y + v * h, z + az * u * hx + ax * w * hz];
+    for (const s of [1, -1]) { this.quad(P(-s, 0, s), P(s, 0, s), P(s, 1, s), P(-s, 1, s), [-az * s, 0, ax * s], col, kind, [0, 0, 2 * hx, h]); this.quad(P(s, 0, s), P(s, 0, -s), P(s, 1, -s), P(s, 1, s), [ax * s, 0, az * s], col, kind, [0, 0, 2 * hz, h]); }
+    this.quad(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), [0, 1, 0], col, kind, [0, 0, 2 * hx, 2 * hz]);
+  }
+  /** Band entlang einer Linie: Querschnitt als Folge von (quer, Höhe) mit Normale je Stück. */
+  sweep(p: readonly number[], y: readonly number[], prof: readonly { o: [number, number]; q: [number, number]; n: [number, number]; col: C3; kind: number; k?: number; v?: [number, number] }[]) {
+    const n = p.length / 2; let s = 0; const side = (i: number): [number, number, number] => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1; let mit = 1; if (i > 0 && i < n - 1) { const ex = p[i * 2] - p[a * 2], ez = p[i * 2 + 1] - p[a * 2 + 1], el = Math.hypot(ex, ez) || 1; mit = 1 / Math.max(0.5, (ex * dx + ez * dz) / (el * l)); } return [-dz / l, dx / l, mit]; };
+    for (let i = 1; i < n; i++) {
+      const [ax, az, am] = side(i - 1), [bx, bz, bm] = side(i), l = Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]), tx = -(az + bz) / 2, tz = (ax + bx) / 2; void tx; void tz;
+      const A = (o: number, h: number): V3 => [p[i * 2 - 2] + ax * o * am, y[i - 1] + h, p[i * 2 - 1] + az * o * am], B = (o: number, h: number): V3 => [p[i * 2] + bx * o * bm, y[i] + h, p[i * 2 + 1] + bz * o * bm];
+      for (const f of prof) { const nx = ((ax + bx) / 2) * f.n[0], nz = ((az + bz) / 2) * f.n[0], v = f.v ?? [f.o[1], f.q[1]]; this.quad(A(...f.o), B(...f.o), B(...f.q), A(...f.q), [nx, f.n[1], nz], f.col, f.kind, [s, v[0], s + l, v[1]], f.k); }
+      s += l;
+    }
+  }
+}
+
+const hash = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
+
+export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, posts: readonly number[], ox: number, oz: number): Geo {
+  const k = new Kit(), world = (p: readonly number[]) => p.map((v, i) => v + (i % 2 ? oz : ox)), H = (p: readonly number[]) => { const o: number[] = []; for (let i = 0; i < p.length; i += 2) o.push(Y(p[i], p[i + 1])); return o; };
+  for (const l of t.lines) {
+    const raw = l.pts.map((v) => v / 100); if (raw.length < 4) continue; const seed = hash(raw[0], raw[1]);
+    switch (l.kind) {
+      case LineKind.mauer: {
+        const p = split(raw, 3), y = H(p), h = l.a / 100, w = l.b === 2 ? 0.22 : 0.13, kind = l.b === 2 ? Part.bruchstein : l.b === 1 ? Part.klinker : seed < 0.3 ? Part.bruchstein : Part.putz;
+        const c: C3 = kind === Part.klinker ? [128, 72, 56] : kind === Part.bruchstein ? [150, 140, 122] : seed < 0.6 ? [205, 198, 182] : [186, 182, 172], cap: C3 = [138, 134, 126], q = w + 0.05;
+        k.sweep(world(p), y, [
+          { o: [w, -0.3], q: [w, h], n: [1, 0], col: c, kind }, { o: [-w, h], q: [-w, -0.3], n: [-1, 0], col: c, kind },
+          { o: [q, h], q: [q, h + 0.07], n: [1, 0], col: cap, kind: Part.beton }, { o: [-q, h + 0.07], q: [-q, h], n: [-1, 0], col: cap, kind: Part.beton }, { o: [q, h + 0.07], q: [-q, h + 0.07], n: [0, 1], col: cap, kind: Part.beton, v: [0, 2 * q] },
+        ]); ends(k, world(p), y, w, h, c, kind); break;
+      }
+      case LineKind.hecke: {
+        const p = split(raw, 2), y = H(p), h = l.a / 100, w = Math.max(0.3, l.b / 200), c: C3 = seed < 0.5 ? [58, 84, 40] : [74, 98, 48];
+        k.sweep(world(p), y, [{ o: [w, -0.1], q: [w * 0.92, h], n: [1, 0.1], col: c, kind: Part.hecke }, { o: [-w * 0.92, h], q: [-w, -0.1], n: [-1, 0.1], col: c, kind: Part.hecke }, { o: [w * 0.92, h], q: [-w * 0.92, h], n: [0, 1], col: c, kind: Part.hecke, v: [0, 2 * w] }]);
+        ends(k, world(p), y, w * 0.95, h, c, Part.hecke); break;
+      }
+      case LineKind.zaun: case LineKind.gelaender: {
+        const p = split(raw, 3), y = H(p), h = l.a / 100, metal = l.kind === LineKind.gelaender || l.b === 1 || seed < 0.45, c: C3 = metal ? (seed < 0.25 ? [52, 74, 58] : [58, 62, 66]) : [122, 92, 62];
+        k.sweep(world(p), y, [{ o: [0, 0], q: [0, h], n: [1, 0], col: c, kind: metal ? Part.stabzaun : Part.lattenzaun, k: Math.round(h * 40) }]); break;
+      }
+      case LineKind.treppe: stairs(k, raw, l.a / 200, Y, ox, oz); break;
+      case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz); break;
+    }
+  }
+  for (const d of t.decks) deck(k, d, Y, ox, oz);
+  for (const w of t.water) { const { pts, tris } = triangulate(w.rings.map((r) => r.map((v) => v / 100))), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(k.m.vert(ox + pts[i], w.y / 100, oz + pts[i + 1], 0, 1, 0, 60, 84, 78, Part.wasser, 0, 0, 0, pts[i], pts[i + 1])); for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, s = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (s > 0) k.m.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); else k.m.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); } }
+  for (let i = 0; i < posts.length; i += 4) { const y = Math.min(posts[i + 1], Y(posts[i] - ox, posts[i + 2] - oz)) - 0.1; k.box(posts[i], y, posts[i + 2], 0.07, posts[i + 1] + posts[i + 3] - y, 0.07, 1, 0, [120, 124, 127], Part.glatt); }
+  return k.m.done();
+}
+
+function ends(k: Kit, p: number[], y: number[], w: number, h: number, c: C3, kind: number) {
+  const n = p.length / 2; for (const [i, j] of [[0, 1], [n - 1, n - 2]]) { const dx = p[i * 2] - p[j * 2], dz = p[i * 2 + 1] - p[j * 2 + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, x = p[i * 2], z = p[i * 2 + 1]; k.quad([x + uz * w, y[i] - 0.3, z - ux * w], [x - uz * w, y[i] - 0.3, z + ux * w], [x - uz * w, y[i] + h, z + ux * w], [x + uz * w, y[i] + h, z - ux * w], [ux, 0, uz], c, kind, [0, -0.3, 2 * w, h]); }
+}
+
+/** Treppe entlang einer Linie: Stufen folgen dem Hang, 16 cm hoch; flache Stücke bleiben Podest. */
+function stairs(k: Kit, raw: number[], w: number, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const p = split(raw, 0.32), n = p.length / 2; if (Math.abs(Y(p[0], p[1]) - Y(p[(n - 1) * 2], p[(n - 1) * 2 + 1])) < 0.25) return; const c: C3 = [158, 152, 142];
+  let level = Y(p[0], p[1]) + 0.03; const up = Y(p[(n - 1) * 2], p[(n - 1) * 2 + 1]) > level;
+  for (let i = 1; i < n; i++) {
+    const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1], g = up ? Y(bx, bz) + 0.03 : Y(ax, az) + 0.03; if (Math.abs(g - level) > 0.12) level = up ? Math.max(level, g) : Math.min(level, g);
+    const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, top = Math.max(level, Y((ax + bx) / 2, (az + bz) / 2) + 0.02); k.box(ox + (ax + bx) / 2, top - 0.5, oz + (az + bz) / 2, l / 2 + 0.005, 0.5, w, ux, uz, c, Part.beton);
+  }
+}
+
+/** Gleis: im Pflaster nur zwei Rillenschienen, sonst Schwellen und aufrechte Schienen. */
+function tracks(k: Kit, raw: number[], flush: boolean, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const p = split(raw, 4), w = p.map((v, i) => v + (i % 2 ? oz : ox)), steel: C3 = [150, 152, 154], rust: C3 = [104, 78, 60], G = 0.7175, y: number[] = [];
+  for (let i = 0; i < p.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(p.length - 2, i + 2), dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1, q = flush ? 0.8 : 1.3; y.push(Math.max(Y(p[i], p[i + 1]), Y(p[i] - (dz / l) * q, p[i + 1] + (dx / l) * q), Y(p[i] + (dz / l) * q, p[i + 1] - (dx / l) * q))); }
+  if (flush) { for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.075, 0.014], q: [s * G - 0.075, 0.014], n: [0, 1], col: steel, kind: Part.rille, v: [0, 1] }]); return; }
+  k.sweep(w, y, [{ o: [1.3, 0.05], q: [-1.3, 0.05], n: [0, 1], col: [122, 112, 100], kind: Part.schwellen, v: [0, 2.6] }]);
+  for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.036, 0.2], q: [s * G - 0.036, 0.2], n: [0, 1], col: steel, kind: Part.schiene, v: [0, 1] }, { o: [s * G + 0.05, 0.05], q: [s * G + 0.036, 0.2], n: [1, 0.2], col: rust, kind: Part.glatt }, { o: [s * G - 0.036, 0.2], q: [s * G - 0.05, 0.05], n: [-1, 0.2], col: rust, kind: Part.glatt }]);
+}
+
+/** Brücke: Platte mit Kappen, Geländer und Pfeilern. */
+function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const p: number[] = [], y: number[] = [], q = d.pts; if (q.length < 6) return;
+  for (let i = 3; i < q.length; i += 3) { const ax = q[i - 3] / 100, ay = q[i - 2] / 100, az = q[i - 1] / 100, bx = q[i] / 100, by = q[i + 1] / 100, bz = q[i + 2] / 100, n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4)); for (let j = i === 3 ? 0 : 1; j <= n; j++) { p.push(ax + ((bx - ax) * j) / n, az + ((bz - az) * j) / n); y.push(ay + ((by - ay) * j) / n); } }
+  const world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, T = d.kind === 1 ? 0.45 : 1.1, con: C3 = [168, 164, 156], top = d.kind === 0 ? Part.asphalt : d.kind === 1 ? Part.weg : Part.schotter, cap = d.kind === 1 ? 0.12 : 0.3;
+  k.sweep(world, y, [
+    { o: [w - cap, 0], q: [-w + cap, 0], n: [0, 1], col: d.kind === 0 ? [92, 95, 99] : d.kind === 1 ? [148, 142, 132] : [128, 120, 110], kind: top, v: [0, 2 * (w - cap)] },
+    ...[1, -1].flatMap((s) => [{ o: [s > 0 ? w : -w + cap, 0.18] as [number, number], q: [s > 0 ? w - cap : -w, 0.18] as [number, number], n: [0, 1] as [number, number], col: con, kind: Part.beton, v: [0, cap] as [number, number] },
+      { o: [s * w, s > 0 ? -T : 0.18] as [number, number], q: [s * w, s > 0 ? 0.18 : -T] as [number, number], n: [s, 0] as [number, number], col: con, kind: Part.beton }, { o: [s * (w - cap), s > 0 ? 0.18 : 0] as [number, number], q: [s * (w - cap), s > 0 ? 0 : 0.18] as [number, number], n: [-s, 0] as [number, number], col: con, kind: Part.beton }]),
+    { o: [-w, -T], q: [w, -T], n: [0, -1], col: [140, 136, 130], kind: Part.beton, v: [0, 2 * w] },
+  ]);
+  for (const s of [1, -1]) k.sweep(world, y, [{ o: [s * (w - 0.12), 0.18], q: [s * (w - 0.12), 1.23], n: [1, 0], col: [70, 82, 92], kind: Part.stabzaun, k: 42, v: [0, 1.05] }]);
+  let run = 12; for (let i = 1; i < y.length; i++) { const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1; run += l; const g = Y(p[i * 2], p[i * 2 + 1]); if (run < 24 || y[i] - T - g < 2.2) continue; run = 0; const ax = dx / l, az = dz / l; for (const s of w > 3 ? [-0.55, 0.55] : [0]) k.box(ox + p[i * 2] - az * s * w, g - 0.5, oz + p[i * 2 + 1] + ax * s * w, 0.45, y[i] - T - g + 0.5, 0.45, ax, az, con, Part.beton); }
+}
+
+/** Höhe des Brückendecks an einer Stelle (m, Kachelmaß), null daneben. Genommen wird das höchste, das `y` erreicht. */
+export function deckAt(decks: readonly Deck[], x: number, z: number, y: number): number | null {
+  let best: number | null = null;
+  for (const d of decks) {
+    const w = d.w / 200, q = d.pts;
+    for (let i = 3; i < q.length; i += 3) {
+      const ax = q[i - 3] / 100, az = q[i - 1] / 100, dx = q[i] / 100 - ax, dz = q[i + 2] / 100 - az, l2 = dx * dx + dz * dz; if (l2 < 1e-4) continue; const k = ((x - ax) * dx + (z - az) * dz) / l2; if (k < -0.02 || k > 1.02) continue;
+      if (Math.abs((x - ax) * dz - (z - az) * dx) / Math.sqrt(l2) > w) continue; const h = (q[i - 2] + (q[i + 1] - q[i - 2]) * Math.max(0, Math.min(1, k))) / 100; if (h <= y + 1.5 && (best === null || h > best)) best = h;
+    }
+  }
+  return best;
+}

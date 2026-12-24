@@ -6,6 +6,8 @@ import { createHud, createLine, dialTop, wayBeats } from './ui/hud';
 import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
 import { ChunkFeed } from './world/chunkFeed';
+import { createBonnGate } from './bonn/gate';
+import { inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -259,6 +261,8 @@ if (!noRender) { // die langsamsten Shader zuerst: der Treiber übersetzt sie, w
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
 city.shadowLight = sun;
+/** Hauptstadt Bonn, 10 km westlich: lädt sich in der Nähe nach. */
+const bonnGate = createBonnGate(scene, city, (o) => void warmShaders(o, scene));
 city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
@@ -1967,12 +1971,13 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
   goals: () => { rollDay(progress); return goalViews(progress).map((v) => ({ label: v.def.text, hint: v.claimed ? `erledigt +${money(v.def.reward)}` : `${Math.min(v.have, v.def.target)} / ${v.def.target} · ${money(v.def.reward)}` })); },
   taxiRide: (x, z, fare) => {
     closePhone();
-    startCine({ kind: 'fade', done: () => {
+    const near = inBonn(x, z) ? bonnGate.arrive(x, z) : Promise.resolve(); // Fahrt nach Bonn: vorher laden
+    void near.then(() => startCine({ kind: 'fade', done: () => {
       stats.earn(-fare);
       player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0;
       waypoint = null;
       banner(`TAXI ANGEKOMMEN  -${money(fare)}`);
-    } });
+    } }));
   },
 }); }).catch((e: unknown) => console.error(e));
 /** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
@@ -2809,6 +2814,7 @@ function stepGameplay(dt: number) {
 
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
+  bonnGate.update(player.position.x, player.position.z);
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
@@ -2996,12 +3002,16 @@ const menus = new Menus({
   onKeysReset: () => { bindings = {}; applyBindings(); showKeysMenu(); },
   onTravel: () => void retryLoad(() => import('./world/travelSpots')).then((m) => {
     if (state !== 'paused') return; // während des Ladens weitergespielt
-    travel = m.travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z);
+    travel = m.allSpots(home.properties, PLAYER_START.x, PLAYER_START.z);
     menus.showTravel(travel, () => menus.showPause());
   }).catch(() => {}),
-  onTravelTo: (i) => {
+  onTravelTo: async (i) => {
     const t = travel[i];
     if (!t || state !== 'paused') return;
+    if (inBonn(t.x, t.z)) { // erst laden, dann hinstellen (Knopf zeigt es an)
+      const b = document.querySelector<HTMLButtonElement>(`#menus button[data-act="travelto"][data-i="${i}"]`); if (b?.disabled) return; if (b) { b.disabled = true; b.textContent = 'Wird geladen …'; }
+      await bonnGate.arrive(t.x, t.z); if (state !== 'paused') return;
+    }
     if (interior) leaveShop();
     driving = null; riding = null;
     player.visible = true;
@@ -3051,7 +3061,7 @@ function setState(ev: GameEvent): boolean {
   return true;
 }
 
-function openMap(from: 'playing' | 'paused') { mapReturn = from === 'paused' ? 'paused' : 'playing'; setState('map'); }
+function openMap(from: 'playing' | 'paused') { void bonnGate.loadMap(); mapReturn = from === 'paused' ? 'paused' : 'playing'; setState('map'); }
 function closeMap() {
   if (state !== 'map') return;
   if (mapReturn === 'paused') { state = 'paused'; bigMap?.close(); menus.showPause(); keys.clear(); pressed.clear(); } else setState('closeMap');
@@ -3108,7 +3118,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
 });
 
 if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, burglaryReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
-  get bounty() { return bountyRun; }, get plates() { return plates; }, get burglary() { return burglary; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
+  bonn: bonnGate, get bounty() { return bountyRun; }, get plates() { return plates; }, get burglary() { return burglary; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
   ramps,

@@ -9,6 +9,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 import { RUNWAY, TAXI_Z } from '../world/airport';
 import { BASE_RUNWAY } from '../world/military';
+import { bonnTown, inBonn } from '../bonn/region';
 import { FIELD_PAVED, FIELD_RUNWAY, FIELD_RUNWAY2 } from '../world/airfield';
 
 /** Gebietsnamen des Umlands auf der großen Karte (herausgezoomt); die Lage prüft `minimap.test.ts` gegen das Gelände. */
@@ -159,7 +160,7 @@ export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: 
   const i0 = Math.floor(x0 / cell), i1 = Math.floor(x1 / cell), j0 = Math.floor(z0 / cell), j1 = Math.floor(z1 / cell);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const x = (i + 0.5) * cell, z = (j + 0.5) * cell;
-    if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+    if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) || (bonnTown.map && inBonn(x, z))) continue;
     const key = `${cell}:${i},${j}`;
     let c = tileCache.get(key);
     if (c === undefined) {
@@ -174,7 +175,7 @@ export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: 
     ctx.fillRect(i * cell, j * cell, cell + 0.6, cell + 0.6);
   }
   if (cell > 48) {
-    const w = Math.max(14, cell * 0.14), land = (x: number, z: number) => !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && terrainHeight(x, z) > SEA_LEVEL;
+    const w = Math.max(14, cell * 0.14), land = (x: number, z: number) => !inBonn(x, z) && !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && terrainHeight(x, z) > SEA_LEVEL;
     const S = WILD_ROAD_SPACING;
     ctx.fillStyle = '#6b6e73';
     for (let n = Math.ceil((x0 - ROAD_OFFSET) / S); ROAD_OFFSET + n * S <= x1; n++) {
@@ -297,6 +298,7 @@ export class Minimap {
     const ext = range * 1.5;
     drawTerrainTiles(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, 16);
     if ((Math.abs(f.px - (AIRPORT.x0 + BASE.x1) / 2) < 900 + ext && Math.abs(f.pz - (AIRPORT.z0 + BASE.z1) / 2) < 500 + ext) || (Math.abs(f.px - (FIELD.x0 + FIELD.x1) / 2) < 200 + ext && Math.abs(f.pz - (FIELD.z0 + FIELD.z1) / 2) < 200 + ext)) drawSites(ctx);
+    bonnTown.map?.draw(ctx, f.px - ext, f.px + ext, f.pz - ext, f.pz + ext, k, range);
     drawRoads(ctx, roadSegments(f.px - ext, f.px + ext, f.pz - ext, f.pz + ext), 0, true);
     drawRiver(ctx);
     drawRail(ctx, k, 2.5);
@@ -325,13 +327,14 @@ export class Minimap {
       ctx.font = '600 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#d6dde4';
       const co = Math.cos(f.yaw), si = Math.sin(f.yaw);
       const placed: { x: number; y: number; w: number; h: number }[] = []; // an Kreuzungen nicht übereinander schreiben
-      const put = (nm: string, wx: number, wz: number) => {
-        if (!isCityChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE))) return; // Stadtnamen nur in der Stadt (Umland: Landstraßen ohne Namen)
+      const put = (nm: string, wx: number, wz: number, bonn = false) => {
+        if (!bonn && !isCityChunk(Math.floor(wx / CHUNK_SIZE), Math.floor(wz / CHUNK_SIZE))) return; // Stadtnamen nur in der Stadt (Umland: Landstraßen ohne Namen)
         const dx = wx - f.px, dz = wz - f.pz;
         const sx = c + k * (dx * co - dz * si), sy = c + k * (dx * si + dz * co);
         if (Math.hypot(sx - c, sy - c) < c * 0.78 && placeLabel(placed, sx, sy - 8, ctx.measureText(nm).width + 6, 12)) { ctx.strokeText(nm, sx, sy - 8); ctx.fillText(nm, sx, sy - 8); }
       };
-      for (const x of roadLines(f.px - range, f.px + range)) { const i = Math.round((x - ROAD_CENTER) / CELL); if (i % 3 === 0) put(streetName('z', i), x, f.pz + range * 0.35); }
+      if (bonnTown.map && inBonn(f.px, f.pz)) { const r = range * 0.75, said = new Set<string>(); for (const l of bonnTown.map.labels(f.px - r, f.px + r, f.pz - r, f.pz + r, 5)) { if (said.has(l.name) || placed.length > 6) continue; said.add(l.name); put(l.name, l.x, l.z, true); } }
+      else for (const x of roadLines(f.px - range, f.px + range)) { const i = Math.round((x - ROAD_CENTER) / CELL); if (i % 3 === 0) put(streetName('z', i), x, f.pz + range * 0.35); }
       for (const z of roadLines(f.pz - range, f.pz + range)) { const j = Math.round((z - ROAD_CENTER) / CELL); if (j % 3 === 0) put(streetName('x', j), f.px - range * 0.3, z); }
       ctx.restore();
     }

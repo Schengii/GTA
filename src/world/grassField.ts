@@ -4,6 +4,7 @@ import { fieldAt } from './fields';
 import { hashCoords } from './rng';
 import { CHUNK_SIZE } from './dims';
 import { SIDEWALK_H } from './city';
+import { bonnGrass, inBonn } from '../bonn/region';
 import { SEA_LEVEL, TUNNEL_X, TUNNEL_Z, airportDist, baseDist, biomeWeights, bridgeNear, fieldDist, highwayDist, isCityChunk, isShore, plantDist, restDist, roadDistance, terrainHeight, terrainSlope } from './terrain';
 
 /** Halmbüschel rund um die Kamera: Reichweite, Rasterweite und Büschel je Feld. Im Shader zum Rand hin kleiner, daher kein Aufploppen. */
@@ -15,6 +16,7 @@ const rnd = (a: number, b: number, k: number) => (hashCoords(a, b, k) % 10007) /
 export function tuftsAt(i: number, j: number, lawn?: (x: number, z: number) => boolean): number[] {
   const out: number[] = [], cx = (i + 0.5) * GRASS_CELL, cz = (j + 0.5) * GRASS_CELL;
   if (isCityChunk(Math.floor(cx / CHUNK_SIZE), Math.floor(cz / CHUNK_SIZE))) return lawn ? parkTufts(i, j, lawn) : out;
+  if (inBonn(cx, cz)) return parkTufts(i, j, bonnGrass);
   if (baseDist(cx, cz) < 6 || airportDist(cx, cz) < 6 || fieldDist(cx, cz) < 6 || plantDist(cx, cz) < 6 || highwayDist(cx, cz) < 14) return out;
   if (Math.abs(cx - TUNNEL_X) < 45 && Math.abs(cz - TUNNEL_Z) < 110) return out;
   const w = biomeWeights(cx, cz), hills = w.hills > 0.5;
@@ -54,7 +56,7 @@ function parkTufts(i: number, j: number, lawn: (x: number, z: number) => boolean
     const x = (i + rnd(i, j, 170 + k)) * GRASS_CELL, z = (j + rnd(i, j, 190 + k)) * GRASS_CELL, r = rnd(i, j, 210 + k), q = rnd(i, j, 230 + k);
     if (!lawn(x, z)) continue;
     const v = 0.85 + 0.35 * rnd(i, j, 250 + k);
-    out.push(x, SIDEWALK_H - 0.02, z, 0.12 + 0.16 * r * r, q * 6.283, (q < 0.2 ? 0.24 : 0.15) * v, 0.23 * v, 0.07 * v);
+    out.push(x, (inBonn(x, z) ? terrainHeight(x, z) : SIDEWALK_H) - 0.02, z, 0.12 + 0.16 * r * r, q * 6.283, (q < 0.2 ? 0.24 : 0.15) * v, 0.23 * v, 0.07 * v);
   }
   return out;
 }

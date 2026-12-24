@@ -9,7 +9,7 @@ import { CHUNK_SIZE } from './dims';
 
 /** Nachgebildeter Worker: antwortet erst auf `run()`, mit Kopien wie bei der echten Übertragung. */
 function fake() {
-  const orders: FeedOrder[] = [], w: FeedWorker = { postMessage: (m) => { orders.push(m); }, terminate: () => { state.dead = true; }, onmessage: null, onerror: null };
+  const orders: FeedOrder[] = [], w: FeedWorker = { postMessage: (m) => { orders.push(m as FeedOrder); }, terminate: () => { state.dead = true; }, onmessage: null, onerror: null };
   const state = { dead: false, orders, run() { for (const [k, kind, cx, cz] of orders.splice(0)) { const d = generateChunk(cx, cz); w.onmessage?.({ data: structuredClone([k, kind === 'all' ? d : d.busStops]) } as MessageEvent); } }, fail() { w.onerror?.({} as ErrorEvent); } };
   return { w, state };
 }

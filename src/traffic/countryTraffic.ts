@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
+import { inBonn } from '../bonn/region';
 import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -77,7 +78,7 @@ export class CountryTraffic {
   private spawnHighway(px: number) {
     const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1, inner = Math.random() < 0.45, lane = inner ? 2.75 : 6.25;
     const x = px + (Math.random() - 0.5) * 2 * 260, z = HW_Z + sign * lane;
-    if (Math.abs(x) > HW_LEN - 50 || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
+    if (Math.abs(x) > HW_LEN - 50 || inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
     if (Math.abs(x - px) < 90 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 30) || this.nearShut(x, z)) return false;
     const base = SPECS[Math.floor(Math.random() * SPECS.length)];
     const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
@@ -102,7 +103,7 @@ export class CountryTraffic {
       const d = alongZ ? { dx: 0, dz: sign } : { dx: sign, dz: 0 };
       const o = laneOffset(d, LANE);
       const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
-      if (isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+      if (inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       if (Math.hypot(x - px, z - pz) < 90 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
       if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 25) || this.nearShut(x, z)) continue;
       const base = SPECS[Math.floor(Math.random() * SPECS.length)];
@@ -251,14 +252,14 @@ export class CountryTraffic {
     this.px = px; this.pz = pz;
     for (const d of [...this.drivers]) {
       const v = d.vehicle;
-      const off = Math.hypot(v.x - px, v.z - pz) > 300 || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
+      const off = Math.hypot(v.x - px, v.z - pz) > 300 || inBonn(v.x, v.z) || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
       const lane = d.alongZ ? Math.abs(v.x - d.line) : Math.abs(v.z - d.line);
       if (v.wrecked || lane > 12) { this.release(v); continue; } // Wracks und Abgekommene rollen aus
       if (off) { this.remove(d); continue; }
       this.step(dt, d, this.vehicles, peds, world);
     }
     this.spawnTimer -= dt;
-    const wild = !isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE));
+    const wild = !inBonn(px, pz) && !isCityChunk(Math.floor(px / CHUNK_SIZE), Math.floor(pz / CHUNK_SIZE));
     if (wild && this.spawnTimer <= 0 && this.drivers.length < this.target + (highwayDist(px, pz) < 400 ? 8 : 0)) {
       this.spawn(px, pz);
       this.spawnTimer = 1.5;

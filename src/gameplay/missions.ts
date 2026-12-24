@@ -2,6 +2,7 @@ import { CELL } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from '../traffic/trafficAI';
 import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
+import { bonnTown, inBonn } from '../bonn/region';
 
 export interface Step { x: number; z: number; radius: number; needVehicle: boolean; label: string }
 export interface MissionDef { title: string; steps: Step[]; timeLimit: number; reward: number; /** Straßenrennen mit Gegnern (gameplay/race.ts). */ race?: boolean; /** Gelände statt Straßennetz: Gegner fahren direkt (Wüstenrennen). */ offroad?: boolean }
@@ -12,8 +13,11 @@ const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.
 
 /** Treffpunkt für den Bankraub (`bankHeist.ts`). Aufträge starten dort nie: Sie beginnen beim Betreten und würden die Planung sperren. */
 export const HEIST_CONTACT = { ci: 1, cj: -2 } as const;
-/** Zufällige Kreuzung im Abstand von minCells..maxCells Zellen (Rastermaß) um einen Punkt. */
+/** Bonner Straßen sind da (Karte geladen): Dort gelten sie statt des Straßenrasters. */
+const onBonn = (x: number, z: number) => bonnTown.map !== null && inBonn(x, z);
+/** Zufällige Kreuzung im Abstand von minCells..maxCells Zellen (Rastermaß) um einen Punkt; in Bonn ein Punkt auf einer echten Straße. */
 export function randomJunction(rand: () => number, x: number, z: number, minCells: number, maxCells: number) {
+  const b = onBonn(x, z) ? bonnTown.spot!(bonnTown.map!, x, z, Math.max(0.5, minCells) * CELL, maxCells * CELL, rand) : null; if (b) return b;
   const r = minCells + rand() * (maxCells - minCells), a = rand() * Math.PI * 2;
   return intersectionCenter(cellOf(x) + Math.round(Math.cos(a) * r), cellOf(z) + Math.round(Math.sin(a) * r));
 }
@@ -142,10 +146,10 @@ function wildMission(rand: () => number, px: number, pz: number): MissionDef | n
  * im Umland `wildMission`.
  */
 export function generateMission(rand: () => number, px: number, pz: number): MissionDef {
-  const start = { x: px, z: pz };
-  if (!inCity(px, pz)) { const w = wildMission(rand, px, pz); if (w) return w; }
+  const start = { x: px, z: pz }, bonn = onBonn(px, pz);
+  if (!inCity(px, pz) && !bonn) { const w = wildMission(rand, px, pz); if (w) return w; }
   const roll = rand();
-  if (roll < 0.3) {
+  if (roll < 0.3 || (bonn && roll < 0.55)) { // Straßenrennen brauchen Gegner auf dem Straßenraster, in Bonn dafür mehr Kurierfahrten
     const a = randomJunction(rand, px, pz, 1, 3);
     const b = randomJunction(rand, a.x, a.z, 3, 6);
     const total = dist(start, a) + dist(a, b);
@@ -181,7 +185,7 @@ export function generateMission(rand: () => number, px: number, pz: number): Mis
     const { steps, total } = chain(rand, start, 3, 1, 2, (i) => ({ radius: 6, needVehicle: false, label: `Botengang ${i + 1}/3` }));
     return { title: 'Botengang zu Fuß', steps, timeLimit: Math.round(total / 5 + 40), reward: Math.round(120 + total * 0.8) };
   }
-  if (roll < 0.93) { // Landlieferung: Ware in der Stadt abholen und hinaus ins Umland bringen (Hof, Wüste, Küste)
+  if (roll < 0.93 && !bonn) { // Landlieferung: Ware in der Stadt abholen und hinaus ins Umland bringen (Hof, Wüste, Küste)
     const a = randomJunction(rand, px, pz, 1, 3);
     const b = wildDropoff(rand, a.x, a.z);
     if (b) {
@@ -212,12 +216,15 @@ export class MissionManager {
   /** Sekunden bis das nächste Angebot erscheint. */
   private cooldown = 0;
   private pending = false;
+  /** Startmarker entstand in Bonn, bevor die Straßen geladen waren: noch einmal setzen. */
+  private unmapped = false;
 
   constructor(private rand: () => number = Math.random) {}
 
   /** Neuen Startmarker in der Nähe des Spielers setzen. */
   offerNear(px: number, pz: number) {
-    const p = (!inCity(px, pz) && wildOffer(this.rand, px, pz)) || this.junction(px, pz); // Umland: fester Boden statt Rasterkreuzung
+    this.unmapped = inBonn(px, pz) && !bonnTown.map;
+    const p = (!inCity(px, pz) && !onBonn(px, pz) && wildOffer(this.rand, px, pz)) || this.junction(px, pz); // Umland: fester Boden statt Rasterkreuzung
     this.offer = { x: p.x, z: p.z };
     this.phase = 'offer';
     this.def = null;
@@ -254,6 +261,7 @@ export class MissionManager {
       return null;
     }
     if (this.phase === 'offer') {
+      if (this.unmapped && bonnTown.map) this.offerNear(px, pz);
       if (dist(this.offer, { x: px, z: pz }) < 4) {
         this.def = generateMission(this.rand, px, pz);
         this.phase = 'active';

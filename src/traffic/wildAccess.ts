@@ -3,6 +3,7 @@
  * In ummauerten Anlagen (Militärbasis, Flugplatz im Westen) startet der Wagen innerhalb der Mauer.
  */
 import { CHUNK_SIZE } from '../world/dims';
+import { bonnTown, inBonn } from '../bonn/region';
 import { BASE, FIELD, HW_LEN, HW_Z, ROAD_OFFSET, SEA_LEVEL, TUNNEL_COVER_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 
 type Pt = { x: number; z: number };
@@ -85,6 +86,7 @@ export function nearestWildRoad(x: number, z: number): { x: number; z: number; a
  * `free(x, z)` lehnt belegte Stellen ab, `rnd` ist der Zufall.
  */
 export function wildSpawnSpot(ax: number, az: number, range: [number, number], free: (x: number, z: number) => boolean, rnd: () => number = Math.random): { x: number; z: number; heading: number } | null {
+  if (inBonn(ax, az) && bonnTown.map) return bonnTown.spawn!(bonnTown.map, ax, az, range, free, rnd);
   if (overTunnel(ax, az, 0)) { // Ziel in der Röhre: Start vor einem Portal, zuerst vor dem näheren
     for (let tries = 0; tries < 6; tries++) {
       const side = (az < TUNNEL_Z ? -1 : 1) * (tries < 3 ? 1 : -1), z = TUNNEL_Z + side * (TUNNEL_HALF + 12 + rnd() * 30);
@@ -115,7 +117,8 @@ export function wildSpawnSpot(ax: number, az: number, range: [number, number], f
 }
 
 /** Wegpunkte im Umland: fährt der Wagen auf der Zufahrtsstraße, bleibt er bis auf Höhe des Ziels darauf. */
-export function wildRoute(v: Pt, tx: number, tz: number): Pt[] {
+export function wildRoute(v: Pt, tx: number, tz: number, heading: number | null = null): Pt[] {
+  if (inBonn(tx, tz) && bonnTown.map) return bonnTown.drive!(bonnTown.map, v, { x: tx, z: tz }, heading);
   const road = nearestWildRoad(tx, tz), onIt = road.alongX ? Math.abs(v.z - road.z) < 10 : Math.abs(v.x - road.x) < 10;
   const to = { x: tx, z: tz };
   return onIt && road.d > 12 && Math.hypot(road.x - v.x, road.z - v.z) > 20 ? [{ x: road.x, z: road.z }, to] : [to];

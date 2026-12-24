@@ -14,6 +14,7 @@ import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { isCityChunk } from './terrain';
+import { BONN_BLEND, bonnDist, bonnReady, isBonnChunk } from '../bonn/region';
 import { terrainNet, type TerrainNet } from './terrainNet';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -117,6 +118,16 @@ const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
 const LENDABLE: ReadonlySet<StreetModel> = new Set<StreetModel>(['Muelltonnen']);
 /** Linsen je Ampel im gemeinsamen Mesh: 0..2 Mast, 3..4 Fußgänger, 5..7 Ausleger (ohne Ausleger auf Größe 0). */
 const LENSES = 8;
+
+/** Hauptstadt Bonn (`bonn/bonnScene.ts`): liefert Dinge fertiger Kacheln und kennt die Häuser. */
+export interface BonnSource {
+  take(cx: number, cz: number): ChunkData | null;
+  push(x: number, z: number, r: number, y?: number): { x: number; z: number } | null;
+  hit(x: number, y: number, z: number, r: number): boolean;
+  ray(r: Ray, maxT: number): number | null;
+}
+/** Wildnis neben Bonn richtet sich nach dessen Gelände: erst bauen, wenn es geladen ist. */
+const terrainKnown = (cx: number, cz: number) => bonnReady() || cx > -16 || bonnDist((cx + 0.5) * CHUNK_SIZE, (cz + 0.5) * CHUNK_SIZE) > BONN_BLEND + CHUNK_SIZE;
 
 /** Ausschnitt eines geladenen Chunks, den `world/lotScene.ts` braucht. */
 export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'yards' | 'shops' | 'awnings' | 'posters' | 'ox' | 'oz' | 'wild'>;
@@ -309,7 +320,7 @@ export function blockMeshes(data: Pick<ChunkData, 'blocks'>): [THREE.InstancedMe
 function buildChunk(data: ChunkData): LoadedChunk {
   const group = new THREE.Group();
   const extras: THREE.Mesh[] = [];
-  if (data.kind === 'wild') {
+  if (data.bonn) { /* Boden und Häuser: bonn/bonnScene.ts */ } else if (data.kind === 'wild') {
     const tm = buildTerrainMesh(data.net ?? terrainNet(data.cx, data.cz));
     extras.push(tm); group.add(tm);
   } else { // Asphalt unter der Stadt
@@ -435,31 +446,32 @@ function buildChunk(data: ChunkData): LoadedChunk {
   data.signals.forEach((s, i) => {
     // Gehäuse zeigt dem herannahenden Fahrer entgegen (Richtung -d)
     q.setFromAxisAngle(yAxis, Math.atan2(-s.dx, -s.dz));
-    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+    const y0 = s.y ?? SIDEWALK_H;
+    mtx.compose(new THREE.Vector3(s.x, y0, s.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
     for (const m of sp) m.setMatrixAt(i, mtx);
-    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), q, new THREE.Vector3(1, 1, 1));
+    mtx.compose(new THREE.Vector3(s.x, y0, s.z), q, new THREE.Vector3(1, 1, 1));
     for (const m of sh) m.setMatrixAt(i, mtx);
-    if (!s.arm) mtx.makeScale(0, 0, 0).setPosition(s.x, SIDEWALK_H, s.z);
+    if (!s.arm) mtx.makeScale(0, 0, 0).setPosition(s.x, y0, s.z);
     for (const m of arms) m.setMatrixAt(i, mtx);
     for (let k = 0; k < 3; k++) { // Ausleger ragt nach links über die Spur (Bauraum -x)
       const a = s.arm ? 0.27 : 0;
-      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24 - s.dz * ARM_HEAD.x, SIDEWALK_H + ARM_HEAD.y - 0.135 - k * 0.4, s.z - s.dz * 0.24 + s.dx * ARM_HEAD.x), q, new THREE.Vector3(a, a, a * 0.2));
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24 - s.dz * ARM_HEAD.x, y0 + ARM_HEAD.y - 0.135 - k * 0.4, s.z - s.dz * 0.24 + s.dx * ARM_HEAD.x), q, new THREE.Vector3(a, a, a * 0.2));
       lens.setMatrixAt(i * LENSES + 5 + k, mtx); lens.setColorAt(i * LENSES + 5 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
     }
     for (let k = 0; k < 3; k++) {
-      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, y0 + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
       lens.setMatrixAt(i * LENSES + k, mtx);
       lens.setColorAt(i * LENSES + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
     }
     { // Fußgängerkopf am Mast, zeigt über die Straße (Querrichtung): rot, solange der Verkehr dieser Achse fährt
       const fx = s.dz, fz = -s.dx, qp = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.atan2(fx, fz));
       for (let k = 0; k < 2; k++) {
-        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.68 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
+        mtx.compose(new THREE.Vector3(s.x + fx * 0.19, y0 + 2.68 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
         lens.setMatrixAt(i * LENSES + 3 + k, mtx);
         lens.setColorAt(i * LENSES + 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK.green));
       }
     }
-    lensAxes.push(s.dz !== 0 ? 'z' : 'x');
+    lensAxes.push(Math.abs(s.dz) > Math.abs(s.dx) ? 'z' : 'x');
   });
   q.identity();
   [...sp, ...sh, ...arms, lens].forEach(addDetail);
@@ -509,8 +521,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
   data.lamps.forEach((l, i) => {
     // Ausleger zeigt zur nächsten Fahrbahn (Stadt: Blockkante in x), in der Wildnis entlang +x
     const lx = ((l.x % CELL) + CELL) % CELL;
-    ql.setFromAxisAngle(up, data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0);
-    mtx.compose(new THREE.Vector3(l.x, SIDEWALK_H, l.z), ql, one);
+    ql.setFromAxisAngle(up, l.ry ?? (data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0));
+    mtx.compose(new THREE.Vector3(l.x, l.y ?? SIDEWALK_H, l.z), ql, one);
     for (const m of pl) m.setMatrixAt(i, mtx);
     lh.setMatrixAt(i, mtx); lc.setMatrixAt(i, mtx);
   });
@@ -520,7 +532,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Bäume
   if (data.trees.length) {
     // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom); Baumart aus `treeLook.ts`
-    const looks = data.trees.map((t) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city'));
+    const looks = data.trees.map((t) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city', t.cherry));
     for (const form of TREE_FORMS) {
       const list = data.trees.filter((_, i) => looks[i].form === form), looksOf = looks.filter((l) => l.form === form);
       if (!list.length) continue;
@@ -1128,6 +1140,9 @@ export class ChunkManager {
     }
   }
 
+  /** Gesetzt, sobald die Hauptstadt geladen ist (`bonn/gate.ts`). */
+  bonn: BonnSource | null = null;
+
   /** Erzeugte, noch nicht gebaute Daten des nächsten Chunks (im laufenden Spiel zwei Bilder je Chunk: erst Daten, dann Meshes). */
   private drafted: ChunkData | null = null;
 
@@ -1156,20 +1171,24 @@ export class ChunkManager {
     const ccx = Math.floor(px / CHUNK_SIZE);
     const ccz = Math.floor(pz / CHUNK_SIZE);
     const wanted = new Set<string>();
-    const todo: [number, number][] = [];
+    const todo: [number, number][] = [], before = this.chunks.size;
+    let fromBonn = false; // je Bild höchstens eine Kachel
     // Nahbereich voll; dahinter nur Wildnis-Chunks (günstig), damit das Gelände weiter sichtbar ist
     const far = this.radius + 1;
     for (let dx = -far; dx <= far; dx++) {
       for (let dz = -far; dz <= far; dz++) {
         if ((Math.abs(dx) > this.radius || Math.abs(dz) > this.radius) && isCityChunk(ccx + dx, ccz + dz)) continue;
         const key = (ccx + dx) + ',' + (ccz + dz);
+        if (isBonnChunk(ccx + dx, ccz + dz)) { // Kachel der Hauptstadt: nur Bäume und Möbel, sobald sie steht
+          if (Math.abs(dx) > this.radius || Math.abs(dz) > this.radius) continue;
+          wanted.add(key); const d = this.chunks.has(key) || (maxBuildsPerFrame === 1 && fromBonn) ? null : this.bonn?.take(ccx + dx, ccz + dz); if (d) { this.place(d); fromBonn = true; } continue;
+        }
         wanted.add(key);
-        if (!this.chunks.has(key) && (wildReady() || isCityChunk(ccx + dx, ccz + dz))) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
+        if (!this.chunks.has(key) && terrainKnown(ccx + dx, ccz + dz) && (wildReady() || isCityChunk(ccx + dx, ccz + dz))) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
       }
     }
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);
     todo.sort((a, b) => Math.hypot(a[0] + 0.5 - px / CHUNK_SIZE, a[1] + 0.5 - pz / CHUNK_SIZE) - Math.hypot(b[0] + 0.5 - px / CHUNK_SIZE, b[1] + 0.5 - pz / CHUNK_SIZE));
-    const before = this.chunks.size;
     if (maxBuildsPerFrame > 1 || !this.placeFromFeed(todo, px, pz)) todo.slice(0, maxBuildsPerFrame).forEach(([cx, cz]) => {
       const ready = this.drafted?.cx === cx && this.drafted.cz === cz ? this.drafted : null;
       if (!ready && maxBuildsPerFrame === 1) { this.drafted = generateChunk(cx, cz); return; }
@@ -1292,6 +1311,7 @@ export class ChunkManager {
         }
       }
     }
+    if (this.bonn && x < -5000) { const p = this.bonn.push(x + px, z + pz, radius, y); if (p) { px += p.x; pz += p.z; hit = true; } }
     if (!ghost) { // `ghost`: festgefahrener KI-Wagen fährt kurz durch kleine Hindernisse (Gebäude bleiben fest)
       for (const o of this.collidersAround(x, z, radius + 3)) {
         if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
@@ -1338,6 +1358,7 @@ export class ChunkManager {
         }
       }
     }
+    if (this.bonn && pos.x < -5000) { const p = this.bonn.push(pos.x, pos.z, radius, pos.y); if (p) { pos.x += p.x; pos.z += p.z; } }
     for (const o of this.collidersAround(pos.x, pos.z, radius + 3)) { // Masten, Baumstämme, Hydranten, Mülleimer
       if (pos.y > (o.y ?? SIDEWALK_H) + o.h || pos.y < (o.y ?? SIDEWALK_H) - 2.5) continue; // über dem Hindernis oder weit darunter (unter der Brücke)
       const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
@@ -1357,6 +1378,7 @@ export class ChunkManager {
    * Berücksichtigt die Höhe, damit man über Dächern fliegen kann.
    */
   solidAt(x: number, y: number, z: number, r: number): boolean {
+    if (this.bonn && x < -5000 && this.bonn.hit(x, y, z, r)) return true;
     for (const o of this.collidersAround(x, z, r + 3)) {
       if (Math.abs(x - o.x) > o.r + r || Math.abs(z - o.z) > o.r + r) continue;
       const y0 = o.y ?? SIDEWALK_H;
@@ -1404,6 +1426,7 @@ export class ChunkManager {
       const k = Math.max(0, Math.min(1, ((x - r.ox) * sx + (z - r.oz) * sz) / l2));
       return Math.hypot(r.ox + sx * k - x, r.oz + sz * k - z) <= rad;
     };
+    if (this.bonn && r.ox < -5000) upd(this.bonn.ray(r, maxT), 'building');
     for (const c of this.chunks.values()) {
       for (const b of c.boxes) {
         if (!segNear(b.x, b.z, Math.hypot(b.w, b.d) / 2)) continue;
