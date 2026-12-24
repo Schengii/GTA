@@ -169,3 +169,8 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Navi: Markierung setzen (Karte oder Handy) und der Linie folgen; führt sie sinnvoll?
 - [ ] Schwierigkeit: auf leicht und schwer je eine Fahndung mit 3 Sternen und den Panzer bei 5 Sternen; fühlen sich die Stufen deutlich und fair an?
 - [ ] Fitnessstudio, Bibliothek, Kirche: hinten im Raum E; Preise ($80, gratis, $150) und Wirkung (+8 Leben bis +40, +40 XP, halber Verlust) angemessen?
+
+### Straßenraum und Marktplatz (2026-12-23)
+- [ ] Wochenmarkt zu Fuß ablaufen (Tag und Abend): Stände, Portal, Imbisswagen; kaufen und überfallen, Händler steht hinter dem Tresen.
+- [ ] Gehwege in mehreren Bezirken: Stehen die Möbel sinnvoll, kommt man überall vorbei? Zeitungskasten, E-Roller und Stadtplan umfahren.
+- [ ] Übergang zwischen Fern- und Nahfassung beim Vorbeifahren: Fällt der Wechsel auf?
