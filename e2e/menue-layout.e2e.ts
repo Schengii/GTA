@@ -9,6 +9,8 @@ const fits = (page: Page) => page.evaluate(() => {
   if (tr.left < br.left - 1 || tr.right > br.right + 1) return `Titel außerhalb: ${tr.left}-${tr.right} / ${br.left}-${br.right}`;
   if (Math.abs((tr.left + tr.right) / 2 - innerWidth / 2) > 4) return `Titel nicht mittig: ${(tr.left + tr.right) / 2}`;
   const btns = [...box.querySelectorAll('button')].map((el) => el.getBoundingClientRect());
+  const wide = btns.find((r) => r.left < br.left - 1 || r.right > br.right + 1);
+  if (wide) return `Knopf ragt aus dem Kasten: ${Math.round(wide.left)}-${Math.round(wide.right)} bei ${Math.round(br.left)}-${Math.round(br.right)}`;
   const low = btns.find((r) => r.bottom > innerHeight + 1 || r.top < -1);
   if (low) return `Knopf außerhalb des Fensters: ${Math.round(low.top)}-${Math.round(low.bottom)} bei Höhe ${innerHeight}`;
   return 'ok';
