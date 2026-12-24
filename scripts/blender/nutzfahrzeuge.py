@@ -18,6 +18,7 @@ import busse  # noqa: E402
 import lastwagen  # noqa: E402
 import rettung  # noqa: E402
 import rettungsheli  # noqa: E402
+from unterboden import underbody  # noqa: E402
 
 
 # ---------- Kabine der Kastenwagen ----------
@@ -201,6 +202,7 @@ def van(L, W, t, R, plain=True, press=True, flap=-0.2, gate=None):
         b.on('paint').tube([(x, y(0) - 0.014, zCab - 0.2), (x, y(0), zCab - 0.35), (x, y(0), zR + 0.45), (x, y(0) - 0.014, zR + 0.32)], 0.03, seg=5, squash=(1.0, 0.4))
     b.on(BLACK).tube([(0, R + 0.04, zCab + 0.1), (0, R + 0.16, zCab - 0.02)], 0.006, seg=4)
     b.z1, b.zd = z1, zd
+    underbody(b, W, 0.32, b.axles, zR + 0.06, zF - 0.16, (-0.32,), True)
     return b
 
 
@@ -323,6 +325,7 @@ def camper():
     b = Body(W, bF, zR, ys, [bF - 0.2 - 0.45 * k for k in range(9)], nose, inset, rear, [zR + 1.25], rF=0.09, rR=0.12, bow=0.03, piv=bF - 0.25, crown=0.03,
              lean=0.0, yLean=1.9, cell=lambda seg, y, z: TRIM if y < 0.6 else 'paint', skins=c.skins)
     b.build()
+    underbody(b, W, 0.32, [zF - 0.88, zR + 1.25], zR + 0.06, zF - 0.16, (-0.32,), True)
     f, r = b.f, b.r
     # Kantenprofile aus Aluminium
     for sx in (-1, 1):

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Unterboden der Pkw, Transporter, Rettungswagen und Wohnmobile aus Blender: Ölwanne, Getriebe, Achsen mit Federn und Dämpfern, Tank, Kardanwelle und die ganze Abgasanlage. Zu sehen beim Überschlag, bei Sprüngen und auf dem Abschleppwagen.
 - Figuren mit Zubehör aus Blender: runde und eckige Brillen, Sonnenbrillen, Kopfhörer, Ohrringe, Ketten, Krawatten, Ausweise am Band und Armbanduhren. Wer telefoniert, hält das Telefon jetzt wirklich ans Ohr; Schaulustige filmen hochkant.
 - Müllabfuhr mit Mannschaft: Zwei Müllwerker fahren auf den Trittbrettern mit, schieben die Tonnen ans Heck, der Lifter kippt sie aus. Läuft im eigenen Einsatz (Haltestellen liegen jetzt am Gehweg statt mitten auf der Kreuzung, Bezahlung angepasst) und bei Müllwagen im Verkehr.
 - Stadttechnik neu in Blender modelliert (`scripts/blender/stadttechnik.py`): Mülleimer und Laternen je Bezirk, Trennstationen, Mülltonnen, Ampeln mit Ausleger über der Fahrbahn, Schildermasten, schwenkende Kameras, Fahrleitung der Straßenbahn, Leitkegel, Bremsschwellen. Neue Schilder: Haltverbote und Kinder; auf der Fahrbahn stehen Tempo 30, Schule und Fahrradsymbole. Umgefahrene Schilder und Möbel fallen als Ganzes um.

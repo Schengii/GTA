@@ -25,7 +25,7 @@ describe('Karosserie (carBody)', () => {
       expect(box.max.z, s.name).toBeLessThan(s.length / 2 + 0.12);
       expect(box.min.z, s.name).toBeGreaterThan(-s.length / 2 - 0.16);
       expect(box.max.x, s.name).toBeLessThan(s.width / 2 + 0.16); // Außenspiegel
-      expect(box.min.y, s.name).toBeGreaterThan(0.25);
+      expect(box.min.y, s.name).toBeGreaterThan(0.15); // Bodenfreiheit unter Ölwanne und Auspuff
     }
   });
   it('jedes Modell hat Scheiben, Scheinwerfer, Rückleuchten, zwei Kennzeichen und Platz für den Fahrer', () => {

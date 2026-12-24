@@ -798,7 +798,7 @@ export class Vehicle {
     const { length: L, width: W } = spec, camper = spec.style === 'camper', g = vanGeometries(spec), big = W > 2.4 && spec.style === 'ambulance';
     this.mountBody(g, bodyMat);
     this.addHiddenDoor(g.door, bodyMat);
-    this.group.add(box(W * 0.8, 0.06, L * 0.86, blackMat, 0, 0.3, 0, false)); // Unterboden
+    this.group.add(box(W * 0.8, 0.06, L * 0.86, blackMat, 0, 0.355, 0, false)); // Bodenplatte über Achsen und Auspuff (`unterboden.py`)
     if (big) { // Großraum-Rettungswagen: Koffer auf zwei Hinterachsen, Blaulicht an der Stirnwand des Koffers
       this.addLightBar(0.72, 3.16, L / 2 - 2.75);
       for (const [i, az] of [L / 2 - 0.92, -L / 2 + 2.32, -L / 2 + 1.32].entries()) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - (i ? 0.2 : 0.27)), WHEEL_R, az, 1, !i, 1, 'van');
@@ -816,10 +816,9 @@ export class Vehicle {
 
   /** Pkw (siehe carBody.ts): gewölbte Karosserie mit Scheiben, Innenraum und Leuchten; hier kommen Tür, Dachschild und Räder dazu. */
   private buildProfiledCar(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
-    const { length: L, width: W } = spec;
+    const { width: W } = spec;
     const sh = carShape(spec), t = sh.top;
     this.mountBody(carGeometries(spec), bodyMat);
-    this.group.add(box(W * 0.84, 0.06, L * 0.84, blackMat, 0, 0.31, 0, false)); // Unterboden
     const model = blenderCar(spec);
     if (model?.door) { // Tür ist Teil des Modells
       const pivot = this.doorPivot = new THREE.Group();

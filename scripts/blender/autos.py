@@ -14,6 +14,9 @@ import sys
 import bpy
 from mathutils import Matrix, Vector
 
+if '__file__' in globals():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 SCENE = 'Autos'
 ARCH, HUB = 0.42, 0.33
 BLACK, TRIM, CHROME, SEAM, LINING, SEAT = 0x0c0d0f, 0x23262b, 0xb9bec4, 0x08090a, 0x3a3c42, 0x2b2d33
@@ -388,8 +391,11 @@ class Car:
                 cx = sx * (self.W / 2 - 0.115)
                 self.on(0xb02020 if self.face.get('sporty') else 0x7a7f86, '+').rbox((0.05, 0.13, 0.07), (cx, HUB + 0.05, a - math.copysign(0.115, a)), 0.012)
         w = self.W * 0.42
-        self.on('paint').face([(-w, self.b, -self.L * 0.44), (w, self.b, -self.L * 0.44), (w, self.b, self.L * 0.44), (-w, self.b, self.L * 0.44)], (0, -1, 0))
+        self.on(0x34383d).face([(-w, self.b, -self.L * 0.44), (w, self.b, -self.L * 0.44), (w, self.b, self.L * 0.44), (-w, self.b, self.L * 0.44)], (0, -1, 0))
         self.door_frames()
+        from unterboden import underbody
+        sporty = self.face.get('sporty', False)
+        underbody(self, self.W, self.b, self.axles, -self.L * 0.44, self.L * 0.44, (-0.3, 0.3) if sporty else (-0.3,), sporty or self.kind in ('suv', 'pickup', 'limo', 'hearse'), -self.fz + 0.13)
 
     DOOR_ROW = 2  # Türblech beginnt über dem Schweller (Reihe in FR)
 
@@ -1105,6 +1111,7 @@ class Car:
             zb2 -= 1.3
         if not self.cabrio and self.zopen < self.zrr - 0.25:
             self.on(TRIM).rbox((tub, 0.05, 0.45), (0, t - 0.05, self.zopen + 0.24), 0.02)
+        seat.verts[:] = [(x, max(y, 0.41), z) for x, y, z in seat.verts]  # Lehnen enden über dem Kabinenboden, nicht unter dem Wagen
         return sx0, hip, zseat
 
     def build(self):

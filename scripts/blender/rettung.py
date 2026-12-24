@@ -9,6 +9,7 @@ from mathutils import Vector
 
 from autos import BLACK, CHROME, LINING, SEAM, SEAT, TAU, TRIM, curve, lerp
 from karosserie import ALU, BLUE, GREY, NEON, RED, RUBBER, WHITE, YELLOW, Body, Teile, chevrons, star_of_life, stripes
+from unterboden import underbody
 
 WALL, FLOOR, CUPBOARD, CUSHION = 0xe4e8ea, 0x5b6670, 0xcdd6dc, 0x2f6f9a
 INSIDE = 'gateL!'
@@ -180,6 +181,7 @@ def grtw(van_body, tail_lamp, meta):
              lean=0.0, yLean=2.05, cell=lambda seg, y, z: TRIM if y < 0.58 else 'paint', skins=c.skins)
     b.gate = gate
     b.build()
+    underbody(b, W, 0.32, [zF - 0.9, *reversed(axles)], zR + 0.06, zF - 0.16, (-0.32,), True)
     f, r = b.f, b.r
     for sx in (-1, 1):
         s = b.s(sx)

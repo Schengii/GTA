@@ -11,7 +11,7 @@ const S = VEHICLE_SPECS as Record<string, VehicleSpec>, ME = { shirt: 1, skin: 2
 const ARMORED: VehicleSpec = { ...S.suv, name: 'Gepanzerter SUV', style: 'armored', length: 5, width: 2.1, bodyH: 0.85 };
 /** Aufbau, Erzeuger, Obergrenze der Dreiecke ohne Räder und Aufbauten. */
 const BODIES: [string, (s: VehicleSpec) => ServiceGeometries, number][] = [
-  ['van', vanGeometries, 12500], ['ambulance', vanGeometries, 17000], ['bigAmbulance', vanGeometries, 24000], ['camper', vanGeometries, 17000],
+  ['van', vanGeometries, 15000], ['ambulance', vanGeometries, 19500], ['bigAmbulance', vanGeometries, 26500], ['camper', vanGeometries, 19500], // mit rund 2300 für den Unterboden, der nur nah gezeichnet wird
   ['truck', cabGeometries, 14500], ['garbage', cabGeometries, 14000], ['firetruck', cabGeometries, 17500], ['flatbed', cabGeometries, 13000],
   ['bus', busGeometries, 17500], ['coach', busGeometries, 18000], ['shuttle', busGeometries, 14500],
 ];
