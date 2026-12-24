@@ -34,7 +34,7 @@ import { militaryGeometry } from './militaryModel';
 import { riderMeshes } from './riderModel';
 import { BUMP_HEIGHT, BUMP_TIME, KNOCK_DRAG, KNOCK_SPEED, makeDowned, stepDowned, type Downed } from './bikeFall';
 import { ownRandom } from '../ownRandom';
-import { busShape, roundedBoxGeo } from './heavyBody';
+import { busShape } from './heavyBody';
 import { busGeometries, busSeats, cabGeometries, cabShape, armorParts, vanGeometries, type ServiceGeometries } from './serviceBody';
 
 export interface VehicleSpec {
@@ -704,8 +704,8 @@ export class Vehicle {
   private mount(parts: CarGeometries['parts'], bodyMat: THREE.Material) {
     for (const p of parts) this.part(p.g, this.partMaterial(p.mat, bodyMat), p.mat === 'paint').userData.part = p.part;
   }
-  private partMaterial(mat: CarGeometries['parts'][number]['mat'], bodyMat: THREE.Material) {
-    const named = { paint: bodyMat, glass: cabinGlassMat, dark: glassMat, head: headMat, tail: tailMat, amber: displayMat };
+  private partMaterial(mat: CarGeometries['parts'][number]['mat'], bodyMat: THREE.Material, red = tailMat, blue = glassMat as THREE.Material) {
+    const named = { sign: signMat, red, blue, paint: bodyMat, glass: cabinGlassMat, dark: glassMat, head: headMat, tail: tailMat, amber: displayMat };
     return typeof mat === 'number' ? crewMat(mat) : named[mat];
   }
   /** Fertige Karosserie (`carBody.ts`, `serviceBody.ts`) mit Brems- und Blinklicht, Fahrersitz und Kennzeichen. */
@@ -735,10 +735,8 @@ export class Vehicle {
   }
   /** Zwei Blaulichter auf einem Balken (Blinken über `beacon`). */
   private addLightBar(w: number, y: number, z: number) {
-    const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 }), g = roundedBoxGeo(w, 0.15, 0.32, 0.06);
-    for (const [sx, m] of [[-1, red], [1, blue]] as const) { const l = new THREE.Mesh(g, m); l.position.set(sx * (w / 2 + 0.1), y, z); this.group.add(l); }
-    this.part(roundedBoxGeo(0.18, 0.12, 0.28, 0.04), whiteBoxMat, false).position.set(0, y, z);
-    this.group.add(box(w * 2 + 0.3, 0.05, 0.36, trimMat, 0, y - 0.09, z, false));
+    const red = new THREE.MeshBasicMaterial({ color: 0x400000 }), blue = new THREE.MeshBasicMaterial({ color: 0x000a40 }), k = (w + 0.1) / 0.7;
+    for (const p of carModel('Blaulichtbalken')!.parts) { const m = this.part(p.g, this.partMaterial(p.mat, red, red, blue), false); m.position.set(0, y, z); m.scale.x = k; }
     this.beacon = { red, blue, x: 0, y: y + 0.1, z };
   }
 
@@ -829,8 +827,7 @@ export class Vehicle {
     const dz0 = sh.zWinFoot - 0.1, dl = Math.max(0.8, Math.min(1.2, dz0 - (sh.zRoofFront + sh.zRoofRear) / 2 + 0.25));
     if (!model?.door) this.addHiddenDoor({ z: dz0, len: dl, y0: 0.41, y1: t - 0.01 }, bodyMat);
     if (spec.roofSign) { // Taxi: Dachschild mit Sockel
-      this.group.add(box(0.74, 0.18, 0.28, signMat, 0, sh.roofY + 0.15, (sh.zRoofFront + sh.zRoofRear) / 2, false));
-      this.group.add(box(0.8, 0.05, 0.34, trimMat, 0, sh.roofY + 0.05, (sh.zRoofFront + sh.zRoofRear) / 2, false));
+      for (const p of carModel('Taxischild')!.parts) this.part(p.g, this.partMaterial(p.mat, bodyMat), false).position.set(0, sh.roofY + 0.012, (sh.zRoofFront + sh.zRoofRear) / 2);
     }
     this.buildExtras(spec, bodyMat, 0.35 + spec.bodyH / 2, 0.35 + spec.bodyH + spec.cabinH / 2);
     for (const az of sh.axles) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - 0.14), WHEEL_R, az, 1, az === sh.axles[0], 1, blenderCar(spec) ? wheelKindOf(spec) : 'car');
@@ -941,13 +938,15 @@ export class Vehicle {
         } else this.addLightBar(0.6, by, bz);
         break;
       }
-      case 'muscle': { // Rennstreifen, Lufthutze, Heckspoiler
+      case 'muscle': { // Rennstreifen, Lufthutze, Heckspoiler (Modelle aus Blender bringen sie mit)
+        if (blenderCar(spec)) break;
         this.addTo('hood', box(0.24, 0.07, 0.62, bodyMat, 0, top + 0.035, L * 0.27, false));
         this.addTo('trunk', box(W * 0.9, 0.06, 0.34, blackMat, 0, top + 0.32, -L / 2 + 0.2, false));
         for (const sx of [-1, 1]) this.addTo('trunk', box(0.06, 0.28, 0.06, blackMat, sx * W * 0.35, top + 0.17, -L / 2 + 0.2, false));
         break;
       }
-      case 'cabrio': { // offenes Verdeck: Überrollbügel hinter den Sitzen
+      case 'cabrio': { // offenes Verdeck: Überrollbügel hinter den Sitzen (Modelle aus Blender bringen es mit)
+        if (blenderCar(spec)) break;
         for (const sx of [-1, 1]) for (const k of [-0.16, 0.16]) this.group.add(box(0.05, 0.26, 0.06, chromeMat, sx * W * 0.21 + k, top + 0.13, -L * 0.19, false));
         for (const sx of [-1, 1]) this.group.add(box(0.37, 0.05, 0.06, chromeMat, sx * W * 0.21, top + 0.27, -L * 0.19, false));
         this.group.add(box(W * 0.76, 0.09, 0.3, trimMat, 0, top + 0.05, -L * 0.2 - 0.17, false)); // zusammengelegtes Verdeck

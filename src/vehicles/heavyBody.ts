@@ -1,5 +1,3 @@
-import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { VehicleSpec } from './vehicle';
 
 /** Maße und Einzelteile der Nutzfahrzeuge; die Karosserien selbst baut `serviceBody.ts`. Geometrien gecacht (geteilt, nie verändern). */
@@ -17,15 +15,6 @@ export function busShape(spec: VehicleSpec) {
     /** Türen auf der rechten Seite (-x): Mitte und Breite. */
     doors: [{ z: L / 2 - 0.95, w: 1.15 }, { z: -L * 0.06, w: 1.25 }],
   };
-}
-
-/** Quader mit gerundeten Kanten (Fahrerhaus, Pressaufbau), Ursprung in der Mitte. */
-const roundCache = new Map<string, THREE.BufferGeometry>();
-export function roundedBoxGeo(w: number, h: number, d: number, r = 0.16) {
-  const key = `${w}|${h}|${d}|${r}`;
-  let g = roundCache.get(key);
-  if (!g) { g = new RoundedBoxGeometry(w, h, d, 2, r); roundCache.set(key, g); }
-  return g;
 }
 
 /** Kastenwagen (Lieferwagen, Rettungswagen): Gürtellinie, Dach, Frontscheibe, Ende der Fahrerkabine, Achsen (z, vorn = +z). */

@@ -53,7 +53,7 @@ export function extrudeSide(s: THREE.Shape, w: number, bevel = BEVEL, segs = 2) 
 }
 
 /** Material eines Karosserieteils: benannt (Lack, Scheibe, undurchsichtige Scheibe, Leuchten, oranges Licht) oder einfarbig als Farbwert. */
-export type PartMat = 'paint' | 'glass' | 'dark' | 'head' | 'tail' | 'amber' | number;
+export type PartMat = 'paint' | 'glass' | 'dark' | 'head' | 'tail' | 'amber' | 'sign' | 'red' | 'blue' | number;
 /** Zustand eines Rades: heil, platt, nur noch Felge, abgerissen (Bremsscheibe bleibt); dazu lose Teile. */
 export type WheelLook = 'full' | 'flat' | 'rim' | 'hub' | 'wheel' | 'tire' | 'cap';
 export interface CarGeometries {
