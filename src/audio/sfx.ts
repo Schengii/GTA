@@ -211,6 +211,14 @@ export class Sfx {
     for (const f of [420, 520]) { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 0.42); }
     lp.connect(g).connect(this.buses.env);
   }
+  /** Alarmglocke: ein schriller Wechselton (ca. 0,7 s), wird laufend wiederholt. */
+  alarmBell(gain = 1) {
+    if (!this.ctx || gain <= 0) return;
+    const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(), o = ctx.createOscillator();
+    o.type = 'square'; o.frequency.setValueAtTime(1480, t); o.frequency.setValueAtTime(1120, t + 0.35);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09 * gain, t + 0.02); g.gain.setValueAtTime(0.09 * gain, t + 0.66); g.gain.linearRampToValueAtTime(0, t + 0.7);
+    o.connect(g).connect(this.buses.env); o.start(t); o.stop(t + 0.72);
+  }
   /** Abschleppen: 'hook' Metallklacken, 'winch' knarrende Seilwinde (ca. 2,4 s), 'drop' dumpfes Aufsetzen. */
   tow(kind: 'hook' | 'winch' | 'drop' | 'spray', gain = 1) {
     if (kind === 'spray') { for (let k = 0; k < 6; k++) setTimeout(() => this.noise(0.9, 0.3 * gain, 3400, 'highpass'), k * 900); return; } // Wasserstrahl der Feuerwehr, ca. 5 s

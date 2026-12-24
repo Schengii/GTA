@@ -43,7 +43,7 @@ import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
-import { doorAccess } from './gameplay/doorAccess';
+import { doorAccess, nightClosed } from './gameplay/doorAccess';
 import { exitSpot } from './vehicles/exitSpot';
 import type * as DriveSkillMod from './gameplay/driveSkill';
 import type { DriveSkill, SkillEvent } from './gameplay/driveSkill';
@@ -1158,7 +1158,7 @@ let crouchK = 0;
 const CROUCH_HEIGHT = 1.3;
 const isCrouched = () => crouchK > 0.6;
 function updateCrouch(dt: number) {
-  const want = keys.has('KeyC') && !driving && !interior && !swimming;
+  const want = keys.has('KeyC') && !driving && (!interior || !!burglary?.inside) && !swimming;
   crouchK += ((want ? 1 : 0) - crouchK) * Math.min(1, dt * 12);
   if (Math.abs(crouchK) < 0.01) crouchK = 0;
   playerHuman.crouch(crouchK);
@@ -1233,13 +1233,21 @@ const cineCtl = createCine({
 });
 const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineCtl.update, updateDoors = cineCtl.updateDoors;
 
+/** Einbrüche bei Nacht (gameplay/burglaryWiring.ts, Regeln in burglary.ts), nachgeladen. */
+let burglary: import('./gameplay/burglaryWiring').BurglaryRun | null = null;
+const burglaryReady = retryLoad(() => import('./gameplay/burglaryWiring')).then((m) => { burglary = m.createBurglary({
+  player: () => player, human: () => playerHuman, pressed, keys, hint: hintEl, crouched: isCrouched, gunDown, playSeconds: () => progress.playSeconds, stars: () => wanted.stars,
+  offense: (pts, o) => { wanted.offense(pts, o); }, report: (x, z) => { police.report(x, z); }, hunt: (x, z, heat) => { wanted.atLeast(heat); police.tip(x, z); },
+  parkedCar: (x, z) => (lastDriven && lastDriven !== driving && Math.hypot(lastDriven.x - x, lastDriven.z - z) < 30 ? lastDriven : null), notePlate: (x, z, v) => plates?.reported(x, z, 'witness', v),
+  startCine, enter: (k, x, z, p) => enterShop(k, x, z, p), leave: () => leaveShop(), pay: (n) => { stats.earn(n); progress.burglaries++; gainXp(XP.burglary); saveGame(); }, message: (f, t) => phoneKit?.inbox.add(f, t), banner, sfx,
+}); }).catch(() => {});
 let footActions: ReturnType<typeof import('./playKit').createFootActions> | null = null;
 void kitLoad.then((m) => { footActions = m.createFootActions({
   city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
   driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => trams,
   ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null),
   nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
-  setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), saveGame,
+  setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), burglary: () => burglary, saveGame,
   shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
   vans: () => vans, stalls: () => stalls, bountyRun: () => bountyRun, streetRun: () => streetRun, robbedShops: () => robbedShops,
 }); }).catch(() => {});
@@ -1484,9 +1492,10 @@ function wear(o: Partial<(typeof OUTFITS)[number]> & { shirt: number; pants: num
 
 let decor: THREE.Group | null = null, decorLevel = -1;
 /** Türregel bei Fahndung (gameplay/doorAccess.ts); Versteck: Garage und eigene Immobilie bis vier Sterne. */
-const doorFor = (kind: ShopKind, prop?: string) => doorAccess(kind, wanted.stars, !!prop && home.properties.includes(prop));
+const doorFor = (kind: ShopKind, prop?: string) => doorAccess(kind, wanted.stars, !!prop && home.properties.includes(prop), nightClosed(timeOfDay) && !questBusy);
 function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
-  const access = doorFor(kind, prop);
+  const access = burglary?.entering ? 'open' : doorFor(kind, prop);
+  if (access === 'closed') { banner('NACHTS GESCHLOSSEN'); return; }
   if (access === 'guarded') { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
   if (access === 'locked') { banner('TÜR VERSCHLOSSEN'); return; }
   if (!interiorMod) { // noch nicht geladen (sehr früh nach dem Start): betreten, sobald das Modul da ist
@@ -1505,6 +1514,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
   scene.add(data.group);
   interior = { kind, data, cx: dx, cz: dz, prop };
   policeAlarmed = false;
+  burglary?.entered(data, dx, dz);
   if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
   else if (access === 'hide') banner('VERSTECKT · DIE FAHNDUNG KLINGT AB');
   if (prop && (home.rent[prop] ?? 0) >= 1) banner(`MIETE WARTET: ${money(Math.floor(home.rent[prop]))}`);
@@ -1518,6 +1528,7 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
 function leaveShop() {
   if (!interior) return;
   if (interior.view) custody?.sawing(false, 0);
+  burglary?.left();
   scene.remove(interior.data.group);
   const { cx, cz } = interior;
   interior = null;
@@ -1816,6 +1827,7 @@ function interiorHints(dt: number) {
   interior!.data.update(dt, scared, (!!shopHoldup && shopHoldup.phase !== 'idle') || !!jailer.state);
   if (!interior) return;
   if (jailer.state) return;
+  if (burglary?.inside) { burglary.indoor(dt); return; }
   if (shopMenu || !kit) { hintEl.textContent = ''; return; }
   const key = `${Math.round(interior.cx)},${Math.round(interior.cz)}`;
   const lastRob = robbedShops.get(key), emptyTill = lastRob !== undefined && progress.playSeconds - lastRob < ROBBERY_COOLDOWN;
@@ -2011,7 +2023,7 @@ function wakeSpot() {
 
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
-  aftermath.reset();
+  aftermath.reset(); burglary?.reset();
   bountyRun?.caught();
   bountySave = undefined;
   airOps?.abort();
@@ -2562,7 +2574,7 @@ const skyUniforms = (sky.material as THREE.ShaderMaterial).uniforms;
 const placeEl = document.getElementById('place')!;
 const updatePlace = createPlaceLabel(placeEl);
 const atmosphere = createAtmosphere({
-  timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, tunnelLight: () => tunnelLight, driving: () => driving,
+  timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, indoorLight: () => (burglary?.inside ? 0.3 : 1), tunnelLight: () => tunnelLight, driving: () => driving,
   viewScale: () => viewScale, lift: () => viewLift, outfit: () => home.outfit, carDetail: () => carDetail, postFx: () => postFx,
   camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights, aimHeadlight,
   place: updatePlace, clock: (t) => hud.clock(t),
@@ -2693,6 +2705,7 @@ function stepIncidents(dt: number) {
   powerWorks?.update(dt, city);
   stalls?.updateHoldup(dt, player.position.x, player.position.z, !interior && !driving);
   shopHoldup?.update(dt, !!interior && player.position.z - interior.cz < CLERK_Z + 4.2);
+  burglary?.update(dt);
   aftermath.update(dt, player.position.x, player.position.z, !interior);
   if (state === 'playing' && pressed.has('KeyK') && !cineCtl.current) refuelHelp();
   stepGear(dt);
@@ -2975,7 +2988,7 @@ const menus = new Menus({
     const price = bailOffer; deathInfo = null; bailOffer = null;
     setState('respawn');
     stats.earn(-price);
-    wanted.clear(); police.clear(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.load(undefined); airSave = undefined;
+    wanted.clear(); police.clear(); plates?.clear(); burglary?.reset(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.load(undefined); airSave = undefined;
     banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
   onRespawn: () => {
@@ -3061,8 +3074,8 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
-  get bounty() { return bountyRun; }, get plates() { return plates; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, burglaryReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+  get bounty() { return bountyRun; }, get plates() { return plates; }, get burglary() { return burglary; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
   ramps,

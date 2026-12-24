@@ -28,6 +28,8 @@ export interface AtmosphereEnv {
   /** Sandsturm 0..1 an der Kamera. */
   dust(): number;
   interior(): boolean;
+  /** Helligkeit im Innenraum (1 = normal, bei einem nächtlichen Einbruch fast dunkel). */
+  indoorLight(): number;
   tunnelLight(): number;
   driving(): Vehicle | null;
   viewScale(): number;
@@ -101,7 +103,7 @@ export function createAtmosphere(env: AtmosphereEnv) {
     if (d > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 3, d); fog.far = THREE.MathUtils.lerp(fog.far, 80, Math.sqrt(d)); }
     sun.color.copy(a.sun);
     sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * Math.max(r, f, d)); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
-    hemi.intensity = interior ? INDOOR_LIGHT : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
+    hemi.intensity = interior ? INDOOR_LIGHT * env.indoorLight() : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
     // Umgebungslicht je Tageszeit (`daynight.ts`): kühle Schatten gegen warme Sonne, bei Regen grauer; Rückstrahlung vom Boden
     hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
     hemi.groundColor.copy(a.bounce);

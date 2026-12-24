@@ -7,6 +7,8 @@ export interface ProgressData {
   /** Überfälle auf Passanten und Läden, verkaufte Autos. */
   muggings: number;
   holdups: number;
+  /** Verkaufte Beuten aus Einbrüchen (gameplay/burglary.ts). */
+  burglaries: number;
   carsSold: number;
   deaths: number;
   busted: number;
@@ -55,7 +57,7 @@ export interface ProgressData {
   blessed: number;
 }
 
-export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0, xp: 0, stuntMask: 0, bestJump: 0, pkgA: 0, pkgB: 0, dutyJobs: 0, bestSkill: 0, racesWon: 0, rangeBest: 0, photoMask: 0, heists: 0, heistAt: 0, fishMask: 0, goalDay: 0, goalClaim: 0, goalBase0: 0, goalBase1: 0, goalBase2: 0, achMask: 0, fitness: 0, gymAt: 0, readAt: 0, blessed: 0 });
+export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, burglaries: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0, xp: 0, stuntMask: 0, bestJump: 0, pkgA: 0, pkgB: 0, dutyJobs: 0, bestSkill: 0, racesWon: 0, rangeBest: 0, photoMask: 0, heists: 0, heistAt: 0, fishMask: 0, goalDay: 0, goalClaim: 0, goalBase0: 0, goalBase1: 0, goalBase2: 0, achMask: 0, fitness: 0, gymAt: 0, readAt: 0, blessed: 0 });
 
 /** Liest gespeicherte Statistik streng; fehlende oder ungültige Felder werden 0. */
 export function parseProgress(raw: unknown): ProgressData {

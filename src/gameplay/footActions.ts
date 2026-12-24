@@ -68,6 +68,8 @@ export interface FootActionsEnv {
   startCine(c: Cine): void;
   enterShop(kind: ShopKind, x: number, z: number, prop?: string): void;
   doorFor(kind: ShopKind, prop?: string): string;
+  /** Nachts verschlossene Tür: Schloss knacken oder eintreten (`burglaryWiring.ts`). */
+  burglary(): { door(d: { kind: ShopKind; x: number; z: number; prop?: string }): void } | null;
   /** Menü eines Ladens, Bank oder Marktstands (setzt Seite und Meldung zurück). */
   shopMenu(): ShopKind | null;
   openMenu(kind: ShopKind | null): void;
@@ -145,7 +147,7 @@ export function createFootActions(env: FootActionsEnv) {
     const p = env.player().position;
     if (door && pressed.has('KeyE')) {
       if (forSale) { const r = buyProperty(env.home(), stats, door.prop!); env.banner(r.msg.toUpperCase()); env.saveGame(); }
-      else if (env.doorFor(door.kind, door.prop) === 'locked' || env.doorFor(door.kind, door.prop) === 'guarded') env.enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
+      else if (env.doorFor(door.kind, door.prop) !== 'open' && env.doorFor(door.kind, door.prop) !== 'hide') env.enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
       else env.startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - p.x, door.z - p.z), done: () => env.enterShop(door.kind, door.x, door.z, door.prop) });
     }
     const cop = !door && !env.driving() ? police.cuffable(p.x, p.z) : null; // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
@@ -204,7 +206,8 @@ export function createFootActions(env: FootActionsEnv) {
 
   /** Alles zu Fuß draußen Auslösbare nach der Bewegung. */
   function update() {
-    const at = targets();
+    const at = targets(), thief = env.burglary();
+    if (at.door && thief && env.doorFor(at.door.kind, at.door.prop) === 'closed') { thief.door(at.door); return; }
     streetActions(at.door);
     doorAndCuff(at.door, at.forSale);
     mugging(at.door);

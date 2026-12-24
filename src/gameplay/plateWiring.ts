@@ -53,11 +53,11 @@ export function createPlateWatch(env: PlateEnv) {
   return {
     watch, cover,
     level: (v: Vehicle) => watch.level(v),
-    /** Eine Tat bei (x, z) ist der Polizei bekannt. */
-    reported(x: number, z: number, by: 'police' | 'camera' | 'witness') {
-      const v = car();
+    /** Eine Tat bei (x, z) ist der Polizei bekannt; `parked`: Wagen, der vor der Tür stand. */
+    reported(x: number, z: number, by: 'police' | 'camera' | 'witness', parked?: Vehicle) {
+      const v = parked && !parked.wrecked && watchable(parked) && !env.exempt(parked) ? parked : car();
       if (!v || Math.hypot(v.x - x, v.z - z) > SCENE_REACH) return;
-      note(v, by); cover.burn(v);
+      note(v, by); if (v === env.driving()) cover.burn(v);
     },
     /** Das FBI ist mit dem Tatort (x, z) fertig: Reifenspuren führen zum Wagen, der dort war. */
     evidence(x: number, z: number) {

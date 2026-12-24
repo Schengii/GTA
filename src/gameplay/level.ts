@@ -41,7 +41,7 @@ export function perkText(level: number): string {
 
 /** XP-Quellen. */
 export const XP = {
-  kill: 10, copKill: 25, mugging: 8, holdup: 25, carSold: 20,
+  kill: 10, copKill: 25, mugging: 8, holdup: 25, burglary: 35, carSold: 20,
   property: 100, upgrade: 40, tune: 25, fleet: 60,
 } as const;
 /** XP für einen Auftrag nach Belohnung. */

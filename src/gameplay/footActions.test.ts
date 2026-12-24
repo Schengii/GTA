@@ -16,7 +16,7 @@ function makeEnv(money: number) {
     home: () => ({ properties: [] }), trainList: [], findTrainCar: () => null, trams: () => null, ringPrompt: () => null,
     nearestVehicle: () => null, nearestAircraft: () => null, nearestBus: () => bus, boardTargets: () => ({ closeD: 0 }),
     farHint: () => ({ text: '', t: 0 }), setFarHint() {}, setRiding: (r: unknown) => log.push(r === bus ? 'riding' : '?'), setFlying() {}, boardVehicle() {},
-    startCine() {}, enterShop() {}, doorFor: () => 'open', shopMenu: () => null, openMenu() {}, resetMenu() {}, saveGame() {},
+    startCine() {}, enterShop() {}, doorFor: () => 'open', burglary: () => null, shopMenu: () => null, openMenu() {}, resetMenu() {}, saveGame() {},
     vans: () => null, stalls: () => null, bountyRun: () => null, streetRun: () => null, robbedShops: () => new Map(),
   } as unknown as FootActionsEnv;
   return { env, log, hint, stats };
