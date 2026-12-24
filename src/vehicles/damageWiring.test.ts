@@ -18,7 +18,7 @@ function setup(vehicles: ReturnType<typeof mkVehicle>[], over: Partial<Record<st
     city: { smashProps: (x: number, z: number, r: number, p: number) => { log.smashAt.push([x, z, r, p]); return smash.splice(0); } },
     particles: { sparks: vi.fn(), fireball: vi.fn(), debris: vi.fn(), flames: vi.fn(), smoke: vi.fn() },
     sfx: { crash: (n: number) => log.sfx.push(n), shot: vi.fn() },
-    debris: { fling: () => { log.fling++; }, topple: () => { log.topple++; }, burst: () => { log.burst++; } },
+    debris: { fling: () => { log.fling++; }, topple: () => { log.topple++; return {}; }, burst: () => { log.burst++; } },
     repairCrew: { report: (x: number, z: number) => log.repair.push([x, z]) },
     police: { report: (x: number, z: number, w: boolean) => { log.report.push([x, z]); log.police.push(w); } },
     pedestrians: { alarm: vi.fn(), blast: vi.fn(() => 0) },

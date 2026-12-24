@@ -1,7 +1,8 @@
 import type { ChunkData } from './city';
 import type { LabelStyle } from '../render/labels';
 import { BLOCK, CELL, CHUNK_CELLS, CHUNK_SIZE, ROAD } from './dims';
-import { canLeave, isMainLine, nodeKind, segmentFrom } from './network';
+import { canLeave, isMainLine, laneOfType, nodeKind, segmentFrom } from './network';
+import { withModel, type PartBox } from './playground';
 import { hashCoords } from './rng';
 import { overpassHeight } from './overpass';
 import { footbridgeHeight } from './footbridge';
@@ -31,7 +32,8 @@ export const nextSign = (data: Pick<ChunkData, 'colliders'>) => data.colliders.r
 export function signPost(data: ChunkData, x: number, z: number, ry: number, plates: readonly Plate[], y0 = H) {
   const dia = 0.08, h = Math.max(...plates.map(([, , y, , ph = 0.75]) => y + ph / 2)) + 0.04;
   const n0 = data.props.length, sign = nextSign(data), [, , , w0 = 0.75, h0 = 0.75] = plates[0];
-  data.props.push({ x, y: y0, z, w: dia, h, d: dia, color: GALV, shape: 'cyl' });
+  const pole = (box: PartBox) => box(0, 0, 0, dia, h, dia, GALV, 'cyl');
+  if (Math.abs(h - 2.8) < 0.16) withModel(data, 'Schildmast', x, y0, z, ry, pole); else data.props.push({ x, y: y0, z, w: dia, h, d: dia, color: GALV, shape: 'cyl' });
   data.colliders.push({ x, z, r: 0.1, h, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, w0, h0], sign });
   const off = dia / 2 + 0.025;
   for (const [style, text, y, w = 0.75, ph = 0.75] of plates) data.labels.push({ x: x + Math.sin(ry) * off, y: y0 + y, z: z + Math.cos(ry) * off, ry, w, h: ph, text, style, sign });
@@ -60,6 +62,17 @@ export function roadBarrier(data: ChunkData, x: number, z: number, axis: 'x' | '
     const q = at(s ? -0.07 : 0.07, 1.4);
     data.labels.push({ ...q, y: 2.35, ry, w: 0.8, h: 0.8, text: '', style: 'nocars' }, { ...q, y: 1.76, ry, w: 0.84, h: 0.28, text: 'Straße gesperrt', style: 'plate' });
   });
+}
+
+/** Anteil der Ampelkreuzungen, an denen ein Ausleger mit zweitem Signalkopf über der Spur hängt. */
+export const ARM_SHARE = 0.6;
+/** Ausleger an Ampeln setzen: nicht unter Brücken und nicht über der Straßenbahn (Fahrleitung). */
+export function hangSignals(data: ChunkData) {
+  for (const s of data.signals) {
+    const cx = s.x + s.dx * 9.5 + s.dz * 7.5, cz = s.z + s.dz * 9.5 - s.dx * 7.5, over = [0, 2.2, 4.6].map((t) => [s.x + s.dz * t, s.z - s.dx * t]); // Kreuzungsmitte, Punkte unter dem Arm
+    if (hashCoords(Math.round(cx), Math.round(cz), 773) % 100 >= ARM_SHARE * 100) continue;
+    if (tramDistance(cx, cz) > 16 && over.every(([x, z]) => overpassHeight(x, z) <= 0 && footbridgeHeight(x, z) <= 0)) s.arm = true;
+  }
 }
 
 /** Ziele der Wegweiser; `far` = außerhalb der Innenstadt (höchstens eines je Tafel). Lagen von Krankenhaus und Wache wie in city.ts. */
@@ -95,6 +108,11 @@ export function addRoadSigns(data: ChunkData, cx: number, cz: number) {
   const free = (x: number, z: number) => inside(x, z) && Math.floor(z / CELL) !== RAIL_J && !bridged(x, z) && !inCityRiver(x, z)
     && !data.colliders.some((c) => c.r > 0 && Math.hypot(c.x - x, c.z - z) < c.r + 0.6) && !data.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1.2)
     && !data.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6) && !data.shops.some((s) => Math.hypot(s.x - x, s.z - z) < 2.5) && !data.busStops.some((s) => Math.hypot(s.x - x, s.z - z) < 9);
+  for (const s of data.shops) if ((s.kind === 'school' || s.kind === 'kinder') && s.nz > 0) { // Achtung Kinder vor Schule und Kindergarten, Schriftzug auf der Spur davor
+    const edge = Math.floor(s.z / CELL) * CELL + BLOCK, x = s.x + 13;
+    if (free(x, edge - 0.6)) signPost(data, x, edge - 0.6, Math.PI / 2, [['children', '', 2.4], ['plate', s.kind === 'school' ? 'Schule' : 'Kindergarten', 1.88, 0.66, 0.24]]);
+    if (inside(x - 4, edge + 3.5) && !bridged(x - 4, edge + 3.5)) data.labels.push({ x: x - 4, y: 0.03, z: edge + 3.5, ry: Math.PI / 2, w: 2.6, h: 2.6, text: s.kind === 'school' ? 'mark:SCHULE' : 'mark:KINDER', style: 'ground' });
+  }
   for (let a = -1; a <= CHUNK_CELLS; a++) for (let b = -1; b <= CHUNK_CELLS; b++) { // auch Kreuzungen der Nachbarchunks: ihre Schilder reichen herüber
     const i = cx * CHUNK_CELLS + a, j = cz * CHUNK_CELLS + b, x = i * CELL + RC, z = j * CELL + RC;
     for (const [dx, dz] of DIRS) {
@@ -107,9 +125,22 @@ export function addRoadSigns(data: ChunkData, cx: number, cz: number) {
         else entry([['closed', '', 2.4]]);
       } else if (seg.type === 'deadend') { if (canLeave(i, j, dx, dz)) entry([['dead', '', 2.4, 0.7, 0.7]]); }
       else if (seg.type === 'side') {
-        if (data.pavings?.some((p) => p.kind === 1 && Math.abs(p.x - mid.x) < 2 && Math.abs(p.z - mid.z) < 2)) entry([['living', '', 2.4, 1.05, 0.7]]);
-        else if (isMainLine(dx ? i : j)) entry([['zone', '30', 2.4, 0.8, 0.8]]); // von der Hauptstraße ins Viertel
+        if (data.pavings?.some((p) => p.kind === 1 && Math.abs(p.x - mid.x) < 2 && Math.abs(p.z - mid.z) < 2)) {
+          entry([['living', '', 2.4, 1.05, 0.7]]);
+          if (dx + dz > 0) for (const t of [CELL / 2 - 9, CELL / 2 + 9]) { // je Abschnitt einmal: zwei Bremsschwellen quer über beide Spuren
+            for (const o of [-1.55, 1.55]) { const p = pt(t, o); if (inside(p.x, p.z) && !bridged(p.x, p.z)) withModel(data, 'Bremsschwelle', p.x, 0.014, p.z, dx ? Math.PI / 2 : 0, (box) => box(0, 0, 0, dx ? 0.35 : 3, 0.045, dx ? 3 : 0.35, 0x5a4a10)); }
+          }
+        }
+        else if (isMainLine(dx ? i : j)) { // von der Hauptstraße ins Viertel
+          entry([['zone', '30', 2.4, 0.8, 0.8]]);
+          const p = pt(21, laneOfType(seg.type)); // Tempo 30 auch auf der Fahrbahn
+          if (inside(p.x, p.z) && !bridged(p.x, p.z) && Math.floor(p.z / CELL) !== RAIL_J) data.labels.push({ x: p.x, y: 0.03, z: p.z, ry: face, w: 1.7, h: 3.2, text: 'mark:30', style: 'ground' });
+        }
       } else if (seg.type === 'main' && hashCoords(i * 3 + dx, j * 3 + dz, 771) % 5 < 2) entry([['speed', '50', 2.4]]);
+      if (seg.type === 'main' && hashCoords(i * 3 + dx, j * 3 + dz, 775) % 4 === 0) { // Haltverbot neben der Blockmitte (dort liegen Tore und Einfahrten), wo keine Stellplätze sind
+        const p = pt(CELL / 2 + 11, ROAD / 2 + 0.6);
+        if (free(p.x, p.z) && !data.parking.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 16)) signPost(data, p.x, p.z, face, [[hashCoords(i, j, 777) % 2 ? 'nostop' : 'noparking', '', 2.4, 0.7, 0.7]]);
+      }
 
       // Wegweiser: Kragarm über der Fahrspur vor der Ampelkreuzung (Fahrtrichtung dx, dz auf die Kreuzung zu)
       if (nodeKind(i, j) !== 'signal') continue;

@@ -1,4 +1,4 @@
-"""Modelliert Straßenmöbel, Laternen und Ampeln und schreibt src/world/street.bin.
+"""Modelliert Straßenmöbel und schreibt sie mit der Stadttechnik aus `stadttechnik.py` (Abfall, Laternen, Ampeln, Kameras, Masten) nach src/world/street.bin.
 
 Aufruf:  blender -b --factory-startup -P scripts/blender/moebel.py
 Maße in Metern, Boden bei y = 0, Vorderseite (zur Straße) +z, Länge entlang x. Die Farben der Möbel hellt das Spiel auf
@@ -17,34 +17,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import TAU, export, lerp, make, prism, scene  # noqa: E402
 from karosserie import Teile  # noqa: E402
+from stadttechnik import TECHNIK, bolts, flat, lathe  # noqa: E402
 
 IRON, STEEL, DARK, BLACK, WHITE = 0x24272b, 0x7c8288, 0x3a3f45, 0x141517, 0xa8a8a4
 POSTER = 0x6b5f4d  # Kennfarbe des Plakatbands (`POSTER_BAND` in render/materials.ts), sonst nirgends verwenden
 
 
-def lathe(skin, pts, x=0.0, z=0.0, seg=16, y0=0.0):
-    """Drehkörper um die Hochachse aus (Radius, Höhe)."""
-    rows = [[(x + r * math.cos(k / seg * TAU), y0 + y, z + r * math.sin(k / seg * TAU)) for k in range(seg + 1)] for r, y in pts]
-    for (r0, ya), (r1, yb), a, b in zip(pts, pts[1:], rows, rows[1:]):
-        dr, dy = r1 - r0, yb - ya
-        for k in range(1, seg + 1):
-            w = (k - 0.5) / seg * TAU
-            skin.face([a[k - 1], a[k], b[k], b[k - 1]], (math.cos(w) * dy, -dr, math.sin(w) * dy))
-
-
-def flat(skin, pts, z, front=True):
-    """Fläche aus (x, y) mit Blick nach vorn oder hinten."""
-    skin.face([(x, y, z) for x, y in pts], (0, 0, 1 if front else -1))
-
-
 def disc(skin, c, r, z, front=True, seg=20):
     flat(skin, [(c[0] + r * math.cos(k / seg * TAU), c[1] + r * math.sin(k / seg * TAU)) for k in range(seg)], z, front)
-
-
-def bolts(on, r, n, y, size=0.014, x=0.0, z=0.0, turn=0.0):
-    for k in range(n):
-        a = k / n * TAU + turn
-        on(STEEL).tube([(x + r * math.cos(a), y, z + r * math.sin(a)), (x + r * math.cos(a), y + size, z + r * math.sin(a))], size, seg=6)
 
 
 def bench():
@@ -72,33 +52,6 @@ def bench():
     for x in (-0.76, 0.76):
         for k in range(4):
             on(STEEL).ellipsoid((x, 0.54 + k * 0.112, -0.19 - k * 0.032), (0.011, 0.011, 0.006), 6, 3)
-    return t.skins
-
-
-def bin_():
-    """Abfallbehälter am Pfosten: Lamellenmantel, Einwurfring, Haube auf Streben, Aschenteller."""
-    t = Teile()
-    on = t.on
-    body = 0xb8541a
-    lathe(on(0x4a4f55), [(0.09, 0.0), (0.09, 0.015), (0.045, 0.03), (0.045, 0.3)], seg=12)
-    bolts(on, 0.068, 4, 0.015, 0.01)
-    lathe(on(0x8f4014), [(0.0, 0.27), (0.2, 0.27), (0.235, 0.32), (0.245, 0.86)], seg=20)
-    for k in range(20):
-        a = k / 20 * TAU
-        c, s = math.cos(a), math.sin(a)
-        p = lambda r, y, w: (r * c - w * s, y, r * s + w * c)
-        on(body).face([p(0.248, 0.33, -0.028), p(0.248, 0.33, 0.028), p(0.262, 0.86, 0.03), p(0.262, 0.86, -0.03)], (c, 0, s))
-        for w in (-0.028, 0.028):
-            on(body).face([p(0.248, 0.33, w), p(0.232, 0.33, w), p(0.24, 0.86, w * 1.07), p(0.262, 0.86, w * 1.07)], (-s * w, 0, c * w))
-    lathe(on(IRON), [(0.246, 0.3), (0.262, 0.31), (0.262, 0.345), (0.246, 0.355)], seg=20)
-    lathe(on(IRON), [(0.25, 0.85), (0.28, 0.86), (0.28, 0.91), (0.2, 0.915), (0.19, 0.86), (0.0, 0.84)], seg=20)
-    for k in range(3):
-        a = k / 3 * TAU + 0.5
-        on(STEEL).tube([(0.24 * math.cos(a), 0.9, 0.24 * math.sin(a)), (0.22 * math.cos(a), 1.02, 0.22 * math.sin(a))], 0.01, seg=5)
-    lathe(on(body), [(0.0, 1.005), (0.27, 1.0), (0.28, 1.015), (0.24, 1.05), (0.13, 1.085), (0.0, 1.095)], seg=20)
-    on(STEEL).rbox((0.1, 0.03, 0.05), (0.0, 0.925, 0.285), 0.01)
-    t.panel(WHITE, lambda u, y, o: (math.sin(u / 0.262) * (0.264 + o), y, math.cos(u / 0.262) * (0.264 + o)), 0.0, 0.62, 0.2, 0.15, 0.02, 0.004)
-    t.text(0x1d5a2c, lambda u, y, o: (math.sin(u / 0.262) * (0.266 + o), y, math.cos(u / 0.262) * (0.266 + o)), 'BITTE', 0.0, 0.64, 0.06, 0.006)
     return t.skins
 
 
@@ -352,134 +305,10 @@ def showcase():
     return t.skins
 
 
-def cone():
-    """Leitkegel (0,42 x 0,75 m): Gummifuß mit Fase, Mantel mit zwei Reflexbändern, offene Spitze. Farben unverändert (auch `render/trafficKit.ts`)."""
-    t = Teile()
-    on = t.on
-    O, W, R = 0xf2500c, 0xf4f4ee, 0x1c1d1f
-    foot = lambda w, c: [(w, -c), (c, -w), (-c, -w), (-w, -c), (-w, c), (-c, w), (c, w), (w, c)]
-    prism(on(R), [(x, 0.0, z) for x, z in foot(0.21, 0.17)], [(x, 0.06, z) for x, z in foot(0.2, 0.16)])
-    lathe(on(R), [(0.175, 0.06), (0.17, 0.075), (0.15, 0.085)], seg=14)
-    r = lambda y: 0.15 - (y - 0.05) * 0.115 / 0.7
-    for y0, y1, mat in ((0.08, 0.29, O), (0.29, 0.42, W), (0.42, 0.52, O), (0.52, 0.63, W), (0.63, 0.745, O)):
-        lathe(on(mat), [(r(y0), y0), (r(y1), y1)], seg=14)
-    lathe(on(0x7a2806), [(r(0.745), 0.745), (0.022, 0.75), (0.018, 0.7)], seg=14)
-    return t.skins
-
-
-# ---------- Laternen und Ampeln ----------
-
-POLE = 0x444a50
-
-
-def lamp():
-    """Peitschenleuchte: konischer Mast mit Tür und Fußplatte, geschwungener Ausleger, flacher LED-Kopf mit Kühlrippen."""
-    t = Teile()
-    on = t.on
-    lathe(on(POLE), [(0.2, 0.0), (0.2, 0.025), (0.125, 0.035), (0.12, 0.95), (0.1, 1.02), (0.082, 3.0), (0.064, 5.8)], seg=12)
-    bolts(on, 0.165, 4, 0.025, 0.016, turn=0.78)
-    on(0x3a4046).rbox((0.1, 0.36, 0.02), (0, 0.55, 0.115), 0.012)
-    on(STEEL).ellipsoid((0.03, 0.68, 0.127), (0.01, 0.01, 0.006), 6, 3)
-    on(0xb8b8b0).rbox((0.07, 0.1, 0.006), (0, 1.75, 0.098), 0.004)
-    path = [(0.0, 5.75), (0.012, 5.95), (0.07, 6.1), (0.2, 6.2), (0.45, 6.25), (0.8, 6.25), (1.22, 6.22)]
-    on(POLE).tube([(x, y, 0) for x, y in path], lambda s: lerp(0.062, 0.036, s), seg=9)
-    on(POLE).tube([(1.12, 6.225, 0), (1.26, 6.212, 0)], 0.05, seg=10)
-    on(POLE).rbox((0.8, 0.075, 0.32), (1.56, 6.2, 0), 0.035)
-    on(0x33383d).rbox((0.7, 0.05, 0.29), (1.56, 6.145, 0), 0.012)
-    for k in range(9):
-        on(POLE).rbox((0.014, 0.035, 0.22), (1.38 + k * 0.05, 6.245, 0), 0.004)
-    on(0x1c1f23).tube([(1.26, 6.235, 0), (1.26, 6.275, 0)], 0.026, seg=8)
-    return t.skins
-
-
-def old_lamp():
-    """Altstadtlaterne: gusseiserner Mast mit Sockelstufen und Ringen, Rankenausleger, hängende Glocke."""
-    t = Teile()
-    on = t.on
-    G = 0x2f3a36
-    lathe(on(G), [(0.25, 0.0), (0.25, 0.08), (0.2, 0.12), (0.2, 0.42), (0.225, 0.46), (0.19, 0.52), (0.12, 0.66), (0.105, 0.95), (0.13, 0.98), (0.13, 1.03), (0.09, 1.08),
-                  (0.07, 3.4), (0.1, 3.44), (0.1, 3.5), (0.066, 3.55), (0.058, 6.05), (0.09, 6.1), (0.09, 6.18), (0.055, 6.24), (0.05, 6.55), (0.085, 6.6), (0.085, 6.64), (0.03, 6.7), (0.05, 6.76), (0.03, 6.82), (0.0, 6.9)], seg=12)
-    for k in range(8):
-        a = k / 8 * TAU
-        on(G).tube([(0.197 * math.cos(a), 0.13, 0.197 * math.sin(a)), (0.197 * math.cos(a), 0.41, 0.197 * math.sin(a))], 0.02, seg=5)
-    on(G).tube([(0.04, 6.45, 0), (0.6, 6.5, 0), (1.2, 6.52, 0), (1.55, 6.5, 0)], 0.026, seg=8)
-    sp = [(0.06 + 0.02 * k, 5.95 + 0.03 * k) for k in range(3)]
-    sp += [(0.45 + 0.4 * math.cos(math.radians(a)) * 0.95, 6.45 - 0.42 * abs(math.sin(math.radians(a)))) for a in (170, 150, 125, 100, 70, 45, 20)]
-    on(G).tube([(x, y, 0) for x, y in sp], 0.017, seg=6)
-    curl = [(0.55 + (0.13 - 0.0042 * k) * math.cos(k * 0.5), 6.34 + (0.13 - 0.0042 * k) * math.sin(k * 0.5), 0) for k in range(24)]
-    on(G).tube(curl, 0.012, seg=5)
-    on(G).tube([(1.55, 6.5, 0), (1.55, 6.42, 0)], 0.022, seg=8)
-    lathe(on(G), [(0.0, 6.47), (0.05, 6.46), (0.07, 6.42), (0.12, 6.4), (0.24, 6.32), (0.33, 6.2), (0.36, 6.13), (0.365, 6.11), (0.34, 6.115)][::-1], x=1.55, seg=18)
-    lathe(on(0x8a8468), [(0.335, 6.118), (0.22, 6.28), (0.0, 6.34)][::-1], x=1.55, seg=18)
-    return t.skins
-
-
-def signal_mast():
-    """Ampelmast: Fußplatte, Tür, konischer Mast, Taster für Fußgänger."""
-    t = Teile()
-    on = t.on
-    lathe(on(POLE), [(0.2, 0.0), (0.2, 0.025), (0.13, 0.035), (0.13, 0.8), (0.1, 0.86), (0.08, 4.62), (0.085, 4.63), (0.085, 4.66), (0.0, 4.7)], seg=12)
-    bolts(on, 0.165, 4, 0.025, 0.016, turn=0.78)
-    on(0x3a4046).rbox((0.1, 0.32, 0.02), (0, 0.48, 0.125), 0.012)
-    on(0xd8ac00).rbox((0.13, 0.24, 0.1), (0, 1.12, 0.13), 0.025)
-    on(0x15171a).tube([(0, 1.08, 0.175), (0, 1.08, 0.19)], 0.036, seg=12)
-    on(0xb02018).tube([(0, 1.08, 0.19), (0, 1.08, 0.196)], 0.025, seg=12)
-    on(0x15171a).rbox((0.07, 0.045, 0.006), (0, 1.18, 0.181), 0.004)
-    for y in (3.25, 4.25):
-        lathe(on(0x2a2e33), [(0.1, y - 0.03), (0.105, y - 0.025), (0.105, y + 0.025), (0.1, y + 0.03)], seg=12)
-    return t.skins
-
-
-def visor(skin, at, r, d0, d1):
-    """Schute: nach vorn schräg abgeschnittene Röhre, unten offen; at(a, b, tiefe) setzt die Punkte."""
-    n = 12
-    ang = [lerp(-28, 208, k / n) for k in range(n + 1)]
-    pts = []
-    for a in ang:
-        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        reach = lerp(0.45, 1.0, max(0, min(1, (s + 0.47) / 1.47)))
-        pts.append((c, s, lerp(d0, d1, reach)))
-    for (c0, s0, e0), (c1, s1, e1) in zip(pts, pts[1:]):
-        q = [at(c0 * r, s0 * r, d0), at(c1 * r, s1 * r, d0), at(c1 * r, s1 * r, e1), at(c0 * r, s0 * r, e0)]
-        m = Vector(at((c0 + c1) / 2, (s0 + s1) / 2, 0)) - Vector(at(0, 0, 0))
-        skin.face(q, tuple(m))
-        ri = r - 0.008
-        q = [at(c0 * ri, s0 * ri, d0), at(c1 * ri, s1 * ri, d0), at(c1 * ri, s1 * ri, e1), at(c0 * ri, s0 * ri, e0)]
-        skin.face(q, tuple(-m))
-
-
-def signal_head():
-    """Signalgeber: drei gerundete Kammern mit Schuten, Kontrastblende mit weißem Rand, Fußgängerkopf nach -x. Linsen setzt das Spiel."""
-    t = Teile()
-    on = t.on
-    D, V = 0x1c1f23, 0x131517
-
-    def plate(w, h, r, z, mat, front):
-        pts = []
-        for cx, cy, a0 in ((w - r, h - r, 0), (-w + r, h - r, 90), (-w + r, -h + r, 180), (w - r, -h + r, 270)):
-            pts += [(cx + r * math.cos(math.radians(a0 + d)), 3.77 + cy + r * math.sin(math.radians(a0 + d))) for d in (0, 30, 60, 90)]
-        flat(on(mat), pts, z, front)
-    plate(0.37, 0.8, 0.1, -0.05, 0xe8e8e2, True)
-    plate(0.335, 0.765, 0.08, -0.044, D, True)
-    plate(0.37, 0.8, 0.1, -0.056, D, False)
-    for k in range(3):
-        y = 4.105 - k * 0.4
-        on(D).rbox((0.38, 0.385, 0.33), (0, y, 0.052), 0.04)
-        on(V).tube([(0.152 * math.cos(g / 18 * TAU), y + 0.152 * math.sin(g / 18 * TAU), 0.222) for g in range(19)], 0.013, seg=4, caps=False)
-        visor(on(V), lambda a, b, d, y=y: (a, y + b, d), 0.162, 0.215, 0.44)
-        on(STEEL).ellipsoid((0.17, y - 0.15, 0.216), (0.01, 0.01, 0.006), 6, 3)
-    for k in range(2):
-        y = 2.78 - k * 0.3
-        on(D).rbox((0.24, 0.29, 0.29), (-0.055, y, 0), 0.03)
-        visor(on(V), lambda a, b, d, y=y: (-d, y + b, a), 0.118, 0.172, 0.32)
-    on(D).tube([(0, 2.35, 0), (0, 2.28, 0)], 0.09, seg=10)
-    return t.skins
-
-
 MODELS = {
-    'Bank': bench, 'Muelleimer': bin_, 'Briefkasten': mailbox, 'Hydrant': hydrant, 'Litfass': advert, 'Verteiler': cabinet, 'Parkautomat': meter, 'Radbuegel': hoop,
-    'Kuebel': planter, 'Haltestelle': stop_sign, 'Wartehaus': shelter, 'Vitrine': showcase, 'Leitkegel': cone,
-    'Laterne': lamp, 'Laterne-alt': old_lamp, 'Ampelmast': signal_mast, 'Ampelkopf': signal_head,
+    'Bank': bench, 'Briefkasten': mailbox, 'Hydrant': hydrant, 'Litfass': advert, 'Verteiler': cabinet, 'Parkautomat': meter, 'Radbuegel': hoop,
+    'Kuebel': planter, 'Haltestelle': stop_sign, 'Wartehaus': shelter, 'Vitrine': showcase,
+    **TECHNIK,
 }
 
 
@@ -488,7 +317,8 @@ def main():
     models = {}
     for name, build in MODELS.items():
         skins = build()
-        models[name] = ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': 4000}, {mat: make(sc, f'{name}_{mat}', s) for mat, s in skins.items()})
+        reach = max(abs(c) for s in skins.values() for v in s.verts for c in v)
+        models[name] = ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': int(min(4000, 32000 / reach))}, {mat: make(sc, f'{name}_{mat}', s) for mat, s in skins.items()})
     path = os.environ.get('MOEBEL_OUT') or os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'world', 'street.bin'))
     size = export(models, path)
     print('MOEBEL', size)

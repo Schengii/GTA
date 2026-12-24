@@ -31,6 +31,9 @@ export function triangle(c: Ctx, inner: (c: Ctx) => void) {
 }
 const exclamation = (c: Ctx) => { poly(c, [[59, 49], [69, 49], [66.5, 78], [61.5, 78]]); c.fill(); c.beginPath(); c.arc(64, 87, 5, 0, Math.PI * 2); c.fill(); };
 
+/** Blaue Scheibe mit rotem Rand (Haltverbote). */
+const blueRed = (c: Ctx) => { disc(c, 63, SIGN_WHITE); disc(c, 61, SIGN_RED); disc(c, 48, SIGN_BLUE); };
+
 /** Gehende Figur, Füße bei (x, y), Höhe h. */
 function walker(c: Ctx, x: number, y: number, h: number, dir: 1 | -1 = 1) {
   c.save(); c.translate(x, y); c.scale((dir * h) / 50, h / 50); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -38,6 +41,14 @@ function walker(c: Ctx, x: number, y: number, h: number, dir: 1 | -1 = 1) {
   c.lineWidth = 9; c.beginPath(); c.moveTo(0, -34); c.lineTo(-1, -21); c.stroke();
   c.lineWidth = 5.5; c.beginPath(); c.moveTo(0, -21); c.lineTo(7, -11); c.lineTo(8, -2); c.moveTo(-2, -21); c.lineTo(-5, -10); c.lineTo(-13, -2); c.stroke();
   c.lineWidth = 4; c.beginPath(); c.moveTo(2, -35); c.lineTo(11, -25); c.moveTo(-2, -35); c.lineTo(-10, -24); c.stroke();
+  c.restore();
+}
+
+/** Fahrrad (Seitenansicht) um (x, y), Radstand rund 46 Einheiten mal `s`. */
+export function bicycle(c: Ctx, x: number, y: number, s: number, w = 5) {
+  c.save(); c.translate(x, y); c.scale(s, s); c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const k of [-24, 24]) { c.beginPath(); c.arc(k, 10, 15, 0, Math.PI * 2); c.stroke(); }
+  c.beginPath(); c.moveTo(-24, 10); c.lineTo(-13, -14); c.lineTo(14, -14); c.lineTo(-2, 10); c.closePath(); c.moveTo(-2, 10); c.lineTo(-15, -21); c.moveTo(-22, -21); c.lineTo(-9, -21); c.moveTo(24, 10); c.lineTo(13, -23); c.lineTo(23, -25); c.stroke();
   c.restore();
 }
 
@@ -59,6 +70,9 @@ export const SIGNS: Record<string, (c: Ctx, text: string) => void> = {
   speed(c, text) { disc(c, 63, SIGN_WHITE); disc(c, 61, SIGN_RED); disc(c, 46, SIGN_WHITE); c.fillStyle = SIGN_BLACK; c.font = `700 ${text.length > 2 ? 46 : 64}px ${SIGN_FONT}`; c.fillText(text, 64, 67, 80); },
   closed(c) { disc(c, 63, SIGN_WHITE); disc(c, 60, SIGN_RED); plate(c, 20, 54, 88, 20, 2, SIGN_WHITE); },
   nocars(c) { disc(c, 63, SIGN_WHITE); disc(c, 61, SIGN_RED); disc(c, 45, SIGN_WHITE); }, // Verbot für Fahrzeuge aller Art
+  nostop(c) { blueRed(c); c.lineWidth = 11; c.strokeStyle = SIGN_RED; c.beginPath(); c.moveTo(30, 30); c.lineTo(98, 98); c.moveTo(98, 30); c.lineTo(30, 98); c.stroke(); }, // absolutes Haltverbot
+  noparking(c) { blueRed(c); c.lineWidth = 11; c.strokeStyle = SIGN_RED; c.beginPath(); c.moveTo(30, 30); c.lineTo(98, 98); c.stroke(); }, // eingeschränktes Haltverbot
+  children(c) { triangle(c, () => { walker(c, 53, 94, 40); walker(c, 76, 94, 31); }); }, // Achtung Kinder
   yield(c) { rounded(c, [[10, 18], [118, 18], [64, 112]], 9, SIGN_WHITE); rounded(c, [[11, 19], [117, 19], [64, 111]], 7, SIGN_RED); rounded(c, [[32, 32], [96, 32], [64, 88]], 3, SIGN_WHITE); },
   priority(c) { const d = (r: number, round: number, col: string) => rounded(c, [[64, 64 - r], [64 + r, 64], [64, 64 + r], [64 - r, 64]], round, col); d(55, 6, SIGN_BLACK); d(55, 4, SIGN_WHITE); d(39, 4, SIGN_BLACK); d(39, 2, SIGN_YELLOW); },
   rightfirst(c) { triangle(c, () => { c.lineWidth = 9; c.lineCap = 'butt'; c.beginPath(); c.moveTo(51, 56); c.lineTo(78, 92); c.moveTo(77, 56); c.lineTo(50, 92); c.stroke(); }); }, // Kreuzung mit Vorfahrt von rechts

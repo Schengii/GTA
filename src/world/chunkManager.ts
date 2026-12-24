@@ -8,7 +8,7 @@ import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import { BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
-import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
+import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoorMaterial, SPILL_REACH } from '../render/materials';
@@ -75,7 +75,7 @@ type Slot = [THREE.InstancedMesh, number][];
 /** Größtes Maß eines Möbelmodells (m). */
 const modelSize = (f: Furniture) => { const b = streetGeometry(f.model).boundingBox!; return Math.max(b.max.x - b.min.x, b.max.y, b.max.z - b.min.z) * (f.s ?? 1); };
 /** Große Möbel werfen Schatten; bei den kleinen lohnt der zusätzliche Zeichenaufruf nicht. */
-const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast']);
+const MODEL_SHADOW: ReadonlySet<StreetModel> = new Set<StreetModel>(['Wartehaus', 'Litfass', 'Bank', 'Rasthaus', 'Tankdach', 'Motelbau', 'Rasthofmast', 'Stand-Dach', 'Stand-Dach-Pult', 'Marktportal', 'Fasstisch', 'Imbisswagen', 'Paketstation', 'Altglas', 'Standuhr']);
 /** Größe (m), nach der Laternen und Ampeln auf die Fernfassung wechseln (`nearReach`). */
 const POLE_SIZE = 3.5;
 const glowMat = new THREE.MeshBasicMaterial();
@@ -109,6 +109,10 @@ export const LIGHT_COLORS: Record<Light, number> = { green: 0x28e060, yellow: 0x
 /** Erloschene Linsen (oben rot, Mitte gelb, unten grün) und Reihenfolge der Linsen im Gehäuse. */
 const LIGHT_DARK: Record<Light, number> = { red: 0x3a1410, yellow: 0x3a3010, green: 0x103a1c };
 const LENS_ORDER: Light[] = ['red', 'yellow', 'green'];
+/** Straßenmöbel, die eine Animation vorübergehend ersetzt (`lendFurniture`). */
+const LENDABLE: ReadonlySet<StreetModel> = new Set<StreetModel>(['Muelltonnen']);
+/** Linsen je Ampel im gemeinsamen Mesh: 0..2 Mast, 3..4 Fußgänger, 5..7 Ausleger (ohne Ausleger auf Größe 0). */
+const LENSES = 8;
 
 /** Ausschnitt eines geladenen Chunks, den `world/lotScene.ts` braucht. */
 export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'yards' | 'shops' | 'awnings' | 'posters' | 'ox' | 'oz' | 'wild'>;
@@ -128,6 +132,8 @@ interface LoadedChunk {
   shops: ChunkData['shops'];
   stations: NonNullable<ChunkData['stations']>;
   atms: NonNullable<ChunkData['atms']>;
+  /** Möbel, die sich bewegen lassen (`LENDABLE`). */
+  lend: Furniture[];
   pumps: NonNullable<ChunkData['pumps']>;
   stalls: NonNullable<ChunkData['stalls']>;
   seats: NonNullable<ChunkData['seats']>;
@@ -404,8 +410,9 @@ function buildChunk(data: ChunkData): LoadedChunk {
   };
   const sp = poles(streetGeometry('Ampelmast'), signalMastGeo, poleMat, 'signal', data.signals.length);
   const sh = poles(streetGeometry('Ampelkopf'), signalHeadGeo, housingMat, 'signal', data.signals.length); // Kopf für Fahrzeuge und Fußgängerkopf
-  const lens = instanced(signalLensGeo, lensMat, data.signals.length * 5); // drei Linsen je Ampel und zwei am Fußgängerkopf (rot, grün)
-  lens.userData.pole = 'signal'; lens.userData.stride = 5;
+  const arms = data.signals.some((s) => s.arm) ? poles(streetGeometry('Ampelarm'), signalArmGeo, housingMat, 'signal', data.signals.length) : []; // zweiter Kopf über der Fahrspur
+  const lens = instanced(signalLensGeo, lensMat, data.signals.length * LENSES); // drei Linsen je Ampel, zwei am Fußgängerkopf (rot, grün), drei am Ausleger
+  lens.userData.pole = 'signal'; lens.userData.stride = LENSES;
   const lensAxes: Axis[] = [];
   const yAxis = new THREE.Vector3(0, 1, 0);
   data.signals.forEach((s, i) => {
@@ -415,23 +422,30 @@ function buildChunk(data: ChunkData): LoadedChunk {
     for (const m of sp) m.setMatrixAt(i, mtx);
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H, s.z), q, new THREE.Vector3(1, 1, 1));
     for (const m of sh) m.setMatrixAt(i, mtx);
+    if (!s.arm) mtx.makeScale(0, 0, 0).setPosition(s.x, SIDEWALK_H, s.z);
+    for (const m of arms) m.setMatrixAt(i, mtx);
+    for (let k = 0; k < 3; k++) { // Ausleger ragt nach links über die Spur (Bauraum -x)
+      const a = s.arm ? 0.27 : 0;
+      mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24 - s.dz * ARM_HEAD.x, SIDEWALK_H + ARM_HEAD.y - 0.135 - k * 0.4, s.z - s.dz * 0.24 + s.dx * ARM_HEAD.x), q, new THREE.Vector3(a, a, a * 0.2));
+      lens.setMatrixAt(i * LENSES + 5 + k, mtx); lens.setColorAt(i * LENSES + 5 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
+    }
     for (let k = 0; k < 3; k++) {
       mtx.compose(new THREE.Vector3(s.x - s.dx * 0.24, SIDEWALK_H + 3.97 - k * 0.4, s.z - s.dz * 0.24), q, new THREE.Vector3(0.27, 0.27, 0.05));
-      lens.setMatrixAt(i * 5 + k, mtx);
-      lens.setColorAt(i * 5 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
+      lens.setMatrixAt(i * LENSES + k, mtx);
+      lens.setColorAt(i * LENSES + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK[LENS_ORDER[k]]));
     }
     { // Fußgängerkopf am Mast, zeigt über die Straße (Querrichtung): rot, solange der Verkehr dieser Achse fährt
       const fx = s.dz, fz = -s.dx, qp = new THREE.Quaternion().setFromAxisAngle(yAxis, Math.atan2(fx, fz));
       for (let k = 0; k < 2; k++) {
         mtx.compose(new THREE.Vector3(s.x + fx * 0.19, SIDEWALK_H + 2.68 - k * 0.3, s.z + fz * 0.19), qp, new THREE.Vector3(0.2, 0.2, 0.04));
-        lens.setMatrixAt(i * 5 + 3 + k, mtx);
-        lens.setColorAt(i * 5 + 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK.green));
+        lens.setMatrixAt(i * LENSES + 3 + k, mtx);
+        lens.setColorAt(i * LENSES + 3 + k, col.setHex(k === 0 ? 0xff2a1a : LIGHT_DARK.green));
       }
     }
     lensAxes.push(s.dz !== 0 ? 'z' : 'x');
   });
   q.identity();
-  [...sp, ...sh, lens].forEach(addDetail);
+  [...sp, ...sh, ...arms, lens].forEach(addDetail);
   group.add(lens); // Linsen ändern ihre Farbe je Ampelphase und bleiben deshalb je Chunk eigene Meshes
 
   // Dachaufbauten
@@ -471,8 +485,8 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(dm);
 
   // Laternen
-  const old = data.lamps.length > 0 && data.kind === 'city' && districtAt(data.lamps[0].x, data.lamps[0].z) === 'Altstadt';
-  const pl = poles(streetGeometry(old ? 'Laterne-alt' : 'Laterne'), old ? oldLampPostGeo : lampPostGeo, poleMat, 'lamp', data.lamps.length);
+  const quarter = data.lamps.length > 0 && data.kind === 'city' ? districtAt(data.lamps[0].x, data.lamps[0].z) : null, old = quarter === 'Altstadt';
+  const pl = poles(streetGeometry(old ? 'Laterne-alt' : quarter === 'Zentrum' ? 'Laterne-zentrum' : 'Laterne'), old ? oldLampPostGeo : lampPostGeo, poleMat, 'lamp', data.lamps.length);
   const lh = instanced(lampGlowGeo, lampMat, data.lamps.length), lc = instanced(lampConeGeo, coneMat, data.lamps.length);
   const one = new THREE.Vector3(1, 1, 1), ql = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   data.lamps.forEach((l, i) => {
@@ -555,10 +569,10 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Feine Straßenmöbel aus Blender, nur im Nahbereich (`lod` 0); in der Ferne stehen ihre einfachen Teile
   for (const model of new Set((data.furniture ?? []).map((f) => f.model))) {
     const list = data.furniture!.filter((f) => f.model === model), m = instanced(streetGeometry(model), natureMat, list.length, MODEL_SHADOW.has(model));
-    m.userData.sizes = Float32Array.from(list, modelSize); m.userData.lod = 0;
+    m.userData.sizes = Float32Array.from(list, modelSize); m.userData.lod = 0; m.userData.furniture = true;
     list.forEach((f, k) => {
       mtx.compose(new THREE.Vector3(f.x, f.y, f.z), turn.setFromAxisAngle(UP, f.ry), new THREE.Vector3().setScalar(f.s ?? 1));
-      m.setMatrixAt(k, mtx); m.setColorAt(k, col.setScalar(model === 'Leitkegel' ? 1 : PROP_BOOST));
+      m.setMatrixAt(k, mtx); m.setColorAt(k, f.color === undefined ? col.setScalar(model === 'Leitkegel' ? 1 : PROP_BOOST) : col.setHex(f.color).multiplyScalar(PROP_BOOST));
       slots[f.br[0]].push([m, k]); // verschwindet mit seinem ersten Teil
     });
     addDetail(m);
@@ -591,7 +605,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     x: b.x, z: b.z,
     holes: data.props.filter((p) => p.y < 0.6 && p.shape !== 'bush' && Math.abs(p.x - b.x) < BLOCK / 2 && Math.abs(p.z - b.z) < BLOCK / 2),
   }));
-  return { lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { lend: (data.furniture ?? []).filter((f) => LENDABLE.has(f.model)), lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**
@@ -645,6 +659,8 @@ export interface Smashed {
   /** Weiches Hindernis: Leitkegel fliegt weg, Schildermast kippt mit Tafel `plate` um. */
   soft?: 'cone' | 'sign';
   plate?: [number, number, number];
+  /** Das Möbel als Ganzes (feines Modell und Schilder, Ursprung am Fuß): kippt oder fliegt so davon. */
+  whole?: THREE.Group;
 }
 /** Lädt Chunks rund um den Spieler und entlädt entfernte. */
 export class ChunkManager {
@@ -736,6 +752,28 @@ export class ChunkManager {
     return best;
   }
 
+  /** Aufgestellte Möbel eines Modells im Umkreis (nur solche, die `LENDABLE` nennt; umgefahrene fehlen). */
+  furnitureNear(x: number, z: number, r: number, model: StreetModel) {
+    const out: Furniture[] = [];
+    for (const c of this.chunksNear(x, z, r)) for (const f of c.lend) if (f.model === model && Math.hypot(f.x - x, f.z - z) < r && c.colliders.some((o) => o.br && o.br[0] === f.br[0] && o.r > 0)) out.push(f);
+    return out;
+  }
+  /** Blendet das Möbel an (x, z) aus, solange bewegliche Teile seinen Platz einnehmen (Müllabfuhr); liefert das Zurückstellen oder null. */
+  lendFurniture(x: number, z: number): (() => void) | null {
+    for (const c of this.chunksNear(x, z, 2)) for (const f of c.lend) {
+      if (Math.hypot(f.x - x, f.z - z) > 0.1) continue;
+      const pm = c.meshes.find((m) => m.userData.props), saved: { m: THREE.InstancedMesh; k: number; mat: THREE.Matrix4 }[] = [], zero = new THREE.Matrix4().makeScale(0, 0, 0), p = new THREE.Vector3();
+      if (!pm) return null;
+      for (let i = f.br[0]; i < f.br[1]; i++) for (const [m, k] of (pm.userData.slots as Slot[])[i]) {
+        const mat = new THREE.Matrix4(); m.getMatrixAt(k, mat); saved.push({ m, k, mat });
+        m.setMatrixAt(k, zero.clone().setPosition(p.setFromMatrixPosition(mat))); m.instanceMatrix.needsUpdate = true;
+      }
+      this.mergedDirty = true;
+      return () => { for (const s of saved) { s.m.setMatrixAt(s.k, s.mat); s.m.instanceMatrix.needsUpdate = true; } this.mergedDirty = true; };
+    }
+    return null;
+  }
+
   /** Alle Marktstände im Umkreis r. */
   stallsNear(x: number, z: number, r: number) {
     const out: { x: number; z: number }[] = [];
@@ -824,10 +862,10 @@ export class ChunkManager {
     const col = new THREE.Color();
     c.lensAxes.forEach((ax, i) => {
       const st = ax === 'x' ? this.lightX : this.lightZ;
-      for (let k = 0; k < 3; k++) c.lens.setColorAt(i * 5 + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
+      for (let k = 0; k < 3; k++) for (const o of [0, 5]) c.lens.setColorAt(i * LENSES + o + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
       const walk = st === 'red'; // Fußgänger dürfen, wenn der Verkehr dieser Achse steht
-      c.lens.setColorAt(i * 5 + 3, col.setHex(st !== 'off' && !walk ? LIGHT_COLORS.red : LIGHT_DARK.red));
-      c.lens.setColorAt(i * 5 + 4, col.setHex(walk ? LIGHT_COLORS.green : LIGHT_DARK.green));
+      c.lens.setColorAt(i * LENSES + 3, col.setHex(st !== 'off' && !walk ? LIGHT_COLORS.red : LIGHT_DARK.red));
+      c.lens.setColorAt(i * LENSES + 4, col.setHex(walk ? LIGHT_COLORS.green : LIGHT_DARK.green));
     });
     if (c.lens.instanceColor) c.lens.instanceColor.needsUpdate = true;
   }
@@ -1085,7 +1123,7 @@ export class ChunkManager {
           const model: Smashed['model'] = [];
           for (const m of c.meshes) {
             if (m.userData.pole !== o.pole.kind) continue;
-            if (m.userData.lod === 0) { m.getMatrixAt(o.pole.i, mtx); model.push({ geo: m.geometry, mat: m.material as THREE.Material, ry: Math.atan2(mtx.elements[8], mtx.elements[10]) }); }
+            if (m.userData.lod === 0) { m.getMatrixAt(o.pole.i, mtx); if (Math.abs(mtx.determinant()) > 0.5) model.push({ geo: m.geometry, mat: m.material as THREE.Material, ry: Math.atan2(mtx.elements[8], mtx.elements[10]) }); }
             const stride = (m.userData.stride as number | undefined) ?? 1;
             for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); saved.push({ m, idx, mat: mtx.clone() }); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
             m.instanceMatrix.needsUpdate = true;
@@ -1104,11 +1142,23 @@ export class ChunkManager {
         const slots = pm.userData.slots as Slot[];
         const mtx = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
         let color = 0xcccccc;
-        const col = new THREE.Color();
+        const col = new THREE.Color(), whole = new THREE.Group(), base = new THREE.Vector3(o.x, 0, o.z);
+        /** Instanz `k` als eigenes Mesh in den Bauraum des umfallenden Möbels übernehmen. */
+        const take = (sm: THREE.InstancedMesh, k: number) => {
+          const rect = sm.geometry.getAttribute('aRect') as THREE.InstancedBufferAttribute | undefined;
+          let geo = sm.geometry;
+          if (rect) { geo = geo.clone(); geo.setAttribute('aRect', new THREE.InstancedBufferAttribute((rect.array as Float32Array).slice(k * 4, k * 4 + 4), 4)); }
+          const one = new THREE.InstancedMesh(geo, sm.material, 1);
+          sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx).sub(base); one.setMatrixAt(0, mtx.clone().setPosition(p));
+          if (sm.instanceColor) { sm.getColorAt(k, col); one.setColorAt(0, col); }
+          one.userData.label = !!rect; one.frustumCulled = false; one.receiveShadow = true; one.castShadow = !rect;
+          whole.add(one);
+        };
         for (let i = o.br[0]; i < o.br[1]; i++) {
           const [first, k0] = slots[i][0];
           if (i === o.br[0] && first.instanceColor) { first.getColorAt(k0, col); color = col.getHex(); }
           for (const [sm, k] of slots[i]) {
+            if (sm.userData.furniture) take(sm, k);
             sm.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); sm.setMatrixAt(k, zero.clone().setPosition(p));
             sm.instanceMatrix.needsUpdate = true;
           }
@@ -1121,10 +1171,11 @@ export class ChunkManager {
           for (const m of c.meshes) {
             const ids = m.userData.signs as number[] | undefined;
             if (!ids) continue;
-            ids.forEach((id, k) => { if (id === o.sign) { m.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); m.setMatrixAt(k, zero.clone().setPosition(p)); m.instanceMatrix.needsUpdate = true; } });
+            ids.forEach((id, k) => { if (id === o.sign) { take(m, k); m.getMatrixAt(k, mtx); p.setFromMatrixPosition(mtx); m.setMatrixAt(k, zero.clone().setPosition(p)); m.instanceMatrix.needsUpdate = true; } });
           }
         }
-        out.push(o.soft ? { x: o.x, z: o.z, h: o.h, color, soft: o.soft, ...(o.plate && { plate: o.plate }) } : { x: o.x, z: o.z, h: o.h, color });
+        const solid = whole.children.some((m) => !m.userData.label); // Tafeln allein (Mast ohne feines Modell) hängen sonst in der Luft
+        out.push({ x: o.x, z: o.z, h: o.h, color, ...(o.soft && { soft: o.soft }), ...(o.plate && { plate: o.plate }), ...(solid && { whole }) });
         const [b0, b1] = o.br;
         if (o.bench) c.seats = c.seats.filter((a) => Math.hypot(a.x - o.x, a.z - o.z) > 1.1); // zerstörte Bank: keine Sitzplätze mehr
         for (const q of c.colliders) if (q.br && q.br[0] === b0 && q.br[1] === b1) q.r = -1e3; // erloschen (der Kollisionsraster überspringt negative Radien); alle Pfosten des Zaunfelds

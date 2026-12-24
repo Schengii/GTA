@@ -56,9 +56,17 @@ export const natureGeometry = (model: string, far: boolean) => carModel(far ? `$
 export type ParkModel = 'Spielturm' | 'Schaukel' | 'Wippe' | 'Sandkasten' | 'Tor' | 'Basketballkorb' | 'Brunnen' | 'Brunnen-gross' | 'Teich' | 'Seerose' | 'Schilf' | 'Ente' | 'Steg' | 'Spielsand' | 'Brunnenplatz' | 'Beet' | 'Rundbeet' | 'Pergola' | 'Mittelkreis';
 /** Raststätte (`scripts/blender/raststaette.py`, gesetzt in `restStop.ts`). */
 export type RestModel = 'Rasthaus' | 'Tankdach' | 'Zapfsaeule-Rast' | 'Motelbau' | 'Picknicktisch' | 'Hofleuchte' | 'Rasthofmast';
-export type StreetModel = 'Bank' | 'Muelleimer' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel;
+/** Wochenmarkt (`scripts/blender/markt.py`, gesetzt in `addMarket` in `civic.ts`). */
+export type MarketModel = 'Stand-Obst' | 'Stand-Gemuese' | 'Stand-Blumen' | 'Stand-Brot' | 'Stand-Dach' | 'Stand-Dach-Pult' | 'Marktportal' | 'Standuhr' | 'Marktkarre' | 'Steigen-1' | 'Steigen-2' | 'Fasstisch' | 'Imbisswagen';
+/** Gehwege und Fahrbahnrand (`scripts/blender/gehweg.py`, gesetzt in `walkways.ts`, `roadMarks.ts`). */
+export type WalkModel = 'Baumscheibe' | 'Baumgitter' | 'Kanaldeckel' | 'Strassenablauf' | 'Stadtplan' | 'Paketstation' | 'Altglas' | 'Ladesaeule' | 'Zeitungskasten' | 'E-Roller' | 'Schwengelpumpe' | 'Pollerkette' | 'Pflasterarbeiten' | 'Stadtrad' | 'Stadtrad-blau';
+/** Stadttechnik (`scripts/blender/stadttechnik.py`): Abfall, Schildermasten, Bremsschwelle. */
+export type TechModel = 'Muelleimer' | 'Muelleimer-alt' | 'Trennstation' | 'Muelltonnen' | 'Schildmast' | 'Strassenmast' | 'Strassenmast-alt' | 'Bremsschwelle';
+/** Weitere Teile aus derselben Datei, die eigene Meshes bekommen (`chunkManager.ts`, `cameraMesh.ts`, `tramTrack.ts`, `refuse.ts`). */
+export type FixtureModel = 'Laterne' | 'Laterne-zentrum' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf' | 'Ampelarm' | 'Kameramast' | 'Kamerawand' | 'Kamerakopf' | 'Fahrleitung' | 'Tonne-Rumpf' | 'Tonne-Deckel';
+export type StreetModel = MarketModel | WalkModel | TechModel | 'Bank' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel;
 const street = new Map<string, THREE.BufferGeometry>();
-export function streetGeometry(model: StreetModel | 'Laterne' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf') {
+export function streetGeometry(model: StreetModel | FixtureModel) {
   let g = street.get(model);
   if (!g) {
     g = mergeGeometries(carModel(model)!.parts.map((p) => {
@@ -138,6 +146,19 @@ export const signalHeadGeo = (() => {
     quad([[w, y - l, a], [w, y - l * 0.35, b], [w, y, b], [w, y, a]]); quad([[-w, y, a], [-w, y, b], [-w, y - l * 0.35, b], [-w, y - l, a]]);
   }
   for (let k = 0; k < 2; k++) { const y = 2.91 - k * 0.3, w = 0.13, a = -0.18, b = -0.32; quad([[b, y, -w], [b, y, w], [a, y + 0.02, w], [a, y + 0.02, -w]]); quad([[a, y + 0.02, -w], [a, y + 0.02, w], [b, y, w], [b, y, -w]]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  return g;
+})();
+/** Ausleger über der Fahrspur mit zweitem Signalkopf: Linsenmitte oben (Bauraum des Signalkopfs, y über dem Gehweg). */
+export const ARM_HEAD = { x: -4.2, y: 5.55 };
+/** Ausleger (Fernfassung): Mastaufsatz, Arm, Kopf. */
+export const signalArmGeo = (() => {
+  const pos: number[] = [], col: number[] = [], c = new THREE.Color(0x24282d);
+  for (const [w, h, d, x, y, z] of [[0.13, 2.1, 0.13, 0, 5.6, 0], [4.4, 0.1, 0.1, -2.2, 6.25, 0], [0.74, 1.62, 0.02, ARM_HEAD.x, ARM_HEAD.y - 0.4, -0.05], [0.37, 1.2, 0.26, ARM_HEAD.x, ARM_HEAD.y - 0.4, 0.08]] as const) {
+    const p = new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed().getAttribute('position');
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(c.r, c.g, c.b); }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   return g;

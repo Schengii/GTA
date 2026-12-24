@@ -3,6 +3,7 @@ import { KIND, Mesher, type Frame, type ProfilePoint } from '../render/mesher';
 import { grid, signalState } from '../traffic/signals';
 import type { Collider } from '../world/city';
 import { CELL } from '../world/dims';
+import { streetGeometry } from '../world/propShapes';
 import { railMaterial } from '../world/railScene';
 import {
   TRACK_HALF, TRAM_CORNER_MASTS, TRAM_LENGTH, TRAM_MASTS, TRAM_MAST_SIDE, TRAM_R, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, tramBeside, tramPoint, type TramSeg,
@@ -13,7 +14,7 @@ import {
  * Kettenfahrleitung mit Masten und Auslegern, hängende Fahrsignale. Je Block ein Netz, das beim Näherkommen gebaut wird.
  */
 export const WIRE_Y = 5.6, TRACK_REACH = 330;
-const TRACK_SHADOW = 100, GAUGE = 0.72, SIGNAL_REACH = 170;
+const MAST_REACH = 70, TRACK_SHADOW = 100, GAUGE = 0.72, SIGNAL_REACH = 170;
 /** Halbe Länge des Kreuzungsbereichs ohne Rasen; Anhebung des Gleises auf dem eigenen Gleiskörper. */
 const CROSS = 10.2, BED_Y = 0.035, STOP_HALF = 15;
 const RAIL = 0xc4c8cc, JOINT = 0x383b40, GROOVE = 0x101113, CONC = 0xa8a59c, KERB = 0xc6c2b8, GRASS = 0x62734a, PAVE = 0x98928a;
@@ -161,6 +162,9 @@ export class TramTrack {
   private pieces = trackPieces();
   private lamps: { mesh: THREE.Mesh; axis: 'x' | 'z'; x: number; z: number }[] = [];
   private bars: Record<string, THREE.BufferGeometry> = {};
+  /** Zurüstung der Masten aus Blender (Gussfuß, Isolatoren, Nachspannung), nur nahe am Spieler. */
+  private masts: THREE.InstancedMesh | null = null;
+  private mastKey = '';
   /** Umgefahrene Signalmasten (Index in TRAM_SIGNALS). */
   private felled = new Set<number>();
 
@@ -191,7 +195,23 @@ export class TramTrack {
     }
   }
 
+  /** Masten im Umkreis `MAST_REACH` mit dem feinen Modell ausstatten; neu gesetzt wird nur, wenn sich die Auswahl ändert. */
+  private dressMasts(px: number, pz: number) {
+    const near = TRAM_MASTS.map((s, i) => ({ i, p: tramBeside(s, TRAM_MAST_SIDE) })).filter(({ p }) => Math.hypot(p.x - px, p.z - pz) < MAST_REACH), key = near.map((n) => n.i).join();
+    if (key === this.mastKey) return;
+    this.mastKey = key;
+    if (!this.masts) {
+      const m = this.masts = new THREE.InstancedMesh(streetGeometry('Fahrleitung'), new THREE.MeshLambertMaterial({ vertexColors: true }), TRAM_MASTS.length);
+      m.name = 'tram-masts'; m.frustumCulled = false; m.receiveShadow = true;
+      this.group.add(m);
+    }
+    const mx = new THREE.Matrix4();
+    near.forEach(({ i, p }, k) => { const g = tramPoint(TRAM_MASTS[i]); this.masts!.setMatrixAt(k, mx.makeRotationY(Math.atan2(p.z - g.z, g.x - p.x) + Math.PI).setPosition(p.x, 0, p.z)); }); // Bauraum: Gleis nach -x
+    this.masts.count = near.length; this.masts.visible = near.length > 0; this.masts.instanceMatrix.needsUpdate = true;
+  }
+
   update(px: number, pz: number, time: number) {
+    this.dressMasts(px, pz);
     let next: Piece | null = null, best = Infinity;
     for (const p of this.pieces) {
       const d = Math.max(0, Math.hypot(p.x - px, p.z - pz) - CELL / 2);

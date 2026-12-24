@@ -106,12 +106,12 @@ describe('Straßenmöbel und Haltestellen', () => {
     expect(n).toBeGreaterThan(5);
   });
 
-  it('Möbel bleiben im Chunk und haben positive Maße', () => {
+  it('Möbel bleiben im Chunk (Baumscheiben unter Alleebäumen reichen auf den Gehweg des Nachbarn) und haben positive Maße', () => {
     for (const c of chunks) {
       const x0 = c.cx * CELL * 4, z0 = c.cz * CELL * 4, size = CELL * 4;
       for (const p of c.props) {
-        expect(p.x).toBeGreaterThan(x0 - 1); expect(p.x).toBeLessThan(x0 + size + 1);
-        expect(p.z).toBeGreaterThan(z0 - 1); expect(p.z).toBeLessThan(z0 + size + 1);
+        expect(p.x).toBeGreaterThan(x0 - 1); expect(p.x).toBeLessThan(x0 + size + 1.4);
+        expect(p.z).toBeGreaterThan(z0 - 1); expect(p.z).toBeLessThan(z0 + size + 1.4);
         expect(Math.min(p.w, p.h, p.d)).toBeGreaterThan(0);
       }
     }

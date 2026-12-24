@@ -55,7 +55,7 @@ test('Marktstand: Menü heilt, Überfall bringt Beute', async ({ page }) => {
     let st: any = null;
     for (let x = -700; x <= 700 && !st; x += 140) for (let z = -700; z <= 700 && !st; z += 140) { g.tp(x, z, 0); step(2); const a = g.city.stallsNear(x, z, 160); if (a.length) st = a[0]; }
     if (!st) return { found: false };
-    const spot = { x: st.x, z: st.z - 2.0 };
+    const spot = { x: st.x, z: st.z - st.back * 2.0 };
     g.tp(spot.x, spot.z, 0); step(10);
     g.stats.health = 100;
     kd('KeyE', true); g.step(0.05); kd('KeyE', false); step(2);
@@ -189,7 +189,7 @@ test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweit
     let st: any = null;
     for (let x = -700; x <= 700 && !st; x += 140) for (let z = -700; z <= 700 && !st; z += 140) { g.tp(x, z, 0); step(2); const a = g.city.stallsNear(x, z, 160); if (a.length) st = a[0]; }
     if (!st) return { found: false };
-    g.tp(st.x, st.z - 2.0, 0); step(120); // Passanten nachrücken lassen
+    g.tp(st.x, st.z - st.back * 2.0, 0); step(120); // Passanten nachrücken lassen
     g.police.clear(); g.wanted.clear();
     const ped = g.pedestrians.peds.find((p: any) => p.state === 'walk' && !p.bridge);
     ped.x = st.x + 17; ped.z = st.z - 2;
@@ -200,7 +200,7 @@ test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweit
     g.pedestrians.onReport.push(() => reports.push(g.wanted.heat));
     // Verkehr am Stand anhalten (Zeuge steht 16 bis 40 m entfernt): ein vorbeirasendes Auto erschreckt den Zeugen (Anruf bricht ab) oder fährt ihn um
     const calm = () => { for (const v of g.vehicles) if (Math.hypot(v.x - st.x, v.z - st.z) < 60) { v.vx = 0; v.vz = 0; } };
-    for (let i = 0; i < 140; i++) { calm(); g.player.position.set(st.x, g.player.position.y, st.z - 2.0); g.step(0.05); }
+    for (let i = 0; i < 140; i++) { calm(); g.player.position.set(st.x, g.player.position.y, st.z - st.back * 2.0); g.step(0.05); }
     return { found: true, callers, reports: reports.length };
   });
   expect(r.found).toBe(true);

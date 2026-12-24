@@ -16,6 +16,8 @@ from autos import TAU, export, make, scene  # noqa: E402
 import fassaden as F  # noqa: E402
 from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit  # noqa: E402
 import bruecken  # noqa: E402
+from gehweg import show_scooter  # noqa: E402
+import gefaengnis  # noqa: E402
 import verkehrsbau  # noqa: E402
 
 T = 'stoff'
@@ -2087,7 +2089,7 @@ def ladenhof(art, eng=False):
             x, y, z = kette[k]
             for e in (-1, 1):
                 frei.on((0xc9302c, 0xf2c200, 0x2f80c8, 0xf4f4f0)[k % 4]).face([(x - 0.11, y, z + 0.004 * e), (x + 0.11, y, z + 0.004 * e), (x, y - 0.27, z + 0.012 * e)], (0, 0, e))
-        _wagen(frei, -3.3, 1.7)
+        _roller(frei, -3.3, 1.7)
         x, z = 4.3, 1.8  # Fahnenmast
         frei.dreh(ZINC, x, z, [(0.13, 0), (0.13, 0.05), (0.055, 0.08), (0.035, 5.0), (0.06, 5.03), (0.05, 5.1), (0.01, 5.14)], 9, False)
         for e in (-1, 1):
@@ -2101,38 +2103,12 @@ def ladenhof(art, eng=False):
     return b.t.skins
 
 
-def _wagen(b, x, z):
-    """Kleiner Roadster auf dem Drehpodest (Schaustück, 2,1 m lang), Preisschild an der Scheibe."""
-    on = b.on
-    b.quader(0x2c3036, x - 1.25, x + 1.25, 0, 0.16, z - 0.75, z + 0.75)
-    b.rund(0x1f2226, 2.4, 1.4, [(0, 0.2), (0.05, 0.16)], x, z)
-    on(0x3a3f46).face([(x - 1.2, 0.2, z - 0.7), (x + 1.2, 0.2, z - 0.7), (x + 1.2, 0.2, z + 0.7), (x - 1.2, 0.2, z + 0.7)], (0, 1, 0))
-    b.rund('licht', 2.5, 1.5, [(0.004, 0.08), (0.004, 0.05)], x, z)
-    # Rumpf: Querschnitte entlang x (Lage, Unterkante, Gürtellinie, Oberkante, halbe Breite)
-    lot = [(-1.03, 0.4, 0.5, 0.52, 0.3), (-0.98, 0.32, 0.54, 0.58, 0.4), (-0.6, 0.29, 0.6, 0.65, 0.45), (-0.2, 0.29, 0.62, 0.68, 0.46), (0.35, 0.29, 0.62, 0.68, 0.46), (0.8, 0.29, 0.63, 0.69, 0.45), (0.98, 0.32, 0.6, 0.65, 0.4), (1.03, 0.4, 0.55, 0.58, 0.32)]
-    rows = [[(x + p, u, z - w * 0.94), (x + p, (u + g) / 2, z - w), (x + p, g, z - w * 0.97), (x + p, o, z - w * 0.7), (x + p, o + 0.015, z), (x + p, o, z + w * 0.7), (x + p, g, z + w * 0.97), (x + p, (u + g) / 2, z + w), (x + p, u, z + w * 0.94)] for p, u, g, o, w in lot]
-    on(0xc9302c).grid(rows, lambda p: ((p[0] - x) * 0.05, p[1] - 0.47, (p[2] - z) * 1.5))
-    for r, e in ((rows[0], -1), (rows[-1], 1)):
-        on(0xc9302c).face(r, (e, 0, 0))
-    dach = [[(x + p, 0.67, z - w), (x + p + q, 0.67 + h, z - w * 0.8), (x + p + q, 0.67 + h, z + w * 0.8), (x + p, 0.67, z + w)] for p, q, h, w in ((-0.42, 0.22, 0.24, 0.36), (0.55, -0.22, 0.24, 0.36))]
-    on(G).grid(dach, lambda p: (0, 1, p[2] - z))
-    for r, e in ((dach[0], -1), (dach[1], 1)):
-        on(G).face(r, (e, 0.8, 0))
-    on(0xb52824).face([(x - 0.2, 0.917, z - 0.28), (x + 0.33, 0.917, z - 0.28), (x + 0.33, 0.917, z + 0.28), (x - 0.2, 0.917, z + 0.28)], (0, 1, 0))
-    for s in (-1, 1):
-        for p in (-0.65, 0.65):  # Räder mit Felge
-            c = (x + p, 0.39)
-            pts = [(c[0] + 0.19 * math.cos(k / 14 * TAU), c[1] + 0.19 * math.sin(k / 14 * TAU)) for k in range(15)]
-            on(0x141416).face([(a, y, z + s * 0.475) for a, y in pts[:-1]], (0, 0, s))
-            on(0x141416).grid([[(a, y, z + s * o) for a, y in pts] for o in (0.36, 0.475)], lambda q: (q[0] - c[0], q[1] - c[1], 0))
-            on(0xc8ccd0).face([(c[0] + 0.12 * math.cos(k / 10 * TAU), c[1] + 0.12 * math.sin(k / 10 * TAU), z + s * 0.48) for k in range(10)], (0, 0, s))
-            on(DARK).face([(c[0] + 0.04 * math.cos(k / 8 * TAU), c[1] + 0.04 * math.sin(k / 8 * TAU), z + s * 0.485) for k in range(8)], (0, 0, s))
-        for p, c in ((-1.0, 0xf4f0e0), (1.0, 0x7a1512)):
-            on(c).ellipsoid((x + p, 0.53, z + s * 0.29), (0.045, 0.045, 0.08), 7, 5)
-        b.quader(0x1a1c1e, x - 0.3, x - 0.2, 0.7, 0.77, z + s * 0.44 - 0.04, z + s * 0.44 + 0.04)
-    for zz, e in ((z + 0.5, 1),):
-        on(0xf4f0e0).face([(x - 0.32, 0.22, zz + 0.12), (x + 0.32, 0.22, zz + 0.12), (x + 0.32, 0.42, zz + 0.05), (x - 0.32, 0.42, zz + 0.05)], (0, 0.3, e))
-        on(0xc9302c).face([(x - 0.22, 0.28, zz + 0.106), (x + 0.22, 0.28, zz + 0.106), (x + 0.22, 0.36, zz + 0.078), (x - 0.22, 0.36, zz + 0.078)], (0, 0.3, e))
+def _roller(b, x, z):
+    """Motorroller auf dem Podest (`show_scooter` in gehweg.py) in unveränderten Farben."""
+    for mat, skin in show_scooter(lambda c, k=1.0: c).items():
+        out = b.on(mat)
+        ids = [out.v((px + x, py, pz + z)) for px, py, pz in skin.verts]
+        out.faces += [[ids[k] for k in f] for f in skin.faces]
 
 
 MODELS = {
@@ -2148,6 +2124,7 @@ MODELS = {
     **{f'Ladenhof-{a}-eng': (lambda a=a: ladenhof(a, True)) for a in ('food', 'gun', 'garage', 'dealer')},
     **verkehrsbau.MODELS,
     **bruecken.MODELS,
+    **gefaengnis.AUSSEN,
 }
 
 

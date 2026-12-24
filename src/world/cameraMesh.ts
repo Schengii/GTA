@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { merge, rod, vbox, vcyl } from '../render/vcGeo';
-import { BROKEN_TILT, HEAD_OFFSET, PIVOT_POLE, PIVOT_WALL, camPivot, type SecCam } from './cameras';
+import { BROKEN_TILT, camPivot, type SecCam } from './cameras';
+import { streetGeometry } from './propShapes';
 
 /** Höchstzahl gleichzeitig gezeigter Kameras (um den Spieler). */
 export const CAM_MESH_MAX = 64;
@@ -8,31 +8,15 @@ export const CAM_MESH_MAX = 64;
 export interface CameraMeshes { poles: THREE.InstancedMesh; walls: THREE.InstancedMesh; heads: THREE.InstancedMesh }
 
 /**
- * Überwachungskameras als drei InstancedMeshes mit Vertexfarben (drei Zeichenaufrufe): Mast mit Ausleger (Kreuzung),
+ * Überwachungskameras aus Blender (`scripts/blender/stadttechnik.py`) als drei InstancedMeshes mit Vertexfarben (drei Zeichenaufrufe): Mast mit Ausleger (Kreuzung),
  * Wandhalter (Laden) und das Gehäuse, das am Drehpunkt sitzt und nach dem Zerschießen herunterklappt.
  * Bauraum: Blick nach +z; Mast mit Fuß bei y = 0, Wandhalter mit Kamerahöhe im Ursprung, Gehäuse mit dem Drehpunkt im Ursprung.
  */
 export function buildCameraMeshes(): CameraMeshes {
-  const grey = 0x5b6168, dark = 0x22262b, lens = 0x0b0d10, h = HEAD_OFFSET;
-  const poleGeo = merge([
-    vcyl(0.07, 0.09, 5.1, 0, 2.55, 0, grey),
-    vbox(0.32, 0.5, 0.18, 0, 1.0, 0, dark), // Schaltkasten am Mast
-    rod(0, 5.0, 0, 0, PIVOT_POLE.y, PIVOT_POLE.z, 0.035, grey),
-  ]);
-  const wallGeo = merge([
-    vbox(0.16, 0.16, 0.06, 0, 0, -0.38, dark), // Wandplatte (liegt an der Fassade)
-    rod(0, 0, -0.36, 0, PIVOT_WALL.y, PIVOT_WALL.z, 0.03, grey),
-  ]);
-  const headGeo = merge([
-    vbox(0.26, 0.24, 0.5, 0, 0, h, 0xd8dade), // Gehäuse
-    vbox(0.32, 0.04, 0.56, 0, 0.14, h + 0.03, grey), // Sonnendach
-    vcyl(0.075, 0.075, 0.04, 0, 0, 0, lens, 10).rotateX(Math.PI / 2).translate(0, 0, h + 0.27), // Linse
-    vbox(0.05, 0.05, 0.02, 0.08, 0.07, h + 0.26, 0xd0221a), // rote Leuchte
-  ]);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const poles = new THREE.InstancedMesh(poleGeo, mat, CAM_MESH_MAX);
-  const walls = new THREE.InstancedMesh(wallGeo, mat, CAM_MESH_MAX);
-  const heads = new THREE.InstancedMesh(headGeo, mat, CAM_MESH_MAX * 2);
+  const poles = new THREE.InstancedMesh(streetGeometry('Kameramast'), mat, CAM_MESH_MAX);
+  const walls = new THREE.InstancedMesh(streetGeometry('Kamerawand'), mat, CAM_MESH_MAX);
+  const heads = new THREE.InstancedMesh(streetGeometry('Kamerakopf'), mat, CAM_MESH_MAX * 2);
   for (const m of [poles, walls, heads]) { m.count = 0; m.frustumCulled = false; m.castShadow = false; }
   poles.name = 'secCamPoles'; walls.name = 'secCamWalls'; heads.name = 'secCamHeads';
   return { poles, walls, heads };
@@ -54,4 +38,30 @@ export function updateCameraMeshes(m: CameraMeshes, cams: readonly SecCam[], gro
   }
   m.poles.count = np; m.walls.count = nw; m.heads.count = nh;
   for (const k of [m.poles, m.walls, m.heads]) k.instanceMatrix.needsUpdate = true;
+}
+
+/** Schwenk (rad) um die Blickrichtung und seine Dauer (s) hin und zurück; Drehtempo beim Verfolgen (rad/s). */
+export const PAN = 0.55, PAN_TIME = 16, TRACK_SPEED = 1.6;
+const turned = new Map<string, number>();
+const norm = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * Köpfe bewegen: im Ruhezustand langsamer Schwenk mit kurzer Rast an den Enden, bei Fahndung folgen sie dem Gesuchten (`target`), solange
+ * er in Reichweite und im Blickfeld ist. Rein zur Ansicht, was eine Kamera sieht, regelt weiter `camSees`.
+ */
+export function swivelCameras(m: CameraMeshes, cams: readonly SecCam[], ground: (x: number, z: number) => number, t: number, dt: number, target: { x: number; z: number } | null, broken?: { has(id: string): boolean }) {
+  if (turned.size > 400) turned.clear();
+  for (let i = 0; i < Math.min(cams.length, m.heads.count); i++) {
+    const c = cams[i], p = camPivot(c, ground(c.x, c.z)), off = broken?.has(c.id), seed = (c.x * 0.37 + c.z * 0.73) % PAN_TIME;
+    let want = Math.max(-1, Math.min(1, 1.35 * Math.sin(((t + seed) / PAN_TIME) * Math.PI * 2))) * PAN, tilt = 0.1, fast = false;
+    if (target && !off) {
+      const dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz), a = norm(Math.atan2(dx, dz) - c.yaw);
+      if (d < c.range && Math.abs(a) < c.fov / 2) { want = a; tilt = Math.min(0.9, Math.atan2(p.y - ground(target.x, target.z) - 1.2, Math.max(1, d))); fast = true; }
+    }
+    const now = turned.get(c.id) ?? want, step = (fast ? TRACK_SPEED : 0.4) * dt, next = off ? now : now + Math.max(-step, Math.min(step, want - now));
+    turned.set(c.id, next);
+    e.set(off ? BROKEN_TILT : tilt, c.yaw + next, 0); q.setFromEuler(e);
+    m.heads.setMatrixAt(i, mx.compose(pos.set(p.x, p.y, p.z), q, one));
+  }
+  m.heads.instanceMatrix.needsUpdate = true;
 }

@@ -9,10 +9,10 @@ type Data = Pick<ChunkData, 'props' | 'colliders' | 'furniture'>;
 export type PartBox = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => void;
 
 /** Setzt die Teile, die `parts` anlegt (Lage relativ zu x, z), und hängt das Modell daran. */
-export function withModel(data: Data, model: StreetModel, x: number, y: number, z: number, ry: number, parts: (box: PartBox) => void, s?: number) {
+export function withModel(data: Data, model: StreetModel, x: number, y: number, z: number, ry: number, parts: (box: PartBox) => void, s?: number, color?: number) {
   const from = data.props.length;
   parts((px, py, pz, w, h, d, color, shape) => data.props.push({ x: x + px, y: y + py, z: z + pz, w, h, d, color, shape }));
-  (data.furniture ??= []).push({ model, x, y, z, ry, s, br: [from, data.props.length] });
+  (data.furniture ??= []).push({ model, x, y, z, ry, s, ...(color !== undefined && { color }), br: [from, data.props.length] });
 }
 
 /** Turm mit Zeltdach, Rutsche nach +x, Leiter an -x. */

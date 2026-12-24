@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { nightUniform } from './daynight';
-import { SIGNS, SIGN_FONT, drawGuide, plate } from './trafficSigns';
+import { SIGNS, SIGN_FONT, bicycle, drawGuide, plate } from './trafficSigns';
 import { posterLook } from './posterLook';
 import { cellOf, newPool, type CellPool } from './atlasCells';
 
@@ -14,7 +14,7 @@ export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
  * Text 'l', 'r', 's' = links, rechts, geradeaus bei `detour` (Umleitung), `turn` (vorgeschriebene Fahrtrichtung, auch kombiniert), `oneway` und `bake`;
  * `guide`: Wegweiserzeile „Richtung:Ziel“; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.
  */
-export type LabelStyle = 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | ShopStyle;
+export type LabelStyle = 'nostop' | 'noparking' | 'children' | 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
 type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
@@ -28,7 +28,7 @@ const ATLAS: Record<AtlasName, Atlas> = {
 
 const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' ? 'guide' : 'sq');
 /** Schilder mit grauer Rückseite (einseitig bedruckt); die übrigen liest man von beiden Seiten. */
-const ONE_SIDED = new Set<LabelStyle>(['speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide']);
+const ONE_SIDED = new Set<LabelStyle>(['nostop', 'noparking', 'children', 'speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide']);
 /** Leuchtet nachts (Plakate, Geschäftsschilder). */
 const glows = (s: LabelStyle) => s === 'poster' || s.startsWith('shop');
 
@@ -51,6 +51,13 @@ function drawSquare(c: Ctx, style: LabelStyle, text: string, x: number, y: numbe
   const cx = x + 64, cy = y + 64;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   if (SIGNS[style]) SIGNS[style](c, text);
+  else if (style === 'ground' && text.startsWith('mark:')) { // Fahrbahnmarkierung: Fahrrad, Tempo 30, Schriftzug (SCHULE)
+    const t = text.slice(5);
+    c.fillStyle = c.strokeStyle = '#e6e4dc';
+    if (t === 'bike') bicycle(c, cx, cy + 8, 1.25, 6);
+    else if (t === '30') { c.lineWidth = 9; c.beginPath(); c.arc(cx, cy, 56, 0, Math.PI * 2); c.stroke(); c.font = `700 70px ${SIGN_FONT}`; c.fillText(t, cx, cy + 5); }
+    else { c.save(); c.translate(cx, cy); c.scale(1, 2.6); c.font = `700 40px ${SIGN_FONT}`; c.fillText(t, 0, 2, 124); c.restore(); }
+  }
   else if (style === 'ground' && text.startsWith('arrow:')) { // Richtungspfeil auf der Fahrspur (l/s/r, world/roadMarks.ts); Zelle wird auf 1,5 × 5 m gestreckt
     const t = text.slice(6);
     c.fillStyle = c.strokeStyle = '#e6e4dc'; c.lineWidth = 20;
@@ -173,7 +180,7 @@ function materialFor(an: AtlasName, glow: boolean) {
     // Rückseite: Schrift innerhalb des Atlasfelds zurückspiegeln, sonst liest man sie von hinten spiegelverkehrt
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec4 vRect;\nvarying vec2 vSign;\nvec2 labelUv(vec2 u) { return gl_FrontFacing || vSign.x > 0.5 ? u : vec2(2.0 * vRect.x + vRect.z - u.x, u.y); }')
-      .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 signTex = texture2D(map, labelUv(vMapUv));\nif (vSign.x > 0.5 && !gl_FrontFacing) signTex.rgb = vec3(0.3, 0.32, 0.34);\ndiffuseColor *= signTex;\n#endif')
+      .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 signTex = texture2D(map, labelUv(vMapUv));\nif (vSign.x > 0.5 && !gl_FrontFacing) {\nvec2 sq = (vMapUv - vRect.xy) / vRect.zw;\nfloat rail = max(1.0 - smoothstep(0.022, 0.03, abs(sq.y - 0.3)), 1.0 - smoothstep(0.022, 0.03, abs(sq.y - 0.7)));\nsignTex.rgb = mix(vec3(0.3, 0.32, 0.34), vec3(0.42, 0.44, 0.46), rail) * (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.02, abs(abs(sq.y - 0.5) - 0.236)))) * (0.92 + 0.1 * sq.y);\n}\ndiffuseColor *= signTex;\n#endif')
       .replace('#include <emissivemap_fragment>', '#ifdef USE_EMISSIVEMAP\ntotalEmissiveRadiance *= texture2D(emissiveMap, labelUv(vEmissiveMapUv)).rgb;\n#endif');
     if (!glow) { // Reflexfolie: Schilder bleiben nachts lesbar (Bodenschrift und Rückseiten nicht), auf Abstand schwächer
       shader.uniforms.uNight = nightUniform;

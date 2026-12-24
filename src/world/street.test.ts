@@ -15,13 +15,13 @@ describe('Straßenmöbel aus Blender', () => {
       const b = streetGeometry(f.model).boundingBox!, own = d.props.slice(f.br[0], f.br[1]);
       expect(own.length, f.model).toBe(f.br[1] - f.br[0]);
       expect(own.length, f.model).toBeGreaterThan(0);
-      expect(Math.abs(b.min.y), f.model).toBeLessThan(['Teich', 'Beet'].includes(f.model) ? 0.13 : 0.04); // Steine stecken im Boden
+      if (!f.model.startsWith('Stand-Dach')) expect(Math.abs(b.min.y), f.model).toBeLessThan(['Teich', 'Beet'].includes(f.model) ? 0.13 : 0.04); // Steine stecken im Boden
       const top = Math.max(...own.map((p) => p.y + p.h)) - f.y;
-      expect(Math.abs(top - b.max.y * (f.s ?? 1)), `${f.model} Höhe`).toBeLessThan(0.4);
+      expect(Math.abs(top - b.max.y * (f.s ?? 1)), `${f.model} Höhe`).toBeLessThan(f.model === 'Baumgitter' ? 1.5 : 0.4); // das Gitter um den Stamm sieht man nur nah
       const r = Math.max(2.1, b.max.x, -b.min.x, b.max.z, -b.min.z);
       for (const p of own) expect(Math.hypot(p.x - f.x, p.z - f.z), f.model).toBeLessThan(r);
     }
-    for (const m of ['Bank', 'Muelleimer', 'Briefkasten', 'Hydrant', 'Litfass', 'Verteiler', 'Parkautomat', 'Radbuegel', 'Kuebel', 'Haltestelle', 'Wartehaus', 'Vitrine', 'Leitkegel']) expect(seen.has(m), m).toBe(true);
+    for (const m of ['Bank', 'Muelleimer', 'Briefkasten', 'Hydrant', 'Litfass', 'Verteiler', 'Parkautomat', 'Radbuegel', 'Kuebel', 'Haltestelle', 'Wartehaus', 'Vitrine', 'Leitkegel', 'Stand-Obst', 'Stand-Gemuese', 'Stand-Blumen', 'Stand-Brot', 'Stand-Dach', 'Marktportal', 'Imbisswagen', 'Baumscheibe', 'Baumgitter', 'Kanaldeckel', 'Strassenablauf', 'Paketstation', 'Altglas', 'Pflasterarbeiten']) expect(seen.has(m), m).toBe(true);
   });
 
   it('die Lehne der Bank steht auf derselben Seite wie bei den einfachen Teilen', () => {

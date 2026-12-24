@@ -20,6 +20,19 @@ export const FURNITURE = { curb: 0.4, mid: 0.9, back: 1.15, clear: 0.9, shop: 3.
 /** Farben der Plakate auf Litfaßsäulen (dunkel gewählt, Props werden aufgehellt). */
 const POSTERS = [0xb5302a, 0x2f6fb5, 0xd9a21f, 0x3f8f4a, 0x8a3fb5, 0xd9661e];
 
+/** Prüfung, ob der Kreis (x, z, r) auf dem Gehweg frei ist (auch für `walkways.ts`). */
+export const clearSpot = (data: ChunkData) => (x: number, z: number, r: number) => {
+  if (overpassHeight(x, z) > 0 || footbridgeHeight(x, z) > 0 || inCityRiver(x, z)) return false;
+  for (const c of data.colliders) if (c.r > 0 && !c.bench && Math.hypot(c.x - x, c.z - z) < c.r + r + FURNITURE.clear * 0.5) return false; // Bänke zählen nicht: die Anordnung bleibt wie vor ihrer Hitbox
+  for (const t of data.trees) if (Math.hypot(t.x - x, t.z - z) < r + 1.0) return false;
+  for (const l of data.lamps) if (Math.hypot(l.x - x, l.z - z) < r + 1.0) return false;
+  for (const s of data.signals) if (Math.hypot(s.x - x, s.z - z) < r + 1.0) return false;
+  for (const s of data.shops) if (Math.hypot(s.x - x, s.z - z) < r + FURNITURE.shop) return false;
+  for (const p of data.parking) if (Math.hypot(p.x - x, p.z - z) < r + FURNITURE.park) return false;
+  for (const b of data.buildings) if (Math.abs(b.x - x) < b.w / 2 + r + FURNITURE.building && Math.abs(b.z - z) < b.d / 2 + r + FURNITURE.building) return false;
+  return true;
+};
+
 export function furnishStreets(data: ChunkData, cx: number, cz: number) {
   const fr = makeRng(hashCoords(cx - 2297, cz + 6151));
   const SIDES = [
@@ -28,18 +41,7 @@ export function furnishStreets(data: ChunkData, cx: number, cz: number) {
     { alongX: true, inward: -1, edgeAt: BLOCK },
     { alongX: true, inward: 1, edgeAt: 0 },
   ];
-  /** Ist der Kreis (x, z, r) frei? */
-  const free = (x: number, z: number, r: number) => {
-    if (overpassHeight(x, z) > 0 || footbridgeHeight(x, z) > 0 || inCityRiver(x, z)) return false;
-    for (const c of data.colliders) if (c.r > 0 && !c.bench && Math.hypot(c.x - x, c.z - z) < c.r + r + FURNITURE.clear * 0.5) return false; // Bänke zählen nicht: die Anordnung bleibt wie vor ihrer Hitbox
-    for (const t of data.trees) if (Math.hypot(t.x - x, t.z - z) < r + 1.0) return false;
-    for (const l of data.lamps) if (Math.hypot(l.x - x, l.z - z) < r + 1.0) return false;
-    for (const s of data.signals) if (Math.hypot(s.x - x, s.z - z) < r + 1.0) return false;
-    for (const s of data.shops) if (Math.hypot(s.x - x, s.z - z) < r + FURNITURE.shop) return false;
-    for (const p of data.parking) if (Math.hypot(p.x - x, p.z - z) < r + FURNITURE.park) return false;
-    for (const b of data.buildings) if (Math.abs(b.x - x) < b.w / 2 + r + FURNITURE.building && Math.abs(b.z - z) < b.d / 2 + r + FURNITURE.building) return false;
-    return true;
-  };
+  const free = clearSpot(data);
   for (let a = 0; a < CHUNK_CELLS; a++) {
     for (let b = 0; b < CHUNK_CELLS; b++) {
       const bx = (cx * CHUNK_CELLS + a) * CELL, bz = (cz * CHUNK_CELLS + b) * CELL;

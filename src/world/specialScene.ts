@@ -57,6 +57,35 @@ export class SpecialScene {
     this.mesh.visible = this.ids.size > 0;
   }
 
+  /** Gerade herausgenommene Torblätter: Geometrie, Eckennummern ab ihrem Anfang, alte Punkte. */
+  private gates = new Map<string, { geo: number; at: number[]; pos: number[] }>();
+  /**
+   * Torblatt der Wache, deren Tor bei (x, z) in der Fassade liegt, ausblenden (`on`) oder zurückgeben (`traffic/stationGate.ts`): Die Dreiecke
+   * im Rahmen fallen auf einen Punkt zusammen. False, wenn dort kein feines Modell mit Tor steht.
+   */
+  openGate(x: number, z: number, on: boolean): boolean {
+    const key = `${Math.round(x)},${Math.round(z)}`, pos = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, have = this.gates.get(key);
+    const write = (geo: number, at: number[], put: (k: number, i: number) => void) => {
+      const from = this.mesh.getGeometryRangeAt(geo)!.vertexStart;
+      at.forEach((v, k) => put(k, from + v));
+      pos.addUpdateRange((from + at[0]) * 3, (at[at.length - 1] - at[0] + 1) * 3); pos.needsUpdate = true;
+    };
+    if (!on) { if (have) { write(have.geo, have.at, (k, i) => pos.setXYZ(i, have.pos[k * 3], have.pos[k * 3 + 1], have.pos[k * 3 + 2])); this.gates.delete(key); } return !!have; }
+    if (have) return true;
+    for (const s of this.ids.keys()) {
+      if (s.model !== 'Feuerwache' && s.model !== 'Rettungswache' || Math.hypot(s.x - x, s.z - z) > 14) continue;
+      const c = Math.cos(s.ry), n = Math.sin(s.ry), gx = (x - s.x) * c - (z - s.z) * n, front = (x - s.x) * n + (z - s.z) * c; // Tor in Koordinaten des Modells
+      const geo = this.geometry(s.model, !!s.mirror), r = this.mesh.getGeometryRangeAt(geo)!, at: number[] = [], old: number[] = [];
+      const inside = (i: number) => Math.abs(pos.getX(i) - gx) < 2.52 && pos.getY(i) < 3.75 && pos.getZ(i) < front - 0.12 && pos.getZ(i) > front - 0.7;
+      for (let v = 0; v < r.vertexCount; v += 3) if (inside(r.vertexStart + v) && inside(r.vertexStart + v + 1) && inside(r.vertexStart + v + 2)) for (const q of [v, v + 1, v + 2]) { at.push(q); const i = r.vertexStart + q; old.push(pos.getX(i), pos.getY(i), pos.getZ(i)); }
+      if (!at.length) return false;
+      write(geo, at, (_k, i) => pos.setXYZ(i, gx, 0, front - 1));
+      this.gates.set(key, { geo, at, pos: old });
+      return true;
+    }
+    return false;
+  }
+
   private add(s: Special) {
     if (this.ids.size >= this.count) this.mesh.setInstanceCount(this.count *= 2);
     const id = this.mesh.addInstance(this.geometry(s.model, !!s.mirror));

@@ -172,7 +172,8 @@ export function createVanHeistRunner(env: VanHeistEnv) {
 
 // ---------------------------------------------------------------- Marktstand
 
-export interface StallInfo { x: number; z: number }
+/** `back` = Seite des Händlers (+1: +z, ohne Angabe +1); die Kundschaft steht gegenüber. */
+export interface StallInfo { x: number; z: number; back?: 1 | -1 }
 
 export interface StallEnv {
   scene: THREE.Scene;
@@ -200,7 +201,7 @@ export function createStallRunner(env: StallEnv) {
   let lastShot = { t: -99, x: 0, z: 0 };
   const vendors = new Map<string, Human>();
   /** Kunden an etwa jedem zweiten Stand; beim Überfall laufen sie davon, sonst stehen sie am Tresen. */
-  const customers = new Map<string, { h: Human; away: number }>();
+  const customers = new Map<string, { h: Human; away: number; dir: 1 | -1 }>();
 
   const holdup = createShopHoldup({
     clerk: () => rob?.vendor,
@@ -226,9 +227,10 @@ export function createStallRunner(env: StallEnv) {
       const key = stallKey(s);
       if (Math.hypot(s.x - px, s.z - pz) > 60 || near.size >= 8) continue;
       near.add(key);
+      const vz = s.z + (s.back ?? 1) * 1.5;
       let h = vendors.get(key);
-      if (!h) { h = createHuman(randomLook()); h.group.position.set(s.x, groundHeight(s.x, s.z + 1.5), s.z + 1.5); env.scene.add(h.group); vendors.set(key, h); }
-      h.group.rotation.y = Math.atan2(px - s.x, pz - (s.z + 1.5)); // wendet sich dem Spieler zu
+      if (!h) { h = createHuman(randomLook()); h.group.position.set(s.x, groundHeight(s.x, vz), vz); env.scene.add(h.group); vendors.set(key, h); }
+      h.group.rotation.y = Math.atan2(px - s.x, pz - vz); // wendet sich dem Spieler zu
       if (rob?.vendor !== h) { // Schüsse in der Nähe: Händler duckt sich und hebt die Hände
         const scared = env.now() - lastShot.t < 4 && Math.hypot(lastShot.x - s.x, lastShot.z - s.z) < 30;
         h.crouch(scared ? 1 : 0); h.handsUp(scared ? 0.7 : 0); h.animate(0, dt);
@@ -239,13 +241,16 @@ export function createStallRunner(env: StallEnv) {
       const key = stallKey(s);
       if (!near.has(key) || Math.abs(Math.round(s.x) * 7 + Math.round(s.z) * 13) % 2 === 0) continue; // nur jeder zweite Stand hat einen Kunden
       let c = customers.get(key);
-      if (!c) { const h = createHuman(randomLook()); env.scene.add(h.group); c = { h, away: 0 }; customers.set(key, c); }
+      if (!c) { const h = createHuman(randomLook()); env.scene.add(h.group); c = { h, away: 0, dir: 1 }; customers.set(key, c); }
       const robbed = !!rob && rob.x === s.x && rob.z === s.z && holdup.phase !== 'idle';
       const shot = env.now() - lastShot.t < 4 && Math.hypot(lastShot.x - s.x, lastShot.z - s.z) < 30;
-      if (robbed || shot) c.away = Math.min(40, c.away + dt * 4.5); // flieht vom Stand weg (Richtung -z)
-      const gx = s.x + 1.1, gz = s.z - 1.7 - c.away;
+      if (robbed || shot) { // flieht durch die Gasse, weg vom Spieler
+        if (!c.away) c.dir = px > s.x + 1.1 ? -1 : 1;
+        c.away = Math.min(40, c.away + dt * 4.5);
+      }
+      const back = s.back ?? 1, gx = s.x + 1.1 + c.dir * c.away, gz = s.z - back * (1.7 + Math.min(0.9, c.away));
       c.h.group.position.set(gx, groundHeight(gx, gz), gz);
-      c.h.group.rotation.y = c.away > 0.1 ? Math.PI : Math.atan2(s.x - gx, s.z - gz);
+      c.h.group.rotation.y = c.away > 0.1 ? (c.dir * Math.PI) / 2 : Math.atan2(s.x - gx, s.z - gz);
       c.h.handsUp(c.away > 0.1 && c.away < 39 ? 0.6 : 0); c.h.animate(c.away > 0.1 && c.away < 39 ? 4.5 : 0, dt);
     }
     for (const [k, c] of customers) if (!near.has(k)) { env.scene.remove(c.h.group); customers.delete(k); }

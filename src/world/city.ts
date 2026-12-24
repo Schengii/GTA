@@ -8,9 +8,11 @@ import { filterProps } from './propFilter';
 import { carveRiver, inCityRiver, riverGround, RIVER_I, RIVER_J0, RIVER_J1 } from './river';
 import { RAIL_J } from './rail';
 import { roadMarks } from './roadMarks';
-import { addRoadSigns, dropOrphanSigns, nextSign, roadBarrier, signPost } from './roadSigns';
+import { withModel } from './playground';
+import { addRoadSigns, dropOrphanSigns, hangSignals, nextSign, roadBarrier, signPost } from './roadSigns';
 import { addFootbridges, footbridgeHeight } from './footbridge';
 import { furnishStreets } from './streetFurniture';
+import { dressWalks, pitTrees } from './walkways';
 import { furnishPark } from './parkDesign';
 import { facesYard, furnishYards, type YardSpot } from './courtyards';
 import { hashCoords, makeRng } from './rng';
@@ -79,8 +81,8 @@ export interface ChunkData {
   atms?: { x: number; z: number; nx: number; nz: number }[];
   /** Zapfsäulen (Standplatz des Autos daneben). */
   pumps?: { x: number; z: number; /** Säule, an der getankt wird (Standplatz liegt daneben). */ col?: { x: number; z: number } }[];
-  /** Marktstände (Händlerplatz hinter dem Tresen, Blick nach -z). */
-  stalls?: { x: number; z: number }[];
+  /** Marktstände; `back` = Seite des Händlers (+1: +z), die Kundschaft steht gegenüber in der Gasse. */
+  stalls?: { x: number; z: number; back: 1 | -1 }[];
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind; /** Eingang nach -z statt +z (`turnLot`) */ turned?: boolean }[];
@@ -88,7 +90,7 @@ export interface ChunkData {
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** längstes Fahrzeug, das hier passt (Parkhaus) */ len?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */
-  signals: { x: number; z: number; dx: number; dz: number }[];
+  signals: { x: number; z: number; dx: number; dz: number; /** Ausleger mit zweitem Signalkopf über der Fahrspur (`hangSignals`). */ arm?: boolean }[];
   /** Straßenmöbel als Quader (Fahrbahnrand, Haltestellen, Hydranten, Mülleimer, Bänke); y = Unterkante. */
   props: Prop[];
   /** Straßenbeläge über der Fahrbahn: 0 Kopfsteinpflaster, 1 rote Klinker (Spielstraße), 2 Betonplatten. */
@@ -115,7 +117,7 @@ export interface Collider { x: number; z: number; r: number; h: number; y?: numb
 /** Form eines Straßenmöbels (Standard Quader): cyl = Zylinder, round = Quader mit runden Kanten, hydrant, cone = Leitkegel, glass = Glasscheibe (durchscheinend). */
 export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' | 'cactus' | 'palm' | 'fronds' | 'bush' | 'dune' | 'fruit' | 'flowers';
 /** Feines Modell aus Blender für ein Möbel: ersetzt im Nahbereich die Teile `br` [von, bis) der Props, in der Ferne bleiben diese. Vorderseite bei `ry` = 0 nach +z. */
-export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; br: [number, number] }
+export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; /** Farbe der Aufstellung (Tuch der Marktstände); ohne: Farben des Modells */ color?: number; br: [number, number] }
 export interface Prop extends Owned { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
 
 /** Drehung, mit der die Vorderseite eines Modells von der Blockkante zur Straße zeigt (`inward` = Richtung ins Blockinnere quer zur Kante). */
@@ -243,6 +245,8 @@ type Snapshot = Record<string, number>;
 /** Sondergebäude mit Eingang nach +z; auf der nördlichen Blockhälfte dreht sie `turnLot` zur Straße. */
 const SOUTH_DOOR: ReadonlySet<string> = new Set(['garden', 'school', 'kinder', 'church', 'library', 'cafe', 'gym', 'fuel']);
 const LOT_LISTS = ['specials', 'buildings', 'towers', 'trims', 'gables', 'antennas', 'shops', 'roofs', 'awnings', 'labels', 'sites'] as const;
+/** Was Gärten und Höfe zusätzlich in den Block stellen. */
+const YARD_LISTS = ['props', 'colliders', 'trees', 'yards', 'seats', 'furniture', 'parking', 'glows'] as const;
 /** Merkt die Längen der Listen, damit ein Grundstück nachträglich geleert werden kann (Baustelle). */
 function snapshot(data: ChunkData): Snapshot {
   const s: Snapshot = {};
@@ -522,11 +526,10 @@ function decorateShops(data: ChunkData) {
       }
       for (const sg of [-1, 1]) B(sg * 3.6, 0.5, 0, 0.08, 0.08, 3.3, 0x8a8f95); // Wimpelkette
       for (let k = 0; k < 8; k++) B(-3.3 + k * 0.95, 0.5, 3.05 - Math.sin((k / 7) * Math.PI) * 0.25, 0.5, 0.03, 0.36, [0xc9302c, 0xf2c200, 0x2f80c8, 0xffffff][k % 4]);
-      B(3.3, 0.7, 0, 2.5, 1.5, 0.22, 0x2c3036); // Podest mit Ausstellungswagen
-      B(3.3, 0.7, 0.22, 2.1, 0.95, 0.38, 0xc9302c); B(3.25, 0.7, 0.6, 1.1, 0.8, 0.32, 0x22313f);
-      for (const wa of [-0.7, 0.7]) for (const wb of [-0.45, 0.45]) B(3.3 + wa, 0.7 + wb, 0.22, 0.42, 0.18, 0.28, 0x111111);
+      B(3.3, 0.7, 0, 2.5, 1.5, 0.22, 0x2c3036); // Podest mit Motorroller
+      B(3.3, 0.7, 0.4, 1.6, 0.4, 0.4, 0x9c221c); B(2.9, 0.7, 0.8, 0.12, 0.6, 0.35, 0x9c221c);
+      for (const wa of [-0.6, 0.6]) B(3.3 + wa, 0.7, 0.22, 0.42, 0.1, 0.42, 0x111111);
       C(2.8, 0.7, 0.9, 1.0); C(3.8, 0.7, 0.9, 1.0);
-      B(3.3, 0.7, 0.6, 0.7, 0.04, 0.3, 0xf4f0e0); B(3.3, 0.92, 0.45, 0.5, 0.02, 0.18, 0xc9302c); // Preisschild am Ausstellungswagen
       B(-4.3, 0.8, 0, 0.1, 0.1, 5.0, 0xc8ccd0); B(-3.75, 0.8, 4.4, 1.0, 0.03, 0.6, 0x2f80c8); C(-4.3, 0.8, 0.12, 5.0); // Fahnenmast mit Flagge
       B(-4.9, 1.1, 0, 0.7, 0.08, 1.0, 0xf2c200); B(-4.9, 1.1, 0.6, 0.55, 0.04, 0.3, 0x1a1a1a); // Aufsteller „Probefahrt“
     }
@@ -705,7 +708,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
       // Straßenschilder: Mast an der Ecke zur Kreuzung (i, j) mit den Namen beider Straßen
       {
         const sx = bx + BLOCK - 0.7, sz = bz + BLOCK - 0.7, n0 = data.props.length, sign = data.colliders.length;
-        data.props.push({ x: sx, y: SIDEWALK_H, z: sz, w: 0.09, h: 3.3, d: 0.09, color: 0x8c9299, shape: 'cyl' });
+        withModel(data, district === 'Altstadt' ? 'Strassenmast-alt' : 'Strassenmast', sx, SIDEWALK_H, sz, 0, (box) => box(0, 0, 0, 0.09, 3.3, 0.09, 0x8c9299, 'cyl'));
         data.colliders.push({ x: sx, z: sz, r: 0.12, h: 3.3, br: [n0, n0 + 1], soft: 'sign', plate: [0x123c7c, 1.8, 0.26], sign });
         data.labels.push({ x: sx - 0.9, y: SIDEWALK_H + 3.1, z: sz, ry: 0, w: 1.8, h: 0.26, text: streetName('x', j), style: 'street', sign });
         data.labels.push({ x: sx, y: SIDEWALK_H + 2.75, z: sz - 0.9, ry: Math.PI / 2, w: 1.8, h: 0.26, text: streetName('z', i), style: 'street', sign });
@@ -748,7 +751,9 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         continue;
       }
 
-      const mainSnap = snapshot(data);
+      const mainSnap = snapshot(data), yardSnap = YARD_LISTS.map((k) => data[k]?.length ?? 0);
+      /** Der ganze Block gehört einem Bau: Grundstücke samt Gartenzäunen, Rasen und Bäumen wieder weg. */
+      const clearBlock = () => { restore(data, mainSnap); YARD_LISTS.forEach((k, q) => { const l = data[k] as unknown[] | undefined; if (l) l.length = yardSnap[q]; }); };
       const dens = density(i, j);
       for (let lx = 0; lx < 2; lx++) {
         for (let lz = 0; lz < 2; lz++) {
@@ -894,15 +899,15 @@ export function generateChunk(cx: number, cz: number): ChunkData {
         }
       }
       if (i === MAIN_STATION.i && j === MAIN_STATION.j) { // Hauptwache ersetzt den ganzen Block
-        for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];
+        clearBlock();
         addPoliceStation(data, bx + BLOCK / 2, bz + BLOCK / 2, true);
       }
       if (fbiBlock) {
-        for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];
+        clearBlock();
         addFbiHq(data, bx + BLOCK / 2, bz + BLOCK / 2);
       }
       if ((i === HOSPITAL_BLOCK.i && j === HOSPITAL_BLOCK.j) || (i === PRISON_BLOCK.i && j === PRISON_BLOCK.j)) {
-        for (const k of LOT_LISTS) (data[k] as unknown[]).length = mainSnap[k];
+        clearBlock();
         const cr = makeRng(hashCoords(i, j, 1210));
         if (i === HOSPITAL_BLOCK.i) addHospital(data, bx + BLOCK / 2, bz + BLOCK / 2, cr); else addPrison(data, bx + BLOCK / 2, bz + BLOCK / 2, BLOCK, cr);
       }
@@ -941,9 +946,11 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   decorateRoads(data, cx, cz);
   varyStreets(data, cx, cz);
   characterStreets(data, cx, cz);
+  if (data.pavings?.length) filterProps(data, (p) => !(p.h === PATCH_H && data.pavings!.some((q) => Math.abs(q.x - p.x) < q.w / 2 && Math.abs(q.z - p.z) < q.d / 2))); // Asphaltflicken passen nicht auf Pflaster
   furnishStreets(data, cx, cz); // weitere Straßenmöbel (eigener Zufallsstrom)
   addRoadSigns(data, cx, cz); // Verkehrszeichen nach Straßennetz, Wegweiser (kein Zufall)
   roadMarks(data, cx, cz); // Richtungspfeile, Abläufe, Kanaldeckel (nur Hashes)
+  dressWalks(data, cx, cz); // Möbel je Bezirk auf den Gehwegen (eigener Zufallsstrom, nach den Schildern)
   carveRail(data, cx, cz);
   carveHub(data, cx, cz);
   clearHubBenches(data);
@@ -967,10 +974,12 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   }
   // Lichtung: ein Teil der Stadtbäume entfällt (weniger Hindernisse). Auswahl per Hash der Lage, nie über einen Zufallsstrom, damit sich die übrige Stadt nicht verschiebt.
   data.trees = data.trees.filter((t) => hashCoords(Math.round(t.x * 4), Math.round(t.z * 4), 7731) % 100 >= TREE_THIN_PERCENT);
+  pitTrees(data);
   furnishYards(data, cx, cz); // Innenhöfe, wenn alle anderen Schritte geräumt haben
   clearShopApproaches(data);
   // Hindernisse aus bestehenden Listen ableiten
   data.lamps.forEach((l, i) => data.colliders.push({ x: l.x, z: l.z, r: 0.2, h: 6.2, pole: { kind: 'lamp', i } }));
+  hangSignals(data);
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
   dropOrphanSigns(data); // nach allen Räumschritten
@@ -1069,7 +1078,7 @@ function decorate(data: ChunkData, cx: number, cz: number) {
           // Abfallbehälter am Pfosten: Rohr, Behälter mit Einwurfring und Regenhaube
           put(t, 0.4, H, 0.09, 0.09, 1.0, 0x5a6066, 'cyl');
           put(t, 0.4, H + 0.3, 0.5, 0.5, 0.62, 0xd9661e, 'cyl'); put(t, 0.4, H + 0.9, 0.56, 0.56, 0.05, 0x2a2d31, 'cyl'); put(t, 0.4, H + 0.95, 0.4, 0.4, 0.06, 0xd9661e, 'cyl');
-          model('Muelleimer', t, 0.4, n0);
+          model(['Altstadt', 'Parkviertel'].includes(districtAt(pt(t, 0).x, pt(t, 0).z)) ? 'Muelleimer-alt' : 'Muelleimer', t, 0.4, n0);
           col(t, 0.4, 0.3, 0.93, [n0, data.props.length]);
         }
         if (!stop && pr() < 0.15) { // Parkbank mit Lehne
@@ -1095,6 +1104,8 @@ function decorate(data: ChunkData, cx: number, cz: number) {
  * je Straßenabschnitt ein Charakter (Allee, Radstreifen, Baustelle, unscheinbar) und Parks mit eigener Ausstattung
  * (Teich, Spielplatz, Bolzplatz, Brunnen). Farben sind dunkel gewählt, weil Props aufgehellt werden (PROP_BOOST).
  */
+/** Höhe der Flickstellen im Asphalt (Kennung zum Entfernen auf Pflaster). */
+const PATCH_H = 0.017;
 function varyStreets(data: ChunkData, cx: number, cz: number) {
   const vr = makeRng(hashCoords(cx + 4421, cz - 1873));
   for (let a = 0; a < CHUNK_CELLS; a++) {
@@ -1110,10 +1121,14 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
         const at = (t: number, off: number) => (axis === 'x' ? { x: t0 + t, z: c + off } : { x: c + off, z: t0 + t });
         // Flickstellen (dunkler Ausbesserungsbelag oder hellerer Altbelag), Risse und Kanaldeckel
         for (let k = Math.floor(vr() * 4); k > 0; k--) {
-          put(6 + vr() * (BLOCK - 12), (vr() - 0.5) * 8, 1.5 + vr() * 3.5, 1 + vr() * 1.4, 0.01, 0.03, vr() < 0.55 ? 0x24262a : 0x3a3d42);
+          put(6 + vr() * (BLOCK - 12), (vr() - 0.5) * 8, 1.5 + vr() * 3.5, 1 + vr() * 1.4, 0.01, PATCH_H, vr() < 0.55 ? 0x2b2d31 : 0x383b40);
         }
         if (vr() < 0.35) put(5 + vr() * (BLOCK - 10), (vr() - 0.5) * 9, 3 + vr() * 5, 0.07, 0.012, 0.03, 0x1a1b1e);
-        if (vr() < 0.3) put(8 + vr() * (BLOCK - 16), (vr() < 0.5 ? -1 : 1) * (2.2 + vr() * 2), 0.8, 0.8, 0.012, 0.03, 0x30333a);
+        if (vr() < 0.3) {
+          put(8 + vr() * (BLOCK - 16), (vr() < 0.5 ? -1 : 1) * (2.2 + vr() * 2), 0.8, 0.8, 0.012, 0.03, 0x30333a);
+          const n = data.props.length, { x, z } = data.props[n - 1];
+          (data.furniture ??= []).push({ model: 'Kanaldeckel', x, y: 0.028, z, ry: x, s: 1.2, br: [n - 1, n] });
+        }
         // Charakter des Abschnitts (aus der Lage, damit er stabil bleibt)
         const style = hashCoords(i, j, axis === 'x' ? 61 : 62) % 7;
         if (style === 0 && seg.type !== 'deadend') { // Allee: Bäume beidseits in Reihe
@@ -1124,7 +1139,7 @@ function varyStreets(data: ChunkData, cx: number, cz: number) {
         } else if (style === 1) { // Radstreifen am Rand mit Fahrradzeichen
           const sgn = vr() < 0.5 ? -1 : 1;
           put(BLOCK / 2, sgn * (ROAD / 2 - 1.0), BLOCK - 2, 1.5, 0.02, 0.03, 0x1d4a30);
-          for (const t of [10, 24, 38]) put(t, sgn * (ROAD / 2 - 1.0), 0.8, 0.14, 0.05, 0.02, 0x9a9a92);
+          for (const t of [10, 24, 38]) data.labels.push({ ...at(t, sgn * (ROAD / 2 - 1.0)), y: 0.056, ry: axis === 'x' ? (-sgn * Math.PI) / 2 : sgn > 0 ? 0 : Math.PI, w: 1.15, h: 1.5, text: 'mark:bike', style: 'ground' }); // Fahrtrichtung rechts der Mitte
         } else if (style === 2 && seg.type !== 'deadend') { // Baustelle: Kegelreihe am Rand, Flickstelle
           const sgn = vr() < 0.5 ? -1 : 1;
           put(24, sgn * 3.6, 10, 2.6, 0.01, 0.015, 0x3d4045);

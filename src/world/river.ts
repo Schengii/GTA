@@ -91,6 +91,7 @@ export function carveRiver(data: ChunkData, cx: number, cz: number) {
       data.labels = data.labels.filter((o) => !inside(o.x, o.z));
       data.lamps = data.lamps.filter((o) => !inside(o.x, o.z));
       data.stations = (data.stations ?? []).filter((o) => !inside(o.x, o.z));
+      for (const k of ['stalls', 'pumps', 'lit'] as const) if (data[k]) (data[k] as { x: number; z: number }[]) = data[k]!.filter((o: { x: number; z: number }) => !inside(o.x, o.z)); // sonst stünden dort Händler ohne Stand
     }
     const w = riverBlockWater(j);
     if (!rail) { // Promenade: Streifen um das Wasser herum

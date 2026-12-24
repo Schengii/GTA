@@ -18,7 +18,7 @@ function arrowsAtEdge() {
     const d = empty(); roadMarks(d, cx, cz);
     for (const l of d.labels) {
       if (!l.text.startsWith('arrow:')) continue;
-      const dx = Math.round(Math.sin(l.ry)), dz = Math.round(Math.cos(l.ry));
+      const dx = -Math.round(Math.sin(l.ry)), dz = -Math.round(Math.cos(l.ry)); // Bodenschrift weist dem Fahrer entgegen
       const i = Math.round((l.x + dx * ARROW_AT - RC) / CELL), j = Math.round((l.z + dz * ARROW_AT - RC) / CELL);
       out.push({ i, j, dx, dz, text: l.text.slice(6) });
     }

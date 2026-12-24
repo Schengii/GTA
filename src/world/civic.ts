@@ -1,6 +1,6 @@
 import { playTower, sandbox, swingSet, withModel } from './playground';
 import { DOOR_GLASS, PANE_COLOR } from './dims';
-import type { ChunkData, PropShape } from './city';
+import type { ChunkData } from './city';
 import { OP, OP_REACH, profileAt } from './overpass';
 import { nextSign } from './roadSigns';
 import { facing, sharedSpecial, special } from './specials';
@@ -522,45 +522,63 @@ function kioskFront(c: Ctx, x: number, fz: number, w: number, side: number) {
 /** Markt: Stände mit Markisen und Kisten, Schild an der Straßenseite (`out` = +1: nach +z). */
 export function addMarket(data: ChunkData, cx: number, cz: number, size: number, rnd: () => number, out: number) {
   const c: Ctx = { data, rnd };
-  const Y = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => data.props.push({ x, y, z, w, h, d, color, shape });
   // Pflaster in zwei Tönen mit dunklem Rand, Gasse mittig
   P(c, cx, H, cz, size - 1, 0.04, size - 1, 0xb3aa98);
   for (const [dx, dz, w, d] of [[0, -(size - 1) / 2, size - 1, 0.5], [0, (size - 1) / 2, size - 1, 0.5], [-(size - 1) / 2, 0, 0.5, size - 1], [(size - 1) / 2, 0, 0.5, size - 1]]) P(c, cx + dx, H + 0.04, cz + dz, w, 0.02, d, 0x8a8272);
   for (let k = -3; k <= 3; k++) P(c, cx + k * 4.5, H + 0.04, cz, 0.12, 0.005, size - 2, 0xa49b88);
   P(c, cx, H + 0.04, cz, size - 2, 0.012, 3.2, 0xc4baa6); // Gasse zwischen den Reihen
-  const cols = [0xc9302c, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xe07a1f];
-  const NAMES = ['OBST', 'BLUMEN', 'GEMÜSE', 'BROT'];
-  const fruit = [0xd9402c, 0xf2a21f, 0x6ab04c, 0xf2d21f];
+  const cols = [0x91231f, 0x225c90, 0xae8c00, 0x2d7537, 0xa15816]; // dunkel, weil Props aufgehellt werden
+  const NAMES = ['OBST', 'BLUMEN', 'GEMÜSE', 'BROT'], STALLS = ['Stand-Obst', 'Stand-Blumen', 'Stand-Gemuese', 'Stand-Brot'] as const;
+  const WARES = [[0x9c2a20, 0xa8701a, 0x4c7f36, 0xa8921a], [0x9c3856, 0xa88600, 0xa8a4a0, 0x7e3c9c], [0x8c221e, 0x4c7f36, 0xa05818, 0x603468], [0x8c6a3e, 0x9c8054, 0xa89254, 0x806034]]; // Ware in der Ferne
+  const C = (x: number, z: number, r: number, h: number) => data.colliders.push({ x, z, r, h });
   for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
-    const x = cx - 6.5 + k * 6.5, z = cz - 4.5 + r * 8, idx = k + r * 3, kind = idx % 4, back = r === 0 ? -1 : 1; // back: Richtung der Rückwand
-    Y(x, H, z, 3.6, 0.9, 1.6, 0x8a6a48); // Tresen
-    for (let q = 0; q < 6; q++) Y(x - 1.5 + q * 0.6, H + 0.05, z - back * 0.81, 0.5, 0.7, 0.02, 0x74563a); // Bretter an der Kundenfront
-    Y(x, H + 0.9, z, 3.8, 0.06, 1.8, 0xa98660); // Platte
-    for (const [dx, dz] of [[-1.7, -0.7], [1.7, -0.7], [-1.7, 0.7], [1.7, 0.7]]) Y(x + dx, H, z + dz, 0.1, 2.4, 0.1, 0xd8d4c8, 'cyl');
-    data.awnings.push({ x, z, w: 3.9, d: 2.2, y: H + 2.4, color: cols[(idx + Math.floor(rnd() * 5)) % cols.length] });
-    for (let q = 0; q < 2; q++) Y(x - 1 + q * 1.4, H, z + back * 0.55, 0.9, 0.5, 0.6, 0x9a7a52); // Kisten hinter dem Tresen
-    Y(x + 0.2, H + 0.5, z + back * 0.55, 0.9, 0.45, 0.6, 0xa98660);
-    for (let q = 0; q < 4; q++) { // Ware: Körbe, Eimer, Kisten je Standart
-      const wx = x - 1.35 + q * 0.9, wz = z - back * 0.1;
-      if (kind === 0) { Y(wx, H + 0.96, wz, 0.7, 0.18, 0.7, 0x8a6a3a, 'cyl'); Y(wx, H + 1.08, wz, 0.7, 0.3, 0.6, fruit[q], 'fruit'); }
-      else if (kind === 1) { Y(wx, H + 0.96, wz, 0.5, 0.35, 0.5, 0x6a8fb0, 'cyl'); Y(wx, H + 1.18, wz, 0.65, 0.5, 0.6, [0xe0507a, 0xf2c200, 0xffffff, 0xb455e0][q], 'flowers'); }
-      else if (kind === 2) { Y(wx, H + 0.96, wz, 0.7, 0.2, 0.6, 0x9a7a52); Y(wx, H + 1.1, wz, 0.62, 0.3, 0.52, [0xc9302c, 0x6ab04c, 0xe07a1f, 0x8a4a9a][q], 'fruit'); }
-      else { Y(wx, H + 0.96, wz, 0.7, 0.14, 0.5, 0xf0e4c8); Y(wx, H + 1.1, wz, 0.55, 0.2, 0.3, [0xc89a5a, 0xe0b878, 0xf2d27a, 0xb88a4a][q], 'round'); }
+    const x = cx - 6.5 + k * 6.5, z = cz - 4.5 + r * 8, idx = k + r * 3, kind = idx % 4, back = r === 0 ? -1 : 1, ry = back < 0 ? 0 : Math.PI; // back: Seite des Händlers, die Kundschaft steht in der Gasse
+    withModel(data, STALLS[kind], x, H, z, ry, (box) => {
+      box(0, 0, 0, 3.6, 0.92, 1.6, 0x6e543a); // Tisch
+      for (const dx of [-1.7, 1.7]) for (const dz of [-0.7, 0.7]) box(dx, 0, dz, 0.1, 2.55, 0.1, 0x5c4028);
+      WARES[kind].forEach((c, q) => box(-1.3 + q * 0.87, 0.92, back * -0.15, 0.8, 0.3, 1.1, c));
+    });
+    const tint = cols[(idx + Math.floor(rnd() * 5)) % cols.length];
+    withModel(data, kind % 3 ? 'Stand-Dach-Pult' : 'Stand-Dach', x, H, z, ry, (box) => box(0, 2.42, 0, 3.9, 0.2, 2.2, tint), undefined, tint);
+    for (const dx of [-1.2, 0, 1.2]) C(x + dx, z, 0.9, 2.4);
+    (data.stalls ??= []).push({ x, z, back });
+    for (const s of [-1, 1]) data.labels.push({ x, y: H + 2.15, z: z + s * 1.15, ry: s > 0 ? 0 : Math.PI, w: 1.6, h: 0.3, text: NAMES[kind], style: 'poster' });
+    for (let q = -1; q <= 1; q++) data.glows.push({ x: x + q * 1.4, y: H + 2.28, z: z + back * -1.05, w: 0.1, h: 0.12, d: 0.1, color: 0xffe2a0 }); // Lichterkette an der Kundenseite
+    (data.lit ??= []).push({ x, y: H + 0.06, z: z + back * -1.5, w: 6.5, d: 4.4 }); // warmer Schein der Lichterkette vor dem Stand
+    if (k !== 1) { // Steigen hinter den äußeren Ständen
+      const sx = x + (k - 1) * 1.5, sz = z + back * 2.4;
+      withModel(data, (k + r) % 2 ? 'Steigen-2' : 'Steigen-1', sx, H, sz, r * 1.4 + k * 0.4, (box) => box(0, 0, 0, 0.76, 0.8, 0.52, 0x6e543a)); C(sx, sz, 0.45, 0.9);
     }
-    for (const dx of [-1.2, 0, 1.2]) data.colliders.push({ x: x + dx, z, r: 0.9, h: 2.4 });
-    (data.stalls ??= []).push({ x, z });
-    data.labels.push({ x, y: H + 2.15, z: z - 1.15, ry: Math.PI, w: 1.6, h: 0.3, text: NAMES[kind], style: 'poster' });
-    data.labels.push({ x, y: H + 2.15, z: z + 1.15, ry: 0, w: 1.6, h: 0.3, text: NAMES[kind], style: 'poster' });
-    for (let q = -1; q <= 1; q++) data.glows.push({ x: x + q * 1.4, y: H + 2.32, z: z + back * -1.05, w: 0.14, h: 0.14, d: 0.14, color: 0xffe2a0 }); // Lichterkette an der Kundenseite
   }
-  // Eingangsmast mit Schild, Kisten und Karre, Mülleimer, Brunnenschale in der Gasse
-  P(c, cx + size / 2 - 2, H, cz + size / 2 - 2, 0.12, 3.2, 0.12, 0x666666);
-  label(c, cx, H + 3.8, cz + out * (size / 2 - 0.2), out > 0 ? 0 : Math.PI, 7, 'MARKT');
-  for (let k = 0; k < 4; k++) Y(cx - 8 + k * 5, H, cz + size / 2 - 2, 0.8, 0.6, 0.8, 0x9a7a52); // Kisten
-  Y(cx + 10, H + 0.35, cz + size / 2 - 2, 1.2, 0.08, 0.7, 0x74563a); Y(cx + 10, H + 0.43, cz + size / 2 - 2, 1.0, 0.3, 0.6, 0x6ab04c, 'fruit'); // Karre mit Kohl
-  for (const wx of [9.6, 10.4]) Y(cx + wx, H, cz + size / 2 - 2, 0.1, 0.35, 0.35, 0x2a2c30, 'cyl');
-  Y(cx - size / 2 + 2, H, cz + size / 2 - 2, 0.5, 0.9, 0.5, 0x2f4a3a, 'cyl');
-  data.colliders.push({ x: cx - size / 2 + 2, z: cz + size / 2 - 2, r: 0.28, h: 0.9 });
+  // Eingang an der Straße: Portal mit Schild, Standuhr, Handkarre, Abfallbehälter
+  const face = out > 0 ? 0 : Math.PI, pz = cz + out * (size / 2 - 1.6);
+  withModel(data, 'Marktportal', cx, H, pz, face, (box) => {
+    for (const s of [-1, 1]) { box(s * 3.85, 0, 0, 0.62, 0.55, 0.62, 0x6f6b62); box(s * 3.85, 0.5, 0, 0.3, 4.5, 0.3, 0x583c24); }
+    box(0, 3.1, out * -0.06, 7.4, 1.5, 0.08, 0x203f2c); box(0, 4.6, 0, 4, 0.6, 0.05, 0x191b1d);
+  });
+  for (const s of [-1, 1]) { C(cx + s * 3.85, pz, 0.4, 5); C(cx + s * 3.23, pz, 0.3, 0.9); }
+  label(c, cx, H + 3.83, pz + out * 0.06, face, 7, 'MARKT');
+  for (const s of [-1, 1]) data.glows.push({ x: cx + s * 3.85, y: H + 2.52, z: pz + out * 0.5, w: 0.1, h: 0.18, d: 0.1, color: 0xffdc90 }); // Laternen am Portal
+  withModel(data, 'Standuhr', cx - 5.8, H, pz - out * 0.5, 0, (box) => { box(0, 0, 0, 0.45, 0.6, 0.45, 0x1e352b); box(0, 0.6, 0, 0.16, 2.4, 0.16, 0x1e352b); box(0, 2.98, 0, 0.62, 0.8, 0.62, 0x8a8678); });
+  C(cx - 5.8, pz - out * 0.5, 0.3, 4);
+  withModel(data, 'Marktkarre', cx + 8.2, H, cz + out * 8, 0.5, (box) => { box(0, 0.5, 0.08, 0.9, 0.4, 1.4, 0x6e543a); box(0, 0.8, 0.2, 0.8, 0.12, 0.9, 0x5a7a44); });
+  C(cx + 8.2, cz + out * 8, 0.75, 1);
+  const bx = cx - size / 2 + 2, bz = cz + size / 2 - 2;
+  withModel(data, 'Muelleimer', bx, H, bz, face, (box) => box(0, 0, 0, 0.5, 0.95, 0.5, 0x8a4014, 'cyl'));
+  C(bx, bz, 0.28, 0.9);
+  // Rückseite: Imbisswagen mit zwei Fasstischen, Verkaufsklappe zum Markt
+  const wz = cz - out * 9.6;
+  withModel(data, 'Imbisswagen', cx - 4, H, wz, face, (box) => {
+    box(0, 0.45, 0, 4.2, 0.75, 2, 0x842320); box(0, 1.2, 0, 4.2, 1.35, 2, 0xaca797); box(0, 2.58, 0, 1.7, 0.4, 0.5, 0x9c6e36); box(out * -0.2, 2.2, out * 1.4, 2.8, 0.1, 0.9, 0x842320);
+  });
+  for (const dx of [-1.5, -0.5, 0.5, 1.5]) C(cx - 4 + dx, wz, 0.95, 2.6);
+  C(cx - 4 + out * 2.7, wz, 0.35, 0.8); // Deichsel
+  for (const [dx, q] of [[2.6, 8.4], [5.8, 9.2]]) {
+    withModel(data, 'Fasstisch', cx + dx, H, cz - out * q, dx, (box) => { box(0, 0, 0, 0.6, 1.05, 0.6, 0x6e543a, 'cyl'); box(0, 2.1, 0, 2.1, 0.3, 2.1, 0x203f2c); });
+    C(cx + dx, cz - out * q, 0.35, 1.1);
+  }
+  data.lit!.push({ x: cx - 4, y: H + 0.06, z: wz + out * 2, w: 6, d: 4.5 });
+  data.glows.push({ x: cx - 4 + out * -0.2, y: H + 2.26, z: wz + out * 0.5, w: 2.4, h: 0.03, d: 0.2, color: 0xfff0d0 }); // Licht im Wagen
 }
 
 /** Krankenhaus: weißer Block mit rotem Kreuz, Landeplatz. Belegt einen ganzen Block. */
@@ -649,7 +667,9 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
   const half = block / 2 - 3, wall = 0x8b8f94, conc = 0x9a9da2, dark = 0x6d7177, t = 1, gap = 5, WH = 5.2;
   const cyl = (x: number, y: number, z: number, d: number, h: number, color: number) => data.props.push({ x, y, z, w: d, h, d, color, shape: 'cyl' });
   const lamp = (x: number, y: number, z: number, w = 0.7, color = 0xfff2c0) => data.glows.push({ x, y, z, w, h: 0.22, d: 0.5, color });
+  const C = (x: number, z: number, r: number, h: number) => data.colliders.push({ x, z, r, h });
   // Mauerring (Kollision); sichtbar wird eine glatte, minimal größere Hülle (der Fassadenshader würde sonst Schaufenster aufmalen)
+  special(data, { model: 'Gefaengnismauer', x: cx, y: H, z: cz, ry: 0, color: wall }, () => {
   const n0 = data.buildings.length;
   data.buildings.push({ x: cx, z: cz - half, w: half * 2, d: t, h: WH, color: wall }); // Nord
   data.buildings.push({ x: cx - half, z: cz, w: t, d: half * 2, h: WH, color: wall }); // West
@@ -688,8 +708,21 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
     }
     if (k !== 0) { P(c, cx + s, H, cz + inner, 0.14, WH + 1.9, 0.14, 0x2d3035); lamp(cx + s, H + WH + 1.7, cz + inner); }
   }
+  // Tor: Torbogen, Pfeiler mit Leuchten, Schiebetor (offen) hinter der Mauer; in der Nähe steht dort das bewegliche Tor (prisonYard.ts)
+  P(c, cx, H + 4.2, cz + half, 9, 1.7, 1.5, dark);
+  for (const s of [-1, 1]) {
+    P(c, cx + s * 3.0, H, cz + half, 1.0, 5.6, 1.6, 0x7e8288);
+    lamp(cx + s * 3.0, H + 3.6, cz + half + 0.82, 0.4); lamp(cx + s * 3.0, H + 3.6, cz + half - 0.82, 0.4);
+  }
+  const leafZ = cz + half - 1.2;
+  P(c, cx + 5.1, H + 0.25, leafZ, 5.2, 0.14, 0.12, 0x2d3035); P(c, cx + 5.1, H + 2.3, leafZ, 5.2, 0.14, 0.12, 0x2d3035); // Schiebetor-Flügel, aufgefahren
+  for (let k = 0; k < 20; k++) P(c, cx + 2.7 + k * 0.26, H + 0.3, leafZ, 0.05, 2.1, 0.05, 0x40454b);
+  P(c, cx + 5.1, H, leafZ - 0.15, 5.4, 0.2, 0.15, 0x555a60); // Laufschiene
+  });
+  const warnLines = () => {
   P(c, cx, H, cz + half - 2.2, half * 2 - 2, 0.02, 0.22, 0xe0a21f); P(c, cx, H, cz - half + 2.2, half * 2 - 2, 0.02, 0.22, 0xe0a21f);
   P(c, cx - half + 2.2, H, cz, 0.22, 0.02, half * 2 - 2, 0xe0a21f); P(c, cx + half - 2.2, H, cz, 0.22, 0.02, half * 2 - 2, 0xe0a21f);
+  };
 
   // Wachtürme: glatter Betonschaft, Wachstube mit Rundumverglasung, Dach, Suchscheinwerfer, Antenne
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -712,25 +745,18 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
     });
   }
 
-  // Tor: Torbogen mit Schrift, Pfeiler mit Leuchten, Schiebetor (offen) hinter der Mauer, Pförtnerhaus
-  P(c, cx, H + 4.2, cz + half, 9, 1.7, 1.5, dark);
+  // Vor dem Tor: Poller, Pförtnerhaus
   for (const s of [-1, 1]) {
-    P(c, cx + s * 3.0, H, cz + half, 1.0, 5.6, 1.6, 0x7e8288);
-    lamp(cx + s * 3.0, H + 3.6, cz + half + 0.82, 0.4); lamp(cx + s * 3.0, H + 3.6, cz + half - 0.82, 0.4);
     for (let k = 0; k < 3; k++) { cyl(cx + s * 4.2, H, cz + half + 2.0 + k * 1.5, 0.24, 0.9, k % 2 ? 0xf2f2ee : 0xc8281c); } // Poller vor dem Tor
   }
-  const leafZ = cz + half - 1.2;
-  P(c, cx + 5.1, H + 0.25, leafZ, 5.2, 0.14, 0.12, 0x2d3035); P(c, cx + 5.1, H + 2.3, leafZ, 5.2, 0.14, 0.12, 0x2d3035); // Schiebetor-Flügel, aufgefahren
-  for (let k = 0; k < 20; k++) P(c, cx + 2.7 + k * 0.26, H + 0.3, leafZ, 0.05, 2.1, 0.05, 0x40454b);
-  P(c, cx + 5.1, H, leafZ - 0.15, 5.4, 0.2, 0.15, 0x555a60); // Laufschiene
   special(data, { model: 'Pfoertnerhaus', x: cx - 5.4, y: H, z: cz + half - 3.4, ry: 0, color: 0x8a8e92 }, () => {
   data.buildings.push({ x: cx - 5.4, z: cz + half - 3.4, w: 2.8, d: 2.8, h: 3.1, color: 0x8a8e92 }); // Pförtnerhaus
   P(c, cx - 5.4, H, cz + half - 3.4, 2.92, 3.1, 2.92, 0x8a8e92);
   P(c, cx - 4.0, H + 1.0, cz + half - 3.4, 0.06, 1.4, 2.2, 0x1d2a33); data.glows.push({ x: cx - 3.95, y: H + 1.7, z: cz + half - 3.4, w: 0.04, h: 0.9, d: 1.8, color: 0x8a8660 });
   T(c, cx - 5.4, H + 3.1, cz + half - 3.4, 3.6, 0.3, 3.6, 0x3a3e44);
   });
-  label(c, cx, H + 5.05, cz + half + 0.78, 0, 8.4, 'GEFÄNGNIS');
-  label(c, cx, H + 5.05, cz + half - 0.78, Math.PI, 8.4, 'GEFÄNGNIS');
+  label(c, cx, H + 5.05, cz + half + 0.78, 0, 7.4, 'GEFÄNGNIS');
+  label(c, cx, H + 5.05, cz + half - 0.78, Math.PI, 7.4, 'GEFÄNGNIS');
 
   // Zellenblock: glatter Beton, Bänder, vergitterte Fensterreihen, Dachaufbauten
   const bz = cz - 3;
@@ -753,12 +779,14 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
   }
   });
   // Eingang: Portal mit Pfeilern und Sturz, Stahltür, Stufen, Lampen
+  special(data, { model: 'Gefaengnisportal', x: cx, y: H, z: bz + 7, ry: 0, color: dark }, () => {
   for (const s of [-1, 1]) P(c, cx + s * 2.0, H, cz + 4.2, 0.8, 3.8, 0.7, dark);
   P(c, cx, H + 3.5, cz + 4.2, 4.8, 0.6, 0.8, dark);
   T(c, cx, H, cz + 4.15, 3, 3.2, 0.3, 0x2a2c30); T(c, cx, H + 3.2, cz + 4.15, 4.2, 0.35, 0.5, 0xe0a21f);
   P(c, cx, H + 0.1, cz + 4.34, 2.6, 3.0, 0.06, 0x363a40); P(c, cx, H + 0.2, cz + 4.4, 0.06, 2.8, 0.04, 0x1f2226); // Doppeltür mit Fuge
   for (const s of [-1, 1]) { P(c, cx + s * 0.6, H + 1.9, cz + 4.4, 0.4, 0.7, 0.04, 0x1d2a33); lamp(cx + s * 2.7, H + 3.2, cz + 4.5, 0.3); }
   for (let k = 0; k < 3; k++) P(c, cx, H + k * 0.09, cz + 4.6 + k * 0.4, 3.6 - k * 0.2, 0.09, 0.45, 0x8a8d92); // Stufen
+  });
   // Dach: Lüfter, Wassertank, Schornstein, Antennen
   for (const [dx, dz] of [[-7, -3], [-3, 1], [5, -4]] as const) { P(c, cx + dx, H + 12.55, bz + dz, 1.6, 0.9, 1.6, 0x7a7e84); P(c, cx + dx, H + 13.45, bz + dz, 1.8, 0.12, 1.8, 0x44484e); }
   cyl(cx + 8, H + 14.0, bz + 2, 2.2, 2.2, 0x8a6a4a); for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) P(c, cx + 8 + dx, H + 12.55, bz + 2 + dz, 0.12, 1.45, 0.12, 0x2d3035); // Tank auf Gestell
@@ -768,14 +796,18 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
   // Seitenflügel: Küche/Werkstatt, niedriger Betonbau mit Fensterband und Tür zum Hof
   for (const s of [-1, 1]) {
     const x = cx + s * 16.3;
+    special(data, { model: 'Gefaengnisfluegel', x, y: H, z: bz, ry: 0, mirror: s > 0, color: conc }, () => {
     data.buildings.push({ x, z: bz, w: 6.4, d: 12, h: 6, color: conc });
     P(c, x, H, bz, 6.56, 6.05, 12.16, 0xa4a7ac);
     T(c, x, H + 6, bz, 7.0, 0.5, 12.6, 0x44484e);
     for (let k = 0; k < 4; k++) { P(c, x - s * 3.2, H + 3.2, bz - 4.2 + k * 2.8, 0.1, 1.0, 1.4, 0x1d2a33); data.glows.push({ x: x - s * 3.25, y: H + 3.7, z: bz - 4.2 + k * 2.8, w: 0.04, h: 0.5, d: 1.1, color: 0x6a6a50 }); }
     P(c, x, H + 6.5, bz, 2.4, 1.0, 2.4, 0x7a7e84); // Dachlüfter
+    });
   }
 
   // Hof: Asphalt, Weg zum Eingang, Basketballfeld mit Körben und hohem Zaun, Sitzbänke, Gewichtebank
+  special(data, { model: 'Gefaengnishof', x: cx, y: H, z: cz, ry: 0, color: 0x9a9da2 }, () => {
+  warnLines();
   P(c, cx, H, cz + 13, half * 2 - 2.5, 0.03, 15, 0x4a4d52);
   P(c, cx, H + 0.01, cz + 12.7, 5, 0.03, 17.6, 0xb7b4aa);
   for (let k = 0; k < 6; k++) P(c, cx, H + 0.05, cz + 5.5 + k * 3, 0.14, 0.01, 1.4, 0xe0a21f);
@@ -788,7 +820,7 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
     P(c, courtX, H, hz + s * 0.5, 0.14, 3.3, 0.14, 0x2d3035); P(c, courtX, H + 2.5, hz, 1.6, 1.0, 0.06, 0xe8e8e0); P(c, courtX, H + 2.6, hz - s * 0.3, 0.5, 0.05, 0.5, 0xe05a1a);
   }
   { // Hoher Maschendrahtzaun um das Feld, Tor zur Wegseite (Westen)
-    const n1 = data.props.length, posts: { x: number; z: number }[] = [];
+    const posts: { x: number; z: number }[] = [];
     const run = (x0: number, z0: number, len: number, alongX: boolean, openMid: boolean) => {
       const n = Math.round(len / 1.5);
       for (let k = 0; k <= n; k++) {
@@ -803,15 +835,19 @@ export function addPrison(data: ChunkData, cx: number, cz: number, block: number
     const fx0 = courtX - cw / 2 - 0.6, fz0 = courtZ - cl / 2 - 0.6;
     run(fx0, fz0, cw + 1.2, true, false); run(fx0, fz0 + cl + 1.2, cw + 1.2, true, false);
     run(fx0, fz0, cl + 1.2, false, true); run(fx0 + cw + 1.2, fz0, cl + 1.2, false, false);
-    for (const p of posts) data.colliders.push({ x: p.x, z: p.z, r: 0.35, h: 3.0, br: [n1, data.props.length] });
+    for (const p of posts) data.colliders.push({ x: p.x, z: p.z, r: 0.35, h: 3.0 });
   }
   for (const s of [-1, 1]) { P(c, cx - 11 + s * 0.0, H, cz + 9 + s * 3, 3.0, 0.5, 0.5, 0x7a5a3a); P(c, cx - 11, H + 0.5, cz + 8.8 + s * 3, 3.0, 0.5, 0.1, 0x7a5a3a); } // Bänke
   P(c, cx - 11, H + 0.5, cz + 16, 1.6, 0.12, 0.5, 0x3a3e44); P(c, cx - 11.8, H, cz + 16, 0.12, 0.5, 0.5, 0x3a3e44); P(c, cx - 10.2, H, cz + 16, 0.12, 0.5, 0.5, 0x3a3e44); // Hantelbank
   P(c, cx - 11, H + 1.2, cz + 15.7, 2.2, 0.08, 0.08, 0xb8bcc2); P(c, cx - 12.1, H + 1.1, cz + 15.7, 0.4, 0.5, 0.5, 0x25272b); P(c, cx - 9.9, H + 1.1, cz + 15.7, 0.4, 0.5, 0.5, 0x25272b);
 
+  // Hantelecke, Reck, Sitztische und Hinterhof sind fest
+  for (const [x, z] of [[-17.3, 13.3], [-11.5, 13.3], [-17.3, 17.9], [-11.5, 17.9], [-17, 9.4], [-14, 9.4]]) C(cx + x, cz + z, 0.12, 2.7);
+  for (const z of [8.8, 13.2, 17.4]) for (const e of [-0.45, 0.45]) C(cx - 7.6 + e, cz + z, 0.6, 0.8);
   // Hinterhof (Norden): Müllcontainer, Lieferrampe, Vorräte
   for (let k = 0; k < 2; k++) P(c, cx - 5 + k * 2.6, H, cz - 17.5, 2.2, 1.3, 1.2, k ? 0x2d5a3a : 0x3a4a6a);
   P(c, cx + 6, H, cz - 17.3, 5, 0.9, 2.2, 0x8a8e92); P(c, cx + 6, H + 0.9, cz - 17.3, 5.2, 0.12, 2.4, 0x6d7177); // Rampe
+  });
 
   data.shops.push({ x: cx, z: cz + 5.2, nx: 0, nz: 1, kind: 'prison' });
   mark(c, cx, cz, true, 'prison');

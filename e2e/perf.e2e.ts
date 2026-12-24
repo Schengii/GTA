@@ -49,7 +49,7 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
       if (x === 3100) (window as any).__calm = setInterval(() => { g.wanted.clear(); g.police.clear(); }, 100);
       if (crash) { // zwei Wracks an der Kreuzung, Einsatzkräfte 60 s Spielzeit anfahren lassen
         const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
-        for (const [wx, wz, h] of [[25, 36, 0.25], [30, 41, 2.6]]) { const w = new ctor(spec, wx, wz, h); w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); }
+        for (const [wx, wz, h] of [[25, 36, 0.25], [30, 41, 2.6]]) { const w = new ctor(spec, wx, wz, h); w.aiControlled = true; w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); }
         g.police.report(27, 37, true);
         for (let i = 0; i < 1200; i++) g.step(0.05);
         g.setTime(time); g.tp(x, z, 0);

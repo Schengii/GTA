@@ -92,11 +92,12 @@ export function createVehicleDamage(env: DamageEnv) {
   function scatter(s: Smashed, v: Vehicle, power: number) {
     const gy = groundHeight(s.x, s.z);
     if (s.pole) {
-      if (s.restore) env.repairCrew.report(s.x, s.z, s.restore);
-      debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp', s.model);
+      const mast = debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.pole === 'lamp', s.model), back = s.restore;
+      if (back) { mast.keep = true; env.repairCrew.report(s.x, s.z, () => { debris.raised(mast); back(); }, mast); } // liegt da, bis der Bautrupp ihn aufrichtet
       particles.sparks(s.x, 1.2, s.z);
-    } else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, v.x, v.z, power, gy);
-    else if (s.soft === 'sign') { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.plate ?? [0xe9ecef, 0.5, 0.5]); particles.sparks(s.x, 0.6, s.z); }
+    } else if (s.whole && s.soft !== 'sign') { debris.throwWhole(s.whole, s.x, s.z, s.h, v.x, v.z, Math.abs(power), gy); if (s.soft !== 'cone') particles.sparks(s.x, 0.5, s.z); }
+    else if (s.soft === 'cone') debris.fling(s.x, s.z, s.h, v.x, v.z, power, gy);
+    else if (s.soft === 'sign') { debris.topple(s.x, s.z, s.h, s.color, v.x, v.z, gy, s.plate ?? [0xe9ecef, 0.5, 0.5], undefined, s.whole); particles.sparks(s.x, 0.6, s.z); }
     else { debris.burst(s.x, s.z, s.h, s.color, v.x, v.z, Math.abs(power) + 4, gy); particles.sparks(s.x, 0.5, s.z); }
     sfx.crash(s.soft === 'cone' ? 1.5 : Math.min(6, power));
   }

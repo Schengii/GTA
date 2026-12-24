@@ -92,7 +92,7 @@ describe('Sondergebäude aus Blender', () => {
     expect(inside('Fussgaengersteg', [-FB.width / 2, FB.width / 2, 0.05, 4.4, -6.6, 6.6]), 'unter dem Steg').toBe(0);
   });
 
-  it('bleiben bezahlbar: kein Modell über 18 000 Dreiecke', () => {
-    for (const s of all) expect(geo(s).attributes.position.count / 3, s.model).toBeLessThan(18000);
+  it('bleiben bezahlbar: kein Modell über 18 000 Dreiecke (Gefängnismauer als ganzer Blockring 28 000)', () => {
+    for (const s of all) expect(geo(s).attributes.position.count / 3, s.model).toBeLessThan(s.model === 'Gefaengnismauer' ? 28000 : 18000);
   });
 });
