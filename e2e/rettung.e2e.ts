@@ -33,6 +33,7 @@ test('Wrack-Einsatz: Erste Hilfe durch die Polizei, Absperrung, Trage und Abschl
       g.step(0.05);
       const inc = g.rescue.incidents.find((k: any) => k.wreck === wreck);
       if (!inc) { if (!g.vehicles.includes(wreck)) { gone = i * 0.05; break; } continue; }
+      if (!lastPh) inc.dead = false; // ob der Fahrer überlebt, würfelt das Spiel; hier geht es um die Erste Hilfe
       const ph = `${inc.phase}/${inc.copState}/${inc.ambState}/${inc.crew?.phase ?? '-'}`;
       if (ph !== lastPh) { phaseLog.push(`${(i * 0.05).toFixed(1)} ${ph}`); lastPh = ph; }
       if (cordonDoneAt < 0 && inc.cordon?.build.done) cordonDoneAt = i * 0.05;

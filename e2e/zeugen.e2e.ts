@@ -38,7 +38,8 @@ test.describe('Zeugen und Überwachungskameras', () => {
       g.step(0.05);
       const early = g.wanted.stars;
       g.tp(tx + 260, tz, 0); // Spieler ist weg, bevor die Aufnahme ausgewertet ist
-      for (let i = 0; i < 80; i++) g.step(0.05);
+      // bis die Suche beginnt; danach darf eine neue Streife den Spieler jederzeit zufällig entdecken
+      for (let i = 0; i < 80 && !g.police.searching; i++) g.step(0.05);
       const ls = g.police.lastSeen;
       return { cam: true, who, early, stars: g.wanted.stars, searching: g.police.searching, nearCrime: ls ? Math.hypot(ls.x - tx, ls.z - tz) < 5 : false };
     });
