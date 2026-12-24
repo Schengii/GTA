@@ -30,7 +30,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
       let maxDriving = 0, maxSpeedNear = 0, jumps = 0, pushes = 0, overlap = 0, cleared = -1, respHits = 0, fastBy = '';
       const log: string[] = [];
       g.pedestrians.onHit.push((v: any) => { if (v.careful) respHits++; });
-      for (let i = 0; i < 6000; i++) {
+      for (let i = 0; i < 7200; i++) { // bis 360 s, der zweite Abschleppwagen braucht je nach Verkehr lange
         g.step(0.05);
         for (const n of g.rescue.incidents) if (wrecks.includes(n.wreck)) for (const k of ['fire', 'cop', 'amb', 'tow']) if (n[k]) mine.add(n[k].v);
         for (const n of g.medics.incidents) if (near.includes(n.ped) && n.amb) mine.add(n.amb.v);

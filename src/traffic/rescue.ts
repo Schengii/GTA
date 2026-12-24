@@ -89,6 +89,8 @@ export const FIRE_RELOCATE_AFTER = 30;
 export const CREW_TIMEOUT = 110, HAUL_TIMEOUT = 240;
 /** Höchsttempo mit Wrack am Haken (m/s, rund 50 km/h): schneller schaukelt der Anhänger auf, und ein Aufprall reißt am Seil. */
 export const HAUL_SPEED = 14;
+/** Die Mannschaft am Wrack arbeitet zügig (Faktor auf das Tempo der Abläufe), damit die Straße nicht länger als nötig blockiert ist; rangiert wird normal schnell. */
+export const CREW_PACE = 1.25;
 /**
  * Rettungswagen: wird erst `AMB_DELAY` s nach Polizei und Feuerwehr alarmiert und wartet am Unfallort mit Blaulicht, bis die
  * Absperrung steht (höchstens `AMB_WAIT_MAX` s); erst dann steigen die Sanitäter aus.
@@ -868,7 +870,7 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         // Abschleppwagen steht fest (beim Rangieren führt ihn die Animation, danach bleibt er genau dort stehen)
         this.flashLights(r);
-        const done = inc.rig.hookUpdate(dt);
+        const done = inc.rig.hookUpdate(inc.rig.maneuvering ? dt : dt * CREW_PACE);
         this.playTow(inc.rig);
         if (done) {
           if (inc.heavy && !inc.partner) this.takePartner(inc); // beim Ankommen war noch keins frei: nach dem Aufladen noch einmal nachsehen
@@ -885,7 +887,7 @@ export class RescueService {
         const r = inc.tow, g = inc.rig2;
         if (!r || !g || !inc.flat) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         this.flashLights(r);
-        const done = g.hookUpdate(dt);
+        const done = g.hookUpdate(g.maneuvering ? dt : dt * CREW_PACE);
         this.playTow(g);
         inc.flat.haulUpdate(); // das erste Wrack fährt auf der Fläche mit, während der Wagen rangiert
         if (done) this.startHaul(inc, r);
@@ -911,7 +913,7 @@ export class RescueService {
         this.flashLights(r);
         const rig2 = inc.rig2, p = inc.partner;
         if (rig2) { // zuerst das Wrack an der Hubbrille: Dahinter braucht die Ladefläche Platz zum Kippen
-          const done = rig2.dropUpdate(dt);
+          const done = rig2.dropUpdate(dt * CREW_PACE);
           this.playTow(rig2); inc.flat?.haulUpdate();
           if (!done) continue;
           if (p) for (let k = 0; k < 3; k++) this.hooks.smoke(p.wreck.x, p.wreck.z);
@@ -919,7 +921,7 @@ export class RescueService {
           if (p) { const pk = this.incidents.indexOf(p); this.discard(p); if (pk >= 0 && pk < i) i--; }
           continue;
         }
-        const done = inc.rig.dropUpdate(dt);
+        const done = inc.rig.dropUpdate(dt * CREW_PACE);
         this.playTow(inc.rig);
         if (done) { // abgesetzt: Wrack kommt in die Presse, Wagen fährt weg
           for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);

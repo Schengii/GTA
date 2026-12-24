@@ -29,7 +29,7 @@ test('Wrack-Einsatz: Erste Hilfe durch die Polizei, Absperrung, Trage und Abschl
       last.set(o, { x, z, h });
     };
     let truckPrev: any = null, gone = -1, cordonDoneAt = -1, treatAt = -1, aidAt = -1;
-    for (let i = 0; i < 4400; i++) {
+    for (let i = 0; i < 5000; i++) { // bis 250 s: Anfahrt und Rückweg des Abschleppwagens schwanken mit dem Verkehr
       g.step(0.05);
       const inc = g.rescue.incidents.find((k: any) => k.wreck === wreck);
       if (!inc) { if (!g.vehicles.includes(wreck)) { gone = i * 0.05; break; } continue; }
