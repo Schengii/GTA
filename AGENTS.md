@@ -27,6 +27,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
 - **Wahrzeichen aus Blender** – `world/landmarks.ts`, `scripts/blender/wahrzeichen.py`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
+- **Umland aus Blender** – `world/country.ts`, `world/specialScene.ts`, `scripts/blender/umland.py`
 - **Schiffe aus Blender** – `world/umland.ts`, `scripts/blender/schiffe.py`
 - **Autobahn aus Blender** – `world/highway.ts`, `world/rampMesh.ts`, `scripts/blender/autobahn.py`
 - **Raststätte aus Blender** – `world/restStop.ts`, `scripts/blender/raststaette.py`

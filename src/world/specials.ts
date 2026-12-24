@@ -1,15 +1,16 @@
 import type { ChunkData } from './city';
+import { filterProps } from './propFilter';
 
 /**
  * Sondergebäude (Kirche, Schule, Bank, Wachen, Wohnhäuser …): im Nahbereich steht statt der einfachen Quader ein Modell aus Blender
  * (`scripts/blender/sonderbau.py`, gezeichnet in `world/specialScene.ts`). Ursprung in der Mitte des Hauptbaus auf dem Gehweg,
  * Vorderseite bei `ry` = 0 nach +z; `mirror` spiegelt links und rechts (Läden mit `side`, deren Tür nicht in der Mitte liegt).
  */
-export interface Special { model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Wandfarbe */ color: number }
+export interface Special { model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Neigung um die eigene x-Achse (Hang, Gefälle) */ tilt?: number; /** Seitenneigung um die eigene z-Achse */ roll?: number; /** Drehung um die eigene z-Achse in rad/s (Windrad) */ spin?: number; /** Wandfarbe */ color: number }
 /** Teile mit Verweis auf ihr Sondergebäude verschwinden, solange dessen Modell steht. */
 export interface Owned { sp?: Special }
 /** Anteil der Sichtweite: Kleinbauten kürzer, weithin sichtbare Flughafengebäude viel weiter. */
-export const specialShare = (model: string) => (model.startsWith('Laden') || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') ? 0.65 : /^(Terminal|Stadtterminal|Kontrollturm|Hangar|Flug[hp])/.test(model) ? 4 : model === 'Bogenbruecke' ? 2.4 : model === 'Ueberfuehrung' ? 1.2 : model === 'Flussbruecke' ? 0.55 : 1);
+export const specialShare = (model: string) => (model.startsWith('Laden') || model === 'Schuppen' ? 0.45 : model.startsWith('Garten') || /^(Weidezaun|Traktor|Stroh|Schotterplatz|Wandertisch|Schutzhuette|Abfallkorb|Grillstelle|Wandertafel|Baumstamm|Dorfbrunnen|Ruine)/.test(model) ? 0.65 : /^(Terminal|Stadtterminal|Kontrollturm|Hangar|Flug[hp]|Windrad)/.test(model) ? 4 : model === 'Bogenbruecke' ? 2.4 : /^(Holzmast|Strom|Tunnel|Silo)/.test(model) ? 1.3 : model === 'Ueberfuehrung' ? 1.2 : model === 'Flussbruecke' ? 0.55 : 1);
 
 const LISTS = ['buildings', 'trims', 'props', 'gables', 'roofs', 'glows', 'shops', 'antennas'] as const;
 /** Stellt das Modell auf; alles, was `build` in die Listen legt, ist seine einfache Fassung für die Ferne. */
@@ -32,3 +33,12 @@ export function sharedSpecial(data: ChunkData, s: Special, build: () => void) {
 
 /** Drehung und Spiegelung für Häuser, deren Straßenseite in x liegt (`side` +1 Osten, -1 Westen). */
 export const facing = (side: number) => ({ ry: side * Math.PI / 2, mirror: side < 0 });
+
+/** Räumen Bahn, Fluss oder Rampen ein Haus, verschwindet sein Modell; Dachaufbauten und Beete gehen mit. Nach allen Räumschritten aufrufen. */
+export function dropClearedSpecials(data: ChunkData) {
+  const kept = new Set<Special | undefined>([...data.buildings, ...data.shops, ...data.props].map((b) => (b as Owned).sp));
+  data.specials = data.specials.filter((s) => kept.has(s) || data.specials.some((o) => o !== s && kept.has(o) && o.x === s.x && o.z === s.z));
+  const stays = (o: Owned) => !o.sp || data.specials.includes(o.sp);
+  if (data.props.some((p) => !stays(p))) filterProps(data, stays);
+  data.trims = data.trims.filter(stays); data.glows = data.glows.filter(stays); data.roofs = data.roofs.filter(stays); data.antennas = data.antennas.filter(stays);
+}

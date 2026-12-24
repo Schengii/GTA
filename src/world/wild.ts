@@ -1,12 +1,13 @@
 import { hashCoords, makeRng } from './rng';
 import { filterProps } from './propFilter';
 import { CHUNK_SIZE } from './dims';
-import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_COVER, TUNNEL_HALF, TUNNEL_HEIGHT, TUNNEL_INNER, TUNNEL_X, TUNNEL_Z, tunnelGapBand, tunnelGapX, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, fieldDist, isShore, terrainHeight, tunnelFloorAt } from './terrain';
+import { BRIDGE_DECK, BRIDGE_HALF, BRIDGE_WIDTH, SEA_LEVEL, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, PIER_DECK, PIER_HALF, PIER_LAND, PIER_LEN, PIER_X, PIER_Z, WILD_ROAD_SPACING, ROAD_OFFSET, biomeWeights, bridgeNear, fbm, roadDistance as rawRoadDistance, highwayDist, baseDist, airportDist, fieldDist, isShore, terrainHeight } from './terrain';
 import { addHighway } from './highway';
 import { addMilitaryBase } from './militaryBuild';
-import { special } from './specials';
+import { dropClearedSpecials, special } from './specials';
 import { addBeach, towel, umbrella } from './beach';
 import { withModel, withPerson } from './withModel';
+import { addBale, addDesertStation, addFarm, addPole, addRestArea, addRoadPost, addRuin, addTunnel, addTurbine, addVillageHouse, addWell } from './country';
 import { addBeachPath } from './beachPath';
 import { clearLandmarks } from './landmarkSpots';
 import { addRestStop } from './restStopBuild';
@@ -20,7 +21,8 @@ import { addAirfield } from './airfieldBuild';
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8, fieldDist(x, z) - 8);
 import { setWildFill, type ChunkData, type PropShape } from './city';
 /** Schilder stehen neben ihrer Straße; dort darf keine Querstraße und nicht die Autobahn verlaufen. */
-const signBlocked = (x: number, z: number) => rawRoadDistance(x, z) < 6 || highwayDist(x, z) < 12;
+const overTunnel = (x: number, z: number) => Math.abs(x - TUNNEL_X) < 20 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF + 4;
+const signBlocked = (x: number, z: number) => overTunnel(x, z) || rawRoadDistance(x, z) < 6 || highwayDist(x, z) < 12;
 import { inRampZone, ramps } from './ramps';
 import { PALM_TOP } from './propDims';
 import { PARCEL_X, fieldAt } from './fields';
@@ -57,23 +59,22 @@ function addCountryside(data: ChunkData, cx: number, cz: number, P: (x: number, 
   for (let i = 0; i < 26; i++) { // Strohballen
     const x = x0 + rng() * CHUNK_SIZE, z = z0 + rng() * CHUNK_SIZE, f = fieldAt(x, z);
     if (!f || f.crop !== 'meadow' || f.edge < 8 || !hilly(x, z) || built(x, z, 4)) continue;
-    const h = terrainHeight(x, z);
-    P(x, h - 0.1, z, 1.7, 1.4, 1.7, 0xc2a35a, 'cyl'); data.colliders.push({ x, z, r: 0.8, h: 1.3, y: h });
+    addBale(data, P, x, z);
   }
   // Leitpfosten an den Landstraßen (weiß mit schwarzem Band), ohne Kollision
-  const post = (x: number, z: number) => {
+  const post = (x: number, z: number, ry: number) => {
     const h = terrainHeight(x, z);
     if (h < SEA_LEVEL + 1 || signBlocked(x, z) && rawRoadDistance(x, z) < 5 || highwayDist(x, z) < 14 || bridgeNear(z, 8) || airportDist(x, z) < 6 || baseDist(x, z) < 6 || fieldDist(x, z) < 6) return;
     if (Math.abs(x - TUNNEL_X) < 12 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF + 30) return;
-    P(x, h, z, 0.13, 1.0, 0.1, 0xe6e6e0); if (biomeWeights(x, z).desert < 0.5) P(x, h + 0.72, z, 0.14, 0.16, 0.11, 0x1c1c1e);
+    addRoadPost(data, P, x, z, h, ry);
   };
   for (let k = Math.ceil((x0 - ROAD_OFFSET - 6) / WILD_ROAD_SPACING); k * WILD_ROAD_SPACING + ROAD_OFFSET - 6 < X1; k++) for (const sd of [-5.5, 5.5]) {
     const x = ROAD_OFFSET + k * WILD_ROAD_SPACING + sd;
-    if (x >= x0 && x < X1) for (let z = z0 + 15.5; z < Z1; z += 49.6) post(x, z);
+    if (x >= x0 && x < X1) for (let z = z0 + 15.5; z < Z1; z += 49.6) post(x, z, 0);
   }
   for (let m = Math.ceil((z0 - ROAD_OFFSET - 6) / WILD_ROAD_SPACING); m * WILD_ROAD_SPACING + ROAD_OFFSET - 6 < Z1; m++) for (const sd of [-5.5, 5.5]) {
     const z = ROAD_OFFSET + m * WILD_ROAD_SPACING + sd;
-    if (z >= z0 && z < Z1) for (let x = x0 + 15.5; x < X1; x += 49.6) post(x, z);
+    if (z >= z0 && z < Z1) for (let x = x0 + 15.5; x < X1; x += 49.6) post(x, z, Math.PI / 2);
   }
 }
 
@@ -138,30 +139,13 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   const base = flat(sx, sz, 12);
   if (base !== null) {
     if (w0.hills > 0.5 && kind < 0.35) { // Gehöft: Wohnhaus, Scheune, Zaun, Windrad
-      data.buildings.push({ x: sx, z: sz, w: 9, d: 7, h: 4.2, color: 0xe6dcc8, y: base });
-      data.gables.push({ x: sx, z: sz, w: 9.6, d: 7.6, y: base + 4.2, h: 2.4, rot: 0, color: 0x8a3b2b });
-      data.buildings.push({ x: sx + 14, z: sz + 2, w: 10, d: 12, h: 6, color: 0x8f3b30, y: base });
-      data.gables.push({ x: sx + 14, z: sz + 2, w: 10.6, d: 12.6, y: base + 6, h: 3.4, rot: 1, color: 0x4a4f55 });
-      for (let t = -14; t <= 24; t += 2) { P(sx + t, base, sz + 14, 0.12, 1.1, 0.12, 0x7a5b3a); }
-      P(sx + 5, base + 0.9, sz + 14, 40, 0.1, 0.1, 0x7a5b3a);
-      tree(sx - 9, base, sz + 3, 1.8, 1); tree(sx - 11, base, sz - 5, 1.6, 0);
+      addFarm(data, P, tree, sx, sz, base);
     } else if (w0.hills > 0.5 && kind < 0.55) { // Windrad
-      P(sx, base, sz, 0.8, 30, 0.8, 0xe8e8e4); data.colliders.push({ x: sx, z: sz, r: 0.6, h: 30, y: base });
-      P(sx, base + 30, sz - 0.9, 0.7, 1.0, 1.6, 0xd8d8d4);
-      P(sx, base + 30, sz - 1.8, 0.25, 12, 0.12, 0xf2f2ee); P(sx, base + 30, sz - 1.8, 12, 0.25, 0.12, 0xf2f2ee);
+      addTurbine(data, P, sx, sz, base);
     } else if (w0.desert > 0.5 && kind < 0.3) { // Tankstelle
-      data.buildings.push({ x: sx, z: sz - 8, w: 10, d: 6, h: 3.6, color: 0xe0d8c0, y: base });
-      P(sx, base + 4.3, sz + 4, 14, 0.3, 9, 0xd9453a);
-      for (const dx of [-5, 5]) { P(sx + dx, base, sz + 4 - 3.5, 0.4, 4.3, 0.4, 0xcfcfcf); P(sx + dx, base, sz + 4 + 3.5, 0.4, 4.3, 0.4, 0xcfcfcf); data.colliders.push({ x: sx + dx, z: sz + 0.5, r: 0.3, h: 4.3, y: base }, { x: sx + dx, z: sz + 7.5, r: 0.3, h: 4.3, y: base }); }
-      for (const dx of [-2.5, 2.5]) { P(sx + dx, base, sz + 4, 0.7, 1.4, 0.5, 0x3a4a5a); data.colliders.push({ x: sx + dx, z: sz + 4, r: 0.5, h: 1.4, y: base }); }
-      P(sx, base, sz + 4, 15, 0.02, 10, 0x55585c);
+      addDesertStation(data, P, sx, sz, base);
     } else if (w0.desert > 0.5 && kind < 0.55) { // Ruine
-      for (let k = 0; k < 6; k++) {
-        const wx = sx + (rng() - 0.5) * 14, wz = sz + (rng() - 0.5) * 14, hh = 1.2 + rng() * 2.8;
-        const alongX = rng() < 0.5;
-        P(wx, base, wz, alongX ? 5 : 0.6, hh, alongX ? 0.6 : 5, 0xb59c72);
-        for (const o of [-1.6, 0, 1.6]) data.colliders.push({ x: wx + (alongX ? o : 0), z: wz + (alongX ? 0 : o), r: 0.9, h: hh, y: base });
-      }
+      addRuin(data, P, sx, sz, base, rng);
     } else if (w0.sea > 0.5 && terrainHeight(sx, sz) < 2.5 && kind < 0.5) { // Rettungsturm
       withModel(data, () => {
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P(sx + dx * 1.3, base, sz + dz * 1.3, 0.2, 2.6, 0.2, 0xe6e6e0);
@@ -222,14 +206,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
       const rx = ROAD_OFFSET + (rk0 + Math.floor(lrng() * (rk1 - rk0 + 1))) * WILD_ROAD_SPACING, side = lrng() < 0.5 ? -1 : 1;
       const px = rx + side * 22, pz = z0 + 60 + lrng() * (CHUNK_SIZE - 120), wb = biomeWeights(px, pz), hb = flat(px, pz, 7);
       if (hb !== null && wb.sea < 0.5) {
-        P(px, hb, pz, 13, 0.06, 11, 0x8b8579); // Schotter
-        P(px - side * 11.5, hb, pz, 12, 0.05, 3.5, 0x3a3d42); // Zufahrt zur Straße
-        P(px, hb, pz, 1.9, 0.78, 0.9, 0x8a6a3c); // Tisch
-        P(px, hb + 0.4, pz - 1.0, 1.9, 0.12, 0.45, 0x7a5b3a); P(px, hb + 0.4, pz + 1.0, 1.9, 0.12, 0.45, 0x7a5b3a); // Bänke
-        for (const [dx, dz] of [[-2.2, -2.4], [2.2, -2.4], [-2.2, 2.4], [2.2, 2.4]]) P(px + dx, hb, pz + dz + 3.6, 0.15, 2.5, 0.15, 0x5a4330); // Unterstand: Pfosten
-        P(px, hb + 2.5, pz + 3.6, 5.2, 0.18, 5.4, 0x8a3b2b); // Dach
-        P(px + 5, hb, pz - 4, 0.55, 0.9, 0.55, 0x2f6f4a); // Mülleimer
-        data.colliders.push({ x: px, z: pz, r: 1.2, h: 0.8, y: hb }, { x: px + 5, z: pz - 4, r: 0.4, h: 0.9, y: hb });
+        addRestArea(data, P, px, pz, hb, side);
         P(px - side * 3.5, hb, pz - 5.5, 0.1, 2.3, 0.1, 0x6a7077); data.colliders.push({ x: px - side * 3.5, z: pz - 5.5, r: 0.12, h: 2.3, y: hb });
         data.labels.push({ x: px - side * 3.5, y: hb + 2.15, z: pz - 5.5, ry: 0, w: 0.85, h: 0.85, text: 'Rast', style: 'warn' });
       }
@@ -254,12 +231,10 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
           const hs = [[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([ox, oz]) => terrainHeight(hx + ox, hz + oz));
           const lo = Math.min(...hs), hi = Math.max(...hs);
           if (lo < SEA_LEVEL + 1 || hi - lo > 2.2 || roadDistance(hx, hz) < 14) continue;
-          data.buildings.push({ x: hx, z: hz, w, d, h: hh + (hi - lo), color: walls[i % walls.length], y: lo });
-          data.gables.push({ x: hx, z: hz, w: w + 0.6, d: d + 0.6, y: lo + hh + (hi - lo), h: 2.2, rot: (i % 2) as 0 | 1, color: roofs[i % roofs.length] });
+          addVillageHouse(data, i, hx, hz, w, d, hh, lo, hi, wv.desert > 0.5, walls[i % walls.length], roofs[i % roofs.length]);
         }
-        const bh = terrainHeight(vx, vz); // Brunnen
-        P(vx, bh, vz, 2, 0.9, 2, 0x8c8f93); P(vx, bh + 0.9, vz, 1.4, 0.1, 1.4, 0x2a4a6a); data.colliders.push({ x: vx, z: vz, r: 1.2, h: 0.9, y: bh });
-        tree(vx + 12, terrainHeight(vx + 12, vz + 2), vz + 2, 1.5, 1);
+        addWell(data, P, vx, vz);
+        if (wv.desert > 0.5) palmProps(data, vx + 12, terrainHeight(vx + 12, vz + 2), vz + 2, 1.2, 0.3, vx); else tree(vx + 12, terrainHeight(vx + 12, vz + 2), vz + 2, 1.5, 1);
       }
     }
     // Wildwechsel-Schild an Landstraßen im Hügelland, Hitze-Warnung in der Wüste (je Chunk höchstens eines)
@@ -279,10 +254,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   for (let k = firstK; k <= lastK; k++) {
     const rx = ROAD_OFFSET + k * WILD_ROAD_SPACING;
     for (let z = z0 + 31; z < z0 + CHUNK_SIZE; z += 62) {
-      const px = rx + 8.5, w = biomeWeights(px, z), h = terrainHeight(px, z);
-      if (w.sea > 0.5 || h < SEA_LEVEL + 1 || airportDist(px, z) < 6) continue; // nicht auf der Landebahn-Verlängerung
-      P(px, h, z, 0.28, 9, 0.28, 0x6a4f35); P(px, h + 8.2, z, 2.6, 0.18, 0.18, 0x5a4330);
-      data.colliders.push({ x: px, z, r: 0.25, h: 9, y: h });
+      if (!overTunnel(rx + 8.5, z)) addPole(data, P, rx + 8.5, z, (px, pz) => !!bridgeNear(pz, 4) || overTunnel(px, pz));
     }
   }
 
@@ -403,43 +375,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
 
   // Tunnel durch den Bergrücken (Nord-Süd-Landstraße)
   if (TUNNEL_X >= x0 && TUNNEL_X < x0 + CHUNK_SIZE && TUNNEL_Z >= z0 && TUNNEL_Z < z0 + CHUNK_SIZE) {
-    const X = TUNNEL_X, seg = 2.5, HI = TUNNEL_HEIGHT; // kurze Abschnitte, damit die Stufen im Gefälle (2 %) unmerklich bleiben
-    for (let zs = TUNNEL_Z - TUNNEL_HALF + seg / 2; zs < TUNNEL_Z + TUNNEL_HALF; zs += seg) {
-      const fl = tunnelFloorAt(X, zs) ?? 0, n = Math.round((zs - TUNNEL_Z) / seg);
-      P(X, fl - 0.3, zs, 2 * TUNNEL_INNER + 3, 0.3, seg + 0.3, 0x4a4d52);
-      if (n % 4 === 0) P(X, fl, zs, 0.22, 0.02, 3.4, 0xe0d8a0);
-      for (const sgn of [-1, 1]) {
-        P(X + sgn * (TUNNEL_INNER + 0.6), fl - 0.5, zs, 1.2, HI + 0.9, seg + 0.3, 0xcfcfc8);
-        data.colliders.push({ x: X + sgn * (TUNNEL_INNER + 0.9), z: zs, r: 0.95, h: HI, y: fl - 0.5 });
-        if (n % 4 === 0) P(X + sgn * (TUNNEL_INNER + 0.25), fl + 0.6, zs, 0.5, HI - 0.6, 0.7, 0x9a9a94); // Wandrippen gegen die glatte Fläche
-        if (n % 6 === 0) data.glows.push({ x: X + sgn * (TUNNEL_INNER - 0.1), y: fl + 3.2, z: zs, w: 0.12, h: 0.5, d: 1.6, color: 0xffe9a8 }); // Wandleuchten
-      }
-      P(X, fl + HI, zs, 2 * TUNNEL_INNER + 3.4, 0.9, seg + 0.3, 0xb4b4ae);
-      if (n % 5 === 0) data.glows.push({ x: X, y: fl + HI - 0.12, z: zs, w: 0.9, h: 0.12, d: 2.2, color: 0xfff4c8 }); // Deckenleuchten
-    }
-    const [gx0, gx1] = tunnelGapX();
-    for (const sgn of [-1, 1]) { // Portalkopf: deckt die im Geländenetz ausgesparten Zellen zwischen Berg und Straße ab
-      const [za, zb] = tunnelGapBand(sgn), zc = (za + zb) / 2, d = zb - za + 0.6;
-      const fl = tunnelFloorAt(X, TUNNEL_Z + sgn * (TUNNEL_HALF - 0.5)) ?? 0, top = fl + HI + TUNNEL_COVER + 0.3;
-      P((gx0 + gx1) / 2, fl + HI + 0.9, zc, gx1 - gx0 + 0.6, top - fl - HI - 0.9, d, 0xb4b4ae);
-      for (const side of [-1, 1]) {
-        const xi = X + side * (TUNNEL_INNER + 1.2), xo = side > 0 ? gx1 + 0.3 : gx0 - 0.3;
-        P((xi + xo) / 2, fl - 0.5, zc, Math.abs(xo - xi), HI + 1.4, d, 0xcfcfc8);
-        for (let x = Math.min(xi, xo) + 0.8; x < Math.max(xi, xo); x += 1.6) data.colliders.push({ x, z: zc, r: Math.max(1, d / 2), h: HI + 1.4, y: fl - 0.5 });
-      }
-    }
-    for (const sgn of [-1, 1]) { // Tempo 60 und Warnschild vor den Portalen
-      const zs = TUNNEL_Z + sgn * (TUNNEL_HALF + 38), gh = terrainHeight(X + 7.5, zs);
-      const n0 = data.props.length, sign = data.colliders.length;
-      P(X + 7.5, gh, zs, 0.1, 2.5, 0.1, 0x6a7077); data.colliders.push({ x: X + 7.5, z: zs, r: 0.12, h: 2.5, y: gh, br: [n0, n0 + 1], soft: 'sign', plate: [0xe9ecef, 0.85, 0.85], sign });
-      data.labels.push({ x: X + 7.5, y: gh + 2.3, z: zs + 0.08, ry: 0, w: 0.85, h: 0.85, text: '60', style: 'speed', sign });
-      data.labels.push({ x: X + 7.5, y: gh + 1.4, z: zs + 0.08, ry: 0, w: 0.85, h: 0.85, text: 'Tunnel', style: 'warn', sign });
-    }
-    for (const sgn of [-1, 1]) { // Portale an beiden Enden
-      const ze = TUNNEL_Z + sgn * TUNNEL_HALF, fl = tunnelFloorAt(X, ze - sgn * 1) ?? 0;
-      P(X, fl + HI - 1.0, ze, 2 * TUNNEL_INNER + 4.6, 1.9, 1.4, 0xb4b4ae);
-      for (const sd of [-1, 1]) P(X + sd * (TUNNEL_INNER + 1.7), fl - 0.4, ze, 1.6, HI, 1.4, 0xb4b4ae);
-    }
+    addTunnel(data, P);
   }
   addCountryside(data, cx, cz, P, tree);
   clearRampZones(data, x0, z0);
@@ -454,6 +390,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
   addPowerPlant(data, cx, cz);
   clearRingLine(data, cx, cz); // zuletzt: unter der Hochbahn bleibt alles frei
   clearRingSpur(data, cx, cz); // und unter den Rampen zum Hauptbahnhof
+  dropClearedSpecials(data);
 }
 
 /** Anlauf, Rampe und Landezone der Stunt-Rampen frei räumen (Bäume, Felsen, Kleinkram); nur Chunks in der Nähe einer Rampe. */

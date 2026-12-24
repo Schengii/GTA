@@ -14,7 +14,7 @@ test('Rettungswagen holt einen gefundenen Toten ab, ohne Krankenhaus und ohne Le
     g.pedestrians.damage(ped, 999, 1, 0);
     let lying = 0, called = -1, police = -1, arrive = -1, carried = false, hospital = false, hearseCar = false, dead = false, gone = -1;
     const phases = new Set<string>();
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < (called < 0 ? 2000 : called * 20 + 3000); i++) { // höchstens 100 s bis zum Fund, danach 150 s für den Einsatz
       g.step(0.05);
       const t = i * 0.05, job = g.medics.incidents.find((j: any) => j.ped === ped);
       if (job?.dead) dead = true;

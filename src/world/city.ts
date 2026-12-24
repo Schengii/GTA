@@ -1,4 +1,4 @@
-import { special, type Owned, type Special } from './specials';
+import { special, type Owned, type Special, dropClearedSpecials } from './specials';
 import { markLot, turnLot } from './turnLot';
 import { addCrown } from './crowns';
 import { carveRail, clearRailTrees, railGround } from './rail';
@@ -978,10 +978,7 @@ export function generateChunk(cx: number, cz: number): ChunkData {
   data.signals.forEach((s, i) => data.colliders.push({ x: s.x, z: s.z, r: 0.18, h: 4.6, pole: { kind: 'signal', i } }));
   for (const t of data.trees) data.colliders.push({ x: t.x, z: t.z, r: 0.3 * t.s, h: 2.2 * t.s });
   dropOrphanSigns(data); // nach allen Räumschritten
-  { const kept = new Set<Special | undefined>([...data.buildings, ...data.shops, ...data.props].map((b) => b.sp)); data.specials = data.specials.filter((s) => kept.has(s) || data.specials.some((o) => o !== s && kept.has(o) && o.x === s.x && o.z === s.z));
-    const stays = (o: { sp?: Special }) => !o.sp || data.specials.includes(o.sp); // Dachaufbauten und Beete eines geräumten Hauses gehen mit
-    if (data.props.some((p) => !stays(p))) filterProps(data, stays);
-    data.trims = data.trims.filter(stays); data.glows = data.glows.filter(stays); data.roofs = data.roofs.filter(stays); data.antennas = data.antennas.filter(stays); } // Bahn oder Fluss haben das Haus geräumt
+  dropClearedSpecials(data);
   separateTops(data, SIDEWALK_H); // Gesimse bündig mit dem Dach flimmerten
   return data;
 }
