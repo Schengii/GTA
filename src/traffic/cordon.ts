@@ -307,7 +307,7 @@ export class CordonBuild {
         const dur = cur.sl.post ? POST_TIME : PLACE_TIME, f = Math.min(1, p.t / dur);
         w.human.crouch(Math.sin(f * Math.PI) * (cur.sl.post ? 0.75 : 0.55)); w.human.animate(0, dt);
         this.turn(w, cur.sl.x, cur.sl.z, dt * 10);
-        if (f >= 0.4 && cur.sl.placedAt !== null) { cur.sl.placedAt = null; this.covered[cur.k] = Math.min(this.covered[cur.k], this.along(cur.k, cur.sl)); }
+        if (f >= 0.4 && cur.sl.placedAt !== null) { cur.sl.placedAt = null; this.covered[cur.k] = list[p.next + 1]?.k === cur.k ? Math.min(this.covered[cur.k], this.along(cur.k, cur.sl)) : 0; } // letztes Teil der Hälfte: Band ganz aufgewickelt
         this.hold(i, w, held, f >= 0.4 ? { sl: cur.sl, k: 1 - (f - 0.4) / 0.6 } : null);
         if (f >= 1) { p.state = 'walk'; p.t = 0; p.next++; w.human.crouch(0); }
       } else if (this.car && p.state !== 'stow') { // alles eingesammelt: zum Wagen

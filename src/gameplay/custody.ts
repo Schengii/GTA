@@ -3,6 +3,7 @@
  * Jede Szene ist eine Folge von Schritten mit fester Dauer; Kamera und Figuren hängen nur an der Zeit, dadurch ist alles überspringbar.
  */
 import * as THREE from 'three';
+import { pose, type Arm } from '../npc/pose';
 import { createHuman, type Human, type HumanOpts } from '../npc/human';
 import { ownRandom } from '../ownRandom';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -41,17 +42,8 @@ interface Step { dur: number; enter?(): void; run?(k: number, dt: number): void 
 export const ease = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const POLICE: HumanOpts = { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22 };
 
-type Arm = [x: number, z: number, elbow: number];
 /** Armhaltungen (linker Arm; der rechte spiegelbildlich): Hände auf dem Rücken, vor dem Bauch, Tafel vor der Brust, Griff nach vorn. */
 export const ARMS = { back: [0.5, 0.3, -0.55], front: [-0.3, 0.3, -0.85], board: [-0.62, 0.06, -1.35], reach: [-1.0, 0.12, -0.45], hold: [-0.95, 0.1, -0.35] } as const satisfies Record<string, Arm>;
-/** Mischt eine Armhaltung über die laufende Animation (nach `animate`, das setzt die Arme jedes Bild neu). */
-export function pose(h: Human, a: Arm, k: number, side: 'both' | 'L' | 'R' = 'both') {
-  for (const s of side === 'both' ? ['L', 'R'] : [side]) {
-    const arm = h.group.getObjectByName(`arm${s}`), el = h.group.getObjectByName(`elbow${s}`), m = s === 'L' ? 1 : -1;
-    if (!arm || !el) continue;
-    arm.rotation.x += (a[0] - arm.rotation.x) * k; arm.rotation.y *= 1 - k; arm.rotation.z += (a[1] * m - arm.rotation.z) * k; el.rotation.x += (a[2] - el.rotation.x) * k;
-  }
-}
 
 /** Führt Schritte nacheinander aus; Reste der Bildzeit gehen in den nächsten Schritt über. */
 function script(steps: Step[], end: () => void, skipTo: () => void): CineScene & { shot: Shot | null } {

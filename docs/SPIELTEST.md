@@ -181,3 +181,4 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Festnehmen lassen: Einlieferung, Zelle, Ausbruch und Entlassung; stimmt die Länge der Szenen?
 - [ ] Auto auf den Bahnübergang stellen: Signal wird rot, der Zug hält davor.
 - [ ] Ego-Ansicht zu Fuß, im Laden, im Auto und im Zug.
+- [ ] FBI am Tatort (Mord ab 3 Sternen oder Banküberfall), aus der Nähe zusehen: Koffer, Tafeln, Laserscanner, Fotos, Absperrung von Hand, Dienstmarke; räumen alle zum Schluss auf?

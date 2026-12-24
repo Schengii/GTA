@@ -1,9 +1,10 @@
 /**
  * Sonderkommission nach einem getöteten Beamten: zwei schwarze Wagen, zwei Agenten und zwei Ermittler. Sie sperren ab, decken
  * das Opfer zu, setzen Spurentafeln, fotografieren, befragen Zeugen, setzen das Kopfgeld aus und rücken wieder ab.
+ * Die Handgriffe am Tatort (Koffer, Tafeln, Scanner, Kamera, Tablet, Notizblock) stehen in `sceneWork.ts`.
  */
 import * as THREE from 'three';
-import { gearGeometry, gearMat, gearMesh } from '../traffic/gearModels';
+import { gearGeometry, gearMat } from '../traffic/gearModels';
 import { Vehicle } from '../vehicles/vehicle';
 import { spawnAtStation, spawnOnRoad, spawnView, type Responder } from '../traffic/responder';
 import { FBI_BLOCK } from '../world/city';
@@ -14,14 +15,15 @@ import { FBI_SPEC, addFbiMarkings, agentLook, forensicLook } from './fbiUnits';
 import { driveRoute } from '../traffic/autodrive';
 import { roadSpotNear } from '../traffic/dispatch';
 import { rideHome } from '../traffic/stationRuns';
-import { CordonBuild } from '../traffic/cordon';
+import { CordonBuild, type CordonWalker } from '../traffic/cordon';
 import type { ChunkManager } from '../world/chunkManager';
 import { createHuman, type Human } from './human';
+import { SceneWork } from './sceneWork';
 import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from './underWheels';
 
 export const ARRIVE_DELAY = 10;
 export const DRIVE_LIMIT = 45;
-export const WORK_TIME = 55;
+export const WORK_TIME = 75;
 /** Der Spieler sieht das Ausrücken vom Vorplatz, wenn er so nah (m) am Hauptquartier ist; sonst starten die Wagen wie bisher an der Kreuzung. */
 export const FORECOURT_SEEN = 130;
 /** Die Besatzung kommt aus dem Eingang: frühestens nach so vielen Sekunden rollen die Wagen vom Stellplatz. */
@@ -30,6 +32,8 @@ const BOARD_TIME = 2.5, ROLL = 6.5, HURRY = 3;
 const HOME_LIMIT = 90;
 /** So lange (s) darf das Abräumen der Absperrung dauern. */
 const PACK_LIMIT = 45;
+/** Steht die Absperrung nach so vielen Sekunden nicht, übernehmen die beiden Agenten ihre übrigen Aufgaben und der Rest erscheint. */
+const CORDON_LIMIT = 45;
 
 export interface OutLeg { pts: { x: number; z: number }[]; rev: number; end: number }
 /**
@@ -75,7 +79,7 @@ export interface TaskForceEnv {
 }
 
 type Role = 'forensics' | 'photo' | 'questioner' | 'chief';
-interface Member { h: Human; role: Role; hp: number; downT: number; car: number; stun?: number }
+interface Member { h: Human; role: Role; hp: number; downT: number; /** Wagen, mit dem die Figur gekommen ist */ ride?: Vehicle; /** Geräte sind verstaut */ packed?: boolean; /** Absperrung steht, eigene Aufgabe läuft */ free?: boolean; stun?: number }
 export type TaskPhase = 'wait' | 'out' | 'drive' | 'work' | 'return' | 'leave' | 'in';
 
 export interface TaskCase {
@@ -85,6 +89,7 @@ export interface TaskCase {
   cars: Responder[];
   crew: Member[];
   cordon: CordonBuild | null;
+  scene: SceneWork<Member> | null;
   props: THREE.Group;
   markers: number;
   announced: boolean;
@@ -95,16 +100,10 @@ export interface TaskCase {
   askT: number;
 }
 
-const markerGeo = new THREE.ConeGeometry(0.14, 0.3, 4);
-const markerMat = new THREE.MeshLambertMaterial({ color: 0xffd21f });
 const sheetGeo = new THREE.BoxGeometry(0.75, 0.22, 1.9);
 const sheetMat = new THREE.MeshLambertMaterial({ color: 0xe9e9e4 });
-const camGeo = new THREE.BoxGeometry(0.16, 0.11, 0.1);
-const camMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
 const flashGeo = new THREE.SphereGeometry(0.22, 8, 6);
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-const MARKS = [[0.9, 0.4], [-0.7, 1.2], [-1.3, -0.5], [0.5, -1.4], [1.7, -0.2]];
-
 
 /** Weg von der Straße vor dem Tor zurück auf den Stellplatz (Nase zum Gebäude). `from`: wo die Fahr-KI den Wagen abgegeben hat. */
 export function homeLeg(cx: number, cz: number, bay: 0 | 1, from: { x: number; z: number }): OutLeg {
@@ -152,7 +151,7 @@ export function createTaskForce(env: TaskForceEnv) {
     if (cur) return;
     const props = new THREE.Group();
     env.scene.add(props);
-    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0 };
+    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, scene: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0 };
   }
 
   /** Die Wagen rücken vom FBI-Hauptquartier aus (Kreuzung neben dem Block), nur ohne freie Ausfahrt am Tatort. */
@@ -240,67 +239,71 @@ export function createTaskForce(env: TaskForceEnv) {
     }
   }
 
+  const carOf = (c: TaskCase, m: Member) => (m.ride && c.cars.some((r) => r.v === m.ride) ? m.ride : c.cars[0]?.v);
+  /** Wagen mit dem Absperrmaterial (der zweite, sonst der einzige). */
+  const cordonCar = (c: TaskCase) => (c.cars[1] ?? c.cars[0])?.v ?? null;
+  /** Schritt für die Absperrung: bewegt die Figur und meldet ihren Platz zurück. */
+  const walker = (m: Member) => ({ human: m.h, x: m.h.group.position.x, z: m.h.group.position.z, m });
+  const cordonStep = (w: CordonWalker, tx: number, tz: number, dt: number) => {
+    const there = walk((w as ReturnType<typeof walker>).m, tx, tz, tx, tz + 0.01, dt), p = w.human.group.position;
+    w.x = p.x; w.z = p.z;
+    return there || Math.hypot(tx - p.x, tz - p.z) < 0.3;
+  };
+  const isBuilder = (m: Member) => m.role === 'chief' || m.role === 'questioner';
+
   function deploy(c: TaskCase) {
     const cover = gearGeometry('Abdecktuch', 0xe9e9e4), sheet = new THREE.Mesh(cover ?? sheetGeo, cover ? gearMat : sheetMat);
     sheet.position.set(c.x, c.y + 0.12, c.z);
     if (cover) sheet.scale.set(0.95, 0.65, 0.95); else sheet.scale.y = 0.05;
     c.props.add(sheet);
-    c.cordon = new CordonBuild(c.x, c.z, c.y, 4.5, 4.5, 0);
-    c.cordon.placeAll(0.35); // Kegel und Baken erscheinen nacheinander
+    const van = cordonCar(c); // Einsatzleiter und Ermittler holen das Material aus ihrem Wagen und bauen von Hand auf
+    c.cordon = new CordonBuild(c.x, c.z, c.y, 4.5, 4.5, 0, van ? { x: van.x, z: van.z } : undefined, van);
+    if (!van) c.cordon.placeAll(0.35);
+    c.scene = new SceneWork<Member>(c.props, c, ground, walk, (m) => carOf(c, m), () => cordonCar(c), flash);
     env.scene.add(c.cordon.group);
     env.scene.add(flash);
     const roles: Role[] = ['forensics', 'chief', 'photo', 'questioner'];
     roles.forEach((role, i) => {
       const agent = role === 'chief' || role === 'questioner';
       const h = createHuman(agent ? agentLook(0.13 + i * 0.21) : forensicLook(0.31 + i * 0.17));
-      const car = i % Math.max(1, c.cars.length), v = c.cars[car]?.v;
+      const v = c.cars[i % Math.max(1, c.cars.length)]?.v;
       const side = i < 2 ? 1 : -1;
       const x = v ? v.x + Math.cos(v.heading) * side * 1.7 : c.x + side * 6;
       const z = v ? v.z - Math.sin(v.heading) * side * 1.7 : c.z + (i - 1.5);
       h.group.position.set(x, env.groundHeight(x, z, c.y), z);
-      if (role === 'photo') h.hold(gearMesh('Fotokamera', () => new THREE.Mesh(camGeo, camMat)));
       env.scene.add(h.group);
-      c.crew.push({ h, role, hp: 120, downT: 0, car });
+      c.crew.push({ h, role, hp: 120, downT: 0, ride: v });
     });
     env.witnesses.makeWitnesses(c.x, c.z, 2);
     env.banner(c.bounty ? 'FBI-SONDERKOMMISSION AM TATORT' : 'FBI AM TATORT');
   }
 
   function work(c: TaskCase, m: Member, dt: number) {
-    const h = m.h;
-    if (m.role === 'forensics') {
-      const [ox, oz] = MARKS[c.markers % MARKS.length];
-      const at = c.markers < MARKS.length ? { x: c.x + ox * 1.25, z: c.z + oz * 1.25 } : { x: c.x + 1, z: c.z };
-      if (!walk(m, at.x, at.z, c.x, c.z, dt)) return;
-      h.crouch(1); h.animate(0, dt);
-      if (c.markers < MARKS.length && c.t > 3 + c.markers * 4) {
-        const mk = new THREE.Mesh(markerGeo, markerMat);
-        mk.position.set(c.x + ox, c.y + 0.15, c.z + oz);
-        c.props.add(mk);
-        c.markers++;
-      }
-    } else if (m.role === 'photo') {
-      const a = Math.floor(c.t / 3.5) * 1.3;
-      if (!walk(m, c.x + Math.sin(a) * 2.4, c.z + Math.cos(a) * 2.4, c.x, c.z, dt)) { flash.visible = false; return; }
-      h.phone(true, true); h.animate(0, dt); // Kamera vor dem Gesicht
-      flash.visible = c.t % 3.5 > 2.6 && c.t % 3.5 < 2.72;
-      const g = h.group;
-      flash.position.set(g.position.x + Math.sin(g.rotation.y) * 0.35, g.position.y + 1.55, g.position.z + Math.cos(g.rotation.y) * 0.35);
-    } else if (m.role === 'questioner') {
-      const near = env.witnesses.witnessesAt(c.x, c.z, 45);
-      const w = c.witness && near.includes(c.witness) ? c.witness : near[0] ?? null;
-      if (w !== c.witness) { c.witness = w; c.askT = 0; }
-      if (!w) { if (walk(m, c.x - 3, c.z + 3, c.x, c.z, dt)) { h.phone(false); h.animate(0, dt); } return; }
+    const h = m.h, s = c.scene, cordon = c.cordon;
+    if (!s || !cordon) return;
+    if (m.role === 'forensics') { s.run(m, dt, () => s.forensics(m)); c.markers = s.markers.length; return; }
+    if (m.role === 'photo') { s.run(m, dt, () => s.photo(m)); return; }
+    // Einsatzleiter und Ermittler sperren zuerst ab
+    const k = m.role === 'chief' ? 0 : 1;
+    if (!m.free) {
+      const other = c.crew.find((o) => o !== m && isBuilder(o)), alone = !other || other.hp <= 0;
+      if (c.t < CORDON_LIMIT && !(cordon.laid(k) && (!alone || cordon.laid((1 - k) as 0 | 1)))) { cordon.driveFor(k, walker(m), dt, cordonStep, alone); return; }
+      if (c.t >= CORDON_LIMIT) cordon.placeAll();
+      m.free = true; h.crouch(0);
+    }
+    if (m.role === 'chief') { s.run(m, dt, () => s.chief(m)); return; }
+    const near = env.witnesses.witnessesAt(c.x, c.z, 45);
+    const w = c.witness && near.includes(c.witness) ? c.witness : near[0] ?? null;
+    if (w !== c.witness) { c.witness = w; c.askT = 0; s.stop(m); }
+    if (!w) { if (walk(m, c.x - 3, c.z - 2.8, c.x, c.z, dt)) h.animate(0, dt); return; }
+    if (c.askT === 0) {
       const dx = h.group.position.x - w.x, dz = h.group.position.z - w.z, d = Math.hypot(dx, dz) || 1;
       if (!walk(m, w.x + (dx / d) * 1.1, w.z + (dz / d) * 1.1, w.x, w.z, dt)) return;
-      env.witnesses.question(w, h.group.position);
-      h.wave(c.askT % 3 < 1.2); h.animate(0, dt); // Gesten beim Fragen
-      c.askT += dt;
-      if (c.askT >= QUESTION_TIME) { env.witnesses.question(w, null, true); c.asked++; c.witness = null; c.askT = 0; h.wave(false); }
-    } else {
-      if (!walk(m, c.x + 2.8, c.z + 2.8, c.x, c.z, dt)) return;
-      h.phone(c.t % 12 > 5); h.animate(0, dt);
     }
+    env.witnesses.question(w, h.group.position);
+    s.run(m, dt, () => s.question(m, w)); // Dienstmarke, dann Notizen
+    c.askT += dt;
+    if (c.askT >= QUESTION_TIME) { env.witnesses.question(w, null, true); c.asked++; c.witness = null; c.askT = 0; s.stop(m); }
   }
 
   function removeCar(r: Responder) {
@@ -318,6 +321,7 @@ export function createTaskForce(env: TaskForceEnv) {
     for (const r of c.cars) removeCar(r);
     for (const e of legs.get(c) ?? []) for (const w of e.walkers) env.scene.remove(w.h.group);
     if (c.cordon) { env.scene.remove(c.cordon.group); c.cordon.dispose(); }
+    c.scene?.dispose();
     env.scene.remove(c.props);
     env.scene.remove(flash);
     flash.visible = false;
@@ -340,11 +344,13 @@ export function createTaskForce(env: TaskForceEnv) {
     const c = cur;
     if (!c) return;
     c.t += dt;
-    c.cordon?.update(dt);
+    c.cordon?.update(dt); c.scene?.update(dt);
     const duty = c.phase === 'out' || c.phase === 'drive' || c.phase === 'work' || c.phase === 'return'; // Blaulicht nur im Einsatz, sonst unsichtbar dunkel hinter den Scheiben
     const on = Math.sin(c.t * 12) > 0;
     for (const r of c.cars) { const b = r.v.beacon; if (b) { b.red.color.setHex(!duty ? 0x0c0e12 : on ? 0xff3020 : 0x300606); b.blue.color.setHex(!duty ? 0x0c0e12 : on ? 0x050a30 : 0x3a6bff); } }
+    const van = cordonCar(c);
     c.cars = c.cars.filter((r) => !env.isPlayerCar(r.v) && env.vehicles.includes(r.v)); // geklaut oder weggeräumt
+    if (van && c.cordon && !c.cars.some((r) => r.v === van)) c.cordon.loseCar();
     for (const m of c.crew) {
       if (m.hp > 0 && !m.stun && m.h.group.parent) runOver(c, m);
       if (m.hp <= 0 || m.stun) { m.downT += dt; m.h.fall(Math.min(1, m.downT / 0.4)); m.h.animate(0, dt); }
@@ -389,22 +395,21 @@ export function createTaskForce(env: TaskForceEnv) {
     } else if (c.phase === 'work') {
       for (const m of alive) work(c, m, dt);
       if (!c.announced && c.bounty && c.t >= WORK_TIME * ANNOUNCE_AT && alive.length) { c.announced = true; env.announce(); }
-      if (c.t >= WORK_TIME || !alive.length) { if (c.witness) env.witnesses.question(c.witness, null); c.witness = null; flash.visible = false; c.phase = 'return'; c.t = 0; }
+      if (c.t >= WORK_TIME || !alive.length) { if (c.witness) env.witnesses.question(c.witness, null); c.witness = null; for (const m of alive) c.scene?.stop(m); c.phase = 'return'; c.t = 0; }
     } else if (c.phase === 'return') {
-      let all = true, packing = false;
+      let all = true;
+      const busy = new Set<Member>();
       const near = Math.hypot(c.x - env.player().x, c.z - env.player().z) < FORECOURT_SEEN;
-      if (c.cordon && near && alive.length && c.t < PACK_LIMIT) { // zwei räumen erst die Absperrung ab, die anderen steigen schon ein
-        const ws = alive.slice(0, 2).map((m) => ({ human: m.h, x: m.h.group.position.x, z: m.h.group.position.z, m }));
-        const packed = c.cordon.pack(ws, dt, (w, tx, tz, wdt) => {
-          const there = walk((w as (typeof ws)[number]).m, tx, tz, tx, tz + 0.01, wdt), p = w.human.group.position;
-          w.x = p.x; w.z = p.z;
-          return there || Math.hypot(tx - p.x, tz - p.z) < 0.3;
-        });
-        if (!packed) { all = false; packing = true; }
+      if (c.cordon && near && alive.length && c.t < PACK_LIMIT) { // die beiden Agenten räumen erst die Absperrung ab
+        const own = alive.filter(isBuilder), ws = (own.length ? own : alive.slice(0, 2)).map(walker);
+        if (!c.cordon.pack(ws, dt, cordonStep)) { all = false; for (const w of ws) busy.add(w.m); }
       }
-      for (const [i, m] of alive.entries()) {
-        if (packing && i < 2) continue;
-        const v = c.cars[m.car]?.v ?? c.cars[0]?.v;
+      for (const m of alive) {
+        if (busy.has(m)) continue;
+        // Spurensicherung und Fotograf packen ihre Geräte ein, bevor sie einsteigen
+        const s = c.scene, pack = m.role === 'forensics' ? s?.packForensics : m.role === 'photo' ? s?.packPhoto : undefined;
+        if (s && pack && near && !m.packed && c.t < PACK_LIMIT) { if (s.run(m, dt, () => pack.call(s, m))) { all = false; continue; } m.packed = true; s.stop(m); }
+        const v = carOf(c, m);
         m.h.wave(false); m.h.phone(false);
         if (!v) continue;
         if (walk(m, v.x, v.z + 0.01, v.x, v.z, dt) || Math.hypot(v.x - m.h.group.position.x, v.z - m.h.group.position.z) < 1.8) env.scene.remove(m.h.group);

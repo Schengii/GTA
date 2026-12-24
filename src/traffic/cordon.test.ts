@@ -74,6 +74,7 @@ describe('Absperrung mit Aufbau', () => {
     expect(packed).toBe(true);
     expect(c.placedCount).toBe(0);
     expect(t).toBeLessThan(35);
+    expect((c as unknown as { covered: number[] }).covered).toEqual([0, 0]); // kein Bandrest bleibt hängen
     for (const w of ws) expect(Math.hypot(w.x - car.x, w.z - car.z)).toBeLessThan(5); // beide stehen am Kofferraum
     c.dispose();
   });

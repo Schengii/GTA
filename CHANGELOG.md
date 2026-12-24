@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Das FBI arbeitet am Tatort mit Gerät aus Blender: Die Spurensicherung holt ihren Koffer aus dem Wagen, stellt nummerierte Tafeln auf, pinselt Spuren ein und tütet Beweise ein. Ein Kollege stellt einen Laserscanner auf und fotografiert mit Blitz. Einsatzleiter und Ermittler sperren von Hand ab, arbeiten mit Tablet und Telefon, zeigen die Dienstmarke und schreiben die Aussagen mit. Zum Schluss packen alle wieder ein.
+- Behoben: Beim Abbau einer Absperrung blieb ein Stück Flatterband in der Luft hängen.
 - Unterboden der Pkw, Transporter, Rettungswagen und Wohnmobile aus Blender: Ölwanne, Getriebe, Achsen mit Federn und Dämpfern, Tank, Kardanwelle und die ganze Abgasanlage. Zu sehen beim Überschlag, bei Sprüngen und auf dem Abschleppwagen.
 - Figuren mit Zubehör aus Blender: runde und eckige Brillen, Sonnenbrillen, Kopfhörer, Ohrringe, Ketten, Krawatten, Ausweise am Band und Armbanduhren. Wer telefoniert, hält das Telefon jetzt wirklich ans Ohr; Schaulustige filmen hochkant.
 - Müllabfuhr mit Mannschaft: Zwei Müllwerker fahren auf den Trittbrettern mit, schieben die Tonnen ans Heck, der Lifter kippt sie aus. Läuft im eigenen Einsatz (Haltestellen liegen jetzt am Gehweg statt mitten auf der Kreuzung, Bezahlung angepasst) und bei Müllwagen im Verkehr.
