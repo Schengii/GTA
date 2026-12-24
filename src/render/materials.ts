@@ -1018,7 +1018,9 @@ export function patchAsphaltMaterial(mat: THREE.MeshLambertMaterial) {
       float worn = smoothstep(0.38, 0.6, big) * k;
       if (worn > 0.0) {
         vec2 cw = wp + vec2(mid, big) * 1.6;
-        diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.004, 0.02, abs(vnoise(cw * 0.45) - 0.5))) * 0.4 * worn;
+        if (kf > 0.0) cw += (vec2(vnoise(wp * 2.7 + 3.0), vnoise(wp * 2.7 + 40.0)) - 0.5) * 0.55 + (vec2(vnoise(wp * 9.0), vnoise(wp * 9.0 + 21.0)) - 0.5) * 0.16; // zackiger Verlauf
+        float gap = abs(vnoise(cw * 0.45) - 0.5), wide = 0.35 + 0.65 * vnoise(wp * 0.8 + 60.0);
+        diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0015, 0.0095 * wide, gap)) * 0.5 * worn * smoothstep(0.25, 0.5, vnoise(wp * 0.23 + 77.0));
         if (kf > 0.0) diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.03, abs(vnoise(cw * 1.7 + 5.0) - 0.5))) * 0.22 * kf * worn * smoothstep(0.45, 0.7, mid);
       }
       // Reifenspuren: dunklere, leicht polierte Fahrstreifen in jeder Spur (Spurmitte 3,5 m neben der Straßenmitte, Räder ±0,8 m), nicht auf Kreuzungen
@@ -1090,8 +1092,14 @@ export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
       float mo = mq.x < 7.0 && mq.y > 7.0 ? mq.x : mq.y < 7.0 && mq.x > 7.0 ? mq.y : 9.0;
       float mt = exp(-pow((abs(mo - 3.5) - 0.8) / 0.4, 2.0)), md = length(cameraPosition.xz - vWPos.xz);
       float wear = md < 70.0 ? vnoise(vWPos.xz * 1.1) * 0.5 + vnoise(vWPos.xz * 6.3) * 0.5 : 0.5;
-      if (md < 70.0 && wear < (0.28 + 0.13 * mt) * (1.0 - smoothstep(45.0, 70.0, md))) discard;
-      diffuseColor.rgb *= (0.78 + 0.3 * wear) * (1.0 - 0.14 * mt);
+      diffuseColor.rgb *= (0.72 + 0.26 * wear) * (1.0 - 0.14 * mt);
+      if (md < 70.0) { // Farbe sitzt auf dem Korn: Splitt scheint fein durch, Haarrisse, weiche Übergänge statt ausgestanzter Löcher
+        float grain = hash21(floor(vWPos.xz * 85.0)) * 0.6 + hash21(floor(vWPos.xz * 31.0)) * 0.4, kg = 1.0 - smoothstep(10.0, 26.0, md);
+        float bare = smoothstep(0.16, -0.12, wear - 0.3 - 0.13 * mt + (grain - 0.5) * 0.3 * kg);
+        float crack = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(vWPos.xz * 2.3 + 17.0) - 0.5) + 0.05 * step(0.62, vnoise(vWPos.xz * 0.6)));
+        bare = max(bare, crack * 0.6 * kg) * (1.0 - smoothstep(45.0, 70.0, md));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.22 * grain * kg), vec3(0.098, 0.107, 0.125) * (0.8 + 0.5 * grain), bare * 0.86);
+      }
       diffuseColor.rgb *= mix(1.0, 0.8, uWet);
       // im Laternenlicht heller als der Asphalt daneben (dessen Schein ist schwächer), auch im nassen Glanz
       gGlow += vec3(1.0, 0.86, 0.66) * lampPool(vWPos.xz) * (0.72 + uWet * 0.5);
@@ -1100,6 +1108,20 @@ export function patchMarkingMaterial(mat: THREE.MeshLambertMaterial) {
     }
   `);
 }
+
+/** Fußmatte: Kokosfaser mit Gummirand, schmaler Streifen in der Farbe des Ladens, Laufspur in der Mitte. */
+export const patchDoormat = (mat: THREE.MeshLambertMaterial) => patch(mat, 'gta-doormat', /* glsl */ `
+    {
+      vec2 p = vWPos.xz - vBC.xz, s = vBS.xz; if (s.y > s.x) { p = p.yx; s = s.yx; }
+      vec2 e = s * 0.5 - abs(p); float m = min(e.x, e.y), near = 1.0 - smoothstep(6.0, 22.0, length(cameraPosition - vWPos));
+      vec3 coir = vec3(0.13, 0.085, 0.05) * (1.0 + (hash21(floor(vWPos.xz * 140.0)) - 0.5) * 0.7 * near) * (0.85 + 0.3 * vnoise(vWPos.xz * 7.0));
+      coir *= 1.0 - 0.28 * exp(-pow(p.x / 0.42, 2.0));
+      vec3 band = diffuseColor.rgb * 0.42 * (1.0 + (hash21(floor(vWPos.xz * 140.0)) - 0.5) * 0.4 * near);
+      diffuseColor.rgb = m < 0.05 ? vec3(0.018) * (1.0 + step(0.5, fract((p.x + p.y) * 14.0)) * 0.5 * near) : m > 0.1 && m < 0.15 ? band : coir;
+      diffuseColor.rgb *= mix(1.0, 0.75, uWet);
+      gGlow += diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * lampPool(vWPos.xz) * 0.8;
+    }
+  `);
 
 /** Gehwegplatten mit Fugen, nur auf der Oberseite. */
 export function patchSidewalkMaterial(mat: THREE.MeshLambertMaterial) {

@@ -34,16 +34,16 @@ export function unitHash(uid: number, fc: number, b: { x: number; z: number }, s
 }
 
 export type FacadeModel = 'Altbaufenster' | 'Altbaufenster-Giebel' | 'Ladenfenster' | 'Klinkerfenster' | 'Wohnfenster' | 'Blumenkasten' | 'Balkon-Stab' | 'Balkon-Glas' | 'Erker' | 'Erkerfuss' | 'Erkerdach'
-  | 'Gesims-Altbau' | 'Gesims-Klinker' | 'Eckquader' | 'Lisene' | 'Gurtgesims' | 'Hausportal' | 'Hauseingang' | 'Ladenpfeiler' | 'Ladengesims' | 'Schaufenster' | 'Ladenmarkise' | 'Feuerleiter' | 'Dachgaube' | 'Schornstein-Ziegel' | 'Traufe' | 'Firstziegel' | 'Giebelfenster';
+  | 'Gesims-Altbau' | 'Gesims-Klinker' | 'Eckquader' | 'Lisene' | 'Gurtgesims' | 'Hausportal' | 'Hauseingang' | 'Ladenpfeiler' | 'Ladengesims' | 'Schaufenster' | 'Schaufenster-Mode' | 'Schaufenster-Technik' | 'Ladenmarkise' | 'Feuerleiter' | 'Dachgaube' | 'Schornstein-Ziegel' | 'Traufe' | 'Firstziegel' | 'Giebelfenster';
 /** Nennmaße (Breite, Höhe, Tiefe) der Modelle, die auf Achse und Geschoss gestreckt werden. */
 export const NOMINAL = {
   'Altbaufenster': [1.2, 2.2, 0.25], 'Altbaufenster-Giebel': [1.2, 2.2, 0.25], 'Ladenfenster': [1.2, 2.2, 0.17], 'Klinkerfenster': [2.4, 2.1, 0.17], 'Wohnfenster': [1.5, 1.5, 0.18],
-  'Balkon-Stab': [2.7, 1.02, 1.42], 'Balkon-Glas': [2.7, 2.05, 1.3], 'Erker': [2.5, 3.7, 0.87], 'Feuerleiter': [2.9, 4, 1.05], 'Ladengesims': [5, 1, 0.7], 'Schaufenster': [3, 3.8, 0.3], 'Ladenmarkise': [3.6, 0.6, 1.25], 'Eckquader': [0.62, 3.7, 0.07],
+  'Balkon-Stab': [2.7, 1.02, 1.42], 'Balkon-Glas': [2.7, 2.05, 1.3], 'Erker': [2.5, 3.7, 0.87], 'Feuerleiter': [2.9, 4, 1.05], 'Ladengesims': [5, 1, 0.7], 'Schaufenster': [3, 3.8, 0.3], 'Schaufenster-Mode': [3, 3.8, 0.3], 'Schaufenster-Technik': [3, 3.8, 0.3], 'Ladenmarkise': [3.6, 0.6, 1.25], 'Eckquader': [0.62, 3.7, 0.07],
 } as const;
 /** Sichtweite je Modell: kleine Fensterteile, Vorbauten, lange Gliederung (kostet je Haus nur wenige Dreiecke). */
 export const REACH = { fine: 40, mid: 75, wide: 150 } as const;
 export const REACH_OF: Record<FacadeModel, keyof typeof REACH> = {
-  'Altbaufenster': 'fine', 'Altbaufenster-Giebel': 'fine', 'Ladenfenster': 'fine', 'Klinkerfenster': 'fine', 'Wohnfenster': 'fine', 'Blumenkasten': 'fine', 'Hausportal': 'fine', 'Hauseingang': 'fine', 'Ladenpfeiler': 'fine', 'Ladengesims': 'fine', 'Schaufenster': 'fine',
+  'Altbaufenster': 'fine', 'Altbaufenster-Giebel': 'fine', 'Ladenfenster': 'fine', 'Klinkerfenster': 'fine', 'Wohnfenster': 'fine', 'Blumenkasten': 'fine', 'Hausportal': 'fine', 'Hauseingang': 'fine', 'Ladenpfeiler': 'fine', 'Ladengesims': 'fine', 'Schaufenster': 'fine', 'Schaufenster-Mode': 'fine', 'Schaufenster-Technik': 'fine',
   'Balkon-Stab': 'mid', 'Balkon-Glas': 'mid', 'Erker': 'mid', 'Erkerfuss': 'mid', 'Erkerdach': 'mid', 'Gesims-Altbau': 'mid', 'Gesims-Klinker': 'mid', 'Eckquader': 'fine', 'Ladenmarkise': 'mid', 'Feuerleiter': 'mid',
   'Dachgaube': 'mid', 'Schornstein-Ziegel': 'mid', 'Traufe': 'fine', 'Firstziegel': 'fine', 'Giebelfenster': 'fine', 'Lisene': 'wide', 'Gurtgesims': 'wide',
 };
@@ -67,6 +67,9 @@ const scale = (a: RGB, k: number): RGB => [a[0] * k, a[1] * k, a[2] * k];
 const STONE = [0xe4ddcc, 0xd6c7a6, 0xc9c4b8, 0xe9e6de].map((c) => lin(c)), SHUTTERS = [0x3f6b52, 0x2f4e6a, 0x7a3128, 0x6d5a44, 0x55707c].map((c) => lin(c));
 const SHOPFRONT = [0x27352f, 0x5b2420, 0x23324a, 0x33302c, 0xc9bda2, 0x6b4a2c].map((c) => lin(c)), CLOTH = [0xb5342c, 0x2f6b46, 0x2a4f80, 0xb98a2c, 0x7a3a5a].map((c) => lin(c));
 const BRICK: RGB = [0.55, 0.28, 0.2], METAL = lin(0x8d959c), RUST = lin(0x3a3634);
+
+/** Auslagen der Schaufenster an Häusern mit eigenem Laden. */
+const WARES = ['Schaufenster', 'Schaufenster-Mode', 'Schaufenster-Technik'] as const satisfies readonly FacadeModel[];
 
 /** Häuser mit eigener Ladentür behalten ihre Front (dieselbe Regel wie `ownShopOf` in chunkManager.ts). */
 const ownShop = (src: FacadeSource, b: Box) => src.shops.some((s) => Math.abs(s.x - b.x) < b.w / 2 + 1.5 && Math.abs(s.z - b.z) < b.d / 2 + 1.5);
@@ -101,6 +104,7 @@ export function facadeWalls(src: FacadeSource): FacadeWall[] {
       }
       for (const n of neons) if (n.nx === nx && n.nz === nz && Math.abs((n.x - wx) * nx + (n.z - wz) * nz) < 1.5) { const t = tAt(n.x, n.z); if (Math.abs(t) < fw / 2 + 1) stops.push([t - 0.5, t + 0.5, n.y - NEON_H / 2 - 0.3, n.y + NEON_H / 2 + 0.3, 0.3 * NEON_W]); }
       for (const p of src.posters) if (Math.abs((p.x - wx) * nx + (p.z - wz) * nz) < 0.2) { const t = tAt(p.x, p.z); if (Math.abs(t) < fw / 2) stops.push([t - p.w / 2 - 0.1, t + p.w / 2 + 0.1, p.y - 0.65, p.y + p.h / 2 + 0.2, 0]); }
+      const sheds = src.awnings.filter((a) => Math.abs((a.x - wx) * nx + (a.z - wz) * nz - 0.6) < 0.1 && Math.abs(tAt(a.x, a.z)) < fw / 2);
       const clear = (t: number, w: number, y0: number, y1: number, deep: number) => !stops.some(([a, c, d, e, from]) => t + w / 2 > a && t - w / 2 < c && y1 > d && y0 < e && deep > from);
       /** Freie Luft vor der Wand (keine Hochstraße, Fußgängerbrücke oder Rampe). */
       const open = (t: number) => Math.abs(groundHeight(wx + nx * 1.2 + t * nz, wz + nz * 1.2 - t * nx, 0.6) - SIDEWALK_H) < 0.06;
@@ -182,7 +186,7 @@ export function facadeWalls(src: FacadeSource): FacadeWall[] {
 
       // Erdgeschoss mit Ladenzeile
       if (b.named && !yard && fw > 4) {
-        const nu = Math.max(1, Math.floor(R.span / 5)), uw = R.span / nu, fb = Math.min(3.12, b.h - 1.2), shed = src.awnings.find((a) => Math.abs((a.x - wx) * nx + (a.z - wz) * nz - 0.6) < 0.1 && Math.abs(tAt(a.x, a.z)) < 0.1);
+        const nu = Math.max(1, Math.floor(R.span / 5)), uw = R.span / nu, fb = Math.min(3.12, b.h - 1.2), shed = sheds[0];
         const front = style === 2 ? scale(stone, 0.95) : SHOPFRONT[Math.floor(h(11) * SHOPFRONT.length * 0.999)], ok = fb > 2.4 && base < 0.1, high = (fb + 0.64) / 3.76;
         const isDoor = (uid: number) => uid < 0 || uid >= nu || unitHash(uid, fc, b, side, 1) > (style === 1 ? 0.4 : style >= 2 ? DOOR_UNIT : 2);
         for (let k = 0; ok && k <= nu; k++) { const t = tOf(k * uw); if (!(isDoor(k - 1) && isDoor(k)) && clear(t, 0.4, 0, 3.8, 0.3)) put('Ladenpfeiler', t, 0, front, 1, high); }
@@ -206,7 +210,11 @@ export function facadeWalls(src: FacadeSource): FacadeWall[] {
         for (const [t, r] of [...doors, [fw / 2, 0]]) {
           const L = t - r - from, n = Math.round((L - 0.35) / 3.1);
           for (let k = 0; k <= n && L > 1; k++) post(from + 0.2 + (k / Math.max(n, 1)) * (L - 0.4), 0, high, 0.36, 0.15, stone);
-          if (!yard && L > 2.2) for (let k = 0; k < n; k++) { const w = (L - 0.4) / n, m = from + 0.2 + (k + 0.5) * w; if (w > 1.8 && clear(m, w - 0.3, 0, high, 0.35) && open(m)) put('Schaufenster', m, 0, front, (w - 0.3) / 2.8, high / 3.8); }
+          if (!yard && L > 2.2) for (let k = 0; k < n; k++) { const w = (L - 0.4) / n, m = from + 0.2 + (k + 0.5) * w; if (w > 1.8 && clear(m, w - 0.3, 0, high, 0.35) && open(m)) {
+            put(WARES[Math.floor(wh(60 + k + Math.round(from)) * WARES.length * 0.999)], m, 0, front, (w - 0.3) / 2.8, high / 3.8);
+            const shed = sheds.find((a) => Math.abs(tAt(a.x, a.z) - m) < (xf ? a.d : a.w) / 2 + 0.3);
+            if (shed) put('Ladenmarkise', m, shed.y - SIDEWALK_H + 0.03, lin(shed.color), (w - 0.12) / 3.6);
+          } }
           from = t + r;
         }
         if (style === 1) line(ground - 0.2, 0.2, 0.15, stone);

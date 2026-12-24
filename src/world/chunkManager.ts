@@ -11,7 +11,7 @@ import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoorMaterial, SPILL_REACH } from '../render/materials';
+import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -100,7 +100,7 @@ const gableMat = patchRoofTiles(new THREE.MeshLambertMaterial()), giebelMat = pa
 const BRICK_WALL = new THREE.Color().setRGB(0.55, 0.28, 0.2);
 const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
 const signMat = new THREE.MeshBasicMaterial();
-const doorMatMat = new THREE.MeshBasicMaterial();
+const doorMatMat = patchDoormat(new THREE.MeshLambertMaterial());
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = patchDoorMaterial(new THREE.MeshLambertMaterial({ color: 0x4f7088 }));
 export const SHOP_COLORS = { hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a, fire: 0xff5a2a, rescue: 0xe8453c, station: 0x8a96a8, fbi: 0xd4ad35 } as const;
@@ -169,6 +169,20 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
 
 /** Zugabe (m) um die Hülle eines Chunks beim Sichttest. */
 const VIEW_PAD = 4;
+
+/** Markise 1 m breit, 1,2 m tief: Schräge, Unterseite, Volant und Wangen; Wand bei z = -0,6, Vorderkante bei y = 0. */
+const awningGeo = (() => {
+  const R = 0.42, D = 0.6, V = -0.15, p: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => p.push(...a, ...b, ...c, ...a, ...c, ...d);
+  quad([-0.5, R, -D], [-0.5, 0, D], [0.5, 0, D], [0.5, R, -D]);
+  quad([-0.5, R - 0.02, -D], [0.5, R - 0.02, -D], [0.5, -0.02, D], [-0.5, -0.02, D]);
+  quad([-0.5, V, D], [0.5, V, D], [0.5, 0, D], [-0.5, 0, D]);
+  quad([0.5, 0, D - 0.01], [0.5, V, D - 0.01], [-0.5, V, D - 0.01], [-0.5, 0, D - 0.01]);
+  for (const s of [-0.5, 0.5]) { const w = [[s, R, -D], [s, R - 0.3, -D], [s, V, D], [s, 0, D]]; quad(w[0], w[1], w[2], w[3]); quad(w[3], w[2], w[1], w[0]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals();
+  return g;
+})();
 
 /** Dach eines Hauses im Einheitsmaß: zwei Dachflächen mit Dicke und offenen Giebeln (dort steht die Wand, `giebelGeo`). First entlang z. */
 const T_ROOF = 0.07;
@@ -361,7 +375,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   });
   if (walled.length) add(owned(wm, walled.map((o) => o.g)));
 
-  // Laden: Leuchtschild über der Tür und farbige Bodenmatte davor
+  // Laden: Leuchtschild über der Tür und Fußmatte in der Farbe des Ladens davor
   const doors = data.shops.filter((s) => !s.open);
   const ss = instanced(unitBox, signMat, doors.length);
   const sm2 = instanced(unitBox, doorMatMat, doors.length);
@@ -370,7 +384,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
     ss.setMatrixAt(i, mtx);
     ss.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
-    mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.025, s.z), q, new THREE.Vector3(1.8, 0.06, 1.8));
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.22, SIDEWALK_H, s.z - s.nz * 0.22), q, alongZ ? new THREE.Vector3(1.05, 0.03, 1.7) : new THREE.Vector3(1.7, 0.03, 1.05));
     sm2.setMatrixAt(i, mtx);
     sm2.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
   });
@@ -398,9 +412,11 @@ function buildChunk(data: ChunkData): LoadedChunk {
   addDetail(an); addDetail(bc);
 
   // Markisen
-  const am = instanced(unitBox, awningMat, data.awnings.length, true);
+  const am = instanced(awningGeo, awningMat, data.awnings.length, true); // Fernfassung: Schräge, nah liegt das Stoffmodell darüber (`facade.ts`)
+  const eq = new THREE.Quaternion(), yUp = new THREE.Vector3(0, 1, 0);
   data.awnings.forEach((a, i) => {
-    mtx.compose(new THREE.Vector3(a.x, a.y, a.z), q, new THREE.Vector3(a.w, 0.18, a.d));
+    const long = a.w === 1.2; // liegt entlang z
+    mtx.compose(new THREE.Vector3(a.x, a.y, a.z), eq.setFromAxisAngle(yUp, long ? a.out * Math.PI / 2 : a.out > 0 ? 0 : Math.PI), new THREE.Vector3(long ? a.d : a.w, 1, 1));
     am.setMatrixAt(i, mtx);
     am.setColorAt(i, col.setHex(a.color));
   });

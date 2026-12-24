@@ -346,3 +346,48 @@ class Bau:
         for k in range(1, 4):
             y = y1 * k / 4
             w.bar(mat, u - 0.07, u + 0.07, y, y + 0.04, 0, 0.06)
+
+
+# Strichschrift auf 4 × 6 Feldern: je Zeichen Linienzüge (x, y); Umlaute mit Punkten.
+STRICH = {
+    'A': ['00 04 26 44 40', '02 42'], 'B': ['00 06 36 45 44 33 03', '33 42 41 30 00'], 'C': ['45 36 16 05 01 10 30 41'], 'D': ['00 06 26 44 42 20 00'], 'E': ['46 06 00 40', '03 33'],
+    'F': ['46 06 00', '03 33'], 'G': ['45 36 16 05 01 10 30 41 43 23'], 'H': ['00 06', '40 46', '03 43'], 'I': ['20 26'], 'J': ['46 41 30 10 01'], 'K': ['00 06', '46 03 40'], 'L': ['06 00 40'],
+    'M': ['00 06 23 46 40'], 'N': ['00 06 40 46'], 'O': ['10 01 05 16 36 45 41 30 10'], 'P': ['00 06 36 45 43 32 02'], 'Q': ['10 01 05 16 36 45 41 30 10', '22 40'], 'R': ['00 06 36 45 43 32 02', '22 40'],
+    'S': ['45 36 16 05 04 13 33 42 41 30 10 01'], 'T': ['06 46', '26 20'], 'U': ['06 01 10 30 41 46'], 'V': ['06 20 46'], 'W': ['06 10 23 30 46'], 'X': ['00 46', '06 40'], 'Y': ['06 23 46', '23 20'],
+    'Z': ['06 46 00 40'], '0': ['10 01 05 16 36 45 41 30 10'], '1': ['04 26 20'], '2': ['05 16 36 45 44 00 40'], '3': ['06 46 23 42 41 30 10 01'], '4': ['30 36 02 42'], '5': ['46 06 03 33 42 41 30 10 01'],
+    '6': ['45 36 16 05 01 10 30 41 42 33 03'], '7': ['06 46 10'], '8': ['13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33'], '9': ['01 10 30 41 45 36 16 05 04 13 43'], '-': ['13 33'], '&': ['40 04 05 16 26 35 34 01 10 20 42'],
+    '/': ['00 46'], '+': ['13 33', '22 24'],
+}
+UMLAUT = {'Ä': 'A', 'Ö': 'O', 'Ü': 'U'}
+
+
+def schrift(on, mat, text, P, n, hoch, dick=0.17, mitte=True, eng=1.0):
+    """Schreibt `text` in Versalien auf eine Fläche: P(u, v) liefert den Raumpunkt, n die Normale. Gibt die Breite zurück."""
+    k, feld = hoch / 6, 5.6 * eng
+    breite = lambda c: 2.2 if c in '.,:|' else 3.2 if c in ' I1' else feld
+    B = sum(breite(c) for c in text) * k - (feld - 4) * k
+    u = -B / 2 if mitte else 0.0
+    s = on(mat)
+    d = dick * hoch / 2
+
+    def strich(a, b):
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        e = ((b[0] - a[0]) / L * d, (b[1] - a[1]) / L * d)
+        q = [(a[0] - e[0] + e[1], a[1] - e[1] - e[0]), (b[0] + e[0] + e[1], b[1] + e[1] - e[0]), (b[0] + e[0] - e[1], b[1] + e[1] + e[0]), (a[0] - e[0] - e[1], a[1] - e[1] + e[0])]
+        s.face([P(*p) for p in q], n)
+    for c in text.upper():
+        x0 = u - (1.0 * k if c in 'I1' else 0.0)
+        if c in '.,':
+            strich((u + 0.5 * k, 0.05 * hoch), (u + 0.5 * k + 1e-3, 0.05 * hoch))
+        elif c == ':':
+            for v in (1.5, 4.0):
+                strich((u + 0.5 * k, v * k), (u + 0.5 * k + 1e-3, v * k))
+        for zug in STRICH.get(UMLAUT.get(c, c), []):
+            pts = [(x0 + int(p[0]) * k * eng, int(p[1]) * k) for p in zug.split()]
+            for a, b in zip(pts, pts[1:]):
+                strich(a, b)
+        if c in UMLAUT:
+            for x in (1.0, 3.0):
+                strich((x0 + x * k * eng, 7.3 * k), (x0 + x * k * eng + 1e-3, 7.3 * k))
+        u += breite(c) * k
+    return B

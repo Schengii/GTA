@@ -494,7 +494,85 @@ def shop_ledge():
     return t.skins
 
 
-def show_window():
+def _mode(on, y0, rnd):
+    """Auslage Mode: zwei Schaufensterpuppen, Schuhe und Taschen auf Podesten, Rabattscheibe. Halbrelief vor der Scheibe."""
+    skin = 0xcdb8a4
+    for x, kleid, saum, lang in ((-0.9, 0x8e2f3a, 0x5e1c26, 0.62), (0.9, 0x2f4a6e, 0x1f3048, 0.95)):
+        b = y0 + 0.12
+        box(on(0xcfc8ba), x - 0.3, x + 0.3, y0 + 0.05, b, 0.03, 0.09)
+        for s in (-1, 1):
+            on(skin).tube([(x + s * 0.07, b, 0.05), (x + s * 0.075, b + 0.5, 0.05), (x + s * 0.06, b + 0.8, 0.05)], 0.034, seg=4, caps=False)
+            on(skin).tube([(x + s * 0.16, b + 1.36, 0.05), (x + s * 0.23, b + 1.12, 0.06), (x + s * (0.17 if s > 0 else 0.26), b + 0.86, 0.085)], 0.026, seg=4, caps=False)
+            box(on(saum), x + s * 0.07 - 0.04, x + s * 0.07 + 0.04, b, b + 0.05, 0.04, 0.1)
+        rock = 1.45 - lang  # Kleid: Saum, Taille, Brust, Schulter
+        rows = [[(x + w * u, b + y, 0.045 + d * (1 - u * u)) for u in (-1, -0.45, 0.45, 1)] for y, w, d in ((rock, 0.24, 0.045), (1.02, 0.12, 0.045), (1.24, 0.165, 0.055), (1.42, 0.15, 0.035), (1.45, 0.07, 0.03))]
+        on(kleid).grid(rows, (0, 0, 1))
+        box(on(saum), x - 0.125, x + 0.125, b + 1.0, b + 1.05, 0.06, 0.098)
+        on(skin).tube([(x, b + 1.42, 0.055), (x, b + 1.53, 0.055)], 0.03, seg=5, caps=False)
+        on(skin).ellipsoid((x, b + 1.63, 0.055), (0.075, 0.105, 0.045), 7, 5)
+    for x, h, c in ((-0.28, 0.42, 0x9a6a3a), (0.02, 0.62, 0x1f2226), (0.3, 0.3, 0xa8453a)):  # Podeste mit Taschen
+        box(on(0xb7ae9e), x - 0.13, x + 0.13, y0 + 0.05, y0 + h, 0.03, 0.085)
+        box(on(c), x - 0.1, x + 0.1, y0 + h, y0 + h + 0.15, 0.035, 0.095)
+        on(c).tube([(x - 0.06, y0 + h + 0.14, 0.065), (x - 0.045, y0 + h + 0.25, 0.065), (x + 0.045, y0 + h + 0.25, 0.065), (x + 0.06, y0 + h + 0.14, 0.065)], 0.009, seg=3, caps=False)
+    on(0xb5291f).face([(0.02 + 0.2 * math.cos(k / 14 * TAU), 2.06 + 0.2 * math.sin(k / 14 * TAU), 0.036) for k in range(14)], (0, 0, 1))
+    for a in (-0.06, 0.06):
+        on(0xf0ebe0).face([(0.02 + a + 0.038 * math.cos(k / 8 * TAU), 2.06 + a + 0.038 * math.sin(k / 8 * TAU), 0.039) for k in range(8)], (0, 0, 1))
+    on(0xf0ebe0).face([(-0.09, 1.95, 0.039), (-0.06, 1.95, 0.039), (0.13, 2.17, 0.039), (0.1, 2.17, 0.039)], (0, 0, 1))
+
+
+def _regal(on, y0, rnd):
+    """Auslage Bücher, Pflanzen und Geschirr auf drei Borden, dazu Lampions."""
+    buch = (0x7a2f2a, 0x2c5470, 0xb98a3a, 0x3d6146, 0xb9b09c, 0x5a4570)
+    for k, y in enumerate((y0 + 0.1, y0 + 0.62, y0 + 1.14)):
+        for a, c in ((-1.26, -0.5), (-0.4, 0.4), (0.5, 1.26)):
+            box(on(0x8a6242), a, c, y - 0.04, y, 0.03, 0.1)
+            art = (k + (0 if a < -1 else 1 if a < 0 else 2)) % 3
+            if art == 0:  # Buchreihe, das letzte lehnt
+                x = a + 0.05
+                while x < c - 0.2:
+                    w, h = rnd.uniform(0.07, 0.12), rnd.uniform(0.24, 0.36)
+                    box(on(rnd.choice(buch)), x, x + w, y, y + h, 0.03, 0.082, bottom=False)
+                    x += w + 0.006
+                on(buch[k]).face([(x + 0.02, y, 0.08), (x + 0.08, y, 0.08), (x + 0.0, y + 0.3, 0.08), (x - 0.06, y + 0.28, 0.08)], (0, 0, 1))
+            elif art == 1:  # Topfpflanze zwischen Vasen
+                m = (a + c) / 2
+                on(0xa8583a).grid([[(m + r * u, y + h, 0.04 + 0.05 * (1 - u * u)) for u in (-1, -0.4, 0.4, 1)] for h, r in ((0, 0.07), (0.15, 0.1), (0.17, 0.11))], (0, 0, 1))
+                leaves(on, m - 0.17, m + 0.17, y + 0.24, 0.07, 10, rnd, 0.1, False)
+                for s, col, h in ((-1, 0x3f6d82, 0.3), (1, 0xc9bda6, 0.22)):
+                    on(col).grid([[(m + s * 0.26 + r * u, y + h * q, 0.04 + 0.05 * (1 - u * u)) for u in (-1, -0.4, 0.4, 1)] for q, r in ((0, 0.04), (0.35, 0.075), (0.75, 0.035), (1.0, 0.045))], (0, 0, 1))
+            else:  # Schachteln und Teller
+                box(on(0xc7b48c), a + 0.05, a + 0.3, y, y + 0.16, 0.03, 0.09), box(on(0x6d7f5a), a + 0.09, a + 0.27, y + 0.16, y + 0.27, 0.03, 0.085)
+                for q in range(2):
+                    x = a + 0.43 + q * 0.2
+                    on(0xd9d5c9).face([(x + 0.1 * math.cos(j / 12 * TAU), y + 0.11 + 0.1 * math.sin(j / 12 * TAU), 0.07) for j in range(12)], (0, 0, 1))
+                    on((0x3f6d82, 0xa8453a)[q]).face([(x + 0.055 * math.cos(j / 10 * TAU), y + 0.11 + 0.055 * math.sin(j / 10 * TAU), 0.073) for j in range(10)], (0, 0, 1))
+
+
+def _technik(on, y0, rnd):
+    """Auslage Technik: laufende Bildschirme, Radios, Lautsprecher, Kartonstapel und Kamera."""
+    for x, y, w, h, c in ((-0.88, y0 + 0.75, 0.72, 0.44, '#3f7fb0'), (0.0, y0 + 1.0, 0.74, 0.46, '#4f9a6a'), (0.88, y0 + 0.75, 0.72, 0.44, '#a8603a')):
+        box(on(0x17191c), x - w / 2, x + w / 2, y, y + h, 0.03, 0.08)
+        on('licht' + c).face([(x - w / 2 + 0.03, y + 0.05, 0.083), (x + w / 2 - 0.03, y + 0.05, 0.083), (x + w / 2 - 0.03, y + h - 0.03, 0.083), (x - w / 2 + 0.03, y + h - 0.03, 0.083)], (0, 0, 1))
+        on('licht#c8d8e0').face([(x - w / 2 + 0.03, y + 0.05, 0.085), (x + 0.16, y + 0.05, 0.085), (x + 0.02, y + 0.2, 0.085), (x - 0.14, y + 0.13, 0.085)], (0, 0, 1))
+        box(on(0x2b2e32), x - 0.04, x + 0.04, y - 0.08, y, 0.04, 0.07), box(on(0x2b2e32), x - 0.17, x + 0.17, y - 0.1, y - 0.08, 0.03, 0.1)
+        box(on(0xb9b2a4), x - 0.4, x + 0.4, y0 + 0.05, y - 0.1, 0.03, 0.06) if x == 0 else None
+    for s in (-1, 1):
+        x = s * 0.9
+        box(on(0xb9b2a4), x - 0.42, x + 0.42, y0 + 0.6, y0 + 0.65, 0.03, 0.1)
+        for q, (c, w, h) in enumerate(((0x9a7046, 0.3, 0.3), (0x23272c, 0.24, 0.42), (0x8c3b30, 0.2, 0.2))):
+            u = x - 0.27 + q * 0.28
+            box(on(c), u - w / 2, u + w / 2, y0 + 0.05, y0 + 0.05 + h, 0.03, 0.088)
+            if q == 1:
+                for r, v in ((0.07, 0.15), (0.045, 0.31)):
+                    on(0x5d646b).face([(u + r * math.cos(j / 10 * TAU), y0 + 0.05 + v + r * math.sin(j / 10 * TAU), 0.091) for j in range(10)], (0, 0, 1))
+            else:
+                box(on(0xd9d4c6), u - w * 0.32, u + w * 0.32, y0 + 0.05 + h * 0.3, y0 + 0.05 + h * 0.6, 0.088, 0.09)
+    box(on(0x7b4a30), -0.2, 0.2, y0 + 0.05 + 0.0, y0 + 0.24, 0.06, 0.1)  # Radio auf dem Mittelsockel
+    on(0xc9b27a).face([(-0.17, y0 + 0.08, 0.103), (0.03, y0 + 0.08, 0.103), (0.03, y0 + 0.21, 0.103), (-0.17, y0 + 0.21, 0.103)], (0, 0, 1))
+    on(0xe0dccf).face([(0.12 + 0.045 * math.cos(j / 9 * TAU), y0 + 0.145 + 0.045 * math.sin(j / 9 * TAU), 0.103) for j in range(9)], (0, 0, 1))
+
+
+def show_window(ware=_regal):
     """Schaufenster 3,0 × 3,8 am Haus mit eigenem Laden: gefliester Sockel, tiefer Metallrahmen, Oberlichter, Auslage hinter Glas, Schildfries mit Gesims."""
     t = Teile()
     on = t.on
@@ -509,11 +587,10 @@ def show_window():
         box(on(DARK), x - b, x + b, y0, y1, 0.02, 0.11, bottom=False, top=False)
     for y, b in ((yt, 0.035), (y1 - 0.03, 0.04), (y0 + 0.05, 0.03)):
         box(on(DARK), -w / 2, w / 2, y - b, y + b, 0.02, 0.1)
-    # Auslage: Podeste mit Ware, dahinter ein Preisschild (flach vor der Scheibe, von der Straße wie dahinter)
-    for x, bw, h, c in ((-0.9, 0.5, 0.42, 0x8a6a46), (-0.05, 0.6, 0.3, 0xb9b2a4), (0.88, 0.46, 0.5, 0x7b3a34)):
-        box(on(c), x - bw / 2, x + bw / 2, y0 + 0.08, y0 + 0.08 + h, 0.03, 0.045)
-        box(on(0xd9d4c6), x - bw * 0.3, x + bw * 0.3, y0 + 0.08 + h, y0 + 0.36 + h, 0.03, 0.043)
-    box(on(0xd8b04a), 0.62, 1.1, 1.75, 2.15, 0.03, 0.04)
+    ware(on, y0, random.Random(ware.__name__))  # Halbrelief vor der Scheibe, von der Straße wie dahinter
+    for x in (-0.9, 0.0, 0.9):  # Strahler an der Schiene
+        box(on(0x202326), x - 0.03, x + 0.03, yt - 0.11, yt - 0.035, 0.03, 0.09)
+        on('licht').face([(x - 0.028, yt - 0.112, 0.035), (x + 0.028, yt - 0.112, 0.035), (x + 0.028, yt - 0.112, 0.088), (x - 0.028, yt - 0.112, 0.088)], (0, -1, 0))
     box(on(T), -w / 2 - 0.05, w / 2 + 0.05, y1 + 0.01, 3.62, 0, 0.1)
     box(on(DARK), -w / 2 + 0.12, w / 2 - 0.12, y1 + 0.13, 3.5, 0.1, 0.115)
     profile(on(T), [(0, 3.8), (0.3, 3.76), (0.3, 3.7), (0.22, 3.64), (0.12, 3.58), (0, 3.58)], -1.5, 1.5)
@@ -669,7 +746,7 @@ MODELS = {
     'Altbaufenster': lambda: window_old(False), 'Altbaufenster-Giebel': lambda: window_old(True), 'Ladenfenster': window_shutter, 'Klinkerfenster': window_brick, 'Wohnfenster': window_flat, 'Blumenkasten': flower_box,
     'Balkon-Stab': balcony_bars, 'Balkon-Glas': balcony_glass, 'Erker': oriel, 'Erkerfuss': oriel_foot, 'Erkerdach': oriel_roof,
     'Gesims-Altbau': cornice_old, 'Gesims-Klinker': cornice_brick, 'Eckquader': quoins, 'Lisene': pier, 'Gurtgesims': band,
-    'Hausportal': portal, 'Hauseingang': entrance, 'Ladenpfeiler': shop_pier, 'Ladengesims': shop_ledge, 'Schaufenster': show_window, 'Ladenmarkise': awning, 'Feuerleiter': fire_escape,
+    'Hausportal': portal, 'Hauseingang': entrance, 'Ladenpfeiler': shop_pier, 'Ladengesims': shop_ledge, 'Schaufenster': show_window, 'Schaufenster-Mode': lambda: show_window(_mode), 'Schaufenster-Technik': lambda: show_window(_technik), 'Ladenmarkise': awning, 'Feuerleiter': fire_escape,
     'Dachgaube': dormer, 'Schornstein-Ziegel': chimney, 'Traufe': eave, 'Firstziegel': ridge, 'Giebelfenster': gable_window,
 }
 

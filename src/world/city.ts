@@ -70,7 +70,8 @@ export interface ChunkData {
   /** Zebrastreifen-Balken; alongX = Balken ist 3 m lang in z-Richtung, schmal in x. */
   crosswalks: { x: number; z: number; alongX: boolean }[];
   /** Markisen über Schaufenstern. */
-  awnings: { x: number; z: number; w: number; d: number; y: number; color: number }[];
+  /** `out`: ragt nach +x/+z (1) oder -x/-z (-1) aus der Wand. */
+  awnings: { x: number; z: number; w: number; d: number; y: number; color: number; out: 1 | -1 }[];
   /** Sockel und Gesimse (reine Optik, kein Fensterraster). */
   trims: { sp?: Special; x: number; z: number; w: number; d: number; y: number; h: number; color: number }[];
   /** Satteldächer; rot 0 = First entlang z, rot 1 = First entlang x. */
@@ -276,9 +277,11 @@ function addPropertyBuilding(data: ChunkData, id: string) {
   });
   for (let k = 0; k < floors; k++) model(`Stockwerk-${PROPERTY_LOOK[id]}`, p0.h + k * FLOOR_HEIGHT, () => {});
   model(id === 'manor' ? 'Dach-Herrenhaus' : `Dach-${PROPERTY_LOOK[id]}`, p.h, () => {});
-  // Leuchtturm-Mast in Grün: schon von Weitem als eigenes Zuhause erkennbar
-  data.trims.push({ x: cx, z: cz, w: 0.9, d: 0.9, y: SIDEWALK_H + p.h, h: 16, color: 0x3ddc84 });
-  data.trims.push({ x: cx, z: cz, w: 3.2, d: 3.2, y: SIDEWALK_H + p.h + 16, h: 1.2, color: 0x3ddc84 });
+  // grüne Fahne auf dem Dach: schon von Weitem als eigenes Zuhause erkennbar
+  model('Dachfahne', p.h, () => {
+    data.trims.push({ x: cx, z: cz, w: 0.14, d: 0.14, y: SIDEWALK_H + p.h, h: 9, color: 0xa9b0b5 });
+    data.trims.push({ x: cx, z: cz - side * 1.8, w: 0.12, d: 3.4, y: SIDEWALK_H + p.h + 6.7, h: 2.2, color: 0x2f9e62 });
+  });
   data.shops.push({ x: door.x, z: door.z, nx: side, nz: 0, kind: 'home', prop: id, sp: data.specials.at(-1) });
   data.labels.push({ x: cx + side * (w / 2 + 0.06), y: SIDEWALK_H + Math.min(4.6, p.h - 0.95), z: cz, ry: side * Math.PI / 2, w: 5, h: 0.62, text: p.name.toUpperCase().slice(0, 28), style: 'poster' }); // unter der Dachkante (Kante ragt 0,25 m vor)
 }
@@ -470,6 +473,15 @@ function addConstructionSite(data: ChunkData, cx: number, cz: number, size: numb
 }
 
 
+/** Markisen an Wänden mit eigener Ladentür: vor der Ladenfront (`half` je Seite) bleibt frei, daneben je ein Stück, sofern es lohnt. */
+function splitAwnings(data: ChunkData, s: { x: number; z: number; nx: number; nz: number }, half: number, wide: number) {
+  data.awnings = data.awnings.flatMap((a) => {
+    const alongZ = s.nx !== 0, L = Math.max(alongZ ? a.d : a.w, wide - 0.7), // die Stücke reichen bis an die Hausecken, über alle Schaufenster
+      t = alongZ ? s.z - a.z : s.x - a.x;
+    if (Math.abs((a.x - s.x) * s.nx + (a.z - s.z) * s.nz + 0.4) > 0.3 || Math.abs(t) > L / 2 + half) return [a];
+    return [[-L / 2, t - half], [t + half, L / 2]].filter(([p, q]) => q - p > 1.6).map(([p, q]) => (alongZ ? { ...a, z: a.z + (p + q) / 2, d: q - p } : { ...a, x: a.x + (p + q) / 2, w: q - p }));
+  });
+}
 const SHOP_LOOK = {
   food: { style: 'shopfood', name: 'Burger-Bude' },
   gun: { style: 'shopgun', name: 'Waffen & Schutz' },
@@ -490,6 +502,8 @@ function decorateShops(data: ChunkData) {
     const wall = data.buildings.find((b) => Math.abs(s.x - s.nx * 1.0 - b.x) < b.w / 2 + 0.1 && Math.abs(s.z - s.nz * 1.0 - b.z) < b.d / 2 + 0.1), wide = wall ? (s.nx ? wall.d : wall.w) : 0;
     const tight = [-4, 0, 4].some((a) => rampPush(s.x + s.nx * 2 - s.nz * a, s.z + s.nz * 2 + s.nx * a, H, 0.3)); // Rampe dicht vor dem Laden: auf dem schmalen Gang steht nichts
     const front = !wall || wide < 6 || wall.h < 4.3 ? undefined : s.sp = special(data, { model: `Ladenfront-${s.kind}`, x: s.x - s.nx, y: H, z: s.z - s.nz, ry: Math.atan2(s.nx, s.nz), sx: Math.min(1, (wide - 0.3) / 6.8), color: wall.color }, () => {}), yard = special(data, { model: `Ladenhof-${s.kind}${tight ? '-eng' : ''}`, x: s.x - s.nx, y: H, z: s.z - s.nz, ry: Math.atan2(s.nx, s.nz), color: 0xffffff }, () => {});
+    splitAwnings(data, s, front ? 3.6 : 2, wide);
+    if (s.kind === 'food') data.labels = data.labels.filter((l) => l.style !== 'poster' || l.y < 5 || Math.hypot(l.x - s.x, l.z - s.z) > 1.6); // kein Werbeband hinter dem Riesenburger
     const signText = s.buys ? 'Autoankauf' : look.name;
     const tx = -s.nz, tz = s.nx, alongX = s.nx !== 0;
     // a = entlang der Fassade, b = von der Tür nach außen (die Wand liegt bei b = -1)
@@ -867,10 +881,10 @@ export function generateChunk(cx: number, cz: number): ChunkData {
             if (onYard) face ^= 1; // Markisen hängen an der Straße, nicht an der Rückwand
             const color2 = AWNING_COLORS[Math.floor(rng() * AWNING_COLORS.length)];
             const y = SIDEWALK_H + Math.min(2.72, h - 1.6); // unter dem Namensschild der Ladenzeile
-            if (face === 0) data.awnings.push({ x: bxc + w / 2 + 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
-            else if (face === 1) data.awnings.push({ x: bxc - w / 2 - 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2 });
-            else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
-            else data.awnings.push({ x: bxc, z: bzc - d / 2 - 0.6, w: w * 0.75, d: 1.2, y, color: color2 });
+            if (face === 0) data.awnings.push({ x: bxc + w / 2 + 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2, out: 1 });
+            else if (face === 1) data.awnings.push({ x: bxc - w / 2 - 0.6, z: bzc, w: 1.2, d: d * 0.75, y, color: color2, out: -1 });
+            else if (face === 2) data.awnings.push({ x: bxc, z: bzc + d / 2 + 0.6, w: w * 0.75, d: 1.2, y, color: color2, out: 1 });
+            else data.awnings.push({ x: bxc, z: bzc - d / 2 - 0.6, w: w * 0.75, d: 1.2, y, color: color2, out: -1 });
           }
           if (snap) {
             restore(data, snap);

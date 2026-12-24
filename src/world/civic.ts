@@ -414,7 +414,6 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
   data.buildings.push({ x: kx, z: kzz, w: kw, d: kd, h: 4, color: 0xf0e6d0 });
   T(c, kx, H + 3.4, kzz, kw + 0.6, 0.6, kd + 0.6, 0xe07b1a);
   T(c, kx, H, kzz, kw + 0.3, 0.9, kd + 0.3, 0x8a5a2a);
-  data.labels.push({ x: kx, y: H + 3.7, z: kzz + kd / 2 + 0.34, ry: 0, w: 6.5, h: 0.9, text: 'TANKSTELLE', style: 'poster' });
   data.shops.push({ x: kx, z: kzz + kd / 2 + 1.2, nx: 0, nz: 1, kind: 'kiosk' });
   kioskFront(c, kx, kzz + kd / 2, kw, side);
   });
@@ -422,7 +421,7 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
   const roofY = H + 4.6, pz = cz + 3.5;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { // Dachstützen; keine steht vor der Kiosktür (sonst versperrt sie den Zugang)
     const px = cx + sx * 6, x = Math.abs(px - kx) < 2.4 && sz < 0 ? kx + (sx > 0 ? 1 : -1) * 2.6 : px;
-    P(c, x, H, pz + sz * 3.4, 0.5, 4.6, 0.5, 0xd8d8d8); data.colliders.push({ x, z: pz + sz * 3.4, r: 0.4, h: 4.6 });
+    special(data, { model: 'Tankstuetze', x, y: H, z: pz + sz * 3.4, ry: sz > 0 ? 0 : Math.PI, color: 0xffffff }, () => P(c, x, H, pz + sz * 3.4, 0.4, 4.6, 0.4, 0xd8d8d8)); data.colliders.push({ x, z: pz + sz * 3.4, r: 0.4, h: 4.6 });
   }
   special(data, { model: 'Zapfdach', x: cx, y: H, z: pz, ry: 0, color: 0xffffff }, () => {
   P(c, cx, roofY, pz, 14, 0.5, 9.5, 0xe07b1a);
@@ -434,38 +433,30 @@ export function addFuelStation(data: ChunkData, cx: number, cz: number, size: nu
     pumpIsland(c, cx + px, pz);
     for (const sz of [-1, 1]) {
       const zz = pz + sz * 1.7;
-      pumpColumn(c, cx + px, zz);
+      special(data, { model: `Zapfsaeule-${(px < 0 ? 1 : 3) + (sz > 0 ? 1 : 0)}`, x: cx + px, y: H + 0.15, z: zz, ry: 0, color: 0xffffff }, () => pumpColumn(c, cx + px, zz));
       data.colliders.push({ x: cx + px, z: zz, r: 0.6, h: 1.5 });
       data.pumps.push({ x: cx + px, z: zz + sz * 2.4, col: { x: cx + px, z: zz } });
     }
   }
   });
-  data.glows.push({ x: cx, y: roofY + 0.9, z: pz + 4.8, w: 6, h: 0.5, d: 0.1, color: 0xffd23a });
   // Standplätze am Zapfhahn: weiße Markierung auf dem Asphalt
   for (const p of data.pumps ?? []) {
     if (Math.abs(p.x - cx) > 3.5 || Math.abs(p.z - pz) > 5) continue; // nur die dieser Tankstelle
     for (const dz of [-1.1, 1.1]) P(c, p.x, H + 0.04, p.z + dz, 4.4, 0.01, 0.1, 0xe8e8e0);
     for (const dx of [-2.2, 2.2]) P(c, p.x + dx, H + 0.04, p.z, 0.1, 0.01, 2.3, 0xe8e8e0);
   }
-  // Preismast an der Einfahrt: Schild mit Preis, Leuchte
   // Preismast an der Einfahrt: Tafel zur Straße hin, zwei Preiszeilen, Leuchtkopf
   const mx = cx + side * (size / 2 - 1.6), mz = cz + size / 2 - 1.2;
-  P(c, mx, H, mz, 0.3, 5.2, 0.3, 0x6a7077);
-  P(c, mx, H + 4.6, mz, 2.6, 2.4, 0.3, 0x2a2f36);
-  T(c, mx, H + 6.95, mz, 2.7, 0.35, 0.36, 0xe07b1a);
-  data.labels.push({ x: mx, y: H + 6.2, z: mz + 0.17, ry: 0, w: 2.3, h: 0.8, text: 'SUPER 1,79', style: 'poster' });
-  data.labels.push({ x: mx, y: H + 5.25, z: mz + 0.17, ry: 0, w: 2.3, h: 0.8, text: 'DIESEL 1,69', style: 'poster' });
-  data.glows.push({ x: mx, y: H + 7.12, z: mz, w: 2.4, h: 0.12, d: 0.3, color: 0xffd23a });
-  // Luftsäule und Wasser am Rand, Mülleimer an den Inseln
+  special(data, { model: 'Preistafel', x: mx, y: H, z: mz, ry: 0, color: 0xffffff }, () => {
+  P(c, mx, H, mz, 1.9, 2, 0.2, 0x8f969c);
+  P(c, mx, H + 1.9, mz, 2.5, 3.8, 0.38, 0x2a2f36);
+  T(c, mx, H + 5.72, mz, 2.66, 1.45, 0.46, 0xc8551a);
+  });
+  data.colliders.push({ x: mx, z: mz, r: 0.9, h: 7 });
+  // Luftsäule und Wasser am Rand
   const ax = cx + side * (size / 2 - 2.2), az = cz - 1;
-  P(c, ax, H, az, 0.5, 1.3, 0.4, 0x2f6fd0);
-  P(c, ax, H + 1.3, az, 0.6, 0.35, 0.5, 0xf2f2f2);
-  P(c, ax + side * 0.32, H + 0.7, az, 0.08, 0.5, 0.08, 0x1a1a1a); // Schlauch
+  special(data, { model: 'Luftstation', x: ax, y: H, z: az, ry: 0, color: 0xffffff }, () => P(c, ax, H, az, 0.52, 1.5, 0.4, 0x2f5f9a));
   data.colliders.push({ x: ax, z: az, r: 0.4, h: 1.6 });
-  for (const px of [-3, 3]) {
-    data.props.push({ x: cx + px + 0.95, y: H + 0.15, z: pz, w: 0.45, h: 0.8, d: 0.45, color: 0x2e5a3a, shape: 'cyl' });
-    data.props.push({ x: cx + px + 0.95, y: H + 0.95, z: pz, w: 0.5, h: 0.06, d: 0.5, color: 0x1e2226, shape: 'cyl' });
-  }
   tree(c, cx - side * (size / 2 - 2), cz + size / 2 - 3);
 }
 
@@ -506,7 +497,6 @@ function kioskFront(c: Ctx, x: number, fz: number, w: number, side: number) {
   }
   P(c, x, H, z + 0.05, 1.3, 2.3, 0.06, 0x40566a); // Glastür (vor dem Rahmen)
   T(c, x, H, z - 0.02, 1.5, 2.45, 0.1, 0x9aa0a6); // Türrahmen
-  c.data.labels.push({ x: x + w / 4 + 0.35, y: H + 2.2, z: z + 0.07, ry: 0, w: 1.4, h: 0.35, text: '24 H', style: 'poster' });
   const ex = x - side * (w / 2 - 1.0), ez = fz + 0.7;
   P(c, ex, H, ez, 1.4, 0.85, 0.7, 0xf2f2f2); // Kühltruhe
   P(c, ex, H + 0.4, ez + 0.36, 1.2, 0.3, 0.02, 0x2f80e0); // Aufschrift „EIS“

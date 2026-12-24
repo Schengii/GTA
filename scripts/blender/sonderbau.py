@@ -14,8 +14,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import TAU, export, make, scene  # noqa: E402
 import fassaden as F  # noqa: E402
-from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit  # noqa: E402
+from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit, schrift  # noqa: E402
 import bruecken  # noqa: E402
+from karosserie import Teile  # noqa: E402
 from gehweg import show_scooter  # noqa: E402
 import gefaengnis  # noqa: E402
 import verkehrsbau  # noqa: E402
@@ -1729,6 +1730,39 @@ def ladenfront(art):
 
 # ---------------------------------------------------------------- Tankstelle, Gefängnistürme
 
+def _kioskregal(on, rnd):
+    """Regal 2,3 m breit, drei Borde: Flaschen, Chipstüten, Dosenstapel und Zeitschriften als Halbrelief."""
+    bunt = (0xa8342a, 0xc09a34, 0x2f6a94, 0x3f7a4a, 0xb8642c, 0x5a4a7a, 0xb9b4a6)
+
+    def relief(c, x, y, prof):  # halbe Drehform aus (Radius, Höhe)
+        on(c).grid([[(x + r * u, y + h, 0.035 + 0.055 * (1 - u * u)) for u in (-1, -0.4, 0.4, 1)] for r, h in prof], (0, 0, 1))
+    for k, y in enumerate((0.04, 0.58, 1.12)):
+        F.box(on(0xb9b5aa), -1.18, 1.18, y - 0.035, y, 0.03, 0.1)
+        F.box(on(0xc8551a), -1.18, 1.18, y - 0.03, y - 0.005, 0.1, 0.103)
+        for j, (a, c) in enumerate(((-1.14, -0.42), (-0.36, 0.36), (0.42, 1.14))):
+            art = (k * 2 + j) % 4
+            if art == 0:
+                for q in range(6):
+                    x, f = a + 0.06 + q * 0.12, bunt[(q // 2 + k) % 7]
+                    relief(f, x, y, ((0.042, 0), (0.045, 0.2), (0.016, 0.3), (0.016, 0.34)))
+                    relief(0xe6e2d6, x, y, ((0.0465, 0.08), (0.0465, 0.15)))
+            elif art == 1:
+                for q in range(4):
+                    x, f = a + 0.09 + q * 0.18, bunt[(q + j) % 7]
+                    on(f).grid([[(x - 0.075, y + h, 0.045), (x, y + h, d), (x + 0.075, y + h, 0.045)] for h, d in ((0, 0.05), (0.05, 0.095), (0.2, 0.09), (0.27, 0.05))], (0, 0, 1))
+                    on(0xe6e2d6).face([(x - 0.04, y + 0.11, 0.095), (x + 0.04, y + 0.11, 0.095), (x + 0.04, y + 0.17, 0.095), (x - 0.04, y + 0.17, 0.095)], (0, 0, 1))
+            elif art == 2:
+                for r in range(3):
+                    for q in range(6 - r):
+                        relief(bunt[(r + k) % 7], a + 0.06 + 0.06 * r + q * 0.12, y + r * 0.125, ((0.05, 0), (0.05, 0.1), (0.04, 0.12)))
+            else:
+                for q in range(4):
+                    x, f = a + 0.09 + q * 0.18, bunt[(q * 3 + k) % 7]
+                    F.box(on(f), x - 0.075, x + 0.075, y, y + 0.24, 0.04, 0.055)
+                    F.box(on(0xded9cc), x - 0.06, x + 0.06, y + 0.19, y + 0.225, 0.055, 0.057)
+                    F.box(on(0xc9a78a), x - 0.035, x + 0.035, y + 0.05, y + 0.15, 0.055, 0.057)
+
+
 def tankkiosk():
     """Kiosk 8 × 6 × 4: Glasfront mit Auslage, umlaufende Blende, Kühltruhe, Gasflaschen; Tür bei x = 0."""
     b = Bau()
@@ -1750,11 +1784,13 @@ def tankkiosk():
     for a, c in ((0, 3.2), (4.8, 8)):  # Sockel und Bank unter den Scheiben
         v.bar(lit('klinker', 0x8a5a3a), a, c, 0, 0.66, 0, 0.08, bottom=False)
         v.prof(0xd8d8d8, [(0, 0.74), (0.18, 0.72), (0.18, 0.66), (0, 0.64)], a + 0.1, c - 0.1)
-    for u, br, h, c in ((0.8, 0.5, 0.5, 0xc8281c), (1.4, 0.5, 0.65, 0xf2c200), (2.2, 0.7, 0.4, 0x2f80c8), (5.6, 0.6, 0.55, 0x3f8f4a), (6.5, 0.7, 0.42, 0xe0a030), (7.2, 0.4, 0.62, 0xc8281c)):
-        for k in range(2):  # Regale hinter der Scheibe
-            v.q(c, u - br / 2, u + br / 2, 0.85 + k * 0.72, 0.85 + k * 0.72 + h, -0.05)
+    for u in (1.65, 6.35):  # Regale hinter der Scheibe: Getränke, Tüten, Dosen
+        r = Teile()
+        _kioskregal(r.on, random.Random(u))
+        v.teil(r.skins, u, 0.78, o=-0.17)
     b.rund(orange, 8, 6, [(0, 4.04), (0.3, 4.04), (0.3, 3.38), (0, 3.34)])
     b.rund(0xf2f2f2, 8, 6, [(0.3, 4.02), (0.33, 4.01), (0.33, 3.97), (0.3, 3.96)])
+    schrift(on, 'licht#fbf3dc', 'TANKSTELLE', lambda u, y: (u, 3.52 + y, 3.306), (0, 0, 1), 0.36, 0.25)
     b.rund('licht', 8, 6, [(0.3, 3.45), (0.33, 3.44), (0.33, 3.4), (0.3, 3.39)])
     b.flachdach(8, 6, 3.95, attika=0.12)
     b.klima(-1.8, -0.8, 3.98, 1.5, 1.0, 0.8)
@@ -1809,37 +1845,200 @@ def tankdach():
             b.dreh(0xf2c200, px, s * 3.0, [(0.13, 0.15), (0.13, 0.18), (0.1, 0.2), (0.1, 1.05), (0.07, 1.12), (0.02, 1.14)], 11, False)
             for q in (0.45, 0.8):
                 b.dreh(0x1e2226, px, s * 3.0, [(0.101, q), (0.104, q + 0.01), (0.104, q + 0.13), (0.101, q + 0.14)], 11, False)
-            _zapfsaeule(b, px, s * 1.7)
-        b.dreh(STEEL, px - 0.35, 0.0, [(0.12, 0.15), (0.13, 0.42), (0.14, 0.43)], 9, False)  # Eimer mit Wischer
-        on(0x2a2a2a).tube([(px - 0.35, 0.3, 0.02), (px - 0.3, 0.95, 0.12)], 0.014, seg=4)
+        _koerper(b, 0x3b4046, px, 0, 0.24, 0.24, 0.06, [(0.15, 0), (0.92, 0), (0.95, 0.02), (1.02, 0.02), (1.06, -0.04)])  # Abfalleimer mit Tuchspender
+        for s in (-1, 1):
+            on(0x101214).face([(px + s * 0.243, 0.74, -0.15), (px + s * 0.243, 0.74, 0.15), (px + s * 0.243, 0.88, 0.15), (px + s * 0.243, 0.88, -0.15)], (s, 0, 0))
+            on(0x3a78b4).face([(px + s * 0.243, 0.4, -0.13), (px + s * 0.243, 0.4, 0.13), (px + s * 0.243, 0.62, 0.13), (px + s * 0.243, 0.62, -0.13)], (s, 0, 0))
+        b.dreh(0x3a78b4, px, 0.52, [(0.1, 0.15), (0.12, 0.4), (0.13, 0.41)], 9, False)  # Eimer mit Scheibenwischer
+        b.on(0x2f3a44).face([(px + 0.115 * math.cos(k / 9 * TAU), 0.36, 0.52 + 0.115 * math.sin(k / 9 * TAU)) for k in range(9)], (0, 1, 0))
+        on(0x2a2a2a).tube([(px, 0.3, 0.5), (px + 0.06, 1.0, 0.62)], 0.012, seg=4)
+        b.quader(0x15171a, px - 0.06, px + 0.18, 0.98, 1.02, 0.59, 0.65)
     return b.t.skins
 
 
-def _zapfsaeule(b, x, z):
-    """Zapfsäule 0,7 × 1,3 × 2,0: Korpus, Kopf, Anzeigen, je Seite drei Pistolen an Schläuchen."""
-    on = b.on
-    y = 0.15
-    b.quader(0x2a2f36, x - 0.36, x + 0.36, y, y + 0.14, z - 0.66, z + 0.66)
-    b.quader(0xc8161d, x - 0.32, x + 0.32, y + 0.14, y + 0.85, z - 0.62, z + 0.62)
-    b.quader(0xe9ebeb, x - 0.32, x + 0.32, y + 0.85, y + 1.4, z - 0.62, z + 0.62)
+def _koerper(b, mat, x, z, hx, hz, r, ys, deckel=True):
+    """Gerundeter Kasten: ys = (y, Zugabe) von unten nach oben."""
+    ecke = [(sx * (hx - r) + r * math.cos(w), sz * (hz - r) + r * math.sin(w)) for sx, sz, w0 in ((1, 1, 0), (-1, 1, TAU / 4), (-1, -1, TAU / 2), (1, -1, TAU * 3 / 4)) for w in (w0 + k * TAU / 12 for k in range(4))]
+    ecke.append(ecke[0])
+    b.on(mat).grid([[(x + cx * (1 + o / hx), y, z + cz * (1 + o / hz)) for cx, cz in ecke] for y, o in ys], lambda p: ((p[0] - x) / hx ** 3 * abs(p[0] - x), 1e-4, (p[2] - z) / hz ** 3 * abs(p[2] - z)))
+    if deckel:
+        y, o = ys[-1]
+        b.on(mat).face([(x + cx * (1 + o / hx), y, z + cz * (1 + o / hz)) for cx, cz in ecke[:-1]], (0, 1, 0))
+
+
+SORTEN = ((0x2f8a4a, 'SUPER'), (0x3a78b4, 'E10'), (0x1c1e21, 'DIESEL'))
+
+
+def zapfsaeule(nr):
+    """Zapfsäule 0,6 × 1,3 × 2,1: Edelstahlfuß, gerundeter Korpus mit Wartungsklappe, Preisanzeige, Kartenleser, je Seite drei Zapfpistolen im Halter, Schläuche am Mast."""
+    b = Bau()
+    on, x, y, z = b.on, 0, 0, 0
+    grau, hell, marke = 0x30353b, 0xd6d9db, 0xc8551a
+    _koerper(b, 0x1b1e22, x, z, 0.33, 0.67, 0.05, [(y, 0), (y + 0.09, 0), (y + 0.1, -0.02)])
+    _koerper(b, hell, x, z, 0.29, 0.63, 0.08, [(y + 0.1, 0), (y + 0.86, 0)], False)
+    _koerper(b, grau, x, z, 0.29, 0.63, 0.08, [(y + 0.86, 0.0), (y + 0.87, 0.012), (y + 1.58, 0.012), (y + 1.62, -0.01)])
+    for s in (-1, 1):  # Schlauchmasten an den Enden, darüber der Leuchtkopf
+        b.quader(STEEL, x - 0.09, x + 0.09, y + 0.86, y + 1.98, z + s * 0.6 - 0.035, z + s * 0.6 + 0.035)
+    _koerper(b, marke, x, z, 0.24, 0.7, 0.06, [(y + 1.72, -0.02), (y + 1.74, 0), (y + 1.95, 0), (y + 1.98, -0.03)])
+    b.on(0x24282c).face([(x - 0.2, y + 1.72, z - 0.66), (x + 0.2, y + 1.72, z - 0.66), (x + 0.2, y + 1.72, z + 0.66), (x - 0.2, y + 1.72, z + 0.66)], (0, -1, 0))
     for s in (-1, 1):
-        b.quader(0xc8161d, x - 0.35, x + 0.35, y + 0.14, y + 1.72, z + s * 0.6 - 0.05, z + s * 0.6 + 0.05)
-    b.quader(0xf2c200, x - 0.38, x + 0.38, y + 1.66, y + 1.9, z - 0.7, z + 0.7, True)
-    b.quader(0x2a2f36, x - 0.3, x + 0.3, y + 1.4, y + 1.66, z - 0.55, z + 0.55)
-    for s in (-1, 1):
-        def P(u, yy, o=0.0):
-            return (x + s * (0.325 + o), y + yy, z + u)
         n = (s, 0, 0)
-        on(0x13202c).face([P(-0.5, 0.95), P(0.5, 0.95), P(0.5, 1.34), P(-0.5, 1.34)], n)
-        for k in range(3):
-            on('licht#7fe0a0').face([P(-0.42, 1.0 + k * 0.11, 0.004), P(0.05, 1.0 + k * 0.11, 0.004), P(0.05, 1.07 + k * 0.11, 0.004), P(-0.42, 1.07 + k * 0.11, 0.004)], n)
-        on(STEEL).face([P(0.18, 1.0, 0.004), P(0.42, 1.0, 0.004), P(0.42, 1.28, 0.004), P(0.18, 1.28, 0.004)], n)
-        for k, c in enumerate((0x3f8f4a, 0x1a1a1a, 0xe0a030)):  # Pistolen, Schlauch zum Kopf
-            u = -0.38 + k * 0.38
-            on(0x1a1a1a).face([P(u - 0.09, 0.45, 0.004), P(u + 0.09, 0.45, 0.004), P(u + 0.09, 0.8, 0.004), P(u - 0.09, 0.8, 0.004)], n)
-            on(c).tube([P(u, 0.74, 0.03), P(u, 0.6, 0.06), P(u, 0.52, 0.12)], 0.026, seg=5)
-            on(STEEL).tube([P(u, 0.76, 0.03), P(u, 0.8, 0.09)], 0.014, seg=4)
-            on(0x111111).tube([P(u, 0.52, 0.12), P(u + 0.03, 0.2, 0.17), P(u + 0.07, 0.16, 0.13), P(u + 0.1, 0.4, 0.07), P(u + 0.1, 1.4, 0.03)], 0.014, seg=4, caps=False)
+
+        def P(u, yy, o=0.0):  # u nach rechts, von dieser Seite aus gesehen
+            return (x + s * (0.302 + o), y + yy, z - s * u)
+
+        def platte(mat, u0, u1, y0, y1, o):
+            on(mat).face([P(u0, y0, o), P(u1, y0, o), P(u1, y1, o), P(u0, y1, o)], n)
+
+        def kasten(mat, u0, u1, y0, y1, o0, o1):
+            platte(mat, u0, u1, y0, y1, o1)
+            for p, q, nn in (((u0, y0), (u0, y1), (0, 0, s)), ((u1, y0), (u1, y1), (0, 0, -s)), ((u0, y1), (u1, y1), (0, 1, 0)), ((u0, y0), (u1, y0), (0, -1, 0))):
+                on(mat).face([P(*p, o0), P(*q, o0), P(*q, o1), P(*p, o1)], nn)
+        # Leuchtkopf mit Schriftzug und Nummer
+        platte('licht#e8e2d0', -0.62, 0.62, 1.775, 1.92, -0.058)
+        schrift(on, marke, 'TANKEN', lambda u, v: P(u - 0.13, 1.805 + v, -0.054), n, 0.085)
+        schrift(on, 0x202428, str(nr), lambda u, v: P(u + 0.5, 1.8 + v, -0.054), n, 0.1)
+        # Anzeige: Betrag, Liter, Preis je Sorte
+        kasten(0x15181b, -0.54, 0.12, 1.14, 1.56, 0.0, 0.03)
+        platte('licht#1f3a30', -0.5, 0.08, 1.35, 1.53, 0.032)
+        schrift(on, 'licht#c8f0c0', '52.30', lambda u, v: P(u - 0.13, 1.45 + v, 0.034), n, 0.06, 0.15)
+        schrift(on, 'licht#c8f0c0', '29.22', lambda u, v: P(u - 0.13, 1.365 + v, 0.034), n, 0.045, 0.15)
+        for k, (c, name) in enumerate(SORTEN):
+            u = -0.49 + k * 0.2
+            platte(c if c != 0x1c1e21 else 0x3a3d40, u, u + 0.17, 1.17, 1.31, 0.033)
+            schrift(on, WHITE, name, lambda a, v: P(a + u + 0.085, 1.27 + v, 0.035), n, 0.024 if len(name) > 5 else 0.028, 0.16)
+            schrift(on, 'licht#f4d9a0', ('1.79', '1.73', '1.69')[k], lambda a, v: P(a + u + 0.085, 1.195 + v, 0.035), n, 0.04, 0.16)
+        # Kartenleser mit Tastenfeld und Belegschlitz
+        kasten(0x8b9298, 0.2, 0.54, 1.02, 1.56, 0.0, 0.035)
+        platte('licht#27506a', 0.24, 0.5, 1.4, 1.53, 0.037)
+        for q in range(12):
+            u, v = 0.27 + (q % 3) * 0.055, 1.32 - (q // 3) * 0.05
+            platte(0x2b2f33, u, u + 0.042, v, v + 0.036, 0.04)
+        platte(0x14161a, 0.45, 0.51, 1.14, 1.34, 0.038), platte(0x14161a, 0.26, 0.48, 1.06, 1.085, 0.038)
+        # Wartungsklappe mit Lüftungsschlitzen, Schloss, Markenstreifen
+        platte(marke, -0.55, 0.55, 0.8, 0.84, 0.002)
+        for u0, u1, v0, v1 in ((-0.52, 0.52, 0.14, 0.15), (-0.52, 0.52, 0.5, 0.51), (-0.52, -0.51, 0.14, 0.51), (0.51, 0.52, 0.14, 0.51)):
+            platte(0x7d8388, u0, u1, v0, v1, 0.002)
+        for q in range(5):
+            platte(0x5f656a, 0.1, 0.42, 0.2 + q * 0.045, 0.218 + q * 0.045, 0.003)
+        platte(0x2b2f33, -0.46, -0.42, 0.31, 0.35, 0.004)
+        platte(0xe0b22a, -0.35, -0.2, 0.26, 0.4, 0.004)
+        on(0x1a1a1a).face([P(-0.33, 0.28, 0.006), P(-0.22, 0.28, 0.006), P(-0.275, 0.38, 0.006)], n)
+        # Zapfpistolen: Halter, Tülle, Griff mit Bügel, Schlauch über den Mast
+        for k, (c, _) in enumerate(SORTEN):
+            u = -0.4 + k * 0.4 if k else -0.4
+            kasten(0x1f2327, u - 0.075, u + 0.075, 0.6, 1.0, 0.0, 0.05)
+            platte(c if c != 0x1c1e21 else 0x44484c, u - 0.06, u + 0.06, 0.93, 0.985, 0.052)
+            on(STEEL).tube([P(u, 0.86, 0.05), P(u, 0.9, 0.09), P(u, 0.87, 0.135)], 0.014, seg=5)
+            on(c).tube([P(u, 0.88, 0.12), P(u, 0.8, 0.165), P(u, 0.66, 0.16)], 0.03, seg=6)
+            on(0x26292d).tube([P(u, 0.8, 0.17), P(u, 0.76, 0.225), P(u, 0.66, 0.215), P(u, 0.62, 0.17)], 0.009, seg=3, caps=False)
+            m = 0.6 if u > 0.1 else -0.6
+            on(0x15171a).tube([P(u, 0.66, 0.16), P(u, 0.4, 0.17), P(u + (m - u) * 0.25, 0.22, 0.17), P(u + (m - u) * 0.6, 0.3, 0.13), P(u + (m - u) * 0.88, 0.75, 0.07), P(m * 0.97 - math.copysign(0.03 * k, m), 1.72, -0.02)], 0.016, seg=5, caps=False)
+    return b.t.skins
+
+
+def tankstuetze():
+    """Dachstütze 0,36 m dick, 4,46 m hoch: Stahlhülse mit Schattenfugen, Anprallring, Fallrohr, Feuerlöscher und Hinweis."""
+    b = Bau()
+    on = b.on
+    _koerper(b, 0x9da3a8, 0, 0, 0.27, 0.27, 0.06, [(0, 0), (0.12, 0), (0.13, -0.05)])
+    _koerper(b, 0xc8551a, 0, 0, 0.18, 0.18, 0.05, [(0.13, 0), (1.02, 0)], False)
+    _koerper(b, 0xe2e4e4, 0, 0, 0.18, 0.18, 0.05, [(1.02, 0.0), (1.03, -0.012), (1.06, -0.012), (1.07, 0), (2.72, 0), (2.73, -0.012), (2.76, -0.012), (2.77, 0), (4.3, 0), (4.34, 0.05), (4.46, 0.05)], False)
+    for y in (0.55, 0.75):
+        _koerper(b, 0xf0efe9, 0, 0, 0.183, 0.183, 0.05, [(y, 0), (y + 0.1, 0)], False)
+    on(ZINC).tube([(-0.21, 4.4, 0.0), (-0.21, 0.28, 0.0), (-0.27, 0.16, 0.0)], 0.035, seg=7)
+    for y in (0.6, 2.2, 3.8):
+        b.quader(STEEL, -0.25, -0.17, y, y + 0.03, -0.045, 0.045)
+    b.quader(0x23272b, -0.1, 0.1, 1.2, 1.24, 0.18, 0.3)  # Feuerlöscher auf der Konsole
+    b.dreh(0xb8201c, 0, 0.245, [(0.055, 1.24), (0.065, 1.26), (0.065, 1.6), (0.03, 1.67), (0.02, 1.7)], 10)
+    on(0x1a1c1f).tube([(0.0, 1.7, 0.245), (0.06, 1.72, 0.25), (0.085, 1.6, 0.27), (0.075, 1.36, 0.28)], 0.011, seg=4)
+    on(0xe9e4d2).face([(-0.045, 1.36, 0.3115), (0.045, 1.36, 0.3115), (0.045, 1.5, 0.3115), (-0.045, 1.5, 0.3115)], (0, 0, 1))
+    on(0xb8201c).face([(-0.12, 1.9, 0.183), (0.12, 1.9, 0.183), (0.12, 2.14, 0.183), (-0.12, 2.14, 0.183)], (0, 0, 1))
+    on(WHITE).face([(-0.04, 1.93, 0.186), (0.04, 1.93, 0.186), (0.04, 2.06, 0.186), (-0.04, 2.06, 0.186)], (0, 0, 1))
+    return b.t.skins
+
+
+def preistafel():
+    """Preismast 2,5 × 7,2: zwei Stahlstützen im Pflanztrog, Markenkopf, vier Preiszeilen mit Leuchtziffern, beidseitig."""
+    b = Bau()
+    on = b.on
+    b.quader(0xa7a49c, -1.35, 1.35, 0, 0.36, -0.42, 0.42)
+    b.quader(0x4a3a2a, -1.25, 1.25, 0.36, 0.37, -0.32, 0.32)
+    F.leaves(on, -1.15, 1.15, 0.42, 0.0, 60, random.Random(7), 0.17)
+    for s in (-1, 1):
+        b.quader(STEEL, s * 0.95 - 0.08, s * 0.95 + 0.08, 0.36, 7.0, -0.1, 0.1)
+    _koerper(b, 0x2a2f35, 0, 0, 1.25, 0.19, 0.06, [(1.9, 0), (5.72, 0)])
+    b.on(0x1c2024).face([(-1.2, 1.9, -0.17), (1.2, 1.9, -0.17), (1.2, 1.9, 0.17), (-1.2, 1.9, 0.17)], (0, -1, 0))
+    _koerper(b, 0xc8551a, 0, 0, 1.33, 0.23, 0.07, [(5.72, 0), (7.12, 0), (7.2, -0.05)])
+    for s in (-1, 1):
+        n = (0, 0, s)
+
+        def P(u, v, o=0.0):
+            return (s * u, v, s * (0.192 + o))
+
+        def feld(mat, u0, u1, v0, v1, o):
+            on(mat).face([P(u0, v0, o), P(u1, v0, o), P(u1, v1, o), P(u0, v1, o)], n)
+        feld('licht#f1ead8', -1.2, 1.2, 5.86, 7.0, 0.04)
+        schrift(on, 0xc8551a, 'TANKEN', lambda u, v: P(u, 6.02 + v, 0.044), n, 0.42)
+        on(0xc8551a).face([P(0.0 + 0.0, 6.92, 0.044), P(-0.16, 6.68, 0.044), P(-0.12, 6.56, 0.044), P(0.0, 6.52, 0.044), P(0.12, 6.56, 0.044), P(0.16, 6.68, 0.044)], n)
+        for k, (c, name, preis) in enumerate(((0x2f8a4a, 'SUPER', '1.79'), (0x3a78b4, 'E10', '1.73'), (0x3f4347, 'DIESEL', '1.69'), (0xc09428, 'LPG', '0.89'))):
+            y = 4.86 - k * 0.92
+            feld(c, -1.14, 1.14, y, y + 0.76, 0.004)
+            schrift(on, WHITE, name, lambda u, v: P(u - 0.62, y + 0.28 + v, 0.008), n, 0.2)
+            feld(0x0f1113, 0.0, 1.06, y + 0.08, y + 0.68, 0.008)
+            schrift(on, 'licht#ffd9a0', preis, lambda u, v: P(u + 0.46, y + 0.19 + v, 0.012), n, 0.38, 0.13)
+            schrift(on, 'licht#ffd9a0', '9', lambda u, v: P(u + 0.96, y + 0.41 + v, 0.012), n, 0.16, 0.14)
+    return b.t.skins
+
+
+def luftstation():
+    """Luft und Wasser: Säule mit Druckanzeige, aufgerolltem Schlauch, Wasserkanne und Abfallfach."""
+    b = Bau()
+    on = b.on
+    b.quader(0xa7a49c, -0.5, 0.5, 0, 0.1, -0.36, 0.36)
+    _koerper(b, 0x2f5f9a, 0, 0, 0.26, 0.2, 0.06, [(0.1, 0), (1.5, 0), (1.54, -0.03)])
+    b.dreh(0xe9e9e4, 0, 0, [(0.03, 1.54), (0.03, 1.62)], 8)
+    for s in (-1, 1):
+        n = (0, 0, s)
+
+        def P(u, v, o=0.0):
+            return (s * u, v, s * (0.202 + o))
+        on(0xe9e9e4).face([P(0.17 * math.cos(k / 18 * TAU), 1.25 + 0.17 * math.sin(k / 18 * TAU), 0.004) for k in range(18)], n)
+        for k in range(9):
+            a = (225 - k * 33.75) / 360 * TAU
+            on(0x202428).face([P(0.13 * math.cos(a) - 0.006 * math.sin(a), 1.25 + 0.13 * math.sin(a) + 0.006 * math.cos(a), 0.006), P(0.13 * math.cos(a) + 0.006 * math.sin(a), 1.25 + 0.13 * math.sin(a) - 0.006 * math.cos(a), 0.006), P(0.155 * math.cos(a) + 0.006 * math.sin(a), 1.25 + 0.155 * math.sin(a) - 0.006 * math.cos(a), 0.006), P(0.155 * math.cos(a) - 0.006 * math.sin(a), 1.25 + 0.155 * math.sin(a) + 0.006 * math.cos(a), 0.006)], n)
+        on(0xb8201c).face([P(-0.012, 1.24, 0.008), P(0.012, 1.26, 0.008), P(0.1, 1.33, 0.008)], n)
+        schrift(on, WHITE, 'LUFT', lambda u, v: P(u, 0.9 + v, 0.004), n, 0.1)
+    ring = [(0.2 + 0.012 * (k // 14), k / 14 * TAU) for k in range(44)]
+    on(0x17191c).tube([(0.3, 0.62 + r * math.sin(a), r * math.cos(a) * 0.75) for r, a in ring], 0.016, seg=4)
+    b.quader(STEEL, 0.255, 0.32, 0.8, 0.84, -0.05, 0.05)
+    b.dreh(0x3f8f5a, -0.38, 0.05, [(0.1, 0.1), (0.11, 0.12), (0.11, 0.3), (0.06, 0.36)], 10)
+    on(0x3f8f5a).tube([(-0.38, 0.2, 0.15), (-0.38, 0.38, 0.32)], 0.016, seg=5)
+    on(0x3f8f5a).tube([(-0.38, 0.34, -0.03), (-0.38, 0.45, 0.0), (-0.38, 0.45, 0.09), (-0.38, 0.35, 0.12)], 0.011, seg=4, caps=False)
+    return b.t.skins
+
+
+def dachfahne():
+    """Fahne des eigenen Zuhauses: Mast 9 m mit Seil und Kugel, grünes Tuch in Falten mit weißem Haus, unten verspannt."""
+    b = Bau()
+    on = b.on
+    b.dreh(ZINC, 0, 0, [(0.16, -1.2), (0.16, 0.25), (0.07, 0.3), (0.045, 9.0), (0.09, 9.03), (0.11, 9.12), (0.07, 9.21), (0.01, 9.24)], 9, False)
+    for k in range(3):
+        a = k / 3 * TAU + 0.4
+        on(STEEL).tube([(0, 2.6, 0), (1.3 * math.cos(a), -0.1, 1.3 * math.sin(a))], 0.012, seg=3, caps=False)
+    on(0xd8d8d0).tube([(0.09, 0.9, 0), (0.08, 8.95, 0)], 0.008, seg=3, caps=False)
+    N, W, H, y0 = 16, 3.6, 2.2, 6.7
+
+    def tuch(u, v, e):
+        s, c = u / W, 0.34 * u / W
+        return (0.07 + u * 0.965, y0 + v - 0.18 * s * s, c * math.sin(u * 2.3 + v * 0.35) + 0.012 * e)
+    for e in (-1, 1):
+        on(0x2f9e62).grid([[tuch(W * k / N, H * q / 4, e * 0.4) for k in range(N + 1)] for q in range(5)], (0, 0, e))
+        for form in ([(1.05, 0.45), (1.55, 0.45), (1.55, 1.15), (1.05, 1.15)], [(1.95, 0.45), (2.45, 0.45), (2.45, 1.15), (1.95, 1.15)], [(1.55, 0.9), (1.95, 0.9), (1.95, 1.15), (1.55, 1.15)], [(0.85, 1.15), (1.75, 1.15), (1.75, 1.8)], [(1.75, 1.15), (2.65, 1.15), (1.75, 1.8)]):
+            on(0xf2f1ea).face([tuch(u, v, e) for u, v in form], (0, 0, e))
+        for v in (0.06, H - 0.06):
+            on(0x237a4b).grid([[tuch(W * k / N, v + d, e * 0.8) for k in range(N + 1)] for d in (-0.05, 0.05)], (0, 0, e))
+    return b.t.skins
 
 
 def wachturm():
@@ -1978,12 +2177,6 @@ def _reifen(b, x, y, z, r=0.36, h=0.22):
     b.dreh(0x1b1b1d, x, z, [(r * 0.58, y + h * 0.2), (r * 0.62, y), (r * 0.92, y), (r, y + h * 0.22), (r, y + h * 0.78), (r * 0.92, y + h), (r * 0.62, y + h), (r * 0.58, y + h * 0.8)], 14, False)
 
 
-def _matte(b, farbe=0x3b332c):
-    b.quader(farbe, -0.72, 0.72, 0, 0.02, 1.05, 1.95)
-    for k in range(5):
-        b.on(0x211d1a).face([(-0.66, 0.024, 1.14 + k * 0.17), (0.66, 0.024, 1.14 + k * 0.17), (0.66, 0.024, 1.2 + k * 0.17), (-0.66, 0.024, 1.2 + k * 0.17)], (0, 1, 0))
-
-
 def ladenhof(art, eng=False):
     """Alles, was vor und an der Ladenfront hängt oder steht. Lage wie in `decorateShops` (city.ts): x = -a, z = b + 1; Türstreifen |x| < 0,9 bleibt frei.
     eng: schmaler Gang neben einer Rampe, dort fehlt alles, was frei auf dem Gehweg steht."""
@@ -1991,7 +2184,6 @@ def ladenhof(art, eng=False):
     on = b.on
     frei = Bau() if eng else b  # nimmt Freistehendes auf und wird bei `eng` verworfen
     rnd = random.Random(art)
-    _matte(b)
     b.on(IRON).tube([(-1.15, 3.1, 0.05), (-1.15, 3.22, 0.3), (-1.15, 3.12, 0.5)], 0.018, seg=4, caps=False)
     b.dreh(DARK, -1.15, 0.5, [(0.12, 2.98), (0.11, 3.03), (0.04, 3.12)], 9)
     if art == 'food':
@@ -2114,7 +2306,7 @@ def _roller(b, x, z):
 MODELS = {
     'Kirche': kirche, 'Schule': schule, 'Kindergarten': kindergarten, 'Bibliothek': bibliothek, 'Cafe': cafe, 'Fitness': fitness, 'Makler': makler, 'Bankhaus': bank, 'Hotel': hotel, 'Juwelier': juwelier,
     'Feuerwache': feuerwache, 'Rettungswache': rettungswache, 'Polizeiwache': polizei, 'Polizeipraesidium': praesidium, 'Krankenhaus': krankenhaus,
-    'Bueroturm-A': bueroturm_a, 'Bueroturm-B': bueroturm_b, 'FBI-Podium': fbi, 'FBI-Turm': fbi_turm, 'Zellenblock': zellenblock, 'Tankkiosk': tankkiosk, 'Zapfdach': tankdach, 'Wachturm': wachturm, 'Pfoertnerhaus': pfoertner,
+    'Bueroturm-A': bueroturm_a, 'Bueroturm-B': bueroturm_b, 'FBI-Podium': fbi, 'FBI-Turm': fbi_turm, 'Zellenblock': zellenblock, 'Tankkiosk': tankkiosk, 'Zapfdach': tankdach, **{f'Zapfsaeule-{n}': (lambda n=n: zapfsaeule(n)) for n in (1, 2, 3, 4)}, 'Tankstuetze': tankstuetze, 'Preistafel': preistafel, 'Luftstation': luftstation, 'Dachfahne': dachfahne, 'Wachturm': wachturm, 'Pfoertnerhaus': pfoertner,
     'Gartenhaus-A': garten_a, 'Gartenhaus-B': garten_b, 'Gartenhaus-C': garten_c, 'Schuppen': schuppen,
     **{f'Immobilie-{n}': (lambda h=h, s=s: immo_haus(h, s)) for n, (h, s) in IMMO.items()},
     **{f'Stockwerk-{s}': (lambda s=s: immo_stock(s)) for s in sorted({s for _, s in IMMO.values()})},

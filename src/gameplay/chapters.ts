@@ -285,7 +285,7 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
     intro: [{ who: 'Vinnie', text: 'Ein Kunde will wissen, wie ein Makler arbeitet. Sieh dich im Büro um und zeig ihm dann dein Zuhause.' }],
     objectives: [
       { type: 'enter', kind: 'realtor', x: 126.3, z: 71.4, text: 'Das Maklerbüro betreten (gelbes Schild)' },
-      { type: 'enter', kind: 'home', x: doorOf('home').x, z: doorOf('home').z, text: 'Dein Zuhause betreten (grüner Mast)' },
+      { type: 'enter', kind: 'home', x: doorOf('home').x, z: doorOf('home').z, text: 'Dein Zuhause betreten (grüne Fahne auf dem Dach)' },
     ],
     outro: [{ who: 'Vinnie', text: 'Er war begeistert. Wer ein Zuhause hat, kann auch ein zweites kaufen.' }],
   },

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Läden, Tankstellen und Fahrbahn neu gestaltet: Schaufenster mit echter Auslage aus Blender (Mode auf Puppen, Bücher und Pflanzen, laufende Bildschirme), Stoffmarkisen je Fenster statt eines durchgehenden Balkens, Fußmatten statt Leuchtflächen. Zapfsäulen mit Anzeige, Kartenleser und drei Pistolen, Dachstützen mit Feuerlöscher, Preismast mit Leuchtziffern, Luftstation und gefüllte Kioskregale. Das eigene Zuhause trägt eine grüne Fahne statt eines grünen Balkens. Straßenmarkierungen nutzen sich körnig ab, Risse im Asphalt verlaufen zackig.
 - Neu: Einbrüche bei Nacht. Von 22 bis 6 Uhr haben Wohnhäuser, Büros, Juwelier, Makler und Autohaus zu. Schloss knacken (E) oder Tür eintreten (V), Alarmanlage am Schaltkasten abschalten oder den schlafenden Bewohner nicht wecken, im Schein der Taschenlampe schleichen (C) und Beute einsammeln. Der Hehler zahlt erst, wenn du alle abgehängt hast.
 - Neu: Die Polizei merkt sich deinen Wagen. Beamte und Kameras notieren das Kennzeichen, Passanten beschreiben Modell und Farbe, das FBI findet Reifenspuren. Streifen und Kameras erkennen den Wagen auch ohne Sterne wieder. Neulackierung (120 $, mit neuem Kennzeichen) oder ein ungesehener Wagenwechsel hilft; das Handy zeigt, welche deiner Wagen gesucht werden.
 - Das Startmenü erscheint früher: Kampf, Ladenmenüs, Kartenpunkte und Schilderzeichner werden gleich nach dem Start nachgeladen (845 statt 895 kB beim Start).
