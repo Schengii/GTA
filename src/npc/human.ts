@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ownGeometry } from '../render/autoDispose';
+import { repeated } from '../binFile';
 import { ownRandom } from '../ownRandom';
 import { figurePart } from './figureData';
 import { BODY, bodyMat, bodyGeometryFor, type Extras, type BagStyle, type BodyLook, type HairStyle, type LegStyle, type TopStyle } from './humanBody';
@@ -165,7 +166,7 @@ function handset(): THREE.Mesh {
     if (!handsetGeo) {
       const parts = ([['handset', 0x15171b], ['screen', 0x86b4d8]] as const).map(([name, hex]) => {
         const g = figurePart(name), c = new THREE.Color(hex), n = g.getAttribute('position').count;
-        g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
+        g.setAttribute('color', new THREE.BufferAttribute(repeated(n, [c.r, c.g, c.b]), 3));
         return g;
       });
       handsetGeo = mergeGeometries(parts)!;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { carModel } from '../vehicles/carData';
+import { repeated } from '../binFile';
 
 /** Selbstleuchtende Teile: Bildschirme und Lampen. */
 const GLOW: Record<string, number> = { schirm: 0x3f78ac, licht: 0xffe6b4 };
@@ -22,7 +23,7 @@ export function modelKit() {
     add(g: THREE.BufferGeometry, color: number, k = 1, shining = false) {
       const n = g.attributes.position.count, rgb = new THREE.Color(color).multiplyScalar(k).toArray();
       g.deleteAttribute('uv');
-      g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => rgb[i % 3]), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(repeated(n, rgb), 3));
       (shining ? glow : solid).push(g);
     },
     put(model: string, x: number, y: number, z: number, ry = 0, tint = 0x808890, s: number | [number, number, number] = 1) {

@@ -8,7 +8,6 @@ import { createHuman, randomLook, type Human } from '../npc/human';
 import { createTaskForce, type TaskForceEnv } from '../npc/taskForce';
 import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from '../npc/underWheels';
 import { weaponMesh } from '../combat/models';
-import { generateChunk } from '../world/city';
 import { money } from '../ui/html';
 import type { MapDot } from '../ui/minimap';
 import { Bounty, BOUNTY_PER_COP, TARGET_NAMES, jobReward } from './bounty';
@@ -42,17 +41,8 @@ export interface BountyEnv extends Omit<TaskForceEnv, 'announce' | 'killed'> {
 
 interface Gunman { h: Human; x: number; z: number; y: number; hp: number; cd: number; downT: number; stun?: number; target?: { name: string; reward: number; alert: boolean } }
 
-/** Tür der Polizeiwache, die dem Stadtkern am nächsten liegt. */
-export function officeDoor(): { x: number; z: number } | null {
-  let best: { x: number; z: number } | null = null, bd = Infinity;
-  for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) {
-    for (const s of generateChunk(cx, cz).shops) {
-      const d = Math.hypot(s.x, s.z);
-      if (s.kind === 'police' && d < bd) { bd = d; best = { x: s.x, z: s.z }; }
-    }
-  }
-  return best;
-}
+/** Tür der Polizeiwache, die dem Stadtkern am nächsten liegt (fest eingetragen, der Test vergleicht mit der Stadt: Suchen kostete beim Start 1,3 s). */
+export const OFFICE_DOOR = { x: 160, z: -86.2 };
 
 function signTexture(lines: string[], w: number, h: number, bg: string, fg: string): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
@@ -83,10 +73,9 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   });
 
   // ---------------------------------------------------------------- Büro
-  const door = officeDoor();
-  const office = door ? { x: door.x + 3.6, z: door.z + 0.4 } : null;
+  const office = { x: OFFICE_DOOR.x + 3.6, z: OFFICE_DOOR.z + 0.4 };
   const boardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  if (office) {
+  {
     const g = new THREE.Group(), wall = office.z - 1.12, y = env.groundHeight(office.x, office.z);
     const wood = new THREE.MeshLambertMaterial({ color: 0x5a3d22 });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.55), new THREE.MeshBasicMaterial({ map: signTexture(['KOPFGELDBÜRO'], 512, 100, '#2a1a0c', '#ffcf4a'), color: 0xffffff }));
@@ -276,7 +265,7 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   /** Schüsse auf Jäger und Gesuchte sind keine Straftat. */
   const selfDefense = (x: number, z: number) => gunmen.some((m) => alive(m) && Math.hypot(m.x - x, m.z - z) < 60);
 
-  const near = (x: number, z: number) => !!office && Math.hypot(office.x + 0.85 - x, office.z - z) < OFFICE_RANGE;
+  const near = (x: number, z: number) => Math.hypot(office.x + 0.85 - x, office.z - z) < OFFICE_RANGE;
 
   function startJob(): boolean {
     const p = env.player(), s = freeSpot(p.x, p.z, 110, 190);
@@ -309,10 +298,10 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   }
 
   return {
-    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
+    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: { x: office.x + 0.85, z: office.z }, update, officerKilled, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
     save: () => bounty.toJSON(),
     /** Büro auf Minikarte und großer Karte. */
-    mapDots: (): MapDot[] => (office ? [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }] : []),
+    mapDots: (): MapDot[] => [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }],
     /** Nach dem Laden eines Spielstands. */
     load: (data: unknown) => { caught(); Object.assign(bounty, Bounty.parse(data)); drawBoard(); },
     get gunmen() { return gunmen; },

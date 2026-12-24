@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Bounty, BOUNTY_CAP, BOUNTY_PER_COP, BOUNTY_TIME } from './bounty';
-import { createBounty, officeDoor, HUNT_GAP, type BountyEnv } from './bountyWiring';
+import { createBounty, OFFICE_DOOR, HUNT_GAP, type BountyEnv } from './bountyWiring';
+import { generateChunk } from '../world/city';
 import { ARRIVE_DELAY, DRIVE_LIMIT, WORK_TIME } from '../npc/taskForce';
 import { KNOCK_TIME } from '../npc/underWheels';
 import type { Vehicle } from '../vehicles/vehicle';
@@ -110,7 +111,8 @@ describe('Sonderkommission und Kopfgeldbüro', () => {
   });
 
   it('das Büro liegt an einer Polizeiwache', () => {
-    expect(officeDoor()).not.toBeNull();
+    const doors = [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [0, 1, 2, 3, 4, 5, 6].flatMap((j) => generateChunk(i - 3, j - 3).shops)).filter((s) => s.kind === 'police').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    expect(OFFICE_DOOR.x).toBeCloseTo(doors[0].x, 1); expect(OFFICE_DOOR.z).toBeCloseTo(doors[0].z, 1);
   });
 });
 

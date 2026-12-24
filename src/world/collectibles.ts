@@ -1,78 +1,32 @@
-import { CELL, CHUNK_SIZE } from './dims';
-import { generateChunk, groundHeight, isOnBlock, type ChunkData } from './city';
-import { makeRng } from './rng';
-import { distToCity, isCityChunk, PIER_LEN, PIER_X, PIER_Z, SEA_LEVEL, terrainHeight, terrainSlope, TUNNEL_X, TUNNEL_Z, tunnelFloorAt } from './terrain';
-
 /**
- * Versteckte Päckchen (Sammelobjekte): 32 in der Stadt am Gehwegrand (dort immer erreichbar, geprüft gegen Gebäude und
- * Hindernisse der echten Chunk-Daten), 18 im Umland (Steg, Tunnel, Wüste, Hügel, Strand). Lage fest: eigener
- * Zufallsstrom, keine Wirkung auf die Stadt. Gefundene stehen als Bitmaske in `ProgressData.pkgA` (0–24) und `pkgB` (25–49).
+ * Versteckte Päckchen (Sammelobjekte): 32 in der Stadt am Gehwegrand (dort immer erreichbar), 18 im Umland (Steg, Tunnel, Wüste, Hügel,
+ * Strand). Gefundene stehen als Bitmaske in `ProgressData.pkgA` (0–24) und `pkgB` (25–49).
  */
 export interface Collectible { id: number; x: number; z: number; y: number }
 
 export const COLLECTIBLE_COUNT = 50;
-const CITY_COUNT = 32;
 /** Aufhebe-Abstand waagerecht und senkrecht (Meter). */
 export const PICK_RADIUS = 2.2, PICK_HEIGHT = 2.5;
 
-const SEED = 0x5a3c1;
-
-/** Gehwegstelle nahe dem Blockrand, die weder in einem Gebäude noch in einem Hindernis liegt? */
-function freeSpot(data: ChunkData, x: number, z: number): boolean {
-  if (!isOnBlock(x, z)) return false;
-  for (const b of data.buildings) if (Math.abs(x - b.x) < b.w / 2 + 0.9 && Math.abs(z - b.z) < b.d / 2 + 0.9) return false;
-  for (const c of data.colliders) if (c.r > 0 && Math.hypot(x - c.x, z - c.z) < c.r + 0.7) return false;
-  return true;
-}
-
-function cityPlaces(rng: () => number): Collectible[] {
-  const out: Collectible[] = [];
-  const chunks = new Map<string, ChunkData>();
-  const chunkAt = (x: number, z: number) => {
-    const kx = Math.floor(x / CHUNK_SIZE), kz = Math.floor(z / CHUNK_SIZE), key = `${kx},${kz}`;
-    let d = chunks.get(key);
-    if (!d) { d = generateChunk(kx, kz); chunks.set(key, d); }
-    return d;
-  };
-  for (let tries = 0; tries < 2000 && out.length < CITY_COUNT; tries++) {
-    const i = Math.floor(rng() * 15) - 7, j = Math.floor(rng() * 15) - 7, side = Math.floor(rng() * 4), t = 5 + rng() * 38;
-    const x0 = i * CELL, z0 = j * CELL, depth = 1.4;
-    const [x, z] = side === 0 ? [x0 + t, z0 + depth] : side === 1 ? [x0 + t, z0 + 48 - depth] : side === 2 ? [x0 + depth, z0 + t] : [x0 + 48 - depth, z0 + t];
-    if (!isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
-    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 90)) continue;
-    const data = chunkAt(x, z);
-    if (data.kind === 'wild' || !freeSpot(data, x, z)) continue;
-    out.push({ id: out.length, x, z, y: groundHeight(x, z, 0.5) });
-  }
-  return out;
-}
-
-function wildPlaces(rng: () => number, first: number): Collectible[] {
-  const out: Collectible[] = [];
-  const add = (x: number, z: number, y: number) => out.push({ id: first + out.length, x, z, y });
-  add(PIER_X, PIER_Z + PIER_LEN + 3, 0.4); // Ende des Stegs
-  add(TUNNEL_X + 3.5, TUNNEL_Z, tunnelFloorAt(TUNNEL_X, TUNNEL_Z) ?? 0); // Mitte des Tunnels, am Rand der Fahrbahn
-  const need = COLLECTIBLE_COUNT - first;
-  for (let tries = 0; tries < 4000 && out.length < need; tries++) {
-    const a = rng() * Math.PI * 2, r = 650 + rng() * 1500, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (distToCity(x, z) < 40) continue;
-    const h = terrainHeight(x, z);
-    if (h < SEA_LEVEL + 0.6 || terrainSlope(x, z) > 0.45) continue;
-    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 260)) continue;
-    add(x, z, groundHeight(x, z, h + 0.5));
-  }
-  return out;
-}
-
-let cache: Collectible[] | null = null;
-/** Alle Päckchen (einmal berechnet). */
-export function collectibles(): readonly Collectible[] {
-  if (!cache) {
-    const rng = makeRng(SEED), city = cityPlaces(rng);
-    cache = [...city, ...wildPlaces(rng, city.length)];
-  }
-  return cache;
-}
+/**
+ * Lage je Päckchen (x, z, Höhe): 32 in der Stadt, danach 18 im Umland. Fest eingetragen, nicht gewürfelt: Sonst wanderten sie mit jedem neuen
+ * Straßenmöbel an andere Stellen, obwohl der Spielstand sie nach Nummer führt, und der Start erzeugte dafür ein Dutzend Stadtteile (0,6 s).
+ * Der Test prüft, ob jede Stelle noch frei ist; liegt eine nach einem Umbau zu, hier etwas verschieben.
+ */
+const PLACES: readonly (readonly [number, number, number])[] = [
+  [13.07, 311.4, 0.25], [311.4, 396.32, 0.25], [249.4, -212.42, 0.25], [249.4, -94.02, 0.25], [-397.7, 311.4, 0.25], [418.6, 151.94, 0.25],
+  [187.4, -295.86, 0.25], [-232.28, 63.4, 0.25], [249.4, -414.4, 0.25], [129.78, -139.4, 0.25], [16.04, -370.6, 0.25], [373.4, -28.51, 0.25],
+  [104.01, 46.6, 0.25], [480.6, 29.71, 0.25], [170.6, 408.6, 0.25], [63.4, 154.45, 0.25], [-263.4, -217.19, 0.25], [-109.01, -77.4, 0.25],
+  [-148.4, 249.4, 0.25], [-173.98, 418.6, 0.25], [-263.4, -426.65, 0.25], [232.6, 150.02, 0.25], [63.4, -209.28, 0.25], [-335.21, 1.4, 0.25],
+  [335.16, -263.4, 0.25], [259.97, 249.4, 0.25], [-60.6, -171.3, 0.25], [125.4, 272.34, 0.55], [-77.4, 391.15, 0.25], [-184.6, -295.64, 0.25],
+  [471.29, -308.6, 0.25], [98.39, 480.6, 0.25], [980, 1151, 0.4], [58.5, -3851, 12.13], [1264.04, -604.27, 4.36], [1554.45, 24.71, 4.62],
+  [-1527.77, 663.07, 26.54], [-879.45, 67.26, 4.51], [-1656.56, 1091.43, 11.65], [-2051.55, 24.34, 18.41], [-1691.81, -484.66, 13.88], [2053.79, -347.56, 5.52],
+  [-1738.26, 172.41, 24.55], [312.13, -1981.02, 13.97], [1421.16, 327.86, 5.23], [1602.19, -1422.86, 11.86], [994.27, -507.67, 5.87], [283.34, -1386.78, 19.79],
+  [39.11, -1290, 16.96], [1746.29, -601.68, 5.6],
+];
+const LIST: readonly Collectible[] = PLACES.map(([x, z, y], id) => ({ id, x, z, y }));
+/** Alle Päckchen. */
+export const collectibles = (): readonly Collectible[] => LIST;
 
 /** Gefunden-Bits aus den zwei gespeicherten Zahlen (je 25 Bits, damit sie unter der Zahlengrenze des Spielstands bleiben). */
 export const isFound = (a: number, b: number, id: number) => Math.floor((id < 25 ? a : b) / 2 ** (id % 25)) % 2 === 1;

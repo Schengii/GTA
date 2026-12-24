@@ -11,7 +11,7 @@ import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
-import { makeLampConeMaterial, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
+import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { BRIDGE_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, bridgeNear, isCityChunk, terrainColor, terrainHeightExact, TERRAIN_N, tunnelGapCell } from './terrain';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -93,7 +93,7 @@ litMat.onBeforeCompile = (shader) => {
 };
 /** Pseudozufall 0..1 aus der Position, damit Bäume je Instanz leicht unterschiedlich getönt sind. */
 const hash01 = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return h - Math.floor(h); };
-const awningMat = new THREE.MeshLambertMaterial();
+const awningMat = patchVeil(new THREE.MeshLambertMaterial());
 const trimMat = patchTrimMaterial(new THREE.MeshLambertMaterial());
 const gableMat = patchRoofTiles(new THREE.MeshLambertMaterial()), giebelMat = patchGableWall(new THREE.MeshLambertMaterial());
 /** Ziegelton im Wand-Shader (linear). */
@@ -646,6 +646,24 @@ function buildChunk(data: ChunkData): LoadedChunk {
  * Umland. Ohne das übersetzt der Browser sie erst, wenn man dort ankommt, und das Bild steht 70 bis 100 ms.
  * Eigener Zufallsstrom, damit die UUIDs der Probestücke den Strom des Spiels (und der Browsertests) nicht verschieben.
  */
+/**
+ * Probestücke für die Shader, die am längsten übersetzen (Fassade rund 2 bis 4 s, Straßenmöbel und Laub je rund 1 s). `main.ts` stößt
+ * sie an, sobald die Lichter stehen: Der Treiber arbeitet dann, während die Stadt entsteht. Eigener Zufallsstrom wie unten.
+ */
+export function slowShaderMeshes(): THREE.Group {
+  const random = Math.random;
+  let seed = 11;
+  Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  try {
+    const group = new THREE.Group();
+    for (const mat of [buildingMat, frondMat, propMat]) {
+      const m = instanced(unitBox, mat, 1);
+      m.setColorAt(0, new THREE.Color(1, 1, 1)); group.add(m);
+    }
+    return group;
+  } finally { Math.random = random; }
+}
+
 export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void } {
   const random = Math.random;
   let seed = 7;
@@ -661,7 +679,7 @@ export function sampleChunkMeshes(): { group: THREE.Group; dispose: () => void }
     }
     if (wildReady()) samples.push(generateChunk(30, 0)); // Umland: Geländenetz und Felsen
     const built = samples.map(buildChunk), group = new THREE.Group();
-    for (const c of built) { group.add(c.group); for (const m of c.meshes) group.add(m); }
+    for (const c of built) { group.add(c.group); for (const m of c.meshes) if (m.count) group.add(m); } // leere Meshes haben keine Farben und brauchen ein eigenes, nie benutztes Programm (Fassade: 3 s)
     const palm = instanced(natureGeometry('Wedel', false), frondMat, 1, true); // Palmen stehen nur am Strand
     palm.setColorAt(0, new THREE.Color(1, 1, 1)); group.add(palm);
     const dispose = () => {

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { patch } from '../render/materials';
+import { crownFocus, patch, seeThrough } from '../render/materials';
 import { carModel, loadModels } from '../vehicles/carData';
 import type { LotSource } from './chunkManager';
 import { CHUNK_SIZE } from './dims';
 import { REACH, REACH_OF, facadeWalls, type FacadeModel, type FacadeWall } from './facade';
 import url from './facade.bin?url';
+import { repeated } from '../binFile';
 
 /**
  * Fassadenteile aus Blender an gewöhnlichen Häusern (nachgeladen): je Modell ein InstancedMesh für alle Wände, die zur Kamera zeigen
@@ -17,13 +18,16 @@ export const loadFacade = () => loadModels(url);
 type Ring = keyof typeof REACH;
 /** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell) und Leuchte die Farbe der Aufstellung an. */
 const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
-/** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`). */
+/** Vordächer, Markisen, Balkone und Erker weichen, wenn sie zwischen Kamera und Figur stehen (sonst sieht man darunter nur Stoff); Türen und Fenster bleiben. */
+const VEIL = 0.5;
+/** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`; +2 = Dreieck ragt über `VEIL` m vor die Wand und weicht der Kamera). */
 export function facadeGeometry(model: string): THREE.BufferGeometry {
   return mergeGeometries(carModel(model)!.parts.map((p) => {
-    const [name, hex] = String(p.mat).split('#'), fixed = typeof p.mat === 'number' ? p.mat : hex ? parseInt(hex, 16) : FIXED[name], g = p.g.clone(), n = g.attributes.position.count, rgb = new THREE.Color(fixed ?? 0xffffff).toArray(), kind = [fixed === undefined ? 1 : 0, KIND[name] ?? 0];
+    const [name, hex] = String(p.mat).split('#'), fixed = typeof p.mat === 'number' ? p.mat : hex ? parseInt(hex, 16) : FIXED[name], g = p.g.clone(), n = g.attributes.position.count, rgb = new THREE.Color(fixed ?? 0xffffff).toArray(), kind = repeated(n, [fixed === undefined ? 1 : 0, KIND[name] ?? 0]), z = g.attributes.position;
+    for (let i = 0; i < n; i += 3) if (Math.max(z.getZ(i), z.getZ(i + 1), z.getZ(i + 2)) > VEIL) for (let k = 0; k < 3; k++) kind[(i + k) * 2] += 2;
     g.deleteAttribute('uv');
-    g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => rgb[i % 3]), 3));
-    g.setAttribute('aKind', new THREE.BufferAttribute(Float32Array.from({ length: n * 2 }, (_, i) => kind[i % 2]), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(repeated(n, rgb), 3));
+    g.setAttribute('aKind', new THREE.BufferAttribute(kind, 2));
     return g;
   }))!;
 }
@@ -31,6 +35,7 @@ export function facadeGeometry(model: string): THREE.BufferGeometry {
 /** Material der Fassadenteile und Sonderbauten: Glas spiegelt und ist abends teils beleuchtet, Leuchten brennen nachts. `reach`: wächst dort aus der Wand. */
 export function facadeMaterial(reach: { value: number } | null, batched = false): THREE.MeshLambertMaterial {
   const mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'gta-facade' + (reach ? '-grow' : '') + (batched ? '-batch' : ''), /* glsl */ `
+    ${reach ? `if (vKind.x > 1.5) ${seeThrough('vWPos', 2.5, 0.9)}` : ''}
     {
       float d = length(cameraPosition - vWPos);
       vec3 n = normalize(vWN);
@@ -70,13 +75,13 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, renderer) => {
     prev.call(mat, s, renderer);
-    if (reach) s.uniforms.uReach = reach;
+    if (reach) { s.uniforms.uReach = reach; s.uniforms.uFocus = crownFocus; }
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aKind;\nflat varying vec2 vKind;${reach ? '\nuniform float uReach;' : ''}`)
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind;\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color * mix(vec3(1.0), instanceColor, aKind.x);\n#endif')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvKind = aKind;\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color * mix(vec3(1.0), instanceColor, mod(aKind.x, 2.0));\n#endif')
       .replace('#include <begin_vertex>', `#include <begin_vertex>${reach ? '\ntransformed.z *= 1.0 - smoothstep(uReach * 0.82, uReach, distance(instanceMatrix[3].xyz, cameraPosition));' : ''}`);
     if (batched) s.vertexShader = s.vertexShader.replace(/#ifdef USE_INSTANCING\b/g, '#ifdef USE_BATCHING').replace(/\binstanceMatrix\b/g, 'batchingMatrix')
       .replace('#ifdef USE_INSTANCING_COLOR', '#ifdef USE_BATCHING_COLOR').replace(/\binstanceColor\b/g, 'getBatchingColor(getIndirectIndex(gl_DrawID)).rgb');
-    s.fragmentShader = s.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nflat varying vec2 vKind;');
+    s.fragmentShader = s.fragmentShader.replace('varying vec3 vWN;', `varying vec3 vWN;\nflat varying vec2 vKind;${reach ? '\nuniform vec3 uFocus;' : ''}`);
   };
   return mat;
 }

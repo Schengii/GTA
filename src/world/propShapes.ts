@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { PropShape } from './city';
 import { carModel } from '../vehicles/carData';
+import { repeated } from '../binFile';
 
 /**
  * Einheitsformen für Straßenmöbel: Grundfläche 1 × 1 (x, z um 0), Höhe 0..1. Die Instanzmatrix skaliert auf w, h, d,
@@ -76,7 +77,7 @@ export function streetGeometry(model: StreetModel | FixtureModel) {
     g = mergeGeometries(carModel(model)!.parts.map((p) => {
       const c = p.g.clone(), n = c.attributes.position.count, rgb = new THREE.Color(p.mat as unknown as number).toArray();
       c.deleteAttribute('uv');
-      c.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => rgb[i % 3]), 3));
+      c.setAttribute('color', new THREE.BufferAttribute(repeated(n, rgb), 3));
       return c;
     }))!;
     g.computeBoundingBox();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fetchBin } from '../binFile';
+import { fetchBin, looked, scaled } from '../binFile';
 import url from './cars.bin?url';
 import serviceUrl from './service.bin?url';
 import militaryUrl from './military.bin?url';
@@ -56,19 +56,15 @@ function build(buf: ArrayBuffer, starts: number[], name: string, head: Head) {
   const parts: CarGeometries['parts'] = [], named = new Map<string, Piece[]>();
   for (const [i, [mat, verts, indices, colored, part]] of head.parts.entries()) {
     let at = starts[i];
-    const position = Float32Array.from(new Int16Array(buf, at, verts * 3), (v) => v / (head.scale ?? 5000)); at += verts * 6;
-    const normal = Float32Array.from(new Int8Array(buf, at, verts * 3), (v) => v / 127); at += verts * 3;
-    const rgb = colored ? Float32Array.from(new Uint8Array(buf, at, verts * 3), (v) => SRGB[v]) : null; if (rgb) at += verts * 3;
+    const position = new Int16Array(buf, at, verts * 3); at += verts * 6;
+    const normal = new Int8Array(buf, at, verts * 3); at += verts * 3;
+    const rgb = colored ? new Uint8Array(buf, at, verts * 3) : null; if (rgb) at += verts * 3;
     at += at % 2;
-    const index = new Uint16Array(buf.slice(at, at + indices * 2));
-    const indexed = new THREE.BufferGeometry();
-    indexed.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    indexed.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-    indexed.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(verts * 2), 2)); // ohne Textur, aber `mergeGeometries` verlangt gleiche Attribute
-    if (rgb) indexed.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-    indexed.setIndex(new THREE.BufferAttribute(index, 1));
-    const g = indexed.toNonIndexed(); // wie die erzeugten Karosserien, damit sie sich zusammenfassen lassen
-    indexed.dispose();
+    const index = new Uint16Array(buf, at, indices), g = new THREE.BufferGeometry(); // ohne Index wie die erzeugten Karosserien, damit sie sich zusammenfassen lassen
+    g.setAttribute('position', new THREE.BufferAttribute(scaled(position, head.scale ?? 5000, index), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(scaled(normal, 127, index), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(indices * 2), 2)); // ohne Textur, aber `mergeGeometries` verlangt gleiche Attribute
+    if (rgb) g.setAttribute('color', new THREE.BufferAttribute(looked(rgb, SRGB, index), 3));
     if (mat === 'brake' || mat === 'blinkL' || mat === 'blinkR') named.set(mat, [...named.get(mat) ?? [], { g, part }]);
     else parts.push({ g, mat: (/^\d+$/.test(mat) ? Number(mat) : mat) as PartMat, part });
   }

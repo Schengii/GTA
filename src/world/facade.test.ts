@@ -24,7 +24,7 @@ describe('Fassadenteile aus Blender', () => {
     mat.onBeforeCompile(sh as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
     vi.unstubAllGlobals();
     const src = sh.fragmentShader;
-    for (const s of ['374761393', '668265263', '1274126177', `houseSeed(vBC.xz + 63.0) < ${BALCONY_SHARE}`, 'style == 1 && !named ? 3.3 : 4.2', 'flH * 0.75, flH * 1.34', `vBC.y - ${SHOP_ROW_Y}`]) expect(src, s).toContain(s);
+    for (const s of ['374761393', '668265263', '1274126177', `houseSeeds(vBC.xz, vec4(0.0, 31.0, 57.0, 63.0))`, `seeds.w < ${BALCONY_SHARE}`, 'style == 1 && !named ? 3.3 : 4.2', 'flH * 0.75, flH * 1.34', `vBC.y - ${SHOP_ROW_Y}`]) expect(src, s).toContain(s);
     const b = { x: 12, z: 36, w: 20, d: 18, h: 24, y: SHOP_ROW_Y, named: true }, R = raster(b, 20);
     expect(R.ground + R.rows * R.flH).toBeLessThanOrEqual(R.top);
     expect(R.nb * R.bw).toBeCloseTo(R.span);

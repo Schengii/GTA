@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SceneAOPass } from './ssao';
+import { warmQuads } from './drawCost';
 
 /**
  * Nachbearbeitung (nachgeladen, nur mit Einstellung „Lichteffekte“): Szene in ein HDR-Ziel mit Kantenglättung,
@@ -18,6 +19,8 @@ export interface PostFx {
   sun(dir: THREE.Vector3, color: THREE.Color): void;
   /** Ziel, in das die Szene gezeichnet wird (Shader hängen von dessen Farbraum ab, siehe `warmShaders` in main.ts). */
   readonly target: THREE.WebGLRenderTarget;
+  /** Legt die eigenen Programme an, ohne zu zeichnen (sonst entstehen sie blockierend im ersten Bild). */
+  warm(): void;
   /** Mit Umgebungsverdeckung erzeugt (Grafikstufe hoch). */
   readonly ao: boolean;
   dispose(): void;
@@ -79,6 +82,15 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       scenePass.sunUv.set(sunPt.x * 0.5 + 0.5, sunPt.y * 0.5 + 0.5);
       scenePass.shaftColor.copy(sunCol).multiplyScalar(facing * (1.1 + 1.8 * low));
       composer.render();
+    },
+    warm() {
+      const before = renderer.getRenderTarget(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = (scenePass.aoQuad as unknown as { _mesh: THREE.Mesh })._mesh;
+      const { materialHighPassFilter, separableBlurMaterials, compositeMaterial, blendMaterial } = bloom as unknown as Record<string, THREE.Material> & { separableBlurMaterials: THREE.Material[] };
+      renderer.setRenderTarget(scenePass.sceneRT); // alle Zwischenschritte zeichnen in lineare Ziele, nur die Farbkorrektur auf den Bildschirm
+      warmQuads(renderer, cam, quad, [scenePass.aoMat, scenePass.mixMat, materialHighPassFilter, ...separableBlurMaterials, compositeMaterial, blendMaterial]);
+      renderer.setRenderTarget(null);
+      warmQuads(renderer, cam, quad, [grade.material]);
+      renderer.setRenderTarget(before);
     },
     setSize(w, h, pixelRatio) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); },
     mood(night, rain) {

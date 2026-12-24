@@ -10,10 +10,10 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 export class SceneAOPass extends Pass {
   readonly sceneRT: THREE.WebGLRenderTarget;
   private aoRT: THREE.WebGLRenderTarget;
-  private aoQuad: FullScreenQuad;
+  readonly aoQuad: FullScreenQuad;
   private mixQuad: FullScreenQuad;
-  private aoMat: THREE.ShaderMaterial;
-  private mixMat: THREE.ShaderMaterial;
+  readonly aoMat: THREE.ShaderMaterial;
+  readonly mixMat: THREE.ShaderMaterial;
   /** Stärke 0..1 (nachts weniger, dort fehlt das Umgebungslicht ohnehin). */
   intensity = 1;
   /** Sonnenstrahlen: Lage der Sonne im Bild (0..1) und Farbe mal Stärke (schwarz = aus). Nur mit o (Stufe hoch). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateChunk, isOnBlock } from './city';
+import { generateChunk, groundHeight, isOnBlock } from './city';
 import { CHUNK_SIZE } from './dims';
 import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, isFound, markFound, pickupReward, PKG_REWARD } from './collectibles';
 import { isCityChunk, SEA_LEVEL } from './terrain';
@@ -19,7 +19,9 @@ describe('Päckchen (Sammelobjekte)', () => {
     for (const c of city) {
       expect(isOnBlock(c.x, c.z)).toBe(true);
       const d = generateChunk(Math.floor(c.x / CHUNK_SIZE), Math.floor(c.z / CHUNK_SIZE));
-      for (const b of d.buildings) expect(Math.abs(c.x - b.x) < b.w / 2 && Math.abs(c.z - b.z) < b.d / 2).toBe(false);
+      for (const b of d.buildings) expect(Math.abs(c.x - b.x) < b.w / 2 + 0.6 && Math.abs(c.z - b.z) < b.d / 2 + 0.6, `Päckchen ${c.id} im Gebäude`).toBe(false);
+      for (const o of d.colliders) expect(o.r > 0 && Math.hypot(c.x - o.x, c.z - o.z) < o.r + 0.4, `Päckchen ${c.id} (${c.x}, ${c.z}) in einem Hindernis`).toBe(false);
+      expect(Math.abs(c.y - groundHeight(c.x, c.z, c.y)), `Höhe von Päckchen ${c.id}`).toBeLessThan(0.1);
     }
   });
 

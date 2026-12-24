@@ -15,3 +15,25 @@ export async function fetchBin(url: string): Promise<ArrayBuffer> {
   if (!res.ok) throw new Error(`Modelldatei fehlt: ${url} (${res.status})`);
   return unpackBin(await res.arrayBuffer());
 }
+
+/**
+ * Rohwerte umrechnen (`scale` teilt), mit `index` gleich je Eckpunkt aufgefaltet. Bewusst eine einfache Schleife: `Float32Array.from(feld, fn)`
+ * geht im Browser über den Iterator und brauchte beim Start eine halbe Sekunde.
+ */
+export function scaled(src: ArrayLike<number>, scale: number, index?: ArrayLike<number>): Float32Array {
+  const n = index ? index.length : src.length / 3, out = new Float32Array(n * 3);
+  for (let k = 0, o = 0; k < n; k++) { const i = (index ? index[k] : k) * 3; out[o++] = src[i] / scale; out[o++] = src[i + 1] / scale; out[o++] = src[i + 2] / scale; }
+  return out;
+}
+/** Wie `scaled`, aber die Bytes gehen durch eine Tabelle (Farben). */
+export function looked(src: Uint8Array, table: ArrayLike<number>, index?: ArrayLike<number>): Float32Array {
+  const n = index ? index.length : src.length / 3, out = new Float32Array(n * 3);
+  for (let k = 0, o = 0; k < n; k++) { const i = (index ? index[k] : k) * 3; out[o++] = table[src[i]]; out[o++] = table[src[i + 1]]; out[o++] = table[src[i + 2]]; }
+  return out;
+}
+/** `n` Punkte mit denselben Werten (Farbe, Kennung). */
+export function repeated(n: number, v: readonly number[]): Float32Array {
+  const out = new Float32Array(n * v.length);
+  for (let i = 0, k = 0; i < n; i++) for (let j = 0; j < v.length; j++) out[k++] = v[j];
+  return out;
+}

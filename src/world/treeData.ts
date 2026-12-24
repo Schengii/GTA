@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fetchBin } from '../binFile';
+import { fetchBin, scaled } from '../binFile';
 import url from './trees.bin?url';
 import atlasUrl from './trees.webp?url';
 import type { TreeForm } from './treeLook';
@@ -25,7 +25,7 @@ export function setTreeData(buf: ArrayBuffer) {
   for (const [form, lods] of Object.entries(head)) {
     forms.set(form, lods.map(([verts, indices]) => {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(buf, at, verts * 3), (v) => v / 4000), 3)); at += verts * 6;
+      g.setAttribute('position', new THREE.BufferAttribute(scaled(new Int16Array(buf, at, verts * 3), 4000), 3)); at += verts * 6;
       g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf.slice(at, at + verts * 3)), 3, true)); at += verts * 3;
       at += at % 2;
       g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(buf.slice(at, at + verts * 4)), 2, true)); at += verts * 4;

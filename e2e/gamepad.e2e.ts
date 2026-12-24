@@ -23,10 +23,7 @@ test('Controller: Menü, Laufen, Kamera, Auto, Pause', async ({ page }) => {
   const state = () => page.evaluate(() => (window as any).__game.ui.state());
 
   expect(await state()).toBe('menu');
-  // „Spiel starten“ lädt die Seite neu (frischer Stand) und beginnt dann direkt
-  const reload = page.waitForEvent('load');
-  await pad([A], undefined, 0).catch(() => {});
-  await reload;
+  await pad([A], undefined, 0); // „Spiel starten“ beginnt ohne Neuladen, solange kein Stand geladen ist
   await page.waitForFunction(() => (window as any).__game?.ui.state() === 'playing');
 
   const where = () => page.evaluate(() => { const p = (window as any).__game.player.position; return { x: p.x, z: p.z }; });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fetchBin } from '../binFile';
+import { fetchBin, scaled } from '../binFile';
 import url from './figures.bin?url';
 import clothUrl from './cloth.webp?url';
 import { clothRelief } from './humanBody';
@@ -17,8 +17,8 @@ export function setFigureData(buf: ArrayBuffer) {
   const list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as [string, number, number][];
   let at = 4 + len;
   for (const [name, verts, indices] of list) {
-    const position = Float32Array.from(new Int16Array(buf, at, verts * 3), (v) => v / 10000); at += verts * 6;
-    const normal = Float32Array.from(new Int8Array(buf, at, verts * 3), (v) => v / 127); at += verts * 3;
+    const position = scaled(new Int16Array(buf, at, verts * 3), 10000); at += verts * 6;
+    const normal = scaled(new Int8Array(buf, at, verts * 3), 127); at += verts * 3;
     at += at % 2;
     const index = new Uint16Array(buf.slice(at, at + indices * 2)); at += indices * 2;
     parts.set(name, { position, normal, index });

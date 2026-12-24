@@ -32,6 +32,32 @@ export const windUniform = { value: 0.35 };
 /** Blickziel der Kamera (Kopf der Figur bzw. Fahrzeug): Baumkronen dazwischen werden durchsichtig. */
 export const crownFocus = { value: new THREE.Vector3(0, -1e4, 0) };
 
+/**
+ * Blendet aus, was zwischen Kamera und `crownFocus` steht (Uniform `uFocus`, Weltpunkt `pos`): gerastert im Umkreis `wide` um den Blickstrahl
+ * und ganz bis `near` m vor der Kamera (gerastert läge es dort als Punktgitter über dem halben Bild). Schmaler Übergang: Ein breiter zeigt das
+ * Raster als grobes Punktmuster. Schatten bleiben.
+ */
+export const seeThrough = (pos: string, near: number, wide: number) => /* glsl */ `{
+          vec3 ray = uFocus - cameraPosition;
+          float t = dot(${pos} - cameraPosition, ray) / max(dot(ray, ray), 0.001);
+          float hide = 1.0 - smoothstep(${near.toFixed(2)}, ${(near + 0.5).toFixed(2)}, length(${pos} - cameraPosition));
+          if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(${wide.toFixed(2)}, ${(wide + 0.25).toFixed(2)}, length(${pos} - cameraPosition - ray * t)));
+          if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+        }`;
+
+/** Gewöhnliches Lambert-Material, das zwischen Kamera und Figur weicht (Weltpunkt aus der Blicklage, ohne eigene Varying). */
+export function patchVeil(mat: THREE.MeshLambertMaterial) {
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uFocus = crownFocus;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFocus;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        vec3 veilAt = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+        ${seeThrough('veilAt', 2.5, 0.9)}`);
+  };
+  mat.customProgramCacheKey = () => 'gta-veil';
+  return mat;
+}
+
 /** Wertrauschen in 3D (0..1), für Laub und Rinde. */
 const NOISE3_GLSL = /* glsl */ `
 float tHash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -83,15 +109,7 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nuniform vec3 uFocus;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        {
-          vec3 ray = uFocus - cameraPosition;
-          float t = dot(vLeafPos - cameraPosition, ray) / max(dot(ray, ray), 0.001);
-          // Laub direkt an der Kamera ganz weg: gerastert lag es sonst als Punktgitter über dem halben Bild
-          // schmaler Übergang: ein breiter zeigte das Raster als grobes Punktmuster auf den großen Laubflächen
-          float hide = 1.0 - smoothstep(4.0, 4.5, length(vLeafPos - cameraPosition));
-          if (t > 0.0 && t < 0.93) hide = max(hide, 1.0 - smoothstep(1.9, 2.15, length(vLeafPos - cameraPosition - ray * t)));
-          if (hide >= 0.999 || hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
-        }`)
+        ${seeThrough('vLeafPos', 4, 1.9)}`)
       .replace('#include <map_fragment>', `
         vec4 leafTex = texture2D(map, vMapUv);
         leafTex.rgb = pow(leafTex.rgb / max(leafTex.a, 0.02), vec3(2.2)); // Farbe liegt mit Alpha vorverrechnet im Atlas
@@ -241,9 +259,21 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
           h = (h ^ (h >> 13u)) * 1274126177u;
           return float((h ^ (h >> 16u)) & 65535u) / 65535.0;
         }
+        // vier Gitterwerte auf einmal: dieselben Zahlen, aber ein Viertel der Anweisungen (Direct3D übersetzt Ganzzahlrechnung sehr langsam)
+        vec4 lattice4(ivec4 x, ivec4 y) {
+          uvec4 h = uvec4(x) * 374761393u + uvec4(y) * 668265263u;
+          h = (h ^ (h >> 13u)) * 1274126177u;
+          return vec4((h ^ (h >> 16u)) & 65535u) / 65535.0;
+        }
         float houseSeed(vec2 c) { return lattice(ivec2(floor(c * 0.5 + 0.01))); }
+        vec4 houseSeeds(vec2 c, vec4 k) { return lattice4(ivec4(floor((c.x + k) * 0.5 + 0.01)), ivec4(floor((c.y + k) * 0.5 + 0.01))); }
         // Zufallswert k einer Ladeneinheit (Kennung aus shopSid)
         float unitHash(vec2 sid, int k) { return lattice(ivec2(floor(sid + 0.5)) + ivec2(k * 131, k * 57)); }
+        // Zufallswerte 1 bis 4 auf einmal
+        vec4 unitHashes(vec2 sid) {
+          ivec2 i = ivec2(floor(sid + 0.5));
+          return lattice4(i.x + ivec4(131, 262, 393, 524), i.y + ivec4(57, 114, 171, 228));
+        }
         int houseStyle(float top, float seed) {
           return top > 38.0 ? (seed < 0.55 ? 0 : seed < 0.8 ? 1 : 3) : top < 14.0 ? (seed < 0.45 ? 1 : seed < 0.85 ? 2 : 3) : (seed < 0.15 ? 0 : seed < 0.45 ? 1 : seed < 0.75 ? 2 : 3);
         }
@@ -261,7 +291,9 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
           ivec2 i = ivec2(floor(p));
           vec2 f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(lattice(i), lattice(i + ivec2(1, 0)), f.x), mix(lattice(i + ivec2(0, 1)), lattice(i + ivec2(1, 1)), f.x), f.y);
+          vec4 l = lattice4(i.x + ivec4(0, 1, 0, 1), i.y + ivec4(0, 0, 1, 1));
+          vec2 m = mix(l.xz, l.yw, f.x);
+          return mix(m.x, m.y, f.y);
         }
         // Laub am Boden: gedrehte kleine Ellipsen je 22-cm-Feld, Anteil amount, nur in der Nähe (near)
         vec3 leafLitter(vec3 c, vec2 p, float amount, float near) {
@@ -481,10 +513,11 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         float fc = xf ? vBC.z : vBC.x;
         float along = (xf ? vWPos.z : vWPos.x) - (fc - fw * 0.5);
         float y = vWPos.y - 0.25;
-        float seed = houseSeed(vBC.xz);
+        vec4 seeds = houseSeeds(vBC.xz, vec4(0.0, 31.0, 57.0, 63.0)); // Bauart, Büroturm, Krone, Balkone
+        float seed = seeds.x;
         bool office = abs(vBC.y - ${OFFICE_Y}) < 0.002; // Dienstgebäude (FBI): immer Bürofassade mit Fensterbändern oder Glas
         int style = office ? 0 : houseStyle(top, seed);
-        int tk = office && top < 30.0 ? 0 : style == 0 ? int(houseSeed(vBC.xz + 31.0) * 3.999) : -1; // Bauart des Büroturms
+        int tk = office && top < 30.0 ? 0 : style == 0 ? int(seeds.y * 3.999) : -1; // Bauart des Büroturms
         float bay = style == 0 ? (tk == 3 ? 3.2 : 1.6) : style == 1 ? 3.1 : style == 2 ? 2.7 : 3.8;
         float flH = style == 0 ? 3.6 : style == 1 ? 3.0 : style == 2 ? 3.7 : 4.0;
         bool named = abs(vBC.y - 0.254) < 0.002; // Kennung aus buildChunk (SHOP_ROW_Y): gewöhnliches Haus mit Ladenzeile
@@ -552,7 +585,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
             float h0 = loggia ? 0.05 : y0 - 0.03, h1 = loggia ? 0.94 : y1 + 0.03;
             bool open = abs(fx - 0.5) < hole.x && (tk == 2 || (fy > h0 && fy < h1));
             float cave = 1.0; // Schatten in der Öffnung
-            bool rail = loggia && fy < 0.36 && !(d < 50.0 && named && houseSeed(vBC.xz + 63.0) < 0.62 && !yardFace(xf ? vWPos.x : vWPos.z, sign(xf ? n.x : n.z))); // nah steht dort ein Balkon (BALCONY_SHARE). Brüstung: verputzt, Milchglas oder Stäbe
+            bool rail = loggia && fy < 0.36 && !(d < 50.0 && named && seeds.w < 0.62 && !yardFace(xf ? vWPos.x : vWPos.z, sign(xf ? n.x : n.z))); // nah steht dort ein Balkon (BALCONY_SHARE). Brüstung: verputzt, Milchglas oder Stäbe
             if (rail && open && seed > 0.35 && seed < 0.7) rail = fy > 0.335 || fract(along / 0.13) < 0.2 * kn;
             if (open && !rail) {
               vec3 I = vWPos - cameraPosition;
@@ -725,7 +758,8 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
           bool flip = xf ? n.x > 0.0 : n.z < 0.0; // von links nach rechts lesbar
           if (flip) um = uw - um;
           vec2 sid = shopSid(uid, fc, vBC.xz, sign(xf ? n.x : n.z));
-          float h1 = unitHash(sid, 1), h2 = unitHash(sid, 2), h3 = unitHash(sid, 3), h4 = unitHash(sid, 4), h5 = unitHash(sid, 5);
+          vec4 hu = unitHashes(sid);
+          float h1 = hu.x, h2 = hu.y, h3 = hu.z, h4 = hu.w, h5 = unitHash(sid, 5);
           bool tagged = false;
           float near = 1.0 - smoothstep(28.0, 75.0, d);
           float fb = min(3.12, vBS.y - 1.2), wt = fb - 0.12; // Unterkante Schild, Oberkante Fenster
@@ -904,7 +938,7 @@ export function patchBuildingMaterial(mat: THREE.MeshLambertMaterial) {
         }
         // Krone: Technikgeschoss unter dem Dach nachts angestrahlt (warm, kühl oder farbig), bei knapp der Hälfte der Türme
         if (mech && !attic && top > 45.0 && row >= lastRow) {
-          float ck = houseSeed(vBC.xz + 57.0);
+          float ck = seeds.z;
           if (ck > 0.55) gGlow = (ck < 0.75 ? vec3(1.0, 0.76, 0.46) : ck < 0.88 ? vec3(0.62, 0.8, 1.0) : ck < 0.94 ? vec3(0.25, 0.9, 0.8) : vec3(0.95, 0.3, 0.35)) * (0.08 + 0.34 * (1.0 - fy) * (1.0 - fy)) * mix(0.75, 0.35 + 0.8 * smoothstep(0.0, 0.7, fract(y / 0.3)), kn);
         }
         // Hauswände an den Laternen: warmer Schein auf den unteren Geschossen
@@ -1202,7 +1236,8 @@ export function makeSpillMaterial() {
       float nu = max(1.0, floor(span / 5.0)), uw = span / nu, uid = clamp(floor(loc / uw), 0.0, nu - 1.0), um = loc - uid * uw;
       if (xf ? side > 0.0 : side < 0.0) um = uw - um;
       vec2 sid = shopSid(uid, fc, vBC.xz, side);
-      float h1 = unitHash(sid, 1), h2 = unitHash(sid, 2), h4 = unitHash(sid, 4);
+      vec4 hu = unitHashes(sid);
+      float h1 = hu.x, h2 = hu.y, h4 = hu.w;
       vec3 light = vec3(0.0);
       if (yardFace(xf ? vBC.x + side * hs.x : vBC.z + side * hs.y, side)) { // Hof: nur ein wenig Licht aus der Tür
         vec2 r = vec2(um - uw * 0.5, dist - 0.5);

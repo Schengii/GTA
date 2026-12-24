@@ -5,7 +5,7 @@ import { createFuel } from './gameplay/fuel';
 import { createHud, dialTop } from './ui/hud';
 import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
-import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower } from './world/chunkManager';
+import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
@@ -77,7 +77,8 @@ import { crownFocus, waterTime, wetUniform } from './render/materials';
 import { createSpray } from './render/spray';
 import { ShootingRange } from './gameplay/shootingRange';
 import { createSceneBasics } from './render/sceneSetup';
-import { skipHidden, splitShadowMaterials } from './render/drawCost';
+import { skipHidden, splitShadowMaterials, warmDepth } from './render/drawCost';
+import { createBoot, programsOf, programsReady, settled } from './render/firstFrame';
 import { createCarLights } from './render/carLights';
 import { inCityRiver, riverBlockWater } from './world/river';
 import { CELL } from './world/dims';
@@ -208,6 +209,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
   const pv = renderer.getContext().getExtension('WEBGL_provoking_vertex') as { FIRST_VERTEX_CONVENTION_WEBGL: number; provokingVertexWEBGL(mode: number): void } | null;
   pv?.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
 }
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // die Fehlerprotokolle abzufragen kostet je Programm Zeit
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -243,6 +245,14 @@ const { hemi, sun, ground, water, aimHeadlight } = createSceneBasics(scene);
 const carLights = createCarLights(scene);
 const spray = createSpray(scene);
 
+/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). */
+let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
+/** Ersatzziel zum Übersetzen, solange die Nachbearbeitung noch lädt: Es zählt nur der Farbraum. */
+const warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+if (!noRender) { // die langsamsten Shader zuerst: der Treiber übersetzt sie, während die Stadt entsteht
+  if (settings.effects) renderer.setRenderTarget(warmTarget);
+  renderer.compile(slowShaderMeshes(), camera, scene); renderer.setRenderTarget(null);
+}
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
 city.shadowLight = sun;
@@ -252,6 +262,7 @@ city.update(START_X, START_Z, 9);
 let playerHuman = createHuman({ shirt: 0xd9531e, pants: 0x223355, skin: 0xf0c8a0, scale: 1.1 });
 let player = playerHuman.group;
 player.position.set(PLAYER_START.x, 0, PLAYER_START.z);
+player.rotation.y = Math.PI; // blickt zur Kreuzung, Kamera dahinter (yaw 0)
 scene.add(player);
 
 // Fahrzeuge: am Bordstein der Straße vor dem Start (nicht in der Fahrspur, auf der Straße fährt die Straßenbahn),
@@ -353,7 +364,7 @@ const trainsReady = retryLoad(() => Promise.all([import('./trains/train'), impor
 });
 void trainsReady.then(() => retryLoad(() => import('./trains/signalBox'))).then((m) => { signalBox = new m.SignalBox(); }).catch(() => {});
 void trainsReady.then(() => retryLoad(() => import('./world/stationFixtures'))).then((m) => { stationFx = new m.StationFixtures(scene); }).catch(() => {});
-void retryLoad(() => import('./world/stopDecor')).then(async (m) => { await m.loadStops(); stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
+const stopDecorReady = retryLoad(() => import('./world/stopDecor')).then(async (m) => { await m.loadStops(); stopDecor = new m.StopDecor(scene, city.extraColliders); }).catch(() => {});
 /** Straßenbahn auf dem Ring (trains/tram.ts); Mitfahren mit B an der Haltestelle (TRAM_FARE). */
 /** Eigener Teil des Bundles, gleich beim Start nachgeladen; bis dahin fährt keine Bahn. */
 let trams: TramSystem | null = null, tramLoad: Promise<void> | null = null;
@@ -835,8 +846,6 @@ const radio = new Radio();
 const sfx = new Sfx();
 /** Sichtweite der Grafikstufe (Faktor auf Nebel, Fernebene, Himmelskuppel) und Reichweite der vollen Baumform. */
 let viewScale = 1;
-/** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). */
-let settings: Settings = (() => { try { return parseSettings(localStorage.getItem(SETTINGS_KEY)); } catch { return { ...DEFAULT_SETTINGS }; } })();
 /** Nachbearbeitung (Leuchten, Farbkorrektur): nachgeladen, solange die Einstellung an ist. */
 let postFx: PostFx | null = null;
 /** Pixeldichte der Nachbearbeitung: höchstens 1,5 (bei 2x-Bildschirmen kosten AO und Leuchten sonst das Vierfache). */
@@ -845,7 +854,7 @@ let postLoad: Promise<typeof import('./render/post')> | null = null;
 /** Shader vorab übersetzen, und zwar für das Ziel, in das wirklich gezeichnet wird: Mit Nachbearbeitung ist das ein lineares HDR-Bild, für das Three.js eigene Programme braucht (sonst war die Vorbereitung wirkungslos). */
 function warmShaders(obj: THREE.Object3D, into: THREE.Scene | null = null) {
   const before = renderer.getRenderTarget();
-  if (postFx) renderer.setRenderTarget(postFx.target);
+  if (settings.effects) renderer.setRenderTarget(postFx?.target ?? warmTarget);
   try { return renderer.compileAsync(obj, camera, into); } finally { renderer.setRenderTarget(before); } // die Programme entstehen sofort, gewartet wird nur auf den Treiber
 }
 function syncPostFx() {
@@ -2859,6 +2868,8 @@ function pendingDeath(): PendingDeath | null {
   return { busted, ...lossTerms(busted, d.penalty), keep: PENALTY_KEEP, spot: busted ? PRISON_DOOR : wakeSpot(), maxHealth: stats.maxHealth, jail: jailTime(wanted.stars) };
 }
 const loaded = loadSave();
+/** Frische Welt ohne geladenen Stand: „Spiel starten“ geht dann ohne Neuladen der Seite. */
+let pristine = !loaded;
 if (loaded) {
   const saved = saveToState(loaded);
   stats.money = saved.money;
@@ -2944,7 +2955,7 @@ const menus = new Menus({
   onSlotExport: (i) => slotsMenu?.exportFile(i),
   onSlotImport: (i) => slotsMenu?.importFile(i),
   onContinue: () => beginPlay(),
-  onNewGame: () => { clearSave(); sessionStorage.setItem(SKIP_MENU_KEY, '1'); stopAutosave(); location.reload(); },
+  onNewGame: () => { clearSave(); if (pristine) { beginPlay(); return; } sessionStorage.setItem(SKIP_MENU_KEY, '1'); stopAutosave(); location.reload(); },
   onTutorial: () => { const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave()); menus.showTutorial(() => { markTutorialSeen(localStorage); back(); }); },
   onResume: () => setState('resume'),
   onMap: () => openMap('paused'),
@@ -3025,9 +3036,9 @@ function closeMap() {
 
 /** Spiel beginnen oder fortsetzen; beim allerersten Mal mit Einweisung. */
 function beginPlay() {
-  saveEnabled = true;
+  saveEnabled = true; pristine = false;
   sfx.unlock();
-  const go = () => { setState('start'); };
+  const go = () => boot.after(() => { yaw = player.rotation.y - Math.PI; setState('start'); }); // Kamera hinter die Figur, im Menü kreist sie
   if (tutorialSeen(localStorage)) go();
   else menus.showTutorial(() => { markTutorialSeen(localStorage); go(); });
 }
@@ -3191,9 +3202,13 @@ input.onKeyDown((e) => {
 
 // Start: Welt kurz vorwärmen (Hintergrund hinter dem Menü), dann Startmenü oder (nach "Neues Spiel") direkt los
 for (let i = 0; i < 3; i++) update(0.016);
+/** Startbildschirm; gezeichnet wird erst, wenn die Shader übersetzt sind (`render/firstFrame.ts`). Mit `?manual` sofort: Browsertests warten sonst doppelt. */
+const boot = createBoot();
+let drawing = manualTime;
+if (noRender || drawing) boot.done();
+document.body.classList.add('in-menu'); minimap.visible = false;
 if (sessionStorage.getItem(SKIP_MENU_KEY)) { sessionStorage.removeItem(SKIP_MENU_KEY); beginPlay(); }
-else { document.body.classList.add('in-menu'); minimap.visible = false; menus.showStart(!!loadSave()); }
-
+else menus.showStart(!!loadSave());
 function tick() {
   try { frame(); } catch (e) { fault.crash(e); }
 }
@@ -3210,8 +3225,7 @@ function frame() {
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
     updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials, state === 'playing' ? dt : 0); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
-    if (postFx) postFx.render(); else renderer.render(scene, camera);
-    phoneKit?.afterRender(renderer.domElement);
+    if (drawing) { if (postFx) postFx.render(); else renderer.render(scene, camera); phoneKit?.afterRender(renderer.domElement); }
   }
   frames++;
   perfT += dt;
@@ -3267,11 +3281,22 @@ function onHidden() {
   if (state === 'playing' && !shopMenu) setState('pause'); // nach der Rückkehr nicht mitten in der Verfolgung weiterlaufen
 }
 document.addEventListener('visibilitychange', onHidden);
-if (!noRender) void Promise.allSettled([wildReady, postLoad]).then(() => { // Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), sonst ruckelt es beim ersten Anblick
+/** Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), dann das erste Bild zeichnen. Danach ruckelt nichts mehr beim ersten Anblick. */
+async function firstFrame() {
+  const parts = [wildReady, postLoad, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, stopDecorReady, landmarksReady, umlandReady, trainsReady, ringTrainReady, tramLoad];
+  void warmShaders(scene); // das meiste steht schon: übersetzen, während der Rest lädt
+  await settled(parts, 6000);
+  await new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }); // die Startteile stellen ihre Meshes im nächsten Bild auf
   const sample = sampleChunkMeshes();
   sample.group.add(weaponMesh('pistol'));
-  void Promise.all([warmShaders(scene), warmShaders(sample.group, scene)])
-    .catch((e: unknown) => console.warn('Shader-Vorbereitung:', e)).finally(sample.dispose);
-  void trainsReady.then(() => warmShaders(scene)); // die Züge kommen erst nach
-});
+  try {
+    void warmShaders(scene); void warmShaders(sample.group, scene);
+    warmDepth(renderer, scene, camera); postFx?.warm();
+    await programsReady(programsOf(renderer), boot.report);
+  } catch (e) { console.warn('Shader-Vorbereitung:', e); } finally { sample.dispose(); }
+  drawing = true;
+  requestAnimationFrame(() => requestAnimationFrame(boot.done));
+  void Promise.allSettled(parts).then(() => warmShaders(scene)); // was erst danach ankam
+}
+if (!noRender) void firstFrame();
 renderer.setAnimationLoop(tick);

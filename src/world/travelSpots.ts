@@ -1,6 +1,5 @@
 import { PROPERTIES, propertyPos } from '../gameplay/home';
 import { PIER_X, PIER_Z, PLANT, REST, ROAD_OFFSET, SEA_LEVEL, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, bridgeNear, riverCenter, terrainHeight } from './terrain';
-import { generateChunk } from './city';
 import { BLOCK, CELL, ROAD } from './dims';
 import { HUB, RAIL_Z, STATIONS, stationX } from './rail';
 import { ringLine } from './ringLine';
@@ -16,34 +15,34 @@ import { rockSpots } from './umlandSpots';
 /** `heading` = Blickrichtung (0 = +z); die Kamera steht rund 5 m dahinter, dort darf keine Wand sein. */
 export interface TravelSpot { name: string; group: string; x: number; z: number; heading: number }
 
-/** Abstand vor der Tür; muss unter der Türreichweite (1,6 m in main.ts) liegen, damit „E: betreten“ sofort erscheint. */
-const DOOR_DIST = 1.2;
+/** Abstand vor der Tür (die Bahnhofshalle grenzt an die Fahrbahn: 0,5); muss unter der Türreichweite (1,6 m in main.ts) liegen, damit „E: betreten“ sofort erscheint. */
+export const DOOR_DIST = 1.2;
 
-/** Gebäude in der Innenstadt: jeweils der Eingang, der der Stadtmitte am nächsten liegt. */
-const SHOP_SPOTS = [
-  ['station', 'Hauptbahnhof', 'Verkehr'],
-  ['hospital', 'Krankenhaus', 'Ämter und Wachen'], ['police', 'Polizeiwache', 'Ämter und Wachen'], ['fire', 'Feuerwache', 'Ämter und Wachen'],
-  ['rescue', 'Rettungswache', 'Ämter und Wachen'], ['fbi', 'FBI-Hauptquartier', 'Ämter und Wachen'], ['prison', 'Gefängnis', 'Ämter und Wachen'],
-  ['gun', 'Waffenladen', 'Läden und Freizeit'], ['dealer', 'Autohaus', 'Läden und Freizeit'], ['garage', 'Werkstatt', 'Läden und Freizeit'], ['bank', 'Bank', 'Läden und Freizeit'],
-  ['jewelry', 'Juwelier', 'Läden und Freizeit'], ['realtor', 'Makler', 'Läden und Freizeit'], ['hotel', 'Hotel', 'Läden und Freizeit'], ['cafe', 'Café', 'Läden und Freizeit'],
-  ['gym', 'Fitnessstudio', 'Läden und Freizeit'], ['library', 'Bibliothek', 'Läden und Freizeit'], ['church', 'Kirche', 'Läden und Freizeit'],
-] as const;
-let cityCache: TravelSpot[] | null = null;
-function citySpots(): TravelSpot[] {
-  if (cityCache) return cityCache;
-  const chunks: ReturnType<typeof generateChunk>[] = [];
-  for (let cx = -3; cx <= 3; cx++) for (let cz = -3; cz <= 3; cz++) chunks.push(generateChunk(cx, cz));
-  const nearest = <T extends { x: number; z: number }>(list: T[]): T | undefined => list.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-  const out: TravelSpot[] = [];
-  const gate = nearest(chunks.flatMap((d) => (d.furniture ?? []).filter((f) => f.model === 'Marktportal')));
-  if (gate) out.push({ name: 'Marktplatz', group: 'Stadt', x: gate.x + Math.sin(gate.ry) * 0.4, z: gate.z + Math.cos(gate.ry) * 0.4, heading: gate.ry + Math.PI });
-  for (const [kind, name, group] of SHOP_SPOTS) {
-    const s = nearest(chunks.flatMap((d) => d.shops.filter((o) => o.kind === kind)));
-    const dist = kind === 'station' ? 0.5 : DOOR_DIST; // die Bahnhofshalle grenzt an die Fahrbahn
-    if (s) out.push({ name, group, x: s.x + s.nx * dist, z: s.z + s.nz * dist, heading: Math.atan2(-s.nx, -s.nz) });
-  }
-  return (cityCache = out);
-}
+/**
+ * Gebäude in der Innenstadt: jeweils der Eingang, der der Stadtmitte am nächsten liegt, mit Abstand `DOOR_DIST`. Fest eingetragen, weil die
+ * Suche halbe Stadtteile erzeugt (das Menü hing beim ersten Öffnen über eine Sekunde); `travelSpots.test.ts` vergleicht mit der Stadt.
+ */
+const CITY: readonly (readonly [group: string, name: string, x: number, z: number, heading: number])[] = [
+  ['Stadt', 'Marktplatz', -150, -16.2, Math.PI],
+  ['Verkehr', 'Hauptbahnhof', -24, 247.25, 0],
+  ['Ämter und Wachen', 'Krankenhaus', -154, -83.6, Math.PI],
+  ['Ämter und Wachen', 'Polizeiwache', 160, -85, Math.PI],
+  ['Ämter und Wachen', 'Feuerwache', -76.2, 208, -Math.PI / 2],
+  ['Ämter und Wachen', 'Rettungswache', 47.8, 208, -Math.PI / 2],
+  ['Ämter und Wachen', 'FBI-Hauptquartier', -100, -163.8, Math.PI],
+  ['Ämter und Wachen', 'Gefängnis', 272, -279.6, Math.PI],
+  ['Läden und Freizeit', 'Waffenladen', -50, -246.99, 0],
+  ['Läden und Freizeit', 'Autohaus', 169.05, -174, -Math.PI / 2],
+  ['Läden und Freizeit', 'Werkstatt', 106.93, 322, -Math.PI / 2],
+  ['Läden und Freizeit', 'Bank', -123.1, -26, Math.PI / 2],
+  ['Läden und Freizeit', 'Juwelier', 47.5, 71, -Math.PI / 2],
+  ['Läden und Freizeit', 'Makler', 125.1, 71.4, Math.PI / 2],
+  ['Läden und Freizeit', 'Hotel', -14.9, -150, -Math.PI / 2],
+  ['Läden und Freizeit', 'Café', -171.5, 100.1, Math.PI],
+  ['Läden und Freizeit', 'Fitnessstudio', 164.5, -144.4, Math.PI],
+  ['Läden und Freizeit', 'Bibliothek', -174, 539.1, Math.PI],
+  ['Läden und Freizeit', 'Kirche', -50, -140.7, Math.PI],
+];
 
 /** Schnellreise-Ziele (Pausenmenü), nach Gruppen am Stück; die Reihenfolge ist die im Menü. */
 export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], startX: number, startZ: number): TravelSpot[] {
@@ -53,7 +52,7 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
   const zr = ROAD_OFFSET - 8 * WILD_ROAD_SPACING, br = bridgeNear(zr, 0.1);
   const at = (group: string, name: string, x: number, z: number, heading: number): TravelSpot => ({ name, group, x, z, heading });
   const to = (group: string, name: string, x: number, z: number, tx: number, tz: number) => at(group, name, x, z, Math.atan2(tx - x, tz - z)); // Blick auf (tx, tz)
-  const city = citySpots(), of = (group: string) => city.filter((s) => s.group === group);
+  const of = (group: string) => CITY.filter((s) => s[0] === group).map((s) => at(...s));
   const ring = ringLine().stations[0]; // Aufgang des Ringbahnhofs Ost, dahinter zweigt der Abstecher zum Hauptbahnhof ab
   const in3 = Math.hypot(ring.ex, ring.ez) / 3;
   const arch = rockSpots().filter((r) => r.kind === 'bogen').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
