@@ -31,6 +31,9 @@ export const settled = (parts: readonly unknown[], limit: number) => Promise.rac
 export function createBoot() {
   const el = document.getElementById('boot'), fill = document.getElementById('bootfill');
   let ready = false, then: (() => void) | null = null;
+  // Anzeigen des Spiels einmal verdeckt hinter dem Startbildschirm zeichnen (index.html): Der Browser baut für jede neue Strichart eine
+  // Zeichenkette auf, das hielt sonst das Bild beim Losgehen 0,3 s und beim ersten Einsteigen (Tacho) 0,2 s an
+  document.body.classList.add('warm');
   return {
     get ready() { return ready; },
     report(k: number) { if (fill) { fill.style.animation = 'none'; fill.style.transform = `scaleX(${(FROM + (1 - FROM) * k).toFixed(3)})`; } },
@@ -40,7 +43,7 @@ export function createBoot() {
     done() {
       if (ready) return;
       ready = true;
-      document.body.classList.remove('boot-wait', 'booting');
+      document.body.classList.remove('boot-wait', 'booting', 'warm');
       if (el) { el.classList.add('off'); setTimeout(() => el.remove(), 900); }
       then?.(); then = null;
     },

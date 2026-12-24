@@ -80,8 +80,8 @@ export class SceneAOPass extends Pass {
             vec2 uv = c.xy / c.w * 0.5 + 0.5;
             if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
             float sz = viewPos(uv).z;
-            float range = smoothstep(0.0, 1.0, rad / abs(p.z - sz));
-            occ += step(q.z + bias, sz) * range;
+            float over = sz - q.z; // so weit liegt die sichtbare Fläche vor der Stichprobe
+            occ += step(bias, over) * (1.0 - smoothstep(0.35, 0.8, over / rad)); // was frei davor hängt (Lampe vor der Decke), verdeckt nichts
           }
           float ao = 1.0 - occ / float(N);
           return mix(ao, 1.0, smoothstep(90.0, 160.0, dist));

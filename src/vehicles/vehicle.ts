@@ -130,7 +130,7 @@ const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THRE
 const glassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0x8a9aaa, shininess: 120 }), 0.12, 'glass');
 /** Pkw-Scheiben: durchsichtig mit Blick auf Innenraum und Fahrer, im flachen Blick spiegeln sie (`patchGloss`); ab `CRACK_HP` mit Sprüngen. */
 const cabinGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false }), 0.07, 'cabin');
-const crackedGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false }), 0.07, 'crack');
+export const crackedGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false }), 0.07, 'crack');
 const CRACK_HP = 55;
 const headMat = new THREE.MeshBasicMaterial({ color: 0xe6ebe8 });
 const tailMat = new THREE.MeshBasicMaterial({ color: 0xa81414 });

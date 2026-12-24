@@ -3307,7 +3307,7 @@ async function firstFrame() {
     city.feed = traffic.busService.feed = chunkFeed ??= new ChunkFeed();
     void import('./render/prebuild').then((m) => m.inIdle(m.prebuild(), () => (state === 'playing' ? 7 : 2)), () => { /* dann eben beim ersten Auftauchen */ });
   }
-  void Promise.allSettled(parts).then(() => warmShaders(scene)).then(() => touchPrograms(programsOf(renderer)())); // was erst danach ankam
+  void Promise.allSettled(parts).then(() => import('./render/lateShaders')).then((m) => Promise.all([warmShaders(scene), warmShaders(m.lateShaders(), scene)])).then(() => touchPrograms(programsOf(renderer)())); // was erst danach ankam
 }
 if (!noRender) void firstFrame();
 renderer.setAnimationLoop(tick);

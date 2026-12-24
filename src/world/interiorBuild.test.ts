@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { buildInterior, homeDecor, ROOM } from './interior';
+import { lateShaders } from '../render/lateShaders';
 import { guestSip, roomOf } from './interiorLayout';
 
 /** Canvas-Ersatz für Node: Schilder und Texturen zeichnen ins Leere. */
@@ -52,6 +53,25 @@ describe('Innenraum bauen', () => {
       expect(it.clerk.group.visible).toBe(!NO_CLERK.includes(kind));
       expect(it.guard !== undefined).toBe(kind === 'bank' || kind === 'police');
     }
+  });
+
+  it('kein Raum bringt eigene Lichter mit (sonst übersetzt Three.js beim Betreten alle Shader neu), jeder hat Bodenschatten', () => {
+    for (const kind of KINDS) {
+      const it = buildInterior(kind), lit: string[] = [], names: string[] = [];
+      it.group.traverseVisible((o) => { if (o instanceof THREE.Light) lit.push(o.type); names.push(o.name); });
+      expect(lit, kind).toEqual([]);
+      expect(it.lamps, kind).toHaveLength(2);
+      expect(names, kind).toContain('bodenschatten');
+    }
+  });
+
+  it('das Shader-Muster deckt alle Materialarten mit Textur ab, die Räume mitbringen', () => {
+    /** Was über das Programm entscheidet (nur Räume: ohne eigene Shader-Eingriffe der Fahrzeuge). */
+    const art = (m: THREE.Mesh) => { const q = m.material as THREE.MeshLambertMaterial; return [q.type, !!q.map, !!q.emissiveMap, q.vertexColors, q.transparent, q.alphaTest > 0, m.geometry.hasAttribute('normal') || !(q instanceof THREE.MeshBasicMaterial)].join(' '); };
+    const known = new Set<string>(), missing = new Set<string>();
+    lateShaders().traverse((o) => { if (o instanceof THREE.Mesh) known.add(art(o)); });
+    for (const kind of KINDS) buildInterior(kind).group.traverse((o) => { if (o instanceof THREE.Mesh && !Array.isArray(o.material) && (o.material as THREE.MeshLambertMaterial).map && !known.has(art(o))) missing.add(`${kind}: ${art(o)}`); });
+    expect([...missing]).toEqual([]);
   });
 
   it('Wohnungsausstattung wächst mit der Stufe und bleibt im Raum', () => {
