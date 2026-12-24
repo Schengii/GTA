@@ -747,11 +747,7 @@ def bed():
         p.on(BLACK).rbox((0.2, 0.15, 0.1), (sx * 0.8, top + 1.36, z), 0.03)
         p.on(WHITE).rbox((0.16, 0.11, 0.02), (sx * 0.8, top + 1.36, z - 0.055), 0.008)
         slab(p, STEEL, [(5.05, top), (5.05, top + 0.5), (5.2, top + 0.62), (5.45, top + 0.62), (5.6, top + 0.5), (5.6, top)], sx * 0.6 - 0.03, sx * 0.6 + 0.03)
-    p.on(CHROME).tube([(-0.57, 0.45, 5.3), (0.57, 0.45, 5.3)], 0.13, seg=12)
-    p.on(GREY).tube([(-0.5, 0.45, 5.3), (0.5, 0.45, 5.3)], 0.165, seg=12)
-    for k in range(9):
-        p.on(BLACK).tube([(-0.4 + 0.1 * k, 0.45 + 0.168 * math.sin(g), 5.3 + 0.168 * math.cos(g)) for g in (i / 12 * TAU for i in range(13))], 0.007, seg=3, caps=False)
-    p.on(BLACK).rbox((0.24, 0.3, 0.3), (0.76, 0.45, 5.3), 0.04)
+    p.on(BLACK).rbox((0.24, 0.3, 0.3), (0.76, 0.45, 5.3), 0.04)  # Motor der Winde; die Trommel dreht sich und steckt in `abschleppen.py`
     return p
 
 

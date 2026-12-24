@@ -1,31 +1,17 @@
 import * as THREE from 'three';
-import { createHuman, type Human } from '../npc/human';
 import type { Vehicle } from '../vehicles/vehicle';
-import { groundHeight } from '../world/city';
+import { Jobs, Worker, type Pt, type Task } from './towCrew';
+import { smooth, towPart } from './towGear';
+import { LiftTow, liftDistance, mountOf, roadUnder } from './towLoad';
+import { towClip } from './towModels';
 
-/** Abstand des Wracks hinter dem Abschleppwagen (Mitte zu Mitte), Aufbockwinkel vorn und Dauer der Anhänge-Szene. */
-export const TOW_HITCH = 7.2, TOW_TILT = 0.28, HOOK_TIME = 6.2, DROP_TIME = 1.8;
-/** Zeitpunkte der Anhänge-Szene (Mindestwerte; bei längerem Weg läuft der Fahrer entsprechend länger): hin, einhängen, zurück, Winde. */
-export const T_WALK = 1.4, T_ATTACH = 2.6, T_BACK = 3.8;
-/** Gehtempo des Fahrers (m/s) bei der Anhänge-Szene. */
-export const DRIVER_WALK = 1.7;
-/** Geschlepptes Wrack: Abstand der Bodenachse vom Haken (Anteil der Wagenlänge) und größter Knickwinkel (rad). */
-export const TOW_AXLE = 0.82, TOW_MAX_KINK = 0.75;
-/** So schnell dreht sich das Wrack am Haken höchstens (rad/s), auch wenn der Abschleppwagen zur Seite geschoben wird. */
-export const TRAIL_TURN = 2.4;
-/** Drehgeschwindigkeit des Fahrers beim Umkehren (rad/s). */
-export const DRIVER_TURN = 6;
+/** Üblicher Mittenabstand Abschlepper–Wrack beim Einhängen eines Pkw; genau rechnet `towHitch` aus den Achsen. */
+export const TOW_HITCH = 5.5;
+/** Mittenabstand abzüglich `WINCH_PULL`: fest oder je nach eingehängtem Ende des Wracks (`flip`). */
+export type Hitch = number | ((flip: number) => number);
+const hitchAt = (h: Hitch, flip: number) => (typeof h === 'number' ? h : h(flip));
 
-const smooth = (k: number) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
 const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-const box = new THREE.BoxGeometry(1, 1, 1);
-const cableMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
-const hookMat = new THREE.MeshLambertMaterial({ color: 0xc8c8c8 });
-
-/** Wo das Wrack hängt: hinter dem Abschleppwagen, in dessen Fahrtrichtung (`flip` = π: Wrack hängt mit dem Heck am Haken). */
-export function hitchPose(truck: { x: number; z: number; heading: number }, flip = 0, hitch = TOW_HITCH) {
-  return { x: truck.x - Math.sin(truck.heading) * hitch, z: truck.z - Math.cos(truck.heading) * hitch, h: truck.heading + flip };
-}
 
 /** Rangieren vor dem Einhängen: Tempo (m/s), seitlicher Abstand beim Vorbeifahren, Vorfahrt über den Zielpunkt hinaus, Weg der Winde. */
 /** Freiraum (Radius in m) beim Prüfen des Rangierwegs: zuerst großzügig, dann knapp. */
@@ -94,10 +80,10 @@ export interface WreckBox { x: number; z: number; heading: number; spec: { lengt
  * Enge Straße: langsam wenden, bis das Heck zum Wrack zeigt, dann gerade rückwärts ansetzen. Eingehängt wird an dem Ende des
  * Wracks, das zum Abschleppwagen zeigt.
  */
-export function turnaroundLegs(start: Pose, wreck: { x: number; z: number; heading: number }, extra = 0, hitch = TOW_HITCH): { flip: number; legs: Leg[] } {
+export function turnaroundLegs(start: Pose, wreck: { x: number; z: number; heading: number }, extra = 0, hitch: Hitch = TOW_HITCH): { flip: number; legs: Leg[] } {
   const wx = Math.sin(wreck.heading), wz = Math.cos(wreck.heading);
   const flip = (start.x - wreck.x) * wx + (start.z - wreck.z) * wz >= 0 ? 0 : Math.PI;
-  const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT), reach = hitch + WINCH_PULL;
+  const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT), reach = hitchAt(hitch, flip) + WINCH_PULL;
   const along = Math.max(reach + 2.5, (start.x - wreck.x) * fx + (start.z - wreck.z) * fz) + extra;
   const q: Pose = { x: wreck.x + fx * along, z: wreck.z + fz * along, h: hT };
   const e: Pose = { x: wreck.x + fx * reach, z: wreck.z + fz * reach, h: hT };
@@ -128,7 +114,7 @@ function legsClear(legs: Leg[], halfLen: number, clear: (x: number, z: number) =
  * Ganzer Plan fürs Einhängen: Rangierweg mit großzügigem, dann knappem Freiraum, sonst der Notweg (wenden) ohne Fahrzeug im Weg.
  * `free` meidet Wände, Möbel und Fahrzeuge, `clear` nur Fahrzeuge. null: gerade ist alles zugestellt.
  */
-export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters<typeof planTow>[1], free: (x: number, z: number, r: number) => boolean, clear: (x: number, z: number, r: number) => boolean = free, hitch = TOW_HITCH): { flip: number; legs: Leg[] } | null {
+export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters<typeof planTow>[1], free: (x: number, z: number, r: number) => boolean, clear: (x: number, z: number, r: number) => boolean = free, hitch: Hitch = TOW_HITCH): { flip: number; legs: Leg[] } | null {
   for (const r of TOW_CLEARANCE) {
     const pick = planTow(truck, wreck, (x, z) => free(x, z, r), hitch);
     if (pick.legs.length) return pick;
@@ -144,7 +130,7 @@ export function planHook(truck: Parameters<typeof planTow>[0], wreck: Parameters
  * Wie wird eingehängt? Bevorzugt an dem Ende des Wracks, auf das der Abschleppwagen zufährt (kein Wenden), und auf der Seite,
  * auf der er schon steht; sonst die anderen Varianten. Liefert `flip` und den Rangierweg (leer: einhängen, wo er steht).
  */
-export function planTow(truck: { x: number; z: number; heading: number; spec: { length: number } }, wreck: { x: number; z: number; heading: number; spec?: { length: number; width: number } }, free: (x: number, z: number) => boolean, hitch = TOW_HITCH): { flip: number; legs: Leg[] } {
+export function planTow(truck: { x: number; z: number; heading: number; spec: { length: number } }, wreck: { x: number; z: number; heading: number; spec?: { length: number; width: number } }, free: (x: number, z: number) => boolean, hitch: Hitch = TOW_HITCH): { flip: number; legs: Leg[] } {
   const box = wreck.spec ? (wreck as WreckBox) : undefined;
   const near = Math.abs(angleDelta(wreck.heading, truck.heading)) <= Math.PI / 2 ? 0 : Math.PI;
   const start = { x: truck.x, z: truck.z, h: truck.heading }, half = truck.spec.length * 0.42;
@@ -152,7 +138,7 @@ export function planTow(truck: { x: number; z: number; heading: number; spec: { 
     const hT = wreck.heading + flip, fx = Math.sin(hT), fz = Math.cos(hT);
     const mySide = Math.sign((truck.x - wreck.x) * fz - (truck.z - wreck.z) * fx) || 1;
     for (const [pass, via] of [[PASS_OFFSET, true], [PASS_OFFSET + 1.8, true], [0, false]] as const) for (const side of [mySide, -mySide]) {
-      const legs = maneuverLegs(start, wreck, hT, side, pass, via, hitch);
+      const legs = maneuverLegs(start, wreck, hT, side, pass, via, hitchAt(hitch, flip));
       if (legsFree(legs, half, free, box)) return { flip, legs };
       if (!via) break;
     }
@@ -173,207 +159,243 @@ export function legPose(l: Leg, u: number): Pose {
   return { x, z, h };
 }
 
-/**
- * Animation des Abschleppens: Der Fahrer steigt aus, läuft zum Wrack, kniet und hängt das Seil ein, läuft zurück; die Seilwinde
- * zieht das Wrack heran und hebt dessen Front an. Beim Schrottplatz senkt sich das Wrack wieder. Das Seil läuft vom Heck des
- * Abschleppwagens zur Front des Wracks.
- */
-export class TowRig {
-  t = 0;
-  private cable: THREE.Mesh;
-  private hook: THREE.Mesh;
-  private driver: Human;
-  private door: { x: number; z: number };
-  private start: { x: number; z: number; h: number };
-  private tilt = 0;
-  private dropT = 0;
-  /** 0: Wrack hängt mit der Front am Haken, π: mit dem Heck (je nachdem, wie der Abschleppwagen ankommt; das Wrack dreht sich nie). */
-  private flip: number;
-  private legs: Leg[];
-  private leg = 0;
-  private legT = 0;
+/** Hitch für die Hubbrille dieses Abschleppers (siehe `liftDistance`). */
+export const towHitch = (truck: Vehicle, wreck: Vehicle): Hitch => { const d = liftDistance(truck, wreck); return (flip) => d(flip) - WINCH_PULL; };
+
+/** Fährt den Rangierweg ab: weich je Abschnitt, mit drehenden Rädern und eingeschlagener Vorderachse; wartet, wenn jemand dazwischenfährt. */
+export class Maneuver {
+  private leg = 0; private t = 0;
   /** Beim Rangieren gewartet (s). */
   private waited = 0;
-  /** Zeitpunkte dieser Anhänge-Szene (aus der Weglänge des Fahrers). */
-  tWalk = T_WALK; tAttach = T_ATTACH; tBack = T_BACK; hookTime = HOOK_TIME;
-  get flipped() { return this.flip; }
-  /** Lage des Wracks (für Geräusche). */
-  get wreckX() { return this.wreck.x; }
-  get wreckZ() { return this.wreck.z; }
-
-  /**
-   * `free(x, z, r)`: Platz (Radius r) für den Abschleppwagen an dieser Stelle (keine Hauswand, kein Straßenmöbel). Der Rangierweg wird damit
-   * geprüft; passt keiner, hängt der Wagen von dort ein, wo er steht.
-   */
-  constructor(private scene: THREE.Scene, private truck: Vehicle, private wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan: ReturnType<typeof planHook> | undefined = undefined, private clear: (x: number, z: number, r: number) => boolean = () => true, private hitch = TOW_HITCH) {
-    const pick = (plan === undefined ? planHook(truck, wreck, free, clear, hitch) : plan) ?? turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck, 0, hitch); // zu lange zugestellt: trotzdem wenden
-    this.flip = pick.flip;
-    this.legs = pick.legs;
-    wreck.towedBy = truck;
-    this.start = { x: wreck.x, z: wreck.z, h: wreck.heading };
-    const s = Math.sin(truck.heading), c = Math.cos(truck.heading);
-    this.door = { x: truck.x + c * 1.7, z: truck.z - s * 1.7 };
-    this.driver = createHuman({ shirt: 0xe0b400, pants: 0x2a3140, skin: 0xe0b48c, scale: 1.1, top: 6, accent: 0xd8e2e2 });
-    this.driver.group.position.set(this.door.x, truck.group.position.y, this.door.z);
-    this.driver.group.visible = false; // sitzt beim Rangieren im Wagen
-    this.cable = new THREE.Mesh(box, cableMat);
-    this.hook = new THREE.Mesh(box, hookMat);
-    this.hook.scale.set(0.16, 0.16, 0.16);
-    scene.add(this.driver.group, this.cable, this.hook);
-    wreck.group.rotation.order = 'YXZ';
-  }
-
-  /** Fahrbahnhöhe auf der Ebene des Abschleppwagens: unter einer Brücke zählt die Straße, nicht das Deck. */
-  private road(x: number, z: number) { return groundHeight(x, z, this.truck.group.position.y + 0.5); }
-  private slope = 0;
-  /** Anker am Heck des Abschleppwagens. */
-  private anchor() {
-    const t = this.truck, L = t.spec.length / 2 + 0.25;
-    const x = t.x - Math.sin(t.heading) * L, z = t.z - Math.cos(t.heading) * L;
-    return new THREE.Vector3(x, t.group.position.y + 1.35 + this.road(x, z) - this.road(t.x, t.z), z);
-  }
-  /** Einhängepunkt an der Front des Wracks (die dem Abschleppwagen zugewandte Seite folgt aus dessen Ausrichtung). */
-  private front() {
-    const w = this.wreck, L = w.spec.length / 2 - 0.1, h = w.heading + this.flip;
-    const x = w.x + Math.sin(h) * L, z = w.z + Math.cos(h) * L; // auf einer Rampe liegt der Haken höher oder tiefer als die Wagenmitte
-    return new THREE.Vector3(x, w.group.position.y + 0.55 + this.road(x, z) - this.road(w.x, w.z), z);
-  }
-
-  /** Seil zwischen zwei Punkten zeichnen (dünner Quader) und den Haken ans Ende setzen. */
-  private drawCable(a: THREE.Vector3, b: THREE.Vector3) {
-    const len = Math.max(0.05, a.distanceTo(b));
-    this.cable.position.copy(a).add(b).multiplyScalar(0.5);
-    this.cable.scale.set(0.05, 0.05, len);
-    this.cable.lookAt(b);
-    this.hook.position.copy(b);
-  }
-
-  private setWreckPose(x: number, z: number, h: number, tilt: number) {
-    const w = this.wreck, t = this.truck;
-    w.vx = 0; w.vz = 0;
-    w.x = x; w.z = z; w.heading = h;
-    w.group.position.x = x; w.group.position.z = z;
-    w.group.position.y = this.road(x, z) + 0.12 + tilt * 1.4 + (t.group.position.y - this.road(t.x, t.z));
-    w.group.rotation.y = h;
-    const a = w.spec.length * 0.35, ax = Math.sin(h) * a, az = Math.cos(h) * a;
-    this.slope += (Math.atan2(this.road(x + ax, z + az) - this.road(x - ax, z - az), 2 * a) - this.slope) * 0.25; // Steigung der Rampe, geglättet gegen Bordsteinkanten
-    w.group.rotation.x = (this.flip ? tilt : -tilt) - this.slope; // die eingehängte Seite hoch
-    w.group.rotation.z = 0;
-    this.tilt = tilt;
-  }
-
-  /** Abschleppwagen rangiert noch (wird von hier geführt, nicht von der Fahrphysik). */
-  get maneuvering() { return this.leg < this.legs.length; }
-
-  /** Rangieren: am Wrack vorbei und rückwärts davor setzen. true, wenn fertig. */
-  private maneuver(dt: number): boolean {
-    const l = this.legs[this.leg];
+  constructor(private truck: Vehicle, private legs: readonly Leg[], private clear: (x: number, z: number, r: number) => boolean) {}
+  get busy() { return this.leg < this.legs.length; }
+  /** true, wenn der Wagen am Ziel steht. */
+  step(dt: number): boolean {
+    const l = this.legs[this.leg], tr = this.truck;
     if (!l) return true;
     const dur = l.len / MANEUVER_SPEED + 0.6;
     if (this.waited < YIELD_MAX && this.wouldHit(l, dur)) { this.waited += dt; return false; } // jemand fährt dazwischen: stehen bleiben
-    this.legT += dt;
-    const p = legPose(l, smooth(this.legT / dur)), tr = this.truck;
+    this.t += dt;
+    const p = legPose(l, smooth(this.t / dur)), d = (p.x - tr.x) * Math.sin(p.h) + (p.z - tr.z) * Math.cos(p.h), turn = angleDelta(tr.heading, p.h);
+    tr.rollWheels(d);
+    const want = Math.abs(d) < 0.01 ? 0 : Math.atan2(turn * tr.spec.length * 0.6, d * Math.sign(d)) * Math.sign(d) / tr.spec.steerMax;
+    tr.steer += (Math.max(-1, Math.min(1, want)) - tr.steer) * Math.min(1, dt * 5);
     tr.x = p.x; tr.z = p.z; tr.heading = p.h; tr.vx = 0; tr.vz = 0;
     tr.sync();
-    if (this.legT >= dur) { this.leg++; this.legT = 0; }
-    return this.leg >= this.legs.length;
+    if (this.t >= dur) { this.leg++; this.t = 0; }
+    return !this.busy;
   }
-
   /** Käme gleich ein Fahrzeug ins Gehege? Punkte, die jetzt schon anliegen, zählen nicht (sonst käme er nie weg). */
   private wouldHit(l: Leg, dur: number) {
     const half = this.truck.spec.length * 0.42;
     const points = (t: number) => { const p = legPose(l, smooth(t / dur)); return [0, half, -half].map((o) => ({ x: p.x + Math.sin(p.h) * o, z: p.z + Math.cos(p.h) * o })); };
-    const now = points(this.legT), next = points(this.legT + YIELD_AHEAD);
+    const now = points(this.t), next = points(this.t + YIELD_AHEAD);
     return next.some((q, i) => !this.clear(q.x, q.z, TOW_CLEARANCE[1]) && this.clear(now[i].x, now[i].z, TOW_CLEARANCE[1]));
   }
+}
 
-  /** Schrittanimation passend zum echten Tempo der weichen Bewegung (Anlauf und Bremsen sind langsamer, keine Gleitschritte). */
-  private gait(a: { x: number; z: number }, b: { x: number; z: number }, dur: number, u: number) {
-    const uu = Math.max(0, Math.min(1, u));
-    return Math.max(0, Math.hypot(b.x - a.x, b.z - a.z) / dur * 6 * uu * (1 - uu));
+/** Geräusch einer Szene samt Ort: Haken oder Gabel greift, Winde, Hydraulik, Ratsche, Wrack aufgesetzt. */
+export interface TowSound { kind: 'hook' | 'winch' | 'hydraulic' | 'ratchet' | 'drop'; x: number; z: number }
+
+/** Gemeinsame Schnittstelle der Szenen (Hubbrille und Ladefläche) für den Wrack-Einsatz. */
+export interface HookScene {
+  hookUpdate(dt: number): boolean;
+  haulUpdate(dt: number): void;
+  dropUpdate(dt: number): boolean;
+  readonly maneuvering: boolean;
+  /** Geräusche seit dem letzten Aufruf. */
+  takeSounds(): TowSound[];
+  dispose(): void;
+}
+
+/** Ablauf der Maschine spielen (vom Pult aus oder aus dem Führerhaus). */
+export type Machine = (clip: string, each: (t: number, dt: number) => void) => Task;
+
+/** Was beide Szenen teilen: Rangieren, zwei Leute, ihre Abläufe, Türen, Geräusche. */
+export abstract class TowScene implements HookScene {
+  /** Zeit seit dem Ende des Rangierens (s). */
+  t = 0;
+  protected mate: Worker; protected boss: Worker; protected jobs = new Jobs();
+  private way: Maneuver; private sounds: TowSound[] = []; private dropping = false;
+  constructor(scene: THREE.Scene, protected truck: Vehicle, protected wreck: Vehicle, legs: readonly Leg[], clear: (x: number, z: number, r: number) => boolean) {
+    this.way = new Maneuver(truck, legs, clear);
+    wreck.towedBy = truck;
+    const road = roadUnder(truck), floor = (x: number, z: number) => this.floor(x, z) ?? road(x, z);
+    this.boss = new Worker(scene, false, truck.x, floor);
+    this.mate = new Worker(scene, true, truck.x + truck.z * 1.7, floor);
   }
+  /** Standhöhe auf der Ladefläche, sonst null (Straße). */
+  protected floor(_x: number, _z: number): number | null { return null; }
+  /** Szene vorbereiten, sobald der Wagen steht, und die Abläufe zum Aufladen und Absetzen liefern. */
+  protected abstract begin(): void;
+  protected abstract loading(): Task[];
+  protected abstract unloading(): Task[];
+  protected abstract idle(dt: number): void;
+  abstract haulUpdate(dt: number): void;
+  get maneuvering() { return this.way.busy; }
+  /** Fahrer (Tests). */
+  get driver() { return this.boss.h; }
+  get driverVisible() { return this.boss.shown; }
+  get mateVisible() { return this.mate.shown; }
 
-  /** Anhänge-Szene; liefert true, wenn das Wrack hängt und die Fahrt beginnen kann. */
   hookUpdate(dt: number): boolean {
-    if (!this.maneuver(dt)) { this.cable.visible = this.hook.visible = false; this.driver.group.visible = false; return false; }
-    if (this.t === 0) { // Fahrer steigt an der jetzigen Tür aus
-      const sn = Math.sin(this.truck.heading), cs = Math.cos(this.truck.heading);
-      this.door = { x: this.truck.x + cs * 1.7, z: this.truck.z - sn * 1.7 };
-      this.cable.visible = this.hook.visible = true;
-      const f0 = this.front(), wp0 = { x: f0.x + (this.truck.x - f0.x) * 0.12, z: f0.z + (this.truck.z - f0.z) * 0.12 };
-      this.tWalk = Math.max(T_WALK, Math.hypot(wp0.x - this.door.x, wp0.z - this.door.z) / DRIVER_WALK * 1.4); // Glättung: Spitze ×1,5
-      this.tAttach = this.tWalk + (T_ATTACH - T_WALK); this.tBack = this.tAttach + this.tWalk; this.hookTime = this.tBack + (HOOK_TIME - T_BACK);
-    }
+    if (!this.way.step(dt)) return false;
+    if (this.t === 0) { this.begin(); this.jobs.start(...this.loading()); }
     this.t += dt;
-    const t = this.t, d = this.driver, g = d.group;
-    const f = this.front(), A = this.anchor();
-    // Punkt neben der Front des Wracks, an dem der Fahrer das Seil einhängt
-    const wp = { x: f.x + (this.truck.x - f.x) * 0.12, z: f.z + (this.truck.z - f.z) * 0.12 };
-    const lerp = (a: { x: number; z: number }, b: { x: number; z: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k });
-    let pos = this.door, crouch = 0, speed = 0, end = A.clone();
-    if (t < this.tWalk) { const u = t / this.tWalk; pos = lerp(this.door, wp, smooth(u)); speed = this.gait(this.door, wp, this.tWalk, u); end = new THREE.Vector3(pos.x, 1.0, pos.z); }
-    else if (t < this.tAttach) { pos = wp; crouch = 0.85; const k = smooth((t - this.tWalk) / (this.tAttach - this.tWalk)); end = new THREE.Vector3(wp.x + (f.x - wp.x) * k, 0.9 - 0.3 * k, wp.z + (f.z - wp.z) * k); }
-    else if (t < this.tBack) { const u = (t - this.tAttach) / (this.tBack - this.tAttach); pos = lerp(wp, this.door, smooth(u)); speed = this.gait(wp, this.door, this.tBack - this.tAttach, u); end = f.clone(); }
-    else { pos = this.door; end = f.clone(); }
-    g.visible = t < this.tBack;
-    g.position.set(pos.x, groundHeight(pos.x, pos.z, this.truck.group.position.y + 0.5), pos.z);
-    const want = Math.atan2((t < this.tAttach ? wp.x : this.door.x) - pos.x || Math.sin(this.truck.heading), (t < this.tAttach ? wp.z : this.door.z) - pos.z || Math.cos(this.truck.heading));
-    if (this.t <= dt) g.rotation.y = want; // beim Aussteigen gleich richtig, danach weich umdrehen (nicht auf der Stelle springen)
-    else g.rotation.y += Math.max(-DRIVER_TURN * dt, Math.min(DRIVER_TURN * dt, angleDelta(g.rotation.y, want)));
-    d.crouch(crouch); d.animate(speed, dt);
-    // Winde: Wrack gleitet an den Haken und hebt die Front an
-    if (t >= this.tBack) {
-      const u = smooth((t - this.tBack) / (this.hookTime - this.tBack)), h = hitchPose(this.truck, this.flip, this.hitch);
-      this.setWreckPose(this.start.x + (h.x - this.start.x) * u, this.start.z + (h.z - this.start.z) * u, this.start.h + angleDelta(this.start.h, h.h) * u, TOW_TILT * u);
-      end = this.front();
-    }
-    this.drawCable(A, end);
-    return t >= this.hookTime;
+    this.idle(dt);
+    return this.jobs.step(dt);
   }
+  dropUpdate(dt: number): boolean {
+    if (!this.dropping) { this.dropping = true; this.jobs = new Jobs(); this.jobs.start(...this.unloading()); }
+    return this.jobs.step(dt);
+  }
+  takeSounds() { return this.sounds.splice(0); }
+  protected sound(kind: TowSound['kind'], p: Pt = this.wreck) { this.sounds.push({ kind, x: p.x, z: p.z }); }
+  /** Punkt im Abschlepper (x nach links, z nach vorn) auf der Straße. */
+  protected at(x: number, z: number): Pt { const t = this.truck, s = Math.sin(t.heading), c = Math.cos(t.heading); return { x: t.x + c * x + s * z, z: t.z - s * x + c * z }; }
+  /** Fahrertür auf und wieder zu. */
+  private *door(): Task { for (let t = 0; t < 1.5;) { t += yield; this.truck.setDoor(Math.min(smooth(t * 3), smooth((1.5 - t) * 2.5))); } }
+  /** Fahrer steigt links aus, sein Kollege rechts. */
+  protected *out(w: Worker): Task {
+    const s = w === this.boss ? 1 : -1;
+    if (s > 0) this.jobs.start(this.door());
+    w.enter(this.truck.doorPoint(0.5, s), this.truck.heading + s * Math.PI / 2);
+    yield* w.play(undefined, this.truck.doorPoint(2, s), { dur: 0.3 });
+  }
+  protected *in(w: Worker, via: Pt[] = []): Task {
+    const s = w === this.boss ? 1 : -1;
+    yield* w.walk([...via, this.truck.doorPoint(0.5, s)]);
+    if (s > 0) this.jobs.start(this.door());
+    yield* w.play(undefined, this.truck, { dur: 0.35 });
+    w.leave();
+  }
+  /** Am Pult die Hebel ziehen, während die Maschine `each(t, dt)` läuft. */
+  protected *lever(w: Worker, clip: string, levers: THREE.Object3D, each: (t: number, dt: number) => void): Task {
+    const dur = towClip(clip).dur;
+    let last = 0;
+    this.sound('hydraulic', this.truck);
+    yield* w.play('figur-hebel', this.at(0, mountOf(this.truck).desk.z), { dur, each: (t) => { levers.rotation.z = -0.32 * Math.min(1, t * 4, (dur - t) * 4); each(t, t - last); last = t; } });
+  }
+  /** Dieselbe Bewegung ohne jemanden am Pult (der Spieler sitzt am Steuer). */
+  protected *auto(clip: string, each: (t: number, dt: number) => void): Task {
+    const dur = towClip(clip).dur;
+    this.sound('hydraulic', this.truck);
+    for (let t = 0; t < dur;) { const n = Math.min(dur, t + (yield)); each(n, n - t); t = n; }
+  }
+  dispose() { this.boss.dispose(); this.mate.dispose(); this.truck.setDoor(0); }
+}
+
+/**
+ * Abschleppen an der Hubbrille: Der Wagen setzt rückwärts an, der Fahrer klappt am Pult die Hubbrille aus und fährt sie unter die Achse,
+ * sein Kollege setzt derweil die Zusatzleuchte ans freie Ende und weist ein. Beide zurren je ein Rad fest, dann hebt die Hydraulik das
+ * Wrack an und zieht es heran. Auch das zweite Wrack des großen Wagens hängt so.
+ */
+export class TowRig extends TowScene {
+  private load: LiftTow;
+  readonly flip: number;
+  private gripped = false; private safe = false; private carried: THREE.Mesh | null = null;
 
   /**
-   * Während der Fahrt: Das eingehängte Ende hängt fest hinter dem Abschleppwagen, das Wrack läuft wie ein Anhänger nach
-   * (keine starre Stange, die in Kurven seitlich ausschwenkt).
+   * `free(x, z, r)`: Platz (Radius r) für den Abschleppwagen an dieser Stelle (keine Hauswand, kein Straßenmöbel). Der Rangierweg wird damit
+   * geprüft; passt keiner, wendet der Wagen auf engem Raum. `plan`: schon geplanter Weg (`planHook` mit `towHitch`).
    */
-  private trail(tilt: number, dt: number) {
-    const t = this.truck, w = this.wreck, L = w.spec.length / 2, ax = w.spec.length * TOW_AXLE, sn = Math.sin(t.heading), cs = Math.cos(t.heading);
-    const hx = t.x - sn * (this.hitch - L), hz = t.z - cs * (this.hitch - L); // Haken am Wrack
-    // Drehpunkt ist die Achse am Boden (die angehobene Seite hängt am Haken): Richtung vom alten Achspunkt zum Haken
-    const h = w.heading + this.flip, ox = w.x - Math.sin(h) * (ax - L), oz = w.z - Math.cos(h) * (ax - L);
-    let dx = hx - ox, dz = hz - oz;
-    const d = Math.hypot(dx, dz);
-    if (d < 1e-6) { dx = sn; dz = cs; } else { dx /= d; dz /= d; }
-    // Knickwinkel begrenzen (kein Einknicken quer zum Abschleppwagen)
-    const rel = angleDelta(t.heading, Math.atan2(dx, dz));
-    if (Math.abs(rel) > TOW_MAX_KINK) { const a = t.heading + Math.sign(rel) * TOW_MAX_KINK; dx = Math.sin(a); dz = Math.cos(a); }
-    const turn = angleDelta(h, Math.atan2(dx, dz)), most = TRAIL_TURN * dt, a = h + Math.max(-most, Math.min(most, turn));
-    this.setWreckPose(hx - Math.sin(a) * L, hz - Math.cos(a) * L, a + this.flip, tilt);
+  constructor(scene: THREE.Scene, truck: Vehicle, wreck: Vehicle, free: (x: number, z: number, r: number) => boolean = () => true, plan: ReturnType<typeof planHook> | undefined = undefined, clear: (x: number, z: number, r: number) => boolean = () => true) {
+    const hitch = towHitch(truck, wreck);
+    const pick = (plan === undefined ? planHook(truck, wreck, free, clear, hitch) : plan) ?? turnaroundLegs({ x: truck.x, z: truck.z, h: truck.heading }, wreck, 0, hitch); // zu lange zugestellt: trotzdem wenden
+    super(scene, truck, wreck, pick.legs, clear);
+    this.flip = pick.flip;
+    this.load = new LiftTow(truck, wreck, pick.flip);
+  }
+  /** 0: Wrack hängt mit der Front, π: mit dem Heck (je nachdem, wie der Abschleppwagen ankommt; das Wrack dreht sich nie). */
+  get flipped() { return this.flip; }
+  get tiltNow() { return Math.abs(this.wreck.group.rotation.x); }
+  get straps() { return this.load.lash.count; }
+  /** Gegriffene Achse am Wrack und ihr Platz in der Gabel (Tests: beide bleiben zusammen). */
+  front() { return this.load.body.spot(this.load.body.end.near); }
+  anchor() { return this.at(0, this.load.axleZ); }
+
+  protected begin() { this.load.begin(); }
+  protected idle() {}
+  protected loading() { return [this.drive(), this.assist()]; }
+  /** Platz neben dem gegriffenen Rad, links (1) oder rechts (-1) vom Abschlepper aus. */
+  private beside(side: number) { const e = this.load.body.end; return this.load.body.spot(e.near, side * (Math.max(e.width / 2, e.track + 0.16) + 0.5)); }
+  private *lash(w: Worker, side: number): Task {
+    const { body, lash } = this.load, wheel = body.spot(body.end.near, side * body.end.track), band = towClip('figur-gurt');
+    let ratchet = false;
+    yield* w.play('figur-gurt', wheel, { each: (t) => { lash.strap(true, side, band.at('band', t)); if (!ratchet && t > 1.75) { ratchet = true; this.sound('ratchet', wheel); } } });
+  }
+  /** Hubbrille ausklappen, unter die Achse fahren, warten bis gezurrt ist (`rest`), anheben; `run` spielt einen Ablauf der Maschine. */
+  protected *couple(run: Machine, rest?: () => Task): Task {
+    const l = this.load;
+    yield* run('brille-ausklappen', (t) => l.unfold(t));
+    yield* run('brille-unterfahren', (t) => l.under(t));
+    this.gripped = true; this.sound('hook');
+    if (rest) yield* rest(); else while (!this.safe) yield;
+    yield* run('brille-anheben', (t, dt) => l.raise(t, dt));
+  }
+  private *drive(): Task {
+    const w = this.boss, l = this.load, m = mountOf(this.truck), desk = this.at(m.desk.x + 0.52, m.desk.z), corner = this.at(this.truck.spec.width / 2 + 0.6, m.tail);
+    yield* this.out(w);
+    yield* w.walk([desk]);
+    yield* this.couple((clip, each) => this.lever(w, clip, l.gear.levers, each), () => this.strapLeft(w, corner, desk));
+    yield* this.in(w);
+  }
+  private *strapLeft(w: Worker, corner: Pt, desk: Pt): Task {
+    yield* w.walk([corner, this.beside(1)]);
+    yield* this.lash(w, 1);
+    yield* w.walk([corner, desk]);
+    yield* w.play(undefined, () => this.wreck, { until: () => this.safe });
+  }
+  /** Der Kollege allein (Dienst des Spielers): einweisen, beide Räder zurren, einmal ums Wrack herum. */
+  protected *solo(): Task {
+    const w = this.mate, { body } = this.load, e = body.end, side = Math.max(e.width / 2 + 0.7, 1.2), back = -(this.wreck.spec.length / 2 + 0.7), corner = this.at(-(this.truck.spec.width / 2 + 0.6), mountOf(this.truck).tail);
+    yield* this.out(w);
+    yield* w.walk([corner, body.spot(e.near, -side - 0.2), body.spot(back, -side + 0.3), body.spot(back, side - 0.3), body.spot(e.near - 0.6, side + 0.2)]);
+    yield* w.play('figur-einweisen', () => body.spot(e.near), { until: () => this.gripped });
+    if (this.wreck.spec.kind !== 'bike') {
+      yield* w.walk([this.beside(1)]); yield* this.lash(w, 1);
+      yield* w.walk([body.spot(back, side - 0.3), body.spot(back, -side + 0.3), this.beside(-1)]); yield* this.lash(w, -1);
+    }
+    yield* w.walk([body.spot(e.near + 1.2, -side - 0.3)]);
+    this.safe = true;
+    yield* this.in(w, [corner]);
+  }
+  private *assist(): Task {
+    const w = this.mate, l = this.load, e = l.body.end, m = mountOf(this.truck), lane = -(this.truck.spec.width / 2 + 0.6), corner = this.at(lane, m.tail);
+    const bike = this.wreck.spec.kind === 'bike', side = Math.max(e.width / 2 + 0.7, 1.2), back = -(this.wreck.spec.length / 2);
+    yield* this.out(w);
+    if (!bike) { // Leuchte aus dem Bordkasten holen und ans freie Ende des Wracks setzen, solange die Hubbrille ausklappt
+      yield* w.walk([this.at(lane, m.tail + 1.1)]);
+      yield* w.play('figur-leuchte', this.at(0, m.tail + 1.1), { dur: 0.9 });
+      this.carried = towPart('Zusatzleuchte'); this.carried.position.set(0, 1.02, 0.5); this.carried.rotation.y = Math.PI; w.h.group.add(this.carried);
+      yield* w.walk([corner, l.body.spot(back + 0.4, -side), l.body.spot(back - 0.7, -0.2)], 'figur-tragen');
+      yield* w.play('figur-leuchte', () => this.wreck, { each: (t) => { if (t > 1.1 && this.carried) { this.carried.removeFromParent(); this.carried = null; l.lash.light(); this.sound('hook', w); } } });
+      yield* w.walk([l.body.spot(back + 0.4, -side)]);
+    }
+    yield* w.walk([l.body.spot(e.near - 0.6, -side - 0.2)]);
+    yield* w.play('figur-einweisen', () => l.body.spot(e.near), { until: () => this.gripped });
+    if (!bike) { yield* w.walk([this.beside(-1)]); yield* this.lash(w, -1); }
+    yield* w.walk([l.body.spot(e.near + 1.2, -side - 0.3)]);
+    this.safe = true; // niemand mehr am Wrack: Der Fahrer darf anheben
+    yield* this.in(w, [corner]);
   }
 
-  /** Während der Fahrt: Wrack folgt dem Abschleppwagen, Seil gespannt. */
-  haulUpdate(dt: number) {
-    this.trail(TOW_TILT, dt);
-    this.drawCable(this.anchor(), this.front());
-    this.driver.group.visible = false;
-  }
+  /** Während der Fahrt: Wrack hängt fest in der Gabel und läuft wie ein Anhänger nach (keine starre Stange, die in Kurven ausschwenkt). */
+  haulUpdate(dt: number) { this.load.haul(dt); }
 
-  /** Beim Schrottplatz: Front senkt sich wieder; liefert true, wenn das Wrack abgesetzt ist. */
-  dropUpdate(dt: number): boolean {
-    this.dropT += dt;
-    const k = Math.min(1, this.dropT / DROP_TIME);
-    // Front senkt sich, setzt auf und federt kurz nach
-    const settle = k >= 1 ? 0 : 0.012 * Math.sin(k * Math.PI * 3) * (1 - k);
-    this.trail(TOW_TILT * (1 - smooth(k)) + settle, dt);
-    this.drawCable(this.anchor(), this.front());
-    return this.dropT >= DROP_TIME;
+  /** Beim Schrottplatz: Der Fahrer senkt das Wrack ab, die Gabeln schwenken auf. */
+  protected unloading() { return [this.setDown()]; }
+  private *setDown(): Task {
+    const w = this.boss, l = this.load, d = mountOf(this.truck).desk;
+    yield* this.out(w);
+    yield* w.walk([this.at(d.x + 0.52, d.z)]);
+    yield* this.release((clip, each) => this.lever(w, clip, l.gear.levers, each));
+    yield* this.in(w);
   }
-
-  get tiltNow() { return this.tilt; }
-  get driverVisible() { return this.driver.group.visible; }
-
-  dispose() {
-    this.scene.remove(this.driver.group, this.cable, this.hook);
-    this.wreck.group.rotation.x = 0;
-    if (this.wreck.towedBy === this.truck) this.wreck.towedBy = null;
+  protected *release(run: Machine): Task {
+    const l = this.load;
+    let down = false;
+    yield* run('brille-absetzen', (t, dt) => { l.lower(t, dt); l.lash.loosen(t); if (!down && t > 1.4) { down = true; this.sound('drop'); } });
   }
+  dispose() { super.dispose(); this.carried?.removeFromParent(); this.load.dispose(); }
 }

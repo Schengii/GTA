@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { TowRig, hitchPose, DROP_TIME, TOW_TILT, TOW_HITCH, planTow, planHook, legPose, YIELD_MAX, TRAIL_TURN } from './towAnim';
+import { TowRig, planTow, planHook, legPose, YIELD_MAX } from './towAnim';
+import { TRAIL_TURN } from './towLoad';
+import { gearOf } from './towGear';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 
 /** Wrack bei (3, −7) mit Richtung 1,2; der Abschleppwagen kommt wie im Spiel darauf zugefahren (Standard: von schräg hinten). */
@@ -27,31 +29,36 @@ function runHook(rig: TowRig, truck: Vehicle, onStep?: () => void) {
 }
 
 describe('Abschleppen: Animation', () => {
-  it('rangiert ohne Sprünge rückwärts vor das Wrack; das Wrack dreht sich nie, die Winde hebt die eingehängte Seite', () => {
+  it('rangiert ohne Sprünge rückwärts vor das Wrack; das Wrack dreht sich nie, die Hubbrille hebt die eingehängte Seite', () => {
     const { rig, truck, wreck, scene } = setup();
-    expect(scene.children.length).toBe(3); // Fahrer, Seil, Haken
+    expect(scene.children.length).toBe(2); // Fahrer und Kollege
     const h0 = wreck.heading;
-    let sawCrouch = false, sawDriver = false;
+    const straps: number[] = [], sounds = new Set<string>();
+    let sawMate = false, sawDriver = false, early = false;
     const r = runHook(rig, truck, () => {
       if (rig.driverVisible) sawDriver = true;
-      if (!rig.maneuvering && rig.t > rig.tWalk + 0.2 && rig.t < rig.tAttach - 0.2) sawCrouch = true;
+      if (rig.mateVisible) sawMate = true;
+      straps.push(rig.straps); for (const s of rig.takeSounds()) sounds.add(s.kind);
+      if (rig.tiltNow > 0.02 && rig.straps < 3) early = true; // erst zurren, dann heben
     });
     expect(r.maxStep).toBeLessThan(0.3); // höchstens 6 m/s, keine Teleports
     expect(r.maxTurn).toBeLessThan(0.15);
     expect(sawDriver).toBe(true);
-    expect(sawCrouch).toBe(true);
+    expect(sawMate).toBe(true);
+    expect(early).toBe(false);
+    expect(Math.max(...straps)).toBe(3); // zwei Radgurte und die Zusatzleuchte
+    expect([...sounds].sort()).toEqual(['hook', 'hydraulic', 'ratchet']);
     expect(angle(wreck.heading, h0)).toBeLessThan(0.01); // Wrack nicht gedreht
-    const h = hitchPose(truck, rig.flipped);
-    expect(Math.hypot(wreck.x - h.x, wreck.z - h.z)).toBeLessThan(0.05);
-    expect(rig.tiltNow).toBeCloseTo(TOW_TILT, 2);
-    expect(Math.abs(wreck.group.rotation.x)).toBeCloseTo(TOW_TILT, 2);
-    expect(rig.driverVisible).toBe(false); // sitzt wieder im Wagen
+    const f = rig.front(), a = rig.anchor();
+    expect(Math.hypot(f.x - a.x, f.z - a.z)).toBeLessThan(0.05); // Achse liegt in der Gabel
+    expect(rig.tiltNow).toBeGreaterThan(0.08); expect(rig.tiltNow).toBeLessThan(0.2);
+    expect(rig.driverVisible).toBe(false); expect(rig.mateVisible).toBe(false); // beide sitzen wieder im Wagen
   });
-  it('Wrack bleibt bis zum Winden an seinem Platz (Winde zieht es höchstens einen guten Meter heran)', () => {
+  it('Wrack bleibt an seinem Platz, bis die Gabel greift; beim Anheben zieht sie es höchstens gut einen Meter heran', () => {
     const { rig, wreck, truck } = setup();
     let maxPull = 0;
-    runHook(rig, truck, () => { maxPull = Math.max(maxPull, Math.hypot(wreck.x - 3, wreck.z + 7)); if (rig.t < rig.tBack) expect(Math.hypot(wreck.x - 3, wreck.z + 7)).toBeLessThan(1e-6); });
-    expect(maxPull).toBeLessThan(1.3);
+    runHook(rig, truck, () => { maxPull = Math.max(maxPull, Math.hypot(wreck.x - 3, wreck.z + 7)); if (rig.straps < 2 && rig.t < 7) expect(Math.hypot(wreck.x - 3, wreck.z + 7)).toBeLessThan(0.02); });
+    expect(maxPull).toBeLessThan(1.4);
   });
   it('kommt der Wagen von vorn, hängt er am Heck des Wracks ein (kein Wenden des Wracks)', () => {
     const { rig, truck, wreck } = setup(3 + Math.sin(1.2) * 7, -7 + Math.cos(1.2) * 7); // vor der Front des Wracks
@@ -70,27 +77,31 @@ describe('Abschleppen: Animation', () => {
     const { rig, truck, wreck, scene } = setup();
     runHook(rig, truck);
     rig.haulUpdate(0.05);
-    expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeCloseTo(TOW_HITCH, 1);
+    const gap = Math.hypot(wreck.x - truck.x, wreck.z - truck.z);
+    expect(gap).toBeGreaterThan(4.5); expect(gap).toBeLessThan(6);
     // Kurve fahren: Wrack schwenkt nach, Mittenabstand bleibt beinahe gleich, keine Drehsprünge
     let ph = wreck.heading;
     for (let i = 0; i < 60; i++) {
-      truck.heading += 0.03; truck.x += Math.sin(truck.heading) * 0.5; truck.z += Math.cos(truck.heading) * 0.5;
+      truck.heading += 0.03; truck.x += Math.sin(truck.heading) * 0.5; truck.z += Math.cos(truck.heading) * 0.5; truck.sync();
       rig.haulUpdate(0.05);
       expect(angle(wreck.heading, ph)).toBeLessThan(0.1); ph = wreck.heading;
-      expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeGreaterThan(TOW_HITCH - 0.6);
+      expect(Math.hypot(wreck.x - truck.x, wreck.z - truck.z)).toBeGreaterThan(gap - 0.6);
+      const f = rig.front(), a = rig.anchor(); expect(Math.hypot(f.x - a.x, f.z - a.z)).toBeLessThan(0.12);
     }
     // Zur Seite geschobener Abschleppwagen: das Wrack schwenkt nach, statt sich in einem Schritt auszurichten
-    truck.x += Math.cos(truck.heading) * 1.5; truck.z -= Math.sin(truck.heading) * 1.5;
+    truck.x += Math.cos(truck.heading) * 1.5; truck.z -= Math.sin(truck.heading) * 1.5; truck.sync();
     for (let i = 0; i < 20; i++) { rig.haulUpdate(0.05); expect(angle(wreck.heading, ph)).toBeLessThanOrEqual(TRAIL_TURN * 0.05 + 1e-6); ph = wreck.heading; }
     expect(wreck.towedBy).toBe(truck);
     let done = false;
-    for (let t = 0; t < DROP_TIME + 0.2 && !done; t += 0.05) done = rig.dropUpdate(0.05);
+    for (let t = 0; t < 20 && !done; t += 0.05) done = rig.dropUpdate(0.05);
     expect(done).toBe(true);
-    expect(rig.tiltNow).toBeCloseTo(0, 2);
+    expect(rig.tiltNow).toBeLessThan(0.1); // nur noch der Bordstein, auf dem die Vorderachse steht
     rig.dispose();
     expect(scene.children.length).toBe(0);
     expect(wreck.group.rotation.x).toBe(0);
     expect(wreck.towedBy).toBeNull();
+    expect(wreck.group.children.some((c) => c.name === 'Radgurt')).toBe(false);
+    expect(gearOf(truck)).not.toBeNull();
   });
 });
 

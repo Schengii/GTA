@@ -322,6 +322,8 @@ export class Vehicle {
   disposable = false;
   /** Hängt am Abschleppwagen: wird von dessen Animation geführt, Zusammenstöße schieben nur die anderen (und nie den Abschleppwagen). */
   towedBy: Vehicle | null = null;
+  /** Rußfleck unter dem Wrack; bleibt beim Abschleppen auf der Fahrbahn liegen. */
+  readonly soot: THREE.Mesh[] = [];
   /** Steht im Einsatz fest (Rettungswagen bei der Behandlung, Streife an der Absperrung, Abschleppwagen beim Einhängen): Zusammenstöße schieben nur die anderen. */
   anchored = false;
   /** Wird beim Aus- oder Einrücken an der Wache geführt (`traffic/stationRuns.ts`): keine Physik, keine Fahr-KI. */
@@ -993,7 +995,7 @@ export class Vehicle {
       [[1.5, 1.9], [1.15, 1.45]].forEach(([fw, fl], i) => {
         const m = new THREE.Mesh(sootGeo, sootMat[i]);
         m.scale.set(W * fw, 1, L * fl); m.position.set(0, 0.12 + i * 0.005, 0); m.renderOrder = -1; m.castShadow = false;
-        this.group.add(m);
+        this.group.add(m); this.soot.push(m);
       });
     }
     return true;
@@ -1005,6 +1007,14 @@ export class Vehicle {
     return { x: this.x + p.x * c + p.z * s, z: this.z - p.x * s + p.z * c, side: Math.sign(p.x), front: Math.sign(p.z) };
   }
   get wheelCount() { return this.spinners.length; }
+  /** Achsen von vorn nach hinten: Lage längs, halbe Spur und Radradius (Hubbrille und Radgurte des Abschleppers). */
+  get axles() {
+    const out: { z: number; x: number; r: number }[] = [];
+    for (const w of this.spinners) { const p = w.parent!.position; if (!out.some((o) => Math.abs(o.z - p.z) < 0.1)) out.push({ z: p.z, x: Math.abs(p.x), r: w.scale.y * WHEEL_R }); }
+    return out.sort((a, b) => b.z - a.z);
+  }
+  /** Räder um den Weg `d` (m, vorwärts positiv) weiterrollen, ohne Fahrphysik (geschleppt, an der Winde); `end`: nur vorn (1) oder hinten (-1). */
+  rollWheels(d: number, end = 0) { for (const w of this.spinners) if (!end || Math.sign(w.parent!.position.z) === end) w.rotation.x += d / (w.scale.y * WHEEL_R); }
   /** Zustand der Räder (`full`, `flat`, `rim`, `hub`), Reihenfolge wie `spinners`. */
   wheelLook(i: number) { return this.wheels[i].look; }
   /** Wie viele Räder gerade platt sind */

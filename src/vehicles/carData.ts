@@ -25,8 +25,9 @@ import { buildShell, type Piece } from './bodyShell';
  * Danach kann die Kennung des Bauteils stehen (`headL`, `doorR+`, `hood!`, siehe `bodyShell.ts`) und zuletzt die Nummer eines
  * früheren, bytegleichen Teils der Datei, dessen Daten auch hier gelten (Räder, Polizei- und Taxi-Karosserie).
  */
-interface Head { scale?: number; /** Weitere Modelle, deren Teile dazukommen: Name und Versatz in z (Lieferwagen-Varianten, Fahrerhaus der Lastwagen). */ use?: [string, number][]; door?: [number, number, number, number]; /** Hecktüren: halbe Breite, Unter- und Oberkante; Liegeplätze im Wagen. */ gate?: [number, number, number]; /** Gelenk der Türschalen am Rettungshubschrauber: halbe Breite, z. */ hinge?: [number, number]; racks?: [number, number, number][]; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number, (0 | 1)?, string?, number?][] }
-type Model = CarGeometries & { /** Teile von Brems- und Blinklicht mit ihrer Kennung */ lamps: Map<string, Piece[]>; style: string; sign: boolean; /** Fahrertür: Scharnier z, Länge, Unter- und Oberkante (nur Nutzfahrzeuge). */ door?: { z: number; len: number; y0: number; y1: number }; gate?: { x: number; y0: number; y1: number }; hinge?: readonly [number, number]; racks?: readonly [number, number, number][] };
+interface Head { scale?: number; /** Weitere Modelle, deren Teile dazukommen: Name und Versatz in z (Lieferwagen-Varianten, Fahrerhaus der Lastwagen). */ use?: [string, number][]; door?: [number, number, number, number]; /** Hecktüren: halbe Breite, Unter- und Oberkante; Liegeplätze im Wagen. */ gate?: [number, number, number]; /** Gelenk der Türschalen am Rettungshubschrauber: halbe Breite, z. */ hinge?: [number, number]; racks?: [number, number, number][]; /** In Blender animierte Abläufe (`traffic/towModels.ts`), abgetastet mit `fps`. */ fps?: number; clips?: Clips; style: string; sign: boolean; plates: [number, number][]; seat: [number, number, number, number]; parts: [string, number, number, (0 | 1)?, string?, number?][] }
+export type Clips = Record<string, { dur: number; loop?: 1; tracks: Record<string, number[]> }>;
+type Model = CarGeometries & { fps?: number; clips?: Clips; /** Teile von Brems- und Blinklicht mit ihrer Kennung */ lamps: Map<string, Piece[]>; style: string; sign: boolean; /** Fahrertür: Scharnier z, Länge, Unter- und Oberkante (nur Nutzfahrzeuge). */ door?: { z: number; len: number; y0: number; y1: number }; gate?: { x: number; y0: number; y1: number }; hinge?: readonly [number, number]; racks?: readonly [number, number, number][] };
 const cars = new Map<string, Model>();
 /** Gelesene, aber noch nicht gebaute Modelle: `find` baut beim ersten Zugriff (Tests brauchen je Datei nur wenige), das Spiel gleich beim Laden (`buildAll`). */
 const waiting = new Map<string, () => void>();
@@ -85,7 +86,7 @@ function build(buf: ArrayBuffer, starts: number[], name: string, head: Head) {
   cars.set(name, {
     lamps, style: head.style, sign: head.sign, parts, brake: lamp('brake', (m) => m.brake), blink: [lamp('blinkL', (m) => m.blink[0]), lamp('blinkR', (m) => m.blink[1])],
     plates: head.plates.map(([py, pz], i) => ({ y: py, z: pz, rear: i === 1 })),
-    seat: { x, y, z, s }, door: d && { z: d[0], len: d[1], y0: d[2], y1: d[3] }, gate: head.gate && { x: head.gate[0], y0: head.gate[1], y1: head.gate[2] }, hinge: head.hinge, racks: head.racks,
+    seat: { x, y, z, s }, door: d && { z: d[0], len: d[1], y0: d[2], y1: d[3] }, gate: head.gate && { x: head.gate[0], y0: head.gate[1], y1: head.gate[2] }, hinge: head.hinge, racks: head.racks, fps: head.fps, clips: head.clips,
   });
 }
 

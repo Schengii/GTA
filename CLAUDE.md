@@ -109,6 +109,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Rechenzeit beim Zeichnen** – `render/drawCost.ts`
 - **Großschadenslage** – `traffic/majorIncident.ts`, `traffic/closureDecor.ts`
 - **Großer Abschleppwagen** – `traffic/flatbedModel.ts`, `flatbedDims.ts`
+- **Abschlepptechnik aus Blender** – `traffic/towGear.ts`, `towLoad.ts`, `towAnim.ts`, `towDuty.ts`, `scripts/blender/abschleppen.py`: Teile und Bewegungsabläufe kommen aus dem Skript, Zeiten nur dort ändern
 - **Rettungsdienst** – `traffic/medics.ts`, `traffic/stretcher.ts`, `scripts/blender/rettung.py`
 - **Wrack-Einsatz** – `traffic/rescue.ts`, `main.ts`
 - **Rettungshubschrauber** – `traffic/rescueHeli.ts`, `scripts/blender/rettungsheli.py`

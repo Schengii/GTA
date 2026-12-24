@@ -5,10 +5,11 @@ import type { ChunkManager } from '../world/chunkManager';
 import { isWild, onLand } from './wildAccess';
 import { HOSPITAL_BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
-import { TowRig, planHook, turnaroundLegs } from './towAnim';
-import { FlatbedRig, type HookScene } from './flatbedAnim';
-import { FLATBED_SPEC, attachFlatbed } from './flatbedModel';
-import { flatHitch, flatReach } from './flatbedDims';
+import { TowRig, planHook, towHitch, turnaroundLegs, type HookScene, type TowSound } from './towAnim';
+import { FlatbedRig } from './flatbedAnim';
+import { FLATBED_SPEC } from './flatbedModel';
+import { flatReach } from './flatbedDims';
+import { dressTow, tickStow } from './towGear';
 import { inStretch, mergeStretches, stretchEnds, stretchKey, stretchLine, stretchesFor, wildClosure, type Stretch } from './wildClosure';
 import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
@@ -29,12 +30,12 @@ import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
 
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
 const SCENE_CAR: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true };
-/** Abschleppwagen: gelber Pickup. */
+/** Abschleppwagen: gelber Pickup mit Kran und Hubbrille (`towGear.ts`). */
 export const TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Abschleppwagen', color: 0xf2c200, fixedColor: true };
 /** Abschlepper für Streifen- und Rettungswagen: weiß-blau, blaues Einsatzlicht. */
 export const EMERGENCY_TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Einsatz-Abschleppwagen', color: 0xe8eef6, fixedColor: true };
-/** Kleinabschlepper für Motorräder und Roller (kleiner Wagen, orange). */
-export const SMALL_TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.hatch, name: 'Kleinabschlepper', color: 0xe8741a, fixedColor: true };
+/** Kleinabschlepper für Motorräder und Roller (orange): Die Hubbrille greift das Vorderrad. */
+export const SMALL_TOW_SPEC: VehicleSpec = { ...VEHICLE_SPECS.pickup, name: 'Kleinabschlepper', color: 0xe8741a, fixedColor: true };
 
 /** Welcher Abschlepper passt zum Wrack? `heavy`: Bus, LKW, Feuerwehr, Müllwagen, Abschleppwagen selbst (Großabschlepper mit Ladefläche). */
 export type TowKind = 'normal' | 'heavy' | 'emergency' | 'small';
@@ -125,8 +126,8 @@ export interface RescueHooks {
   spray: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => void;
   /** Rauchfahne (nach dem Löschen). */
   smoke: (x: number, z: number) => void;
-  /** Geräusch beim Abschleppen: Haken einhängen, Winde zieht an, Wrack aufgesetzt. */
-  sound?: (kind: 'hook' | 'winch' | 'drop' | 'spray', x: number, z: number) => void;
+  /** Geräusch beim Abschleppen (Haken, Winde, Hydraulik, Ratsche, Aufsetzen) und Löschen. */
+  sound?: (kind: TowSound['kind'] | 'spray', x: number, z: number) => void;
   /** Nächstes Krankenhaus (Ziel des Rettungshubschraubers). */
   hospital?: (x: number, z: number) => { x: number; z: number } | null;
   /** Staub vom Rotorabwind. */
@@ -219,10 +220,10 @@ export class RescueService {
     return this.outfit(spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, isFireFleet(spec) ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined));
   }
 
-  /** Abschleppwagen bekommen gelbe Warnleuchten, der große seine Ladefläche. */
+  /** Abschleppwagen bekommen gelbe Warnleuchten und ihren Aufbau. */
   private outfit(r: Responder | null): Responder | null {
     if (!r) return r;
-    if (r.v.spec === FLATBED_SPEC) attachFlatbed(r.v);
+    if (r.v.spec === FLATBED_SPEC || r.v.spec === TOW_SPEC || r.v.spec === SMALL_TOW_SPEC || r.v.spec === EMERGENCY_TOW_SPEC) dressTow(r.v);
     if ((r.v.spec === FLATBED_SPEC || r.v.spec === TOW_SPEC || r.v.spec === SMALL_TOW_SPEC) && !r.amber) r.amber = addAmber(r.v);
     if (r.v.spec === EMERGENCY_TOW_SPEC && !r.amber) r.amber = addAmber(r.v, true); // blaues Einsatzlicht
     return r;
@@ -709,10 +710,13 @@ export class RescueService {
   }
 
   /** Nach den Zusammenstößen eines Schritts: Wurde ein Abschleppwagen verschoben, rückt das Wrack am Haken mit (sonst ragt es ein Bild lang in ihn hinein). */
+  private playTow(rig: HookScene) { for (const s of rig.takeSounds()) this.hooks.sound?.(s.kind, s.x, s.z); }
+
   settleTow() { for (const inc of this.incidents) if (inc.phase === 'haul') { inc.rig?.haulUpdate(0); inc.rig2?.haulUpdate(0); } }
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
+    tickStow(dt); // Hubbrille und Ladefläche fahren nach dem Absetzen von selbst ein
     this.tickLingering(dt, px, pz, world);
     this.protectCrews();
     if (this.heliCool > 0) this.heliCool -= dt;
@@ -847,7 +851,7 @@ export class RescueService {
           const clear = (x: number, z: number, rad: number) => !hitsVehicle(x, z, rad, this.vehicles, r.v, w); // rangiert nicht durch andere Wagen
           const free = (x: number, z: number, rad: number) => !world?.pushOutCircle(x, z, rad) && clear(x, z, rad);
           const reach = flatReach(w.spec.length);
-          const plan = heavy ? planHook(r.v, w, free, clear, reach) : planHook(r.v, w, free, clear);
+          const plan = heavy ? planHook(r.v, w, free, clear, reach) : planHook(r.v, w, free, clear, towHitch(r.v, w));
           inc.hookSince ??= inc.t;
           if (!plan && inc.t - inc.hookSince < HOOK_BLOCKED_WAIT) inc.hookRetry = inc.t + 1; // zugestellt: warten, bis Platz ist
           else {
@@ -864,18 +868,16 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         // Abschleppwagen steht fest (beim Rangieren führt ihn die Animation, danach bleibt er genau dort stehen)
         this.flashLights(r);
-        const t0 = inc.rig.t, done = inc.rig.hookUpdate(dt), t1 = inc.rig.t;
-        const rg = inc.rig;
-        if (t0 < rg.tAttach && t1 >= rg.tAttach) this.hooks.sound?.('hook', w.x, w.z);
-        if (t0 < rg.tBack && t1 >= rg.tBack) this.hooks.sound?.('winch', w.x, w.z);
+        const done = inc.rig.hookUpdate(dt);
+        this.playTow(inc.rig);
         if (done) {
           if (inc.heavy && !inc.partner) this.takePartner(inc); // beim Ankommen war noch keins frei: nach dem Aufladen noch einmal nachsehen
           const p = inc.partner;
-          if (p && this.vehicles.includes(p.wreck)) { // zweites Wrack kommt an den Haken
-            const pw = p.wreck, hitch = flatHitch(pw.spec.length);
+          if (p && this.vehicles.includes(p.wreck)) { // zweites Wrack kommt an die Hubbrille
+            const pw = p.wreck;
             const clear = (x: number, z: number, rad: number) => !hitsVehicle(x, z, rad, this.vehicles, r.v, w, pw);
             const free = (x: number, z: number, rad: number) => !world?.pushOutCircle(x, z, rad) && clear(x, z, rad);
-            inc.rig2 = new TowRig(this.scene, r.v, pw, free, planHook(r.v, pw, free, clear, hitch), clear, hitch);
+            inc.rig2 = new TowRig(this.scene, r.v, pw, free, planHook(r.v, pw, free, clear, towHitch(r.v, pw)), clear);
             inc.phase = 'hook2'; inc.t = 0;
           } else this.startHaul(inc, r);
         }
@@ -883,10 +885,9 @@ export class RescueService {
         const r = inc.tow, g = inc.rig2;
         if (!r || !g || !inc.flat) { this.dropRig(inc); inc.phase = 'towWait'; inc.t = 0; continue; }
         this.flashLights(r);
-        const t0 = g.t, done = g.hookUpdate(dt), t1 = g.t;
-        if (t0 < g.tAttach && t1 >= g.tAttach) this.hooks.sound?.('hook', g.wreckX, g.wreckZ);
-        if (t0 < g.tBack && t1 >= g.tBack) this.hooks.sound?.('winch', g.wreckX, g.wreckZ);
-        inc.flat.carry(); // das erste Wrack fährt auf der Fläche mit, während der Wagen rangiert
+        const done = g.hookUpdate(dt);
+        this.playTow(g);
+        inc.flat.haulUpdate(); // das erste Wrack fährt auf der Fläche mit, während der Wagen rangiert
         if (done) this.startHaul(inc, r);
       } else if (inc.phase === 'haul') {
         const r = inc.tow;
@@ -908,15 +909,23 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.flashLights(r);
-        const d1 = inc.rig.dropUpdate(dt), d2 = inc.rig2 ? inc.rig2.dropUpdate(dt) : true;
-        if (d1 && d2) { // abgesetzt: Wracks kommen in die Presse, Wagen fährt weg
-          this.hooks.sound?.('drop', w.x, w.z);
+        const rig2 = inc.rig2, p = inc.partner;
+        if (rig2) { // zuerst das Wrack an der Hubbrille: Dahinter braucht die Ladefläche Platz zum Kippen
+          const done = rig2.dropUpdate(dt);
+          this.playTow(rig2); inc.flat?.haulUpdate();
+          if (!done) continue;
+          if (p) for (let k = 0; k < 3; k++) this.hooks.smoke(p.wreck.x, p.wreck.z);
+          rig2.dispose(); inc.rig2 = undefined; inc.partner = undefined;
+          if (p) { const pk = this.incidents.indexOf(p); this.discard(p); if (pk >= 0 && pk < i) i--; }
+          continue;
+        }
+        const done = inc.rig.dropUpdate(dt);
+        this.playTow(inc.rig);
+        if (done) { // abgesetzt: Wrack kommt in die Presse, Wagen fährt weg
           for (let k = 0; k < 3; k++) this.hooks.smoke(w.x, w.z);
-          const p = inc.partner;
           this.dropRig(inc);
           this.remove(w);
           this.lingerCordon(inc);
-          if (p) { const pk = this.incidents.indexOf(p); this.discard(p); if (pk >= 0 && pk < i) i--; }
           if (inc.heavy && this.shuttle(inc)) inc.tow = null; // der große Wagen fährt gleich zum nächsten Wrack, statt abzurücken
           this.wrapUp(inc);
           this.incidents.splice(i, 1);

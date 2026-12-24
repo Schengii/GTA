@@ -223,12 +223,24 @@ export class Sfx {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09 * gain, t + 0.02); g.gain.setValueAtTime(0.09 * gain, t + 0.66); g.gain.linearRampToValueAtTime(0, t + 0.7);
     o.connect(g).connect(this.buses.env); o.start(t); o.stop(t + 0.72);
   }
-  /** Abschleppen: 'hook' Metallklacken, 'winch' knarrende Seilwinde (ca. 2,4 s), 'drop' dumpfes Aufsetzen. */
-  tow(kind: 'hook' | 'winch' | 'drop' | 'spray', gain = 1) {
+  /** Abschleppen: 'hook' Metallklacken, 'winch' knarrende Seilwinde (ca. 2,4 s), 'hydraulic' surrende Pumpe (ca. 2,5 s), 'ratchet' Spanngurt, 'drop' dumpfes Aufsetzen. */
+  tow(kind: 'hook' | 'winch' | 'hydraulic' | 'ratchet' | 'drop' | 'spray', gain = 1) {
     if (kind === 'spray') { for (let k = 0; k < 6; k++) setTimeout(() => this.noise(0.9, 0.3 * gain, 3400, 'highpass'), k * 900); return; } // Wasserstrahl der Feuerwehr, ca. 5 s
     if (kind === 'hook') { this.noise(0.05, 0.5 * gain, 3200, 'highpass'); setTimeout(() => this.noise(0.06, 0.4 * gain, 2200, 'bandpass'), 140); }
     else if (kind === 'winch') for (let k = 0; k < 10; k++) setTimeout(() => this.noise(0.09, 0.28 * gain, 700 + (k % 2) * 300, 'bandpass'), k * 240);
+    else if (kind === 'ratchet') for (let k = 0; k < 14; k++) setTimeout(() => this.noise(0.02, 0.3 * gain, 3600, 'bandpass'), (k % 4) * 45 + Math.floor(k / 4) * 400);
+    else if (kind === 'hydraulic') this.hydraulics(gain);
     else { this.noise(0.3, 0.8 * gain, 200, 'lowpass'); setTimeout(() => this.noise(0.1, 0.4 * gain, 1500, 'bandpass'), 60); }
+  }
+  /** Hydraulikpumpe: läuft hoch, surrt unter Last und wird abgestellt, dazu zischt das Öl im Ventil. */
+  private hydraulics(gain: number) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, g = ctx.createGain(), lp = ctx.createBiquadFilter(), o = ctx.createOscillator();
+    lp.type = 'lowpass'; lp.frequency.value = 620; o.type = 'sawtooth';
+    o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(148, t + 0.3); o.frequency.linearRampToValueAtTime(136, t + 2.2); o.frequency.linearRampToValueAtTime(60, t + 2.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09 * gain, t + 0.2); g.gain.setValueAtTime(0.09 * gain, t + 2.2); g.gain.linearRampToValueAtTime(0, t + 2.5);
+    o.connect(lp).connect(g).connect(this.buses.env); o.start(t); o.stop(t + 2.55);
+    this.noise(0.25, 0.12 * gain, 5200, 'highpass'); setTimeout(() => this.noise(0.3, 0.14 * gain, 4600, 'highpass'), 2250);
   }
   /** Nachladen: zwei kurze Klicks. */
   click() { this.noise(0.03, 0.35, 4200, 'highpass'); setTimeout(() => this.noise(0.03, 0.3, 3600, 'highpass'), 90); }

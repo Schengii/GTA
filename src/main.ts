@@ -581,7 +581,7 @@ const rescueHooks: RescueHooks = {
 let rescueSvc: RescueService | null = null, medicSvc: MedicService | null = null, rescueLoad: Promise<void> | null = null;
 /** Wrack-Einsatz und Rettungsdienst (teilen sich die Trage-Animation) in einem nachgeladenen Teil. Auch Tote holt der Rettungswagen. */
 function loadRescue() {
-  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics'), loadGear()]).then(([m, md]) => {
+  return rescueLoad ??= Promise.all([import('./traffic/rescue'), import('./traffic/medics'), loadGear(), import('./traffic/towModels').then((m) => m.loadTow())]).then(([m, md]) => {
     rescueSvc = new m.RescueService(scene, vehicles, rescueHooks);
     medicSvc = new md.MedicService(scene, vehicles, pedestrians, { hospitals: (x, z, r) => city.stationsNear(x, z, r).filter((s) => s.kind === 'hospital'),
       fallen: { list: () => police.officers.filter((o) => o.state === 'down' && o.hp <= 0 && !o.cuffed), remove: (b) => { const i = police.officers.indexOf(b as (typeof police.officers)[number]); if (i >= 0) { scene.remove(police.officers[i].human.group); police.officers.splice(i, 1); } } } });
@@ -815,7 +815,7 @@ function addOwned(keyRaw: string, x: number, z: number, heading: number) {
   scene.add(v.group);
   vehicles.push(v);
   owned.push({ key, v });
-  if (key === 'flatbed') void import('./traffic/flatbedModel').then((m) => m.attachFlatbed(v)); // Aufbau nachgeladen
+  if (key === 'flatbed') void import('./traffic/towGear').then((m) => m.outfitTow(v)); // Aufbau nachgeladen
   return v;
 }
 // Kampf: Projektile, Nahkampf, Trefferkörper-Anzeige (F4)

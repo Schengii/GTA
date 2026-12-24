@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { Vehicle } from '../vehicles/vehicle';
 import { FLATBED_SPEC, attachFlatbed, bedOf, setBed } from './flatbedModel';
-import { FlatbedRig, D_RETURN, D_SLIDE, D_TILT } from './flatbedAnim';
-import { BED_PIVOT, BED_REAR, BED_SLIDE, BED_TILT, BED_TOP, LOAD_Z, bedPoint, flatHitch, flatReach } from './flatbedDims';
+import { FlatbedRig } from './flatbedAnim';
+import { towClip } from './towModels';
+import { BED_FRONT, BED_PIVOT, BED_REAR, BED_SLIDE, BED_TILT, BED_TOP, bedPoint, flatReach, loadZ } from './flatbedDims';
 import { planHook } from './towAnim';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
 
@@ -27,11 +28,13 @@ describe('Bergungsfahrzeug mit Kippladefläche', () => {
     expect(p.z).toBeLessThan(-FLATBED_SPEC.length / 2); // ragt hinter das Fahrzeug
     const flat = bedPoint(BED_REAR, BED_TOP, 0, 0);
     expect(flat.y).toBeCloseTo(BED_PIVOT.y + BED_TOP, 5);
-    expect(flatHitch(4.4)).toBeGreaterThan(FLATBED_SPEC.length / 2 + 2.2);
+    expect(flatReach(4.4)).toBeGreaterThan(FLATBED_SPEC.length / 2 + 2.2);
+    expect(loadZ(4.4) + 2.2).toBeLessThan(BED_FRONT - 1); // vorn bleibt Platz für Haken und Winde
   });
 
   it('das Modell hat eine bewegliche Fläche; sie folgt Kippwinkel und Schiebeweg', () => {
-    const { truck } = setup();
+    const truck = new Vehicle(FLATBED_SPEC, 4, 14, 0);
+    attachFlatbed(truck);
     const b = bedOf(truck)!;
     expect(b).not.toBeNull();
     expect(truck.group.children).toContain(b.pivot);
@@ -63,7 +66,7 @@ describe('Bergungsfahrzeug mit Kippladefläche', () => {
     // Fläche wieder eingefahren, Wrack liegt mittig auf der Fläche
     expect(b.pivot.rotation.x).toBeCloseTo(0, 5);
     expect(b.slide.position.z).toBeCloseTo(0, 5);
-    const want = bedPoint(LOAD_Z, BED_TOP + 0.12, 0, 0);
+    const want = bedPoint(loadZ(wreck.spec.length), BED_TOP, 0, 0);
     const s = Math.sin(truck.heading), c = Math.cos(truck.heading);
     const lz = (wreck.x - truck.x) * s + (wreck.z - truck.z) * c, lx = (wreck.x - truck.x) * c - (wreck.z - truck.z) * s;
     expect(lz).toBeCloseTo(want.z, 1);
@@ -85,10 +88,10 @@ describe('Bergungsfahrzeug mit Kippladefläche', () => {
     let t = 0, done = false;
     while (!done && t < 30) { done = rig.dropUpdate(0.05); t += 0.05; }
     expect(done).toBe(true);
-    expect(t).toBeGreaterThanOrEqual(D_TILT + D_SLIDE + D_RETURN - 0.1);
+    expect(t).toBeGreaterThanOrEqual(towClip('flaeche-ausfahren').dur + towClip('winde-ablassen').dur + towClip('flaeche-einfahren').dur - 0.1);
     const x1 = (wreck.x - truck.x) * Math.sin(truck.heading) + (wreck.z - truck.z) * Math.cos(truck.heading);
     expect(x1).toBeLessThan(x0 - 5); // weit hinter dem Fahrzeug
-    expect(wreck.group.position.y).toBeLessThan(0.6); // liegt auf dem Boden
+    expect(wreck.group.position.y).toBeLessThan(0.1); // steht auf dem Boden
     rig.dispose();
     expect(wreck.towedBy).toBeNull();
     expect(wreck.group.rotation.x).toBe(0);
