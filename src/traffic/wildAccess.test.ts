@@ -49,8 +49,16 @@ describe('Wege in der Militärbasis', () => {
   const chunks = new Map<string, ReturnType<typeof generateChunk>>();
   for (let cx = Math.floor((BASE.x0 - 20) / CHUNK_SIZE); cx <= Math.floor((BASE.x1 + 20) / CHUNK_SIZE); cx++) for (let cz = Math.floor((BASE.z0 - 20) / CHUNK_SIZE); cz <= Math.floor((BASE.z1 + 20) / CHUNK_SIZE); cz++) chunks.set(`${cx},${cz}`, generateChunk(cx, cz));
   const solid = [...chunks.values()];
-  const hit = (x: number, z: number, r: number) => solid.some((d) => d.colliders.some((c) => c.r > 0 && Math.hypot(c.x - x, c.z - z) < c.r + r)
-    || d.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d / 2 + r));
+  // Raster aus 8-m-Feldern, je Feld alles bis 4 m daneben (die Abfragen nutzen r ≤ 3): ohne Raster dauert jede Suche unter Last zu lange
+  const cells = new Map<string, ((x: number, z: number, r: number) => boolean)[]>(), REACH = 4;
+  const put = (x: number, z: number, hx: number, hz: number, test: (x: number, z: number, r: number) => boolean) => {
+    for (let i = Math.floor((x - hx - REACH) / 8); i <= Math.floor((x + hx + REACH) / 8); i++) for (let j = Math.floor((z - hz - REACH) / 8); j <= Math.floor((z + hz + REACH) / 8); j++) { const k = `${i},${j}`, l = cells.get(k); if (l) l.push(test); else cells.set(k, [test]); }
+  };
+  for (const d of solid) {
+    for (const c of d.colliders) if (c.r > 0) put(c.x, c.z, c.r, c.r, (x, z, r) => Math.hypot(c.x - x, c.z - z) < c.r + r);
+    for (const b of d.buildings) put(b.x, b.z, b.w / 2, b.d / 2, (x, z, r) => Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d / 2 + r);
+  }
+  const hit = (x: number, z: number, r: number) => { if (r > REACH) throw new Error('Raster zu grob'); return !!cells.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`)?.some((t) => t(x, z, r)); };
   const clear = (a: { x: number; z: number }, b: { x: number; z: number }) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)); for (let k = 0; k <= n; k++) if (hit(a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, 1.1)) return false; return true; };
 
   it('führt von jedem Startpunkt frei zum Ziel, auch durch ein Tor hinaus', () => {
