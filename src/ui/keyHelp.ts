@@ -51,7 +51,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'Mausrad', action: 'Waffe wählen', group: 'Kampf', inGameHelp: false },
   { keys: 'X', action: 'laden', group: 'Kampf', inGameHelp: true },
   { keys: 'V', action: 'Nahkampf (Fäuste: Gerade, Gerade, Tritt)', group: 'Kampf', inGameHelp: true, text: 'V Nahkampf' },
-  { keys: 'P', action: 'Handy (Notruf, Taxi, Wagen holen, Bank, Navi)', group: 'Sonst', inGameHelp: true },
+  { keys: 'P', action: 'Handy (Notruf, Taxi, Garage, Bank, Nachrichten, Navi)', group: 'Sonst', inGameHelp: true },
   { keys: 'Tab', action: 'Waffenmenü', group: 'Sonst', inGameHelp: true },
   { keys: 'E', action: 'Läden betreten, Dialog', group: 'Sonst', inGameHelp: true, text: 'E Läden' },
   { keys: 'Enter', action: 'Dialog weiter', group: 'Sonst', inGameHelp: false },

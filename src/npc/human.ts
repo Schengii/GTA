@@ -29,7 +29,7 @@ export interface Human {
   /** Rechten Arm hochhalten und winken. Wirkt bei animate(). */
   wave(on: boolean): void;
   /** Rechte Hand ans Ohr (telefonieren). Wirkt bei animate(). */
-  phone(on: boolean, film?: boolean): void;
+  phone(on: boolean, film?: boolean | 'read'): void;
   /** Schirm halten (0..1): rechte Hand vor der Schulter, Unterarm nach oben. Wirkt bei animate(). */
   umbrella(k: number): void;
   /** Gehtempo dieser Person gegenüber dem üblichen (Ältere gehen langsamer). */
@@ -156,6 +156,7 @@ export function randomClothes(): Pick<HumanOpts, 'top' | 'accent' | 'legs'> {
 const PHONE_POSE = {
   call: { arm: [-1.439, -0.426, -0.095, -2.472], fingers: -0.55, at: [-0.031, -0.058, -0.035], rot: [-2.771, 0.415, -0.093] },
   film: { arm: [-1.07, -0.425, 0, -1.59], fingers: -0.75, at: [-0.018, -0.072, 0.019], rot: [1.591, -1.146, -1.069] },
+  read: { arm: [-0.45, -0.477, -0.146, -1.584], fingers: -0.75, at: [0.016, -0.038, 0.046], rot: [1.962, -0.803, -1.009] },
 } as const;
 /** Mobiltelefon in der rechten Hand; Geometrie und Material teilen sich alle. */
 let handsetGeo: THREE.BufferGeometry | null = null, handsetMat: THREE.MeshStandardMaterial | null = null;
@@ -402,7 +403,7 @@ export function createHuman(opts: HumanOpts): Human {
         armR.rotation.set(mix(armR.rotation.x, -0.3), mix(armR.rotation.y, 0), mix(armR.rotation.z, 0.02)); elbowR.rotation.x = mix(elbowR.rotation.x, -2.1);
       }
       if (waving) { wavePhase += dt * 9; armR.rotation.x = -2.5; armR.rotation.z = -0.3 + Math.sin(wavePhase) * 0.4; elbowR.rotation.x = -0.4; }
-      if (calling && handsK <= 0) { const a = PHONE_POSE[calling].arm; armR.rotation.set(a[0], a[1], a[2]); elbowR.rotation.x = a[3]; if (calling === 'call') headJ.rotation.z = 0.12; } // Hand ans Ohr, Kopf leicht geneigt
+      if (calling && handsK <= 0) { const a = PHONE_POSE[calling].arm; armR.rotation.set(a[0], a[1], a[2]); elbowR.rotation.x = a[3]; if (calling === 'call') headJ.rotation.z = 0.12; else if (calling === 'read') headJ.rotation.x += 0.36; } // Hand ans Ohr, Kopf leicht geneigt
       hand.rotation.set(0, 0, 0);
       if (reloadK > 0) { // Waffe zur Brust, kippen, mit der linken Hand das Magazin wechseln, wieder anlegen
         const e = Math.sin(Math.min(1, reloadK) * Math.PI);
@@ -498,8 +499,8 @@ export function createHuman(opts: HumanOpts): Human {
       swimOn = on;
       if (instant && !on && wasSwim) { swimK = 0; swimLay = 0; wasSwim = false; inner.rotation.x = 0; inner.position.set(0, 0, 0); }
     },
-    phone(on: boolean, film = false) {
-      calling = !on ? null : film ? 'film' : 'call';
+    phone(on: boolean, film: boolean | 'read' = false) {
+      calling = !on ? null : film === 'read' ? film : film ? 'film' : 'call';
       if (calling && !mobile && !hand.children.length) hand.add(mobile = handset());
       if (!calling && mobile) { hand.remove(mobile); mobile = null; }
       if (calling && mobile) { const p = PHONE_POSE[calling]; mobile.position.set(p.at[0], p.at[1], p.at[2]); mobile.rotation.set(p.rot[0], p.rot[1], p.rot[2]); }

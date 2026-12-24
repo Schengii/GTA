@@ -160,3 +160,35 @@ describe('Navi, Aufträge, Kamera', () => {
     expect(setup().env.fish).toBeUndefined();
   });
 });
+
+describe('Garage, Orte und Musik', () => {
+  const car = (over = {}) => ({ x: 300, z: 400, hp: 50, wrecked: false, spec: { name: 'Falke' }, ...over });
+  it('zeigt Zustand und Ort je Wagen und markiert ihn auf der Karte', () => {
+    const here = car(), wreck = car({ wrecked: true }), away = car();
+    let wp: unknown = null;
+    const { env } = setup({ owned: [{ v: here }, { v: wreck }, { v: away }], vehicles: [here, wreck], waypoint: () => wp, setWaypoint: (w: unknown) => { wp = w; } });
+    expect(env.cars!().map((c) => [c.hp, c.dist, c.state])).toEqual([[0.5, 500, 'da'], [0, 500, 'wrack'], [0.5, 500, 'garage']]);
+    expect(env.locateCar!(1)).toMatch(/nicht mehr/); expect(env.locateCar!(2)).toMatch(/Garage/); expect(wp).toBeNull();
+    expect(env.locateCar!(0)).toMatch(/markiert/);
+    expect(env.waypoint!()).toMatchObject({ label: 'Falke', x: 300, z: 400, dist: 500 });
+    wp = { x: 10, z: 0 }; // selbst auf der Karte gesetzt
+    expect(env.waypoint!()!.label).toBe('Markierung');
+    expect(env.fetchCar(2)).toMatch(/Garage/);
+  });
+  it('Taxi zu festen Orten prüft wie zur Markierung und nennt den Preis vorher', () => {
+    const { env, log } = setup();
+    const t = env.places!().find((p) => p.label === 'Pier')!;
+    const fare = env.taxiPrice!(t.x, t.z);
+    expect(env.taxiTo!(t.x, t.z)).toMatch(/Taxi unterwegs/);
+    expect(log.taxi).toEqual([[t.x, t.z, fare]]);
+    expect(setup({ freeTaxi: () => true }).env.taxiPrice!(t.x, t.z)).toBe(0);
+  });
+  it('Musik läuft auch zu Fuß; „Radio aus“ wird beim Weiterschalten übersprungen', () => {
+    const radio = { index: 0, next() { this.index = (this.index + 1) % 4; }, get stationName() { return 'S' + this.index; } };
+    const m = setup({ radio }).env.music!;
+    expect(m.on()).toBe(false);
+    m.toggle(); expect([m.on(), m.name()]).toEqual([true, 'S1']);
+    m.next(); m.next(); m.next(); expect(m.name()).toBe('S1');
+    m.toggle(); expect([m.on(), radio.index]).toEqual([false, 0]);
+  });
+});

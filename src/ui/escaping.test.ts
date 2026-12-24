@@ -15,7 +15,13 @@ const REVIEWED: Record<string, string[]> = {
     'msg', // Tastenbelegung: schon mit esc gebaut
     'r.key', 'r.code', // feste Schlüssel der Einstellungen bzw. KeyboardEvent.code-Werte aus der Belegungstabelle
   ],
-  'ui/phone.ts': ['clock()'], // Uhrzeit hh:mm
+  'ui/phone.ts': [
+    'ICONS[k][0]', 'ICONS[k][1]', 'ICONS[k][2]', 'ICONS.sms[0]', "icon(it.icon ?? 'more')", "v.icon ? icon(v.icon) : ''", 'look.wallpaper()', // feste Symbole, Farben und Hintergründe
+    'orb', 'wet ? Array.from({ length: drops }, (_, i) => `<path d="M${22 + i * 7} 50l-3 8" stroke="#9fd4ff" stroke-width="3" stroke-linecap="round"/>`).join(\'\') : \'\'', // Wetterbild aus festen Teilen
+    "w.dust > 0.4 ? '#d9b27a' : '#e4ebf2'", '22 + i * 7', 'skyBack(h.state)', 'skyIcon(h.state)', "e.amount > 0 ? ' in' : ''", "e.amount > 0 ? '+' : '−'",
+    '(pct / 100) * 19', "pct > 20 ? '#fff' : '#ff5a46'", 'it.badge', 'Math.round(it.bar * 100)', 'barColor(it.bar)', // Zahlen und Farben daraus
+    "v.hero ? heroHtml(v.hero) : ''", 'bar', 'body', // oben schon mit esc gebaut
+  ],
   'ui/shopMenu.ts': ['label', 'right', 'maxKey'], // item(): Aufrufer escapen Bezeichnungen, Preise sind Zahlen
   'ui/weaponMenu.ts': ['id', 'has ? ammo : \'nicht im Besitz\'', 'weaponIcon(id)'], // WeaponId, Munitionszahlen, festes SVG aus ui/weaponIcons.ts
 };

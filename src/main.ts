@@ -68,7 +68,6 @@ import type { Wildlife } from './world/wildlife';
 import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { FISH, createFishing, fishCount } from './gameplay/fishing';
 import { claimGoals, goalViews, rollDay } from './gameplay/dailyGoals';
-import { PHOTO_FILTERS, nextFilter, photoFileName } from './ui/photoFilter';
 import { achRows, unlockAchievements } from './gameplay/achievements';
 import { ParkedCars } from './vehicles/parkedCars';
 import type { RescueHooks, RescueService } from './traffic/rescue';
@@ -1903,27 +1902,6 @@ function castLine() {
   }).catch(() => {});
   return msg;
 }
-// Fotomodus: Bildschirmfoto mit Filter, gespeichert als PNG-Download; aufgenommen unmittelbar nach dem Rendern
-let photoFilter = 0, shotPending = false;
-function saveScreenshot() {
-  shotPending = false;
-  const src = renderer.domElement, cv = document.createElement('canvas');
-  cv.width = src.width; cv.height = src.height;
-  const ctx = cv.getContext('2d');
-  if (!ctx) return;
-  const { css, tint } = PHOTO_FILTERS[photoFilter];
-  ctx.filter = css;
-  ctx.drawImage(src, 0, 0); // synchron nach `renderer.render`, solange der Puffer gültig ist
-  if (tint) { ctx.filter = 'none'; ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = tint; ctx.fillRect(0, 0, cv.width, cv.height); }
-  const name = photoFileName(new Date(), photoFilter);
-  cv.toBlob((blob) => {
-    if (!blob) { banner('FOTO FEHLGESCHLAGEN'); return; }
-    const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    banner(`FOTO GESPEICHERT: ${name}`);
-  }, 'image/png');
-}
 const ambientCrash = createAmbientCrash(seededRng((Date.now() + 7919) % 2147483647));
 const blackout = createBlackout(seededRng(Date.now() % 2147483647), powerGrid);
 /** Wasser (Meer) höchstens 12 m um den Punkt. */
@@ -1931,6 +1909,7 @@ function waterNear(x: number, z: number) {
   for (let a = 0; a < 16; a++) { const r = a < 8 ? 6 : 12, an = a * Math.PI / 4; if (terrainHeight(x + Math.cos(an) * r, z + Math.sin(an) * r) < SEA_LEVEL - 0.2) return true; }
   return false;
 }
+const statNow = () => statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }, completionNow());
 /** Das Handy (ui/phoneKit.ts) wird nach dem Start nachgeladen; bis dahin tut Taste P nichts. */
 let phoneKit = null as PhoneKit | null;
 const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phoneKit = mod.createPhoneKit({
@@ -1949,9 +1928,8 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
     flashPhoto();
     return r.text;
   },
-  shot: () => { shotPending = true; flashPhoto(); return 'Foto wird gespeichert (Download).'; },
-  cycleFilter: () => { photoFilter = nextFilter(photoFilter); return `Filter: ${PHOTO_FILTERS[photoFilter].name}`; },
-  filterName: () => PHOTO_FILTERS[photoFilter].name,
+  clock: () => formatClock(timeOfDay), banner, flash: () => flashPhoto(), ding: () => sfx.click(), earned: () => bizRun.biz.earned,
+  figure: () => (driving || riding || swimming || flying ? null : playerHuman), weather, timeOfDay: () => timeOfDay, radio, statRows: () => statNow(),
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   fish: castLine,
   fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
@@ -1966,10 +1944,10 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
       banner(`TAXI ANGEKOMMEN  -${money(fare)}`);
     } });
   },
-}, () => formatClock(timeOfDay)); }).catch((e: unknown) => console.error(e));
+}); }).catch((e: unknown) => console.error(e));
 /** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
 function flashPhoto() { flashEl.style.transition = 'none'; flashEl.style.opacity = '0.7'; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .35s'; flashEl.style.opacity = '0'; setTimeout(() => { flashEl.style.transition = 'none'; }, 400); }
-const closePhone = () => { phoneKit?.menu.hide(); phoneKit?.view.render(); };
+const closePhone = () => phoneKit?.close();
 input.onKeyDown((e) => {
   if (!phoneKit) return;
   const { menu, view } = phoneKit;
@@ -2188,7 +2166,7 @@ let heldKey: HeldId | null | undefined;
 function updateHeld() {
   if (cineCtl.current?.scene) { heldKey = undefined; return; } // Festnahme und Haft: die Szene bestimmt, was die Figur hält
   let want: HeldId | null = null;
-  if (!driving && (!interior || range.active) && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
+  if (!driving && (!interior || range.active) && !swimming && !phoneKit?.menu.open) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
   if (fishGear?.active) { heldKey = undefined; playerHuman.setAim(false); return; } // Angel in der Hand
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
@@ -2599,7 +2577,6 @@ function clearTrack(v: Vehicle, trackZ: number) {
   v.x = rx + o.x; v.z = trackZ + 30; v.heading = Math.atan2(d.dx, d.dz); v.vx = 0; v.vz = 0; v.anchored = false; v.sync();
 }
 
-let phoneT = 0;
 /** Fahrzeuge ohne Fahrer, Verkehr, Busfahrgäste, Wild. */
 function stepTraffic(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
@@ -2654,7 +2631,7 @@ function stepCityLife(dt: number) {
   medics.update(dt, player.position.x, player.position.z, city);
   dispatch.update(dt, player.position.x, player.position.z, city);
   stations?.update(dt);
-  if (phoneKit?.menu.open) { if (state !== 'playing' || phoneBlock() || interior) closePhone(); else { phoneT -= dt; if (phoneT <= 0) { phoneT = 0.5; phoneKit.view.render(); } } }
+  phoneKit?.tick(dt, state === 'playing' && !phoneBlock());
   updatePatient();
 }
 
@@ -2777,7 +2754,7 @@ function stepCollisions() {
 /** Spielregeln und Tacho. */
 function stepGameplay(dt: number) {
   updateGameplay(dt);
-  radio.setActive(!!driving);
+  radio.setActive(!!driving || !!phoneKit?.env.music!.on());
   radioEl.style.opacity = driving ? '1' : '0';
   hud.drive(driving && { kmh: Math.abs(driving.forwardSpeed) * 3.6, top: dialTop(driving.spec.maxSpeed), gear: gearLabel(driving), rpm: driving.gearbox?.rpm ?? 0, fuel: driving.fuel });
 }
@@ -2985,7 +2962,7 @@ const menus = new Menus({
   },
   onStats: () => {
     const back = state === 'paused' ? () => menus.showPause() : () => menus.showStart(!!loadSave());
-    menus.showStats(statRows(progress, stats.money, stats.earned, missions.completed + story.index + side.progress, { earned: bizRun.biz.earned, defended: bizRun.biz.defended, owned: bizRun.biz.owned.length }, completionNow()), back);
+    menus.showStats(statNow(), back);
   },
   onBail: () => {
     if (state !== 'dead' || !deathInfo || bailOffer === null || stats.money < bailOffer) return;
@@ -3217,7 +3194,7 @@ function frame() {
   if (!noRender) {
     updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials, state === 'playing' ? dt : 0); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (postFx) postFx.render(); else renderer.render(scene, camera);
-    if (shotPending) saveScreenshot();
+    phoneKit?.afterRender(renderer.domElement);
   }
   frames++;
   perfT += dt;

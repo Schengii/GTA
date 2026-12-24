@@ -185,9 +185,10 @@ test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page 
   await tap('KeyP');
   expect(await vis()).toBe('block');
   const wpn0 = await q('(g) => g.loadout.current');
-  await tap('Digit2'); // Taxi ohne Markierung: Meldung, keine Waffenwahl
+  await tap('Digit2'); await tap('Digit1'); // Taxi ohne Markierung: Meldung, keine Waffenwahl
   expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('Markierung');
   expect(await q('(g) => g.loadout.current')).toBe(wpn0);
+  await tap('Backspace');
 
   // Bank: 100 einzahlen
   await tap('Digit4'); await tap('Digit1');
@@ -202,12 +203,13 @@ test('Handy (P): Notruf, Bank, Navi, Taxi, Sperre im Gefängnis', async ({ page 
 
   // Aufträge per SMS: Kontakt schickt einen Auftrag, Startmarker steht, zweiter Anruf wird abgelehnt
   await q('(g) => { g.missions.phase = "offer"; }');
-  await tap('Digit5'); await tap('Digit2');
+  await tap('Digit5'); await tap('Digit2'); await tap('Digit1');
   expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('Lena');
   expect(await q('(g) => g.missions.phase')).toBe('offer');
-  await tap('Digit2');
+  await tap('Digit1');
   expect(await page.evaluate(() => document.querySelector('#phone .ph-msg')!.textContent)).toContain('noch mal');
-  await tap('Backspace');
+  await page.screenshot({ path: 'test-results/handy-nachrichten.png' });
+  await tap('Backspace'); await tap('Backspace');
 
   // Notruf: Rettungswagen kommt, heilt, kostet 150
   await q('(g) => { g.stats.health = 60; }');

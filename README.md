@@ -36,7 +36,7 @@ npm run dev
 | Mausrad | Waffe wählen | Kampf |
 | X | laden | Kampf |
 | V | Nahkampf (Fäuste: Gerade, Gerade, Tritt) | Kampf |
-| P | Handy (Notruf, Taxi, Wagen holen, Bank, Navi) | Sonst |
+| P | Handy (Notruf, Taxi, Garage, Bank, Nachrichten, Navi) | Sonst |
 | Tab | Waffenmenü | Sonst |
 | E | Läden betreten, Dialog | Sonst |
 | Enter | Dialog weiter | Sonst |
@@ -82,7 +82,7 @@ npm run build      # Typprüfung und Produktions-Build
 npm run docs:keys  # Tastenliste aus src/ui/keyHelp.ts in README und Hilfe schreiben
 ```
 Node 22.12 oder neuer (siehe `.nvmrc`). Der Produktions-Build setzt eine Content-Security-Policy (`vite.config.ts`).
-Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, M die große Karte, P das Handy (Notruf, Taxi, Bank, Navi, Aufträge per SMS).
+Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, M die große Karte, P das Handy (Notruf, Taxi, Garage, Bank, Navi, Aufträge per Nachricht).
 
 ## Was es gibt
 Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Boot), Polizei mit Fahndung bis Militär, Story und Nebenaufträge, Läden, Juweliere, begehbare Gebäude, Notruf mit Rettungswagen und Feuerwehr, Abschleppdienst mit Schrottplatz, zerstörbares Straßenmöbel.

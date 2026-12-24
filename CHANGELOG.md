@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Neues Handy: Startseite mit neun Apps, Uhr, Wetter und Tagesziel. Taxi fährt zu jedem bekannten Ort, die Garage zeigt Zustand und Standort jedes eigenen Wagens, die Bank die letzten Buchungen. Kontakte und Dienste schreiben Nachrichten, die kurz eingeblendet werden (abschaltbar). Kamera mit Livebild und Filtervorschau, dazu Wettervorhersage, Musik auch zu Fuß, Statistik und vier Hintergründe. Die Spielfigur nimmt das Handy in die Hand, liest, telefoniert und fotografiert damit.
 - Das FBI arbeitet am Tatort mit Gerät aus Blender: Die Spurensicherung holt ihren Koffer aus dem Wagen, stellt nummerierte Tafeln auf, pinselt Spuren ein und tütet Beweise ein. Ein Kollege stellt einen Laserscanner auf und fotografiert mit Blitz. Einsatzleiter und Ermittler sperren von Hand ab, arbeiten mit Tablet und Telefon, zeigen die Dienstmarke und schreiben die Aussagen mit. Zum Schluss packen alle wieder ein.
 - Behoben: Beim Abbau einer Absperrung blieb ein Stück Flatterband in der Luft hängen.
 - Unterboden der Pkw, Transporter, Rettungswagen und Wohnmobile aus Blender: Ölwanne, Getriebe, Achsen mit Federn und Dämpfern, Tank, Kardanwelle und die ganze Abgasanlage. Zu sehen beim Überschlag, bei Sprüngen und auf dem Abschleppwagen.

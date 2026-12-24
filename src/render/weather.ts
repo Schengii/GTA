@@ -43,7 +43,8 @@ export class Weather {
   dust = 0;
   fogTarget = 0;
   dustTarget = 0;
-  private timer: number;
+  /** Sekunden bis zur nächsten Wetterlage. */
+  timer: number;
 
   constructor(private rand: () => number = Math.random, startClear = true) {
     this.timer = 60 + this.rand() * 90;

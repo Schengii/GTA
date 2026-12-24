@@ -13,7 +13,8 @@ import type { Wanted } from './wanted';
 import type { MissionManager } from './missions';
 import type { ProgressData } from './progress';
 import { PROPERTIES, type HomeState } from './home';
-import { taxiFare, FETCH_FEE, type createJobBoard, type JobContact, type PhoneEnv, type NavTarget } from './phone';
+import { taxiFare, FETCH_FEE, type createJobBoard, type JobContact, type PhoneCar, type PhoneEnv, type NavTarget } from './phone';
+import type { Radio } from '../audio/radio';
 import { money } from '../ui/html';
 
 type Spot = { x: number; z: number };
@@ -51,15 +52,35 @@ export interface PhoneDeps {
   fish?: () => string;
   fishHint?: () => string;
   goals?: () => { label: string; hint: string }[];
-  shot?: () => string;
-  cycleFilter?: () => string;
-  filterName?: () => string;
+  /** Handykamera (ui/phoneCamera.ts). */
+  camera?: { shoot: () => void; cycle: () => string; name: () => string; shots: string[] };
+  weather?: { rain: number; fog: number; dust: number; timer: number };
+  timeOfDay?: () => number;
+  radio?: Pick<Radio, 'index' | 'next' | 'stationName'>;
+  statRows?: () => [string, string][];
+  prefs?: PhoneEnv['prefs'];
   achievements?: () => { label: string; hint: string }[];
 }
 
 export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
   const { stats, wanted, dispatch, vehicles, city } = d;
   const near = (list: Spot[]) => { const p = d.pos(); return list.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; };
+  let label = '', labelAt: Spot | null = null, music = false;
+  const distTo = (t: Spot) => { const p = d.pos(); return Math.hypot(t.x - p.x, t.z - p.z); };
+  const taxiPrice = (x: number, z: number) => (d.freeTaxi?.() ? 0 : taxiFare(distTo({ x, z })));
+  /** Taxi nach (x, z) mit allen Prüfungen. */
+  const taxiTo = (x: number, z: number) => {
+    const bl = d.blocked(); if (bl) return bl;
+    if (d.indoors()) return 'Geh erst nach draußen.';
+    if (d.driving() || d.riding()) return 'Steig erst aus.';
+    if (wanted.stars > 0) return 'Der Fahrer nimmt dich nicht mit: Du wirst gesucht.';
+    const fare = taxiPrice(x, z);
+    if (distTo({ x, z }) < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
+    if (stats.money < fare) return `Zu teuer: ${money(fare)} nötig.`;
+    d.taxiRide(x, z, fare);
+    return `Taxi unterwegs: ${money(fare)}`;
+  };
+  const carState = (v: Vehicle): PhoneCar['state'] => (v.wrecked ? 'wrack' : v === d.driving() ? 'besetzt' : vehicles.includes(v) ? 'da' : 'garage');
   return {
     money: () => stats.money, bank: () => stats.bank, stars: () => wanted.stars,
     emergency: (kind: DispatchKind) => {
@@ -81,16 +102,20 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (d.driving() || d.riding()) return 'Steig erst aus.';
       if (wanted.stars > 0) return 'Der Fahrer nimmt dich nicht mit: Du wirst gesucht.';
       const w = d.waypoint();
-      if (!w) return 'Setze erst eine Markierung (Karte M oder Navi).';
-      const p = d.pos(), dist = Math.hypot(w.x - p.x, w.z - p.z), fare = d.freeTaxi?.() ? 0 : taxiFare(dist);
-      if (dist < 80) return 'Das Ziel ist zu nah, geh zu Fuß.';
-      if (stats.money < fare) return `Zu teuer: ${money(fare)} nötig.`;
-      d.taxiRide(w.x, w.z, fare);
-      return `Taxi unterwegs: ${money(fare)}`;
+      return w ? taxiTo(w.x, w.z) : 'Setze erst eine Markierung (Karte M oder Navi).';
     },
-    fetchCar: () => {
+    taxiTo, taxiPrice,
+    cars: () => d.owned.map(({ v }) => ({ name: v.spec.name, hp: v.wrecked ? 0 : Math.max(0, Math.min(1, v.hp / 100)), dist: distTo(v), state: carState(v) })),
+    locateCar: (i) => {
+      const v = d.owned[i]?.v, st = v && carState(v);
+      if (!v || st === 'wrack') return 'Der Wagen ist nicht mehr zu finden.';
+      if (st !== 'da') return st === 'garage' ? 'Der Wagen steht in der Garage.' : 'Du sitzt gerade drin.';
+      label = v.spec.name; d.setWaypoint(labelAt = { x: v.x, z: v.z });
+      return `Dein ${v.spec.name} ist auf der Karte markiert.`;
+    },
+    fetchCar: (i) => {
       const bl = d.blocked(); if (bl) return bl;
-      const last = d.lastDriven(), o = last ? d.owned.find((e) => e.v === last) : undefined;
+      const last = d.lastDriven(), o = i !== undefined ? d.owned[i] : last ? d.owned.find((e) => e.v === last) : undefined;
       if (!o) return 'Du brauchst einen eigenen Wagen (zuletzt gefahren).';
       if (d.driving()) return 'Du sitzt schon im Auto.';
       if (o.v.wrecked) return 'Totalschaden. Der Wagen kommt nicht mehr.';
@@ -127,7 +152,9 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       add('Stadtflughafen (Terminal)', FIELD_DOOR);
       return out;
     },
-    setWaypoint: (x, z, label) => { d.setWaypoint({ x, z }); return `Navi: ${label}. Markierung gesetzt.`; },
+    places: () => travelSpots(d.home().properties, d.playerStart.x, d.playerStart.z).map((t) => ({ group: t.group, label: t.name, x: t.x, z: t.z, dist: distTo(t) })),
+    waypoint: () => { const w = d.waypoint(); return w && { label: w === labelAt ? label : 'Markierung', x: w.x, z: w.z, dist: distTo(w) }; },
+    setWaypoint: (x, z, name) => { label = name; d.setWaypoint(labelAt = { x, z }); return `Navi: ${name}. Markierung gesetzt.`; },
     clearWaypoint: () => { d.setWaypoint(null); return 'Markierung gelöscht.'; },
     requestJob: (name) => {
       const bl = d.blocked(); if (bl) return bl;
@@ -136,17 +163,24 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       const p = d.pos();
       d.missions.forceOffer(p.x, p.z);
       d.setSmsJob(r.contact);
-      d.setWaypoint({ x: d.missions.offer.x, z: d.missions.offer.z });
+      label = `Auftrag von ${name}`; d.setWaypoint(labelAt = { x: d.missions.offer.x, z: d.missions.offer.z });
       return r.msg;
     },
+    jobWait: (name) => d.jobBoard.wait(name, d.progress.playSeconds),
     photo: () => d.blocked() ?? (d.indoors() ? 'Drinnen gibt es keine Tiere.' : d.photo()),
     photoHint: d.photoHint,
     fish: d.fish && (() => d.blocked() ?? (d.driving() ? 'Zum Angeln musst du zu Fuß sein.' : d.indoors() ? 'Drinnen gibt es kein Wasser.' : d.fish!())),
     fishHint: d.fishHint,
     goals: d.goals,
-    shot: d.shot,
-    cycleFilter: d.cycleFilter,
-    filterName: d.filterName,
+    ...(d.camera && { shot: () => { d.camera!.shoot(); return 'Foto wird gespeichert (Download).'; }, cycleFilter: d.camera.cycle, filterName: d.camera.name, shots: () => d.camera!.shots }),
+    ...(d.weather && d.timeOfDay && { weather: () => ({ rain: d.weather!.rain, fog: d.weather!.fog, dust: d.weather!.dust, next: Math.max(0, d.weather!.timer), day: d.timeOfDay!() }) }),
+    ...(d.radio && { music: {
+      name: () => d.radio!.stationName, on: () => d.radio!.index > 0 && (music || !!d.driving()),
+      toggle: () => { const r = d.radio!, on = r.index > 0 && (music || !!d.driving()); music = !on; if (on) while (r.index) r.next(); else if (!r.index) r.next(); },
+      next: () => { const r = d.radio!; music = true; r.next(); if (!r.index) r.next(); }, // „aus“ überspringen
+    } }),
+    stats: d.statRows,
+    prefs: d.prefs,
     achievements: d.achievements,
   };
 }
