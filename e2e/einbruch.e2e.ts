@@ -55,11 +55,12 @@ test.describe('Einbruch bei Nacht', () => {
       w.crack(); out.inside = g.burglary.inside; g.wanted.clear();
       w.run(19); out.before = g.burglary.raid.alarmed; w.run(2); out.alarm = g.burglary.raid.alarmed; out.stars = g.wanted.stars;
       w.run(16); out.hunted = g.wanted.stars;
+      w.run(60); out.stays = g.wanted.stars; // drinnen klingt die Fahndung nicht ab
       const lamps = g.shop.state().interior;
       w.to(0, 4.6); w.run(0.3); w.tap('KeyE'); w.run(1.5); out.outside = lamps && !g.shop.state().interior;
       return out;
     });
     console.log('Alarm', JSON.stringify(r));
-    expect(r).toEqual({ inside: true, before: false, alarm: true, stars: 0, hunted: 2, outside: true });
+    expect(r).toEqual({ inside: true, before: false, alarm: true, stars: 0, hunted: 2, stays: 3, outside: true });
   });
 });

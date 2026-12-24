@@ -2,9 +2,12 @@
 
 ## Zuletzt erledigt (2026-12-24)
 - FBI-Tatortarbeit mit Gerät aus Blender (`npc/sceneWork.ts`), neues Handy (`gameplay/phone.ts`, `ui/phone.ts`, `gameplay/phoneNews.ts`), Unterboden der Wagen, Figuren mit Zubehör, Stadttechnik, Müllabfuhr, Gefängnis. Einzelheiten im `CHANGELOG.md`.
-- Startcode 895 von 900 kB: vor größeren Neuerungen Teile aus `main.ts` nachladen.
-- Selten (1 von 8 Läufen) steht im Szenario `verkehr seed 9` ein Feuerwehrwagen bei (-307, 180) 30 s grundlos; Ursache offen.
-- Mögliche nächste Schritte: Parkhaus von außen, Hallen der Militärbasis, neue Wahrzeichen.
+- Startcode von 895 auf rund 848 kB (Budget 900): `src/playKit.ts` und `render/labelArt.ts` werden nachgeladen.
+- Feuerwehrwagen blieb stehen: Ursache waren Streifenwagen am Tatort mitten auf der Straße, sie halten jetzt am Rand (`traffic/kerbPark.ts`).
+- Fahndung nach dem Kennzeichen (`gameplay/plateWatch.ts`) und Einbrüche bei Nacht (`gameplay/burglary.ts`).
+- CI-Ausfall in Teil 4 (`rettungsdienst`): Helfer blieb vor einem Verletzten an der Hauswand stehen, behoben in `npc/firstAid.ts`.
+- Bekannte Lücke: Beute aus einem Einbruch, die der Hehler noch nicht bezahlt hat, steht nicht im Spielstand.
+- Mögliche nächste Schritte: Schalldämpfer und Taser, Blitzer und Rotlicht, Fahrräder und Fallschirm, Friseur, Parkhaus von außen, Hallen der Militärbasis, neue Wahrzeichen.
 
 # Früherer Stand (2026-12-21, PR #167)
 

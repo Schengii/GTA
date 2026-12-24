@@ -4,7 +4,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import { createHuman, type Human } from '../npc/human';
 import { money } from '../ui/html';
 import { SHOPS, type ShopKind } from './shops';
-import { BED, HotGoods, LockPick, MAX_MISS, PANEL, PINS, Raid, isRaidKind, standPoint, type RaidEvent, type RaidKind } from './burglary';
+import { BACKUP, BED, DISARM_TIME, HotGoods, LockPick, MAX_MISS, PANEL, PINS, RESPONSE, Raid, isRaidKind, standPoint, type RaidEvent, type RaidKind } from './burglary';
 
 /** Verdrahtung der Einbrüche (Regeln in `burglary.ts`): Tür, Raum bei Nacht, Alarm, Hehler. Nachgeladen, in `main.ts` nur als Hülle. */
 export interface BurglaryEnv {
@@ -12,8 +12,6 @@ export interface BurglaryEnv {
   pressed: Set<string>;
   keys: Set<string>;
   hint: { textContent: string | null };
-  human(): Human;
-  crouched(): boolean;
   /** Waffe im Anschlag. */
   gunDown(): boolean;
   playSeconds(): number;
@@ -68,7 +66,7 @@ export function createBurglary(env: BurglaryEnv) {
   let pick: { p: LockPick; k: string } | null = null, atDoor = false;
   let raid: Raid | null = null, room: Interior | null = null, at = { x: 0, z: 0 }, next: { kind: RaidKind; loud: boolean } | null = null;
   let lamps: { l: THREE.PointLight; base: number; color: number; pos: THREE.Vector3 }[] = [], rings: THREE.Mesh[] = [], keypad: THREE.Group | null = null, sleeper: Human | null = null, clerkSeen = true;
-  let t = 0, bellT = 0, up = 0, lastX = 0, lastZ = 0, speed = 0, telling: { t: number; x: number; z: number } | null = null, tipT = 0;
+  let t = 0, bellT = 0, huntT = 0, lost = false, up = 0, lastX = 0, lastZ = 0, speed = 0, telling: { t: number; x: number; z: number } | null = null, tipT = 0;
   const ringGeo = new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2);
 
   function go(d: RaidDoor, kind: RaidKind, loud: boolean) {
@@ -145,7 +143,7 @@ export function createBurglary(env: BurglaryEnv) {
     /** Raum betreten (von `enterShop`): dunkel, ohne Personal, Beute mit Ring am Boden. */
     entered(data: Interior, x: number, z: number) {
       if (!next) return;
-      raid = new Raid(next.kind, Math.random, next.loud); room = data; at = { x, z }; t = 0; up = 0; speed = 0; tipT = 6;
+      raid = new Raid(next.kind, Math.random, next.loud); room = data; at = { x, z }; t = 0; huntT = 0; lost = false; up = 0; speed = 0; tipT = 6;
       const p = env.player().position; lastX = p.x; lastZ = p.z;
       clerkSeen = data.clerk.group.visible; data.clerk.group.visible = false;
       lamps = data.group.children.filter((c): c is THREE.PointLight => c instanceof THREE.PointLight).map((l) => ({ l, base: l.intensity, color: l.color.getHex(), pos: l.position.clone() }));
@@ -171,6 +169,8 @@ export function createBurglary(env: BurglaryEnv) {
       speed += (Math.min(v, 12) - speed) * Math.min(1, dt * 10);
       for (const e of r.update(dt, { x: lx, z: lz, speed, hold, threat: env.gunDown() })) onEvent(e);
       if (raid !== r) return;
+      // Die Polizei weiß, wo er steckt: Drinnen klingt die Fahndung nicht ab
+      if (r.alarmed && r.alarmT! > RESPONSE && (huntT -= dt) <= 0) { huntT = 4; env.hunt(at.x, at.z, r.alarmT! > BACKUP ? 15 : 8); }
       // Licht: Decke fast aus, die zweite Lampe ist die Taschenlampe; bei Alarm blinkt es rot
       if (r.alarmed && r.sleeper === 'none' && (bellT -= dt) <= 0) { bellT = 0.75; env.sfx.alarmBell(); }
       const [a, b] = lamps, face = env.player().rotation.y;
@@ -182,10 +182,10 @@ export function createBurglary(env: BurglaryEnv) {
       sleeperPose(dt);
       const door = lz > 3.9 && Math.abs(lx) < 1.6;
       const spot = typeof r.at === 'number' ? r.spots[r.at] : null;
-      env.hint.textContent = r.at === 'panel' ? (hold ? `Anlage wird abgeschaltet … ${Math.round(r.disarm / 2.5 * 100)} %` : 'E halten: Alarmanlage abschalten')
+      env.hint.textContent = r.at === 'panel' ? (hold ? `Anlage wird abgeschaltet … ${Math.round(r.disarm / DISARM_TIME * 100)} %` : 'E halten: Alarmanlage abschalten')
         : spot ? (hold ? `${spot.label} … ${Math.round(spot.k * 100)} %` : `E halten: ${spot.label}`)
         : door ? `E: verschwinden${r.bag ? ` (Beute ${money(r.bag)})` : ''}` : r.arm !== null ? 'Schaltkasten der Anlage: hinter dir, links neben der Tür' : tipT > 0 ? 'C halten: schleichen (lautlos) · Umschalt macht Lärm' : '';
-      const state = r.alarmed ? (r.alarmT! < 16 ? `POLIZEI IN ${Math.ceil(16 - r.alarmT!)} S` : 'POLIZEI VOR DER TÜR') : r.arm !== null ? `Alarmanlage scharf: ${Math.ceil(r.arm)} s` : r.sleeper === 'calling' ? 'Bewohner ruft die Polizei · Waffe auf ihn richten' : 'Lärm';
+      const state = r.alarmed ? (r.alarmT! < RESPONSE ? `POLIZEI IN ${Math.ceil(RESPONSE - r.alarmT!)} S` : 'POLIZEI VOR DER TÜR') : r.arm !== null ? `Alarmanlage scharf: ${Math.ceil(r.arm)} s` : r.sleeper === 'calling' ? 'Bewohner ruft die Polizei · Waffe auf ihn richten' : 'Lärm';
       panel.noise(r.noise, `${state}${r.bag ? ` · Beute ${money(r.bag)}` : ''}`, r.alarmed || r.arm !== null || r.sleeper === 'calling');
       if (door && !spot && r.at !== 'panel' && env.pressed.has('KeyE')) env.startCine({ kind: 'fade', done: () => env.leave() });
     },
@@ -200,10 +200,11 @@ export function createBurglary(env: BurglaryEnv) {
       sleeper?.group.removeFromParent();
       room.clerk.group.visible = clerkSeen;
       raid = null; room = null; lamps = []; rings = []; panel.hide();
+      if (lost) return;
       if (r.bag > 0 || !r.left) emptied.set(key(at.x, at.z), env.playSeconds());
       if (r.bag > 0) { goods.add(r.bag, at.x, at.z); env.banner(`BEUTE ${money(r.bag)} · HÄNG ALLE AB, DANN ZAHLT DER HEHLER`); }
       // Alarm läuft noch oder der Bewohner wählt, sobald die Tür zu ist: Die Streife kommt etwas später
-      if (r.alarmed && r.alarmT! < 16) telling = { t: 16 - r.alarmT!, x: at.x, z: at.z };
+      if (r.alarmed && r.alarmT! < RESPONSE) telling = { t: RESPONSE - r.alarmT!, x: at.x, z: at.z };
       else if (r.sleeper === 'cowed' || r.sleeper === 'calling') telling = { t: 14, x: at.x, z: at.z };
     },
 
@@ -221,7 +222,7 @@ export function createBurglary(env: BurglaryEnv) {
       if (paid) { env.pay(paid); env.banner(`HEHLER ZAHLT  +${money(paid)}`); env.message('Tony', `Saubere Arbeit. Mein Hehler hat dir ${money(paid)} für die Ware überwiesen.`); }
     },
     /** Tod, Festnahme, neues Spiel: Beute weg. */
-    reset() { pick = null; telling = null; goods.clear(); panel.hide(); },
+    reset() { pick = null; lost = true; telling = null; goods.clear(); panel.hide(); },
   };
   return api;
 }

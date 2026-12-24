@@ -1236,7 +1236,7 @@ const startCine = cineCtl.start, cancelCine = cineCtl.cancel, updateCine = cineC
 /** Einbrüche bei Nacht (gameplay/burglaryWiring.ts, Regeln in burglary.ts), nachgeladen. */
 let burglary: import('./gameplay/burglaryWiring').BurglaryRun | null = null;
 const burglaryReady = retryLoad(() => import('./gameplay/burglaryWiring')).then((m) => { burglary = m.createBurglary({
-  player: () => player, human: () => playerHuman, pressed, keys, hint: hintEl, crouched: isCrouched, gunDown, playSeconds: () => progress.playSeconds, stars: () => wanted.stars,
+  player: () => player, pressed, keys, hint: hintEl, gunDown, playSeconds: () => progress.playSeconds, stars: () => wanted.stars,
   offense: (pts, o) => { wanted.offense(pts, o); }, report: (x, z) => { police.report(x, z); }, hunt: (x, z, heat) => { wanted.atLeast(heat); police.tip(x, z); },
   parkedCar: (x, z) => (lastDriven && lastDriven !== driving && Math.hypot(lastDriven.x - x, lastDriven.z - z) < 30 ? lastDriven : null), notePlate: (x, z, v) => plates?.reported(x, z, 'witness', v),
   startCine, enter: (k, x, z, p) => enterShop(k, x, z, p), leave: () => leaveShop(), pay: (n) => { stats.earn(n); progress.burglaries++; gainXp(XP.burglary); saveGame(); }, message: (f, t) => phoneKit?.inbox.add(f, t), banner, sfx,
