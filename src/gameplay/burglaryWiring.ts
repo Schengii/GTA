@@ -146,7 +146,7 @@ export function createBurglary(env: BurglaryEnv) {
       raid = new Raid(next.kind, Math.random, next.loud); room = data; at = { x, z }; t = 0; huntT = 0; lost = false; up = 0; speed = 0; tipT = 6;
       const p = env.player().position; lastX = p.x; lastZ = p.z;
       clerkSeen = data.clerk.group.visible; data.clerk.group.visible = false;
-      lamps = data.group.children.filter((c): c is THREE.PointLight => c instanceof THREE.PointLight).map((l) => ({ l, base: l.intensity, color: l.color.getHex(), pos: l.position.clone() }));
+      lamps = data.lamps.map((l) => ({ l, base: l.intensity, color: l.color.getHex(), pos: l.position.clone() }));
       rings = raid.spots.map((l) => { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd34a, transparent: true, depthWrite: false })); const at = standPoint(next!.kind, l) ?? l; m.position.set(at.x, 0.14, at.z); data.group.add(m); return m; });
       if (raid.arm !== null) { // Schaltkasten an der Vorderwand neben der Tür
         const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.08), new THREE.MeshLambertMaterial({ color: 0xd8dce0 }));

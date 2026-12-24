@@ -3,13 +3,17 @@ import * as THREE from 'three';
 import { makeWaterMaterial } from './materials';
 import { SEA_LEVEL } from '../world/terrain';
 
+/** Werte des Scheinwerferlichts. */
+const LAMP = { color: 0xfff0d0, reach: 70, angle: 0.5, soft: 0.75, decay: 1.2 };
+
 export function createSceneBasics(scene: THREE.Scene) {
   const hemi = new THREE.HemisphereLight(0xdcecff, 0x7d7a6c, 0.9);
   /**
    * Scheinwerfer des gefahrenen Autos: zwei Lichtquellen, je eine am linken und rechten Scheinwerfer. Beide bleiben immer in der Szene
-   * (sonst dunkel), damit sich die Lichtanzahl der Shader nie ändert.
+   * (sonst dunkel), damit sich die Lichtanzahl der Shader nie ändert: Jedes Licht mehr oder weniger lässt Three.js alle beleuchteten
+   * Shader neu übersetzen. Drinnen fährt niemand, dort sind sie deshalb die Raumlichter (`lightRoom`).
    */
-  const headlights = [0, 1].map(() => { const l = new THREE.SpotLight(0xfff0d0, 0, 70, 0.5, 0.75, 1.2); scene.add(l, l.target); return l; });
+  const headlights = [0, 1].map(() => { const l = new THREE.SpotLight(LAMP.color, 0, LAMP.reach, LAMP.angle, LAMP.soft, LAMP.decay); scene.add(l, l.target); return l; });
   /** Sichtbare Lichtkegel (additiv, an Rand und Ende weich ausgeblendet), nur nachts am gefahrenen Auto: ein Mesh mit zwei Exemplaren. */
   const beams = (() => {
     const len = 20, g = new THREE.CylinderGeometry(0.09, 2.7, len, 20, 6, true);
@@ -63,8 +67,21 @@ export function createSceneBasics(scene: THREE.Scene) {
   water.renderOrder = 2;
   scene.add(water);
   const at = new THREE.Vector3(), to = new THREE.Vector3(), beamM = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), tilt = new THREE.Quaternion(), down = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.035);
-  /** Scheinwerfer und Lichtkegel nachts an die heilen Leuchten des gefahrenen Autos setzen (`car` null: aus). */
-  function aimHeadlight(car: { group: THREE.Object3D; headLamps(): { x: number; y: number; z: number }[] } | null, night: number, rain: number) {
+  let indoors = false;
+  /** Raumlichter: Ein Kegel mit dem Öffnungswinkel π leuchtet rundum, ist also ein Punktlicht. */
+  function lightRoom(room: readonly THREE.PointLight[]) {
+    indoors = true;
+    headlights.forEach((light, i) => {
+      const l = room[i];
+      l.getWorldPosition(light.position); light.target.position.copy(light.position).setY(light.position.y - 1);
+      light.color.copy(l.color); light.intensity = l.intensity; light.distance = l.distance; light.decay = l.decay;
+      light.angle = Math.PI; light.penumbra = 0.01;
+    });
+  }
+  /** Scheinwerfer und Lichtkegel nachts an die heilen Leuchten des gefahrenen Autos setzen (`car` null: aus), mit `room` als Raumlicht. */
+  function aimHeadlight(car: { group: THREE.Object3D; headLamps(): { x: number; y: number; z: number }[] } | null, night: number, rain: number, room?: readonly THREE.PointLight[]) {
+    if (room) { beams.visible = false; lightRoom(room); return; }
+    if (indoors) { indoors = false; for (const l of headlights) { l.color.setHex(LAMP.color); l.distance = LAMP.reach; l.angle = LAMP.angle; l.penumbra = LAMP.soft; l.decay = LAMP.decay; } }
     const lamps = car && night > 0.15 ? car.headLamps() : [];
     beams.count = lamps.length; beams.visible = lamps.length > 0;
     headlights.forEach((light, i) => {

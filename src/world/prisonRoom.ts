@@ -38,11 +38,6 @@ const GALLERY = 3.2;
 export function buildPrison(group: THREE.Group): PrisonRig {
   const { hx, hz, h } = ROOM, f = furnish(), steel = 0x2a2c30, band = 0x3f4a47, yel = 0xe0a21f, wall = 0x8c9096;
   // ---- Aufnahme: Boden, Wände mit Sockelanstrich, Decke
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#5b5e63'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#4a4d52'; g.lineWidth = 3; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
-    for (let k = 0; k < 90; k++) { g.fillStyle = k % 2 ? '#64676c' : '#505358'; g.fillRect((k * 53) % 250, (k * 91) % 250, 3, 2); }
-  }, 0, 0.115, 0, { rotX: -R, repeat: [5, 3.5] }));
   group.add(box(hx * 2 - 0.4, 0.012, 0.14, yel, 0, 0.125, 0.95)); // Besucherlinie
   for (const s of [-1, 1]) {
     group.add(box(0.14, 0.012, 3.6, yel, s * 0.6, 0.125, 3.4)); // Laufweg zum Schalter

@@ -17,8 +17,6 @@ function shelf(p: Geo[], sx: number, z: number, len: number, colors: readonly nu
   }
   for (const dz of [-len / 2, len / 2]) p.push(vbox(0.42, 2.4, 0.05, x, 1.2, z + dz, DARK));
 }
-/** Leuchtleisten an der Decke. */
-function lamps(p: Geo[]) { for (const x of [-4, 4]) for (const z of [-1.6, 2.2]) p.push(vbox(1.8, 0.08, 0.35, x, h - 0.06, z, 0xfdfbe8)); }
 const clock = (p: Geo[], x: number) => p.push(rod(x, 3.15, -hz + 0.05, x, 3.15, -hz + 0.11, 0.3, DARK, 16), rod(x, 3.15, -hz + 0.1, x, 3.15, -hz + 0.13, 0.25, PAPER, 16), vbox(0.03, 0.18, 0.02, x, 3.22, -hz + 0.14, DARK), vbox(0.13, 0.03, 0.02, x + 0.05, 3.15, -hz + 0.14, DARK));
 
 
@@ -37,9 +35,8 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
     p.push(vbox(0.7, 0.28, 0.4, 2.0, 1.3, -2.0, 0x3a4030), rod(2.3, 1.44, -2.0, 2.3, 2.0, -2.0, 0.015, DARK, 4), vbox(0.45, 0.03, 0.32, -2.0, 1.17, -2.0, DARK), vbox(0.45, 0.3, 0.02, -2.0, 1.33, -2.2, DARK), vbox(0.22, 0.08, 0.2, -0.4, 1.19, -2.0, 0x2a2e34));
     p.push(vbox(0.05, 0.9, 1.5, -hx + 0.1, 2.3, -1.4, WOOD), vbox(0.04, 0.78, 1.38, -hx + 0.14, 2.3, -1.4, 0x3a5a2a), vbox(0.03, 0.3, 0.3, -hx + 0.17, 2.4, -1.4, 0xe0b400)); // Wappen
     p.push(vbox(0.06, 1.2, 2.4, -hx + 0.1, 2.2, 0.3, WOOD), vbox(0.05, 1.08, 2.28, -hx + 0.14, 2.2, 0.3, 0xb9b48a)); // zweite Karte
-    p.push(vbox(1.1, 0.1, 0.8, 4.0, 0.08, 0.4, 0x3a4030)); // Teppich unter der Antreteflaeche
     pipes(p, -2.2);
-    clock(p, 2.9); lamps(p);
+    clock(p, 3.3);
   },
   armory: (p) => {
     p.push(vbox(0.08, 1.7, 4.6, -hx + 0.07, 1.75, 0.55, 0x3a3226));
@@ -49,13 +46,13 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
     p.push(vbox(5.6, 0.02, 0.1, 0, 0.12, -0.5, 0xe0b400), vbox(0.05, 0.02, 3.0, -2.8, 0.12, -2.0, 0xe0b400), vbox(0.05, 0.02, 3.0, 2.8, 0.12, -2.0, 0xe0b400)); // Wartelinie
     for (let k = 0; k < 3; k++) p.push(vbox(0.5, 0.9, 0.3, 3.2 + k * 0.6, 1.9, -hz + 0.2, METAL), vbox(0.4, 0.12, 0.02, 3.2 + k * 0.6, 2.2, -hz + 0.36, 0xe0b400)); // Westenfach
     p.push(vbox(0.18, 0.5, 0.18, 5.6, 1.15, 0.4, 0xc9302c), vbox(0.5, 0.04, 0.35, 5.0, 0.97, 0.4, DARK)); // Reinigungsplatz
-    pipes(p, 1.8); clock(p, -5.0); lamps(p);
+    pipes(p, 1.8); clock(p, -5.0);
   },
   barracks: (p) => {
     p.push(vbox(0.06, 1.2, 1.8, hx - 0.05, 2.0, 1.2, 0x6a5a3a), vbox(0.05, 1.08, 1.68, hx - 0.09, 2.0, 1.2, PAPER)); // Dienstplan
     for (let k = 0; k < 5; k++) p.push(vbox(0.04, 0.05, 1.4, hx - 0.12, 2.35 - k * 0.2, 1.2, k % 2 ? 0x6a8e3a : DARK));
     p.push(vbox(0.06, 0.8, 1.2, -hx + 0.08, 2.1, -1.0, WOOD), vbox(0.04, 0.68, 1.08, -hx + 0.12, 2.1, -1.0, 0xb9b48a)); // Kartenausschnitt
-    pipes(p, -2.8); clock(p, -2.4); lamps(p);
+    pipes(p, -2.8); clock(p, -3.2);
   },
   infirmary: (p) => {
     for (const sx of [-1, 1]) {
@@ -63,11 +60,11 @@ const ROOMS: Record<string, (p: Geo[]) => void> = {
     }
     p.push(vbox(0.6, 0.35, 0.03, -2.6, 2.2, -hz + 0.05, WHITE), vbox(0.4, 0.04, 0.04, -2.6, 2.3, -hz + 0.08, DARK), vbox(0.3, 0.04, 0.04, -2.6, 2.2, -hz + 0.08, DARK), vbox(0.2, 0.04, 0.04, -2.6, 2.1, -hz + 0.08, DARK)); // Sehtafel
     p.push(vbox(0.3, 0.4, 0.15, 3.0, 1.35, -hz + 0.12, WHITE), vbox(0.2, 0.12, 0.04, 3.0, 1.4, -hz + 0.22, 0x5aa0d8)); // Desinfektionsspender
-    pipes(p, -2.6); clock(p, 3.7); lamps(p);
+    pipes(p, -2.6); clock(p, 3.2);
   },
   hangar: (p) => {
     for (const sx of [-1, 1]) p.push(vbox(0.14, 0.02, 8.4, sx * 2.6, 0.12, 0.6, 0xe0b400)); // Bodenmarkierung
-    clock(p, -5.6); lamps(p);
+    clock(p, -5.6);
   },
 };
 

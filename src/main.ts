@@ -2589,7 +2589,8 @@ const updatePlace = createPlaceLabel(placeEl);
 const atmosphere = createAtmosphere({
   timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, indoorLight: () => (burglary?.inside ? 0.3 : 1), tunnelLight: () => tunnelLight, driving: () => driving,
   viewScale: () => viewScale, lift: () => viewLift, outfit: () => home.outfit, carDetail: () => carDetail, postFx: () => postFx,
-  camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights, aimHeadlight,
+  camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights,
+  aimHeadlight: (car, night, rain) => aimHeadlight(car, night, rain, interior?.data.lamps),
   place: updatePlace, clock: (t) => hud.clock(t),
 });
 const applyAtmosphere = atmosphere.apply;

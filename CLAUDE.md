@@ -78,7 +78,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Flugzeug-Einsätze** – `gameplay/airMissions.ts`, `gameplay/airMissionWiring.ts`
 - **Straßenrennen** – `gameplay/race.ts`
 - **Schießstand** – `gameplay/shootingRange.ts`, `main.ts`
-- **Innenraum-Licht und Kundschaft** – `main.ts`, `world/interiorLayout.ts`
+- **Innenraum-Licht und Kundschaft** – `render/sceneSetup.ts`, `world/interiorLayout.ts`: Die Zahl der Lichter in der Szene darf sich nie ändern (sonst übersetzt Three.js alle Shader neu).
 - **Leben im Raum** – `interiorLayout.ts`
 - **Innenraum-Ablauf** – `gameplay/interiorActions.ts`, `main.ts`
 - **Zufallsereignisse** – `gameplay/streetEvents.ts`, `main.ts`
@@ -99,7 +99,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Regen unter Dächern** – `render/rainCover.ts`, `render/weather.ts`
 - **Fahrbahnpfeile am Stadtrand** – `world/roadMarks.ts`
 - **Nachgeladene Teile des Starts (D1)** – `src/playKit.ts`, `render/labelArt.ts`, `world/wild.ts` (`setWildFill`), `world/*Build.ts`, `ui/navRoute.ts`, `gameplay/driveSkill.ts`
-- **Startbildschirm und erstes Bild** – `render/firstFrame.ts`, `main.ts`, `index.html`
+- **Startbildschirm und erstes Bild** – `render/firstFrame.ts`, `render/lateShaders.ts` (Materialien, die erst im Spiel auftauchen, dort eintragen), `main.ts`, `index.html`
 - **Modelldateien laden** – `src/binFile.ts`, `src/modelsLoad.ts`, `scripts/startzeit.mjs`
 - **Skripte und CI** – `scripts/lib/browser.mjs`, `.github/workflows/ci.yml`
 ## Einsätze, Wracks, Zerstörung
@@ -149,6 +149,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Ladeneinrichtung aus Blender** – `world/furnishing.ts`, `world/armsRack.ts`, `scripts/blender/laden.py`
 - **Diensträume aus Blender** – `world/furnishing.ts`, `scripts/blender/wachen.py`
 - **Übrige Räume aus Blender** – `world/furnishing.ts`, `scripts/blender/raeume.py`
+- **Raumhülle aus Blender** – `world/roomShell.ts`, `world/roomTextures.ts`, `scripts/blender/raumhuelle.py`, `scripts/blender/nutzraum.py`
 - **Innenraum-Details** – `world/interiorDetails.ts`
 - **Bodenbeschriftung**
 - **Boden und Bäume** – `world/treeLook.ts`

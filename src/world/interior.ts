@@ -3,74 +3,60 @@ import * as THREE from 'three';
 import { createHuman, type Human, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
-import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip } from './interiorLayout';
+import { CLERK_Z, ROOM, type Interior, GUESTS, guestSip, roomOf } from './interiorLayout';
 import { armsRack } from './armsRack';
 import { furnish } from './furnishing';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
 import { detailGeometry } from './interiorDetails';
-import { box, canvasPlane, glassBox, glowBox } from './interiorKit';
+import { box, canvasPlane, glassBox, glowBox, rug } from './interiorKit';
+import { buildShell, floorShadow, lightOf } from './roomShell';
 import { buildPrison, WARDEN, type PrisonRig } from './prisonRoom';
 export * from './interiorLayout';
 
-const THEME: Record<ShopKind, { wall: number; floor: number; accent: number }> = {
-  hotel: { wall: 0xf3ecdc, floor: 0x7d6a58, accent: 0xb57edc },
-  house: { wall: 0xefe6d6, floor: 0x9a7a52, accent: 0xc9473a },
-  office: { wall: 0xe4e8ee, floor: 0x5a6068, accent: 0x6f8fb0 },
-  school: { wall: 0xeadfc9, floor: 0x8a6a48, accent: 0xb5523a },
-  kinder: { wall: 0xfdf1d0, floor: 0x7fc8a9, accent: 0xf08a9c },
-  church: { wall: 0xe9e2d2, floor: 0x8a8478, accent: 0xd8b23a },
-  library: { wall: 0xe8dcc4, floor: 0x7a5a3a, accent: 0x8a3a34 },
-  cafe: { wall: 0xf2e4c8, floor: 0x8a6a48, accent: 0xc4281c },
-  gym: { wall: 0xdfe4ea, floor: 0x3a4048, accent: 0x2a9ac8 },
-  jewelry: { wall: 0xe9e4da, floor: 0x3a3a42, accent: 0xc9a227 },
-  food: { wall: 0xf1dcae, floor: 0x8a5a3c, accent: 0xf0a020 },
-  gun: { wall: 0x7a808a, floor: 0x5a5e66, accent: 0xc8483a },
-  garage: { wall: 0x7a8088, floor: 0x555a60, accent: 0x2f80e0 },
-  dealer: { wall: 0xe6eaee, floor: 0x50555c, accent: 0x20b2aa },
-  home: { wall: 0xd9d2c3, floor: 0x7a5a3c, accent: 0x3ddc84 },
-  hospital: { wall: 0xdfe8ec, floor: 0xa9b8c0, accent: 0xd0202a },
-  prison: { wall: 0x8c9096, floor: 0x55585d, accent: 0xe0a21f },
-  market: { wall: 0xe8dcc0, floor: 0x9a8a68, accent: 0x3fa34d },
-  police: { wall: 0xc9d3de, floor: 0x4a4f58, accent: 0x2a6bff },
-  fire: { wall: 0xe6e2da, floor: 0x6a6e74, accent: 0xc8281c },
-  station: { wall: 0xe4dccb, floor: 0x8a8f96, accent: 0x1f4e8c },
-  fbi: { wall: 0xc4c9cf, floor: 0x363b43, accent: 0xd4ad35 },
-  rescue: { wall: 0xeef2f4, floor: 0x9aa6ae, accent: 0xe8453c },
-  bounty: { wall: 0xb89a72, floor: 0x4a3422, accent: 0x7a1f1a },
-  military: { wall: 0x7d8468, floor: 0x4a4f3c, accent: 0x6b8e3a },
-  airport: { wall: 0xdfe6ee, floor: 0x9aa3ad, accent: 0x2f80e0 },
-  tower: { wall: 0xd5dbe2, floor: 0x6a7480, accent: 0x2f80e0 },
-  armory: { wall: 0xb9b69a, floor: 0x4a4c3e, accent: 0x6b8e3a },
-  infirmary: { wall: 0xe9eee8, floor: 0x7a8a7a, accent: 0xd0202a },
-  barracks: { wall: 0xc9c2a4, floor: 0x5a5a48, accent: 0x6b8e3a },
-  hangar: { wall: 0xb8bcc0, floor: 0x55585d, accent: 0xe0a21f },
-  realtor: { wall: 0xece6d6, floor: 0x8a7a5a, accent: 0xe8c64a },
-  bank: { wall: 0xe4e9e4, floor: 0x6b7a6e, accent: 0x2e9e5b },
-  kiosk: { wall: 0xf0e6d0, floor: 0x5a5a5a, accent: 0xe07b1a },
+/** Akzentfarbe je Art: Tresen, Kleidung des Verkäufers. */
+const ACCENT: Record<ShopKind, number> = {
+  hotel: 0xb57edc,
+  house: 0xc9473a,
+  office: 0x6f8fb0,
+  school: 0xb5523a,
+  kinder: 0xf08a9c,
+  church: 0xd8b23a,
+  library: 0x8a3a34,
+  cafe: 0xc4281c,
+  gym: 0x2a9ac8,
+  jewelry: 0xc9a227,
+  food: 0xf0a020,
+  gun: 0xc8483a,
+  garage: 0x2f80e0,
+  dealer: 0x20b2aa,
+  home: 0x3ddc84,
+  hospital: 0xd0202a,
+  prison: 0xe0a21f,
+  market: 0x3fa34d,
+  police: 0x2a6bff,
+  fire: 0xc8281c,
+  station: 0x1f4e8c,
+  fbi: 0xd4ad35,
+  rescue: 0xe8453c,
+  bounty: 0x7a1f1a,
+  military: 0x6b8e3a,
+  airport: 0x2f80e0,
+  tower: 0x2f80e0,
+  armory: 0x6b8e3a,
+  infirmary: 0xd0202a,
+  barracks: 0x6b8e3a,
+  hangar: 0xe0a21f,
+  realtor: 0xe8c64a,
+  bank: 0x2e9e5b,
+  kiosk: 0xe07b1a,
 };
 
-
-function nameplate(text: string, accent: number) {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 96;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#' + accent.toString(16).padStart(6, '0');
-  g.fillRect(0, 0, 512, 96);
-  g.fillStyle = '#fff';
-  g.font = '700 54px sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 256, 50);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(4.5, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
-}
 
 /** Begehbare Gebäude ohne Verkäufer: Einrichtung je Art (Wohnhaus, Büro mit Schreibtischen, Klassenzimmer, Kindergarten). */
 /** Geparktes Auto als Dekoration im Innenraum (Garage, Tiefgarage). */
 function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym') {
   const { hx, hz } = ROOM;
-  const acc = THEME[kind].accent;
+  const acc = ACCENT[kind];
   const f = furnish(), R = Math.PI / 2, plant = (x: number, z: number) => f.put('Pflanze', x, z, x, 0xb8a88c);
   if (kind === 'house') {
     f.put('Sofa', -4.5, -2.9, Math.PI, 0x5f7396).put('Sessel', -6.4, -2.2, Math.PI * 0.86, 0x8a6a4a).put('Couchtisch', -4.5, -4.0).put('Fernseher', -4.5, -hz + 0.36); // Blick zum Fernseher
@@ -78,7 +64,9 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     f.put('Kueche', 0.8, -hz + 0.55, 0, 0x9ab0a4);
     f.put('Esstisch', 0.5, -0.5);
     for (const x of [0.05, 0.95]) f.put('Stuhl', x, -1.2, 0, 0xc8b48c).put('Stuhl', x, 0.2, Math.PI, 0xc8b48c);
-    group.add(box(3.2, 0.02, 2.2, 0x8a3a34, -4.5, 0.12, -3.5)); // Teppich vor dem Sofa (über dem Parkett)
+    group.add(rug(3.4, 2.4, -4.5, -3.5, 0x7a2f2a, 0xd8b27a), rug(2.6, 3.0, 0.5, -0.5, 0x33506a, 0xd8cba8), rug(1.5, 0.9, 0, 4.7, 0x5a5348, 0xb8a988, true)); // vor dem Sofa, unter dem Esstisch, an der Tür
+    f.put('Sessel', -5.7, 3.7, 2.3, 0x4f7a5e).put('Couchtisch', -4.4, 4.3, 0.2, 0, [0.55, 1, 0.7]).put('Stehlampe', -6.7, 4.4); // Leseecke
+    f.put('Kleiderschrank', 3.6, hz - 0.36, Math.PI).put('Schreibtisch', 5.8, 5.05, Math.PI, 0x8a5a3a, [0.85, 1, 0.9]).put('Stuhl', 5.8, 4.25, 0, 0xc8b48c); // Garderobe und Arbeitsplatz an der Vorderwand
     for (const z of [0.95, 2.26]) f.put('Buecherregal', -hx + 0.2, z, R);
     f.put('Stehlampe', -7.2, -3.4);
     plant(hx - 0.9, 3.5); plant(-hx + 0.7, 4.8);
@@ -104,16 +92,21 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     f.put('Tresen', 0, -2.2, 0, 0x7a5230, [1.28, 1, 1]); // Theke (der Verkäufer steht dahinter)
     f.put('Kaffeemaschine', -1.7, -2.3, Math.PI, 0xb03028, 1, 1.06).put('Kuchenplatte', 0.75, -2.1, 0, 0, 1, 1.06);
     for (const x of [-4.5, -1.5, 1.5, 4.5]) for (const z of [0.2, 3.2]) f.put('Cafetisch', x, z).put('Schalenstuhl', x - 0.75, z, R, 0xb8402c).put('Schalenstuhl', x + 0.75, z, -R, 0xb8402c);
-    for (const x of [-2.5, 0.8, 4.2]) f.put('Pflanze', x, -hz + 0.25, x, 0xe0dcd0, 0.42, 0.98); // auf der Wandleiste
+    for (let k = 0; k < 12; k++) f.put('Wandbord', -5.5 + k, -hz, 0, 0x7a5230, 1, 1.24);
+    for (const x of [-4.6, -2.5, 0.8, 4.2]) f.put('Pflanze', x, -hz + 0.17, x, 0xe0dcd0, 0.42, 1.24); // auf dem Wandbord
     plant(-hx + 0.8, -4.4); plant(hx - 0.8, -4.4);
   } else if (kind === 'gym') {
     for (const x of [-5.4, -3.2, -1.0]) f.put('Laufband', x, -3.5, 0, acc);
     group.add(box(5.4, 0.1, 2.2, 0x2a2d31, 5.0, 0.07, -3.2)); // Matte unter den Hantelbänken
     for (const x of [3.8, 6.4]) f.put('Hantelbank', x, -3.1, 0, 0x23272d, 1, 0.02);
     f.put('Kurzhanteln', hx - 0.5, 0.6, -R, 0xc4442c);
-    for (let k = 0; k < 4; k++) group.add(box(0.75, 0.05, 2.0, [0x2a9ac8, 0x8a5ab0, 0x3a9a6a, 0xd0703a][k], -6.2 + k * 1.3, 0.13, 2.9)); // Yogamatten
+    for (let k = 0; k < 3; k++) group.add(box(0.75, 0.05, 1.9, [0x2f7f9a, 0x6a4a86, 0x3a7a58][k], -6.6 + k * 1.05, 0.13, 3.9)); // Yogamatten
     f.put('Wasserspender', -hx + 0.35, -1.4, R); plant(hx - 0.8, 4.6);
-    group.add(box(3.4, 1.0, 0.2, 0xaec4d4, 0, 1.5, -hz + 0.15)); // Wandspiegel
+    group.add(box(5.4, 0.1, 3.0, 0x25282c, 4.6, 0.07, 2.6)); // Matte unter den Geräten
+    f.put('Kraftstation', 3.1, 2.2, Math.PI, acc).put('Boxsack', 5.6, 2.4, -2.3, 0x8a2a20); // Kraftbereich rechts
+    for (const x of [-5.4, -3.9]) f.put('Ergometer', x, 0.6, 0, acc);
+    f.put('Rudergeraet', -2.3, 0.7, 0, acc);
+    group.add(vcMesh([vbox(3.3, 1.5, 0.03, 0, 1.55, -hz + 0.09, 0xb9cbd6), ...[-1, 1].map((s) => vbox(0.05, 1.6, 0.06, s * 1.67, 1.55, -hz + 0.09, 0x2a2f36)), ...[-1, 1].map((s) => vbox(3.4, 0.05, 0.06, 0, 1.55 + s * 0.78, -hz + 0.09, 0x2a2f36)), vbox(0.02, 1.5, 0.04, -0.55, 1.55, -hz + 0.09, 0x8fa2ae), vbox(0.02, 1.5, 0.04, 0.55, 1.55, -hz + 0.09, 0x8fa2ae)])); // Spiegelwand
   } else if (kind === 'library') {
     for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) for (const dz of [-1.95, -0.65, 0.65, 1.95]) f.put('Buecherwand', x, -2.2 + dz, dz > 0 ? R : -R); // Regalreihen, von beiden Seiten gefüllt
     for (const x of [-5.7, -2.5]) { // die Mitte vor der Tür bleibt frei
@@ -123,17 +116,24 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
     }
     f.put('Tresenkurz', hx - 1.8, hz - 1.6, Math.PI, 0x6a4628); // Ausleihe
   } else if (kind === 'church') {
-    group.add(box(1.6, 0.04, hz * 1.5, 0x8a2a2a, 0, 0.13, 0.6)); // Mittelgang, roter Läufer
+    group.add(rug(1.6, hz * 1.6, 0, 0.9, 0x86232a, 0xd6b25a, true)); // Mittelgang, roter Läufer
     for (const z of [-1.4, 0.4, 2.2, 4.0]) for (const sx of [-1, 1]) f.put('Kirchenbank', sx * 3.1, z, Math.PI);
     f.put('Altar', 0, -hz + 1.1);
-    group.add(box(0.12, 0.95, 0.12, 0xd8b23a, 0, 2.12, -hz + 0.12), box(0.6, 0.12, 0.12, 0xd8b23a, 0, 2.31, -hz + 0.12)); // Kreuz an der Stirnwand, unter dem Schild
+    group.add(vcMesh([vbox(0.16, 1.9, 0.1, 0, 2.5, -hz + 0.08, 0x5a3a20), vbox(1.1, 0.16, 0.1, 0, 2.85, -hz + 0.08, 0x5a3a20), vbox(0.08, 1.82, 0.03, 0, 2.5, -hz + 0.14, 0xd8b23a), vbox(1.02, 0.08, 0.03, 0, 2.85, -hz + 0.14, 0xd8b23a)])); // Holzkreuz mit Goldauflage
   } else {
     for (const [x, z, c] of [[-4.6, -3.2, 0xf2c14e], [-1.2, -3.2, 0x7fc8a9], [2.2, -3.2, 0xf08a9c], [5.4, -3.2, 0x8ab6f0]] as const) {
       f.put('Kindertisch', x, z, 0, c);
       f.put('Schalenstuhl', x - 0.4, z + 0.75, Math.PI, 0xc9473a, 0.72).put('Schalenstuhl', x + 0.4, z + 0.75, Math.PI, 0x2f80c8, 0.72).put('Schalenstuhl', x, z - 0.75, 0, 0x3fa34d, 0.72);
     }
-    group.add(box(3.4, 0.14, 2.8, 0xf08a9c, -3.0, 0.1, 1.2)); // Spielteppich
-    for (let k = 0; k < 5; k++) group.add(box(0.4, 0.4, 0.4, [0xc9473a, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xb455e0][k], -4.0 + k * 0.7, 0.34, 1.2 + (k % 2) * 0.6)); // Bauklötze
+    group.add(canvasPlane(3.6, 2.7, 512, 384, (g) => { // Straßenteppich
+      g.fillStyle = '#7cb56a'; g.fillRect(0, 0, 512, 384); g.fillStyle = '#6aa65a'; for (let k = 0; k < 60; k++) { g.beginPath(); g.arc((k * 97) % 512, (k * 61) % 384, 9 + (k * 7) % 12, 0, 7); g.fill(); }
+      const road = (w: number, c: string, dash: number[]) => { g.strokeStyle = c; g.lineWidth = w; g.setLineDash(dash); g.lineJoin = 'round'; g.beginPath(); g.roundRect(56, 52, 400, 280, 60); g.moveTo(256, 52); g.lineTo(256, 332); g.moveTo(56, 192); g.lineTo(456, 192); g.stroke(); };
+      road(50, '#e8e4d8', []); road(44, '#565a60', []); road(3, '#f4f1e6', [14, 11]); g.setLineDash([]);
+      for (const [x, y, c, r] of [[118, 96, '#d9503e', '#7a2a20'], [330, 96, '#4a86c4', '#28507c'], [118, 236, '#e8b84a', '#9a6a1c'], [330, 236, '#e8dcc8', '#a84a3a']] as const) { g.fillStyle = c; g.fillRect(x, y + 14, 76, 44); g.fillStyle = r; g.beginPath(); g.moveTo(x - 8, y + 16); g.lineTo(x + 38, y - 12); g.lineTo(x + 84, y + 16); g.fill(); g.fillStyle = '#fff'; g.fillRect(x + 10, y + 26, 16, 16); g.fillRect(x + 50, y + 26, 16, 16); g.fillStyle = '#5a3a22'; g.fillRect(x + 31, y + 30, 14, 28); }
+      g.strokeStyle = '#d9503e'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 374);
+    }, -4.0, 0.128, 1.6, { rotX: -Math.PI / 2 }));
+    for (let k = 0; k < 5; k++) { const c = box(0.3, 0.3, 0.3, [0xc9473a, 0x2f80c8, 0xf2c200, 0x3fa34d, 0xb455e0][k], [-4.9, -4.52, -4.72, -3.1, -2.9][k], [0.26, 0.26, 0.56, 0.26, 0.26][k], [1.0, 1.06, 1.02, 2.3, 1.9][k]); c.rotation.y = [0.1, -0.15, 0.3, 0.6, 0.2][k]; group.add(c); } // Bauklötze
+    f.put('Spielhaus', 4.4, 3.4, Math.PI + 0.35, 0xf2d68a).put('Schaukelpferd', 2.0, 0.8, -0.7, 0xc89058).put('Schaukelpferd', -6.7, 3.3, 1.2, 0xf0e8dc).put('Spielzeugregal', -3.6, hz, Math.PI);
     for (let k = 0; k < 4; k++) f.put('Buecherregal', hx - 0.16, 0.2 + k * 0.8, -R, 0, 0.6);
     plant(-hx + 0.8, 4.6);
   }
@@ -143,8 +143,8 @@ function addPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' 
 
 /** Hotel-Lobby: Läufer, Aufzugtüren rechts hinten, Gepäckwagen, Sitzgruppe rechts, Säulen, Kronleuchter, Bilder. */
 function addHotelLobby(group: THREE.Group) {
-  const { hx, hz } = ROOM, GOLD = 0xc9a227;
-  group.add(box(3.2, 0.02, hz * 2 - 2.4, 0x6a2a5a, 0, 0.11, 0.8)); // Läufer zur Rezeption
+  const { hx, hz } = ROOM;
+  group.add(rug(3.2, hz * 2 - 2.4, 0, 0.8, 0x5a2348, 0xd0a94a, true)); // Läufer zur Rezeption
   // Aufzüge an der rechten Seitenwand, Säulen beiderseits des Läufers, Schlüsselfächer hinter der Rezeption
   const f = furnish(), R = Math.PI / 2;
   for (const z of [-3.6, -1.4]) f.put('Aufzugtuer', hx - 0.02, z, -R);
@@ -154,77 +154,30 @@ function addHotelLobby(group: THREE.Group) {
   f.put('Sessel', 5.7, 1.7, -Math.PI / 2, 0x8a5a7a).put('Sessel', 5.7, 3.5, -Math.PI / 2, 0x8a5a7a).put('Couchtisch', 4.6, 2.6, Math.PI / 2, 0, [0.7, 1, 0.8])
     .put('Stehlampe', 7.3, 2.6).put('Gepaeckwagen', -3.9, -0.6).put('Pflanze', 7.3, 0.2, 1, 0xe0dcd0).into(group);
   // Kronleuchter und Bilder an der linken Wand
-  for (const z of [3.6]) { group.add(box(0.03, 0.3, 0.03, GOLD, 0, 3.85, z)); for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; group.add(glowBox(0.1, 0.16, 0.1, 0xfff0c8, Math.cos(a) * 0.55, 3.65, z + Math.sin(a) * 0.55)); } } // hoch, verdeckt das Schild nicht
+  furnish().put('Kronleuchter', 0, -1.4, 0, undefined, 0.85, ROOM.h - 0.24).into(group); // hoch, verdeckt das Schild nicht
   const art = (a: string, b: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = GOLD_CSS; g.fillRect(0, 0, 64, 48); g.fillStyle = a; g.fillRect(4, 4, 56, 40); g.fillStyle = b; g.beginPath(); g.arc(32, 30, 12, 0, 7); g.fill(); };
   group.add(canvasPlane(1.4, 1.0, 64, 48, art('#2a3a5a', '#e8a040'), -hx + 0.06, 2.3, -0.8, { rotY: Math.PI / 2 }), canvasPlane(1.4, 1.0, 64, 48, art('#5a7a4a', '#f2e6c8'), -hx + 0.06, 2.3, 1.6, { rotY: Math.PI / 2 }));
 }
 const GOLD_CSS = '#c9a227';
 
-/** Fenster an beiden Seitenwänden (Tageslicht als Leuchtfläche, Rahmen und Sprossen in einem Mesh). */
-function addSideWindows(group: THREE.Group, zs: readonly number[], frame: number) {
-  const { hx } = ROOM, parts: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) for (const z of zs) {
-    const x = sx * (hx - 0.03);
-    group.add(glowBox(0.02, 1.3, 1.4, 0xcfe6f5, x, 2.1, z));
-    const fx = sx * (hx - 0.06);
-    parts.push(vbox(0.06, 0.08, 1.56, fx, 2.79, z, frame), vbox(0.06, 0.1, 1.56, fx, 1.41, z, frame), vbox(0.06, 1.44, 0.08, fx, 2.1, z - 0.74, frame), vbox(0.06, 1.44, 0.08, fx, 2.1, z + 0.74, frame));
-    parts.push(vbox(0.05, 1.3, 0.05, fx, 2.1, z, frame), vbox(0.05, 0.05, 1.4, fx, 2.1, z, frame)); // Sprossen
-    parts.push(vbox(0.2, 0.05, 1.6, sx * (hx - 0.12), 1.36, z, 0xeeeeee)); // Fensterbank
-  }
-  group.add(vcMesh(parts));
-}
-
-/** Parkett (Dielen mit Fugen), für Wohnhaus und Zuhause. */
-const parquet = (g: CanvasRenderingContext2D) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#9a7448' : '#a8804f'; g.fillRect(0, i * 16, 128, 16); g.fillStyle = '#7a5a34'; g.fillRect(((i * 37) % 128), i * 16, 2, 16); g.fillRect(0, i * 16, 128, 1); } };
-
-/** Bodenmuster, Fenster, Lampen und Wandschmuck der begehbaren Privaträume. */
+/** Wandschmuck der begehbaren Privaträume (Boden, Fenster und Lampen gehören zur Hülle). */
 function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym') {
-  const { hx, hz } = ROOM;
-  const floor = (draw: (g: CanvasRenderingContext2D) => void, rep: [number, number]) =>
-    group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, draw, 0, 0.105, 0, { rotX: -Math.PI / 2, repeat: rep }));
-  const lamps = (color: number, w: number) => { for (const x of [-4, 0, 4]) for (const z of [-2, 2]) group.add(glowBox(w, 0.05, w, color, x, 3.95, z)); };
+  const { hz } = ROOM;
   if (kind === 'house') {
-    floor(parquet, [hx * 0.5, hz * 0.6]);
-    addSideWindows(group, [-1.0, 2.2], 0xf2f2f2);
-    // Bilder über dem Fernseher und neben dem Bett, Pendelleuchte über dem Esstisch
+    // Bilder über dem Fernseher und neben dem Bett
     const pic = (sky: string, land: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = '#5a3a22'; g.fillRect(0, 0, 64, 48); g.fillStyle = sky; g.fillRect(4, 4, 56, 26); g.fillStyle = land; g.fillRect(4, 30, 56, 14); g.fillStyle = '#f2d060'; g.beginPath(); g.arc(44, 14, 5, 0, 7); g.fill(); };
     group.add(canvasPlane(1.4, 1.0, 64, 48, pic('#8ec5e8', '#5a9a4a'), -4.5, 2.4, -hz + 0.06), canvasPlane(1.0, 0.75, 64, 48, pic('#f0a060', '#3a6a8a'), 3.2, 2.2, -hz + 0.06));
-    group.add(box(0.02, 0.9, 0.02, 0x2a2a2a, 0.5, 3.55, -0.5), glowBox(0.6, 0.2, 0.6, 0xffe2a8, 0.5, 3.05, -0.5));
   } else if (kind === 'office') {
-    floor((g) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#5d6670' : '#66707a'; g.fillRect(i * 32, j * 32, 32, 32); } }, [hx * 0.25, hz * 0.25]);
-    addSideWindows(group, [-2.8, -0.2, 2.4], 0x3a4048);
-    lamps(0xf4f8ff, 1.2);
     // Whiteboard mit Diagramm
     group.add(canvasPlane(2.4, 1.2, 128, 64, (g) => { g.fillStyle = '#f8f8f8'; g.fillRect(0, 0, 128, 64); g.strokeStyle = '#2a6fd8'; g.lineWidth = 3; g.beginPath(); g.moveTo(10, 52); g.lineTo(40, 36); g.lineTo(70, 42); g.lineTo(115, 12); g.stroke(); g.fillStyle = '#d8342a'; g.font = '700 12px sans-serif'; g.fillText('Q4 +12 %', 12, 16); }, -4.6, 2.2, -hz + 0.06, { basic: true }));
-  } else if (kind === 'cafe') {
-    floor((g) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#c9a878' : '#b8935f'; g.fillRect(i * 32, j * 32, 32, 32); } }, [hx * 0.3, hz * 0.3]);
-    addSideWindows(group, [-2.8, 0, 2.8], 0xf2c14e);
-    lamps(0xffe2a8, 0.9);
-  } else if (kind === 'gym') {
-    floor((g) => { g.fillStyle = '#3a4048'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#444b53'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * 32, j * 32, 32, 32); }, [hx * 0.3, hz * 0.3]);
-    addSideWindows(group, [-2.8, 0, 2.8], 0x3a4048);
-    lamps(0xf4f8ff, 1.2);
-  } else if (kind === 'library') {
-    floor((g) => { g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#6e5033' : '#85633f'; g.fillRect(0, i * 8, 128, 8); } }, [hx * 0.3, hz * 0.3]);
-    addSideWindows(group, [-2.8, 0, 2.8], 0x8a6a48);
-    lamps(0xffe8b8, 1.0);
-  } else if (kind === 'church') {
-    floor((g) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? '#8e887a' : '#7c766a'; g.fillRect(i * 32, j * 32, 32, 32); } }, [hx * 0.3, hz * 0.3]);
-    addSideWindows(group, [-4.2, -1.4, 1.4, 4.2], 0x6a8ac8);
-    lamps(0xffe2a8, 0.9);
   } else if (kind === 'school') {
-    floor((g) => { g.fillStyle = '#b07a48'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#a36f40' : '#bb8552'; g.fillRect(0, i * 8, 128, 8); } }, [hx * 0.3, hz * 0.3]);
-    addSideWindows(group, [-2.6, 0, 2.6], 0xf2f2f2);
-    lamps(0xf4f8ff, 1.4);
     // Kreideschrift auf der Tafel, Weltkarte, Uhr
     group.add(canvasPlane(5.8, 1.5, 256, 64, (g) => { g.fillStyle = '#1f3a2c'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#eef2e8'; g.font = '700 14px sans-serif'; g.fillText('Mathe: 3 + 4 = 7', 12, 24); g.fillText('12 × 3 = 36', 12, 48); g.fillText('Hausaufgaben:', 146, 24); g.fillText('Seite 42', 146, 48); }, 0, 1.9, -hz + 0.16, { basic: true }));
     group.add(canvasPlane(2.0, 1.2, 128, 64, (g) => { g.fillStyle = '#7ab8e0'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#6aa85a'; for (const [x, y, w, h] of [[14, 10, 30, 22], [24, 34, 16, 24], [56, 8, 26, 18], [60, 28, 18, 22], [88, 10, 34, 26], [100, 44, 18, 12]]) g.fillRect(x, y, w, h); }, 5.3, 2.0, -hz + 0.06, { basic: true })); // Weltkarte rechts neben der Tafel
     const clock = cyl(0.3, 0.05, 0xf8f8f8, 4.2, 3.2, -hz + 0.05);
     clock.rotation.x = Math.PI / 2; // Zifferblatt zur Raummitte
     group.add(clock, box(0.02, 0.22, 0.02, 0x1a1a1a, 4.2, 3.27, -hz + 0.09), box(0.15, 0.02, 0.02, 0x1a1a1a, 4.26, 3.2, -hz + 0.09));
-  } else {
-    floor((g) => { g.fillStyle = '#a8e6c8'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#94dcbb'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) g.fillRect(i * 32, j * 32, 32, 32); }, [hx * 0.25, hz * 0.25]);
-    addSideWindows(group, [-2.4, 1.6], 0xf2c14e);
+  } else if (kind === 'kinder') {
     // Bunte Wandbilder (Sonne, Haus, Blumen), Wimpelkette quer durch den Raum
     group.add(canvasPlane(3.0, 1.2, 128, 52, (g) => {
       g.fillStyle = '#fff8e8'; g.fillRect(0, 0, 128, 52); g.fillStyle = '#f2c200'; g.beginPath(); g.arc(18, 16, 10, 0, 7); g.fill();
@@ -236,7 +189,6 @@ function dressPrivateRoom(group: THREE.Group, kind: 'house' | 'office' | 'school
     for (let x = -7.9; x < 7.9; x += 0.5) flags.push(rod(x, sag(x), 0.5, x + 0.5, sag(x + 0.5), 0.5, 0.012, 0xf2f2f2, 4));
     for (let k = 0; k < 14; k++) { const x = -6.5 + k * 1.0, y = sag(x) - 0.02; flags.push(extrudeZ([[x - 0.2, y], [x + 0.2, y], [x, y - 0.42]], 0.49, 0.51, cols[k % cols.length])); }
     group.add(vcMesh(flags));
-    lamps(0xfff6e0, 1.0);
   }
 }
 
@@ -245,20 +197,9 @@ function addPoliceRoom(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const blue = 0x1b3d7a, navy = 0x14284e, steel = 0x2a2c30, conc = 0x7d8288, white = 0xf2f4f6;
   const p: Geo[] = [], f = furnish(), R = Math.PI / 2;
-  // Boden mit Fliesenfugen, blauer Läufer von der Tür zum Tresen, Fußmatte
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#8f969e'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#7b828a'; g.lineWidth = 3; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
-    for (let k = 0; k < 80; k++) { g.fillStyle = k % 2 ? '#99a0a8' : '#848b93'; g.fillRect((k * 53) % 250, (k * 91) % 250, 3, 2); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [5, 3.5] }));
+  // Blauer Läufer von der Tür zum Tresen, Fußmatte
   p.push(vbox(2.0, 0.012, 6.6, 0, 0.125, 1.75, blue), vbox(0.07, 0.014, 6.6, -1.05, 0.126, 1.75, white), vbox(0.07, 0.014, 6.6, 1.05, 0.126, 1.75, white), vbox(1.8, 0.015, 1.0, 0, 0.127, 4.9, 0x2a2c30));
-  // Wände: blauer Sockel mit weißer Leiste
-  p.push(vbox(hx * 2 - 0.04, 1.1, 0.06, 0, 0.65, -hz + 0.05, blue), vbox(0.06, 1.1, hz * 2 - 0.04, -hx + 0.05, 0.65, 0, blue), vbox(0.06, 1.1, hz * 2 - 0.04, hx - 0.05, 0.65, 0, blue));
-  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.1, 0.06, s * (hx / 2 + 0.6), 0.65, hz - 0.05, blue));
-  p.push(vbox(hx * 2 - 0.04, 0.05, 0.08, 0, 1.22, -hz + 0.06, white), vbox(0.08, 0.05, hz * 2 - 0.04, -hx + 0.06, 1.22, 0, white), vbox(0.08, 0.05, hz * 2 - 0.04, hx - 0.06, 1.22, 0, white));
-  // Decke: Balken, Leuchtpaneele, Kuppelkameras
-  for (const z of [-3.4, 3.4]) p.push(vbox(hx * 2 - 0.1, 0.16, 0.25, 0, h - 0.1, z, 0xdfe3e8));
-  for (const [x, z] of [[-4.6, 0.4], [4.6, 0.4], [-4.6, 3.6], [4.6, 3.6], [0, 3.4], [0, -3.6]] as const) group.add(glowBox(1.2, 0.05, 0.45, 0xfff6e0, x, h - 0.05, z));
+  // Kuppelkameras
   for (const [x, z] of [[-hx + 0.4, -hz + 0.4], [hx - 0.4, hz - 0.4]] as const) { p.push(vcyl(0.14, 0.14, 0.1, x, h - 0.4, z, steel, 10)); group.add(glowBox(0.05, 0.05, 0.05, 0xff2a1a, x, h - 0.43, z + 0.1)); }
   // Tresen: Sicherheitsglas, Rahmen, Sprechgitter; Bildschirm, Klingel, Formulare; Nummernautomat
   group.add(glassBox(5.4, 0.8, 0.04, 0, 1.55, CLERK_Z + 1.8, 0x9fc0cc, 0.3));
@@ -327,13 +268,7 @@ function addPoliceRoom(group: THREE.Group) {
 /** FBI-Empfang mit kontrolliertem Zugang, Lagekarte und Besprechungsplätzen. */
 function addFbiRoom(group: THREE.Group) {
   const { hx, hz } = ROOM, gold = 0xd4ad35;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 192, (g) => {
-    g.fillStyle = '#363b43'; g.fillRect(0, 0, 256, 192);
-    g.strokeStyle = '#424850'; g.lineWidth = 2;
-    for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, 192); g.stroke(); }
-    for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(0, k * 32); g.lineTo(256, k * 32); g.stroke(); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [5, 3.5] }));
-  group.add(canvasPlane(5.8, 3.0, 290, 150, (g) => {
+  group.add(canvasPlane(3.3, 1.7, 290, 150, (g) => {
     g.fillStyle = '#101a25'; g.fillRect(0, 0, 290, 150);
     g.strokeStyle = '#33485a'; g.lineWidth = 1;
     for (let x = 20; x < 290; x += 24) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 150); g.stroke(); }
@@ -341,7 +276,7 @@ function addFbiRoom(group: THREE.Group) {
     g.strokeStyle = '#e0b83f'; g.lineWidth = 4; g.beginPath(); g.moveTo(20, 118); g.lineTo(78, 91); g.lineTo(116, 105); g.lineTo(168, 50); g.lineTo(228, 66); g.lineTo(264, 28); g.stroke();
     g.fillStyle = '#f2f2eb'; g.font = '700 17px sans-serif'; g.fillText('EINSATZLAGE · STADT', 14, 22);
     g.fillStyle = '#e84c3d'; for (const [x, y] of [[78, 91], [168, 50], [228, 66]]) { g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
-  }, 0, 2.45, -hz + 0.09));
+  }, 0, 1.85, -hz + 0.09, { basic: true }));
   const f = furnish().put('Tresen', 0, -1.75, 0, 0x2a3038, [1.08, 0.95, 0.95]);
   group.add(box(5.7, 0.06, 0.02, gold, 0, 0.98, -1.25));
   group.add(glassBox(5.9, 0.75, 0.05, 0, 1.5, -1.65, 0x92a6b0, 0.24));
@@ -357,7 +292,6 @@ function addFbiRoom(group: THREE.Group) {
   for (let k = 0; k < 3; k++) f.put('Serverschrank', -6.9 + k * 0.95, -hz + 0.4);
   f.put('Fahne-DE', -3.85, -hz + 0.42).put('Fahne-Stadt', 3.25, -hz + 0.42, 0, 0x1b3d7a);
   f.put('Pflanze', 7.1, 4.4, 0, 0x4b5158, 0.8).into(group);
-  group.add(glowBox(0.72, 0.05, 0.28, 0xf2e5bf, -4.8, 3.88, 1.2), glowBox(0.72, 0.05, 0.28, 0xf2e5bf, 4.8, 3.88, 1.2));
 }
 
 /** Feuerwache: Tresen mit Spendenbox, Spinde mit Einsatzkleidung, Atemschutz und Schlauchhaspel, Schlauchregal, Rutschstange, Aufenthaltstisch, Einsatzplan. */
@@ -365,22 +299,11 @@ function addFireRoom(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const red = 0xc8281c, dark = 0x2a2c30, steel = 0x8a9096, yel = 0xe6b21a, white = 0xf2f4f6;
   const p: Geo[] = [], f = furnish(), R = Math.PI / 2;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#7b8086'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#6a6f75'; g.lineWidth = 3; for (let k = 0; k <= 2; k++) { g.beginPath(); g.moveTo(k * 128, 0); g.lineTo(k * 128, 256); g.moveTo(0, k * 128); g.lineTo(256, k * 128); g.stroke(); }
-    for (let k = 0; k < 90; k++) { g.fillStyle = k % 2 ? '#848990' : '#71767c'; g.fillRect((k * 47) % 250, (k * 83) % 250, 3, 2); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [4, 3] }));
   // Tresen mit Rotband
   furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, red).into(group);
   // Sicherheitslinie quer vor dem Tresen (gelb-schwarz)
   for (let k = 0; k < 38; k++) p.push(vbox(0.4, 0.012, 0.28, -7.4 + k * 0.4, 0.125, -0.8, k % 2 ? 0x1a1a1a : yel));
-  // Wände: roter Sockel mit weißer Leiste
-  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, 0xa0231c), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, 0xa0231c), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, 0xa0231c));
-  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, 0xa0231c));
-  p.push(vbox(hx * 2 - 0.04, 0.05, 0.08, 0, 1.12, -hz + 0.06, white), vbox(0.08, 0.05, hz * 2 - 0.04, -hx + 0.06, 1.12, 0, white), vbox(0.08, 0.05, hz * 2 - 0.04, hx - 0.06, 1.12, 0, white));
-  // Decke: Stahlträger, Leuchtbänder, Alarmlampe und Hupe über der Tür
-  for (const z of [-3.4, 0, 3.4]) p.push(vbox(hx * 2 - 0.1, 0.2, 0.3, 0, h - 0.12, z, 0x5a5e66));
-  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.0], [4.6, 2.0], [0, 3.6]] as const) group.add(glowBox(1.6, 0.05, 0.3, 0xfff6e0, x, h - 0.26, z));
+  // Alarmlampe und Hupe über der Tür
   p.push(vbox(0.3, 0.22, 0.2, 1.7, 3.3, hz - 0.15, dark), vcyl(0.12, 0.12, 0.1, 2.2, 3.28, hz - 0.15, steel, 10));
   group.add(glowBox(0.22, 0.16, 0.06, 0xff3a2a, 1.7, 3.3, hz - 0.27));
   // Spinde mit Einsatzkleidung: gelbe Jacke mit Reflexstreifen, roter Helm, Stiefel
@@ -426,21 +349,11 @@ function addRescueRoom(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const red = 0xe8453c, dark = 0x2a2c30, white = 0xf4f6f8, blue = 0x2f6fd0, orange = 0xf08a1c;
   const p: Geo[] = [], f = furnish(), R = Math.PI / 2;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#a9b3ba'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#97a2aa'; g.lineWidth = 2; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
-    for (let k = 0; k < 60; k++) { g.fillStyle = k % 2 ? '#b2bcc2' : '#9ea9b1'; g.fillRect((k * 47) % 250, (k * 83) % 250, 4, 2); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [4, 3] }));
   // Tresen weiß mit Rotband, Tablet, Telefon, Spendenbox
   furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, white).into(group);
   p.push(vbox(0.5, 0.34, 0.04, 0.9, 1.4, CLERK_Z + 0.75, 0x14171c), vbox(0.3, 0.1, 0.22, -1.2, 1.2, CLERK_Z + 1.5, dark), vbox(0.3, 0.4, 0.3, 2.0, 1.35, CLERK_Z + 1.5, red), vbox(0.2, 0.02, 0.02, 2.0, 1.56, CLERK_Z + 1.65, dark), vbox(0.22, 0.04, 0.02, 2.0, 1.32, CLERK_Z + 1.66, white));
   group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 0.9, 1.4, CLERK_Z + 0.78));
-  // Sockel an den Wänden: weiß mit rotem Streifen
-  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, white), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, white), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, white));
-  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, white));
-  p.push(vbox(hx * 2 - 0.04, 0.12, 0.08, 0, 1.05, -hz + 0.06, red), vbox(0.08, 0.12, hz * 2 - 0.04, -hx + 0.06, 1.05, 0, red), vbox(0.08, 0.12, hz * 2 - 0.04, hx - 0.06, 1.05, 0, red));
-  // Decke: Leuchtbänder, Rundumlicht über der Tür
-  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.2], [4.6, 2.2], [0, 3.8]] as const) group.add(glowBox(1.8, 0.05, 0.4, 0xf2f8ff, x, h - 0.1, z));
+  // Rundumlicht über der Tür
   p.push(vbox(0.3, 0.2, 0.2, 1.7, 3.3, hz - 0.15, dark));
   group.add(glowBox(0.22, 0.16, 0.06, 0x5aa8ff, 1.7, 3.3, hz - 0.27));
   // Spinde (links hinten): orange Türen, Warnjacken, Helme, Notfallrucksäcke darunter auf der Bank
@@ -490,23 +403,12 @@ function addStationHall(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const blue = 0x1f4e8c, dark = 0x2a2c30, steel = 0x9aa0a6, white = 0xf4f6f8, wood = 0x8a6a48, yel = 0xe3c93a;
   const p: Geo[] = [], f = furnish(), R = Math.PI / 2;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#b9b4a8'; g.fillRect(0, 0, 256, 256);
-    for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { g.fillStyle = (a + b) % 2 ? '#c8c3b6' : '#a7a296'; g.fillRect(a * 32, b * 32, 32, 32); }
-    g.strokeStyle = '#8c887c'; g.lineWidth = 2; for (let k = 0; k <= 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, 256); g.moveTo(0, k * 32); g.lineTo(256, k * 32); g.stroke(); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [4, 3] }));
   // Reisezentrum: Tresen blau mit weißer Platte, Glasscheibe mit Durchreiche, Bildschirm, Stempel, Prospektständer
   furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, blue).into(group);
   group.add(glassBox(5.4, 0.9, 0.04, 0, 1.65, CLERK_Z + 1.2, 0xbfe4f0, 0.24));
   p.push(vbox(5.5, 0.06, 0.06, 0, 2.12, CLERK_Z + 1.2, steel), vbox(5.5, 0.06, 0.06, 0, 1.2, CLERK_Z + 1.2, steel), vbox(1.0, 0.3, 0.06, 0, 1.3, CLERK_Z + 1.2, 0x6a7078));
   p.push(vbox(0.5, 0.34, 0.04, 1.6, 1.4, CLERK_Z + 0.75, 0x14171c), vbox(0.3, 0.06, 0.24, -1.6, 1.17, CLERK_Z + 1.4, dark), vbox(0.2, 0.16, 0.1, 2.1, 1.2, CLERK_Z + 1.5, 0xd0202a));
   group.add(glowBox(0.44, 0.27, 0.01, 0x5a8aa8, 1.6, 1.4, CLERK_Z + 0.78));
-  // Sockel mit Leiste, Decke mit Leuchtbändern
-  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, 0x6e7378), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, 0x6e7378), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, 0x6e7378));
-  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, 0x6e7378));
-  p.push(vbox(hx * 2 - 0.04, 0.08, 0.08, 0, 1.14, -hz + 0.06, blue), vbox(0.08, 0.08, hz * 2 - 0.04, -hx + 0.06, 1.14, 0, blue), vbox(0.08, 0.08, hz * 2 - 0.04, hx - 0.06, 1.14, 0, blue));
-  for (const z of [-3.4, 0, 3.4]) p.push(vbox(hx * 2 - 0.1, 0.18, 0.3, 0, h - 0.1, z, 0x7a6e5a));
-  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.4], [4.6, 2.4], [0, 3.8], [0, -3.6]] as const) group.add(glowBox(1.8, 0.05, 0.4, 0xfff6e0, x, h - 0.22, z));
   // Blindenleitstreifen vom Eingang zum Schalter
   for (let k = 0; k < 15; k++) p.push(vbox(0.34, 0.012, 0.3, 0, 0.123, 5.0 - k * 0.45, yel));
   // Fahrkartenautomaten an der linken Wand (drei Stück: Gehäuse, Bildschirm, Kartenleser, Ausgabeschacht)
@@ -559,20 +461,10 @@ function addHospitalRoom(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const red = 0xd0202a, white = 0xf4f6f8, steel = 0x9aa0a6, teal = 0x7ab8b0, blue = 0x2f6fd0, green = 0x2e9e5b;
   const p: Geo[] = [];
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#c9d2d8'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#b6c0c7'; g.lineWidth = 2; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
-    for (let k = 0; k < 50; k++) { g.fillStyle = k % 2 ? '#d3dbe0' : '#bfc9d0'; g.fillRect((k * 47) % 250, (k * 83) % 250, 4, 2); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [4, 3] }));
   // Anmeldung: weißer Tresen mit rotem Band, Glasscheibe, Bildschirm, Klingel, Formulare
   const f = furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, white), R = Math.PI / 2;
   group.add(glassBox(5.4, 0.8, 0.04, 0, 1.6, CLERK_Z + 1.2, 0xbfe4f0, 0.24));
   p.push(vbox(5.5, 0.06, 0.06, 0, 2.0, CLERK_Z + 1.2, steel), vbox(5.5, 0.06, 0.06, 0, 1.2, CLERK_Z + 1.2, steel));
-  // Wandsockel weiß mit roter Leiste, Decke mit Leuchtbändern
-  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, teal), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, teal), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, teal));
-  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, teal));
-  p.push(vbox(hx * 2 - 0.04, 0.1, 0.08, 0, 1.12, -hz + 0.06, white), vbox(0.08, 0.1, hz * 2 - 0.04, -hx + 0.06, 1.12, 0, white), vbox(0.08, 0.1, hz * 2 - 0.04, hx - 0.06, 1.12, 0, white));
-  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.4], [4.6, 2.4], [0, 3.8], [0, -3.6]] as const) group.add(glowBox(1.8, 0.05, 0.4, 0xf2f8ff, x, h - 0.1, z));
   // Leitlinien am Boden: rot zur Notaufnahme, blau zum Röntgen, grün zur Station (vom Eingang nach hinten rechts und links)
   for (let k = 0; k < 12; k++) p.push(vbox(0.14, 0.012, 0.4, 0.55, 0.123, 5.1 - k * 0.5, red), vbox(0.14, 0.012, 0.4, 0.85, 0.123, 5.1 - k * 0.5, blue));
   for (let k = 0; k < 6; k++) p.push(vbox(0.4, 0.012, 0.14, 1.2 + k * 0.5, 0.123, 0.0, green));
@@ -636,17 +528,15 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   if (kind === 'kiosk') {
     board(1.0, 1.0, -4.4, 2.1, 'LOTTO · RUBBELLOSE', ['Heute: 12 Mio. Jackpot', 'Rubbellose ab 2 $', 'Spielen ab 18 Jahren', 'Spielsucht kann süchtig machen'], '#c8281c');
     board(1.0, 0.8, 4.6, 2.1, 'PREPAID · TICKETS', ['Handy-Guthaben 10/20/50', 'Busfahrkarten', 'Briefmarken'], '#2f6fd0');
-    group.add(canvasPlane(1.4, 0.4, 140, 40, (g) => { g.fillStyle = '#e07b1a'; g.fillRect(0, 0, 140, 40); g.fillStyle = '#fff'; g.font = '700 22px sans-serif'; g.textAlign = 'center'; g.fillText('KASSE', 70, 29); }, 0, 3.2, CLERK_Z + 1.0, { rotY: 0 }));
-    p.push(vbox(0.03, 0.5, 0.03, -0.55, 3.45, CLERK_Z + 1.0, steel), vbox(0.03, 0.5, 0.03, 0.55, 3.45, CLERK_Z + 1.0, steel));
   } else if (kind === 'food') {
     board(1.0, 1.0, -4.4, 2.1, 'FRÜHSTÜCK', ['Kaffee + Croissant $4', 'Rührei-Brötchen $5', 'Saft frisch $3', 'bis 11 Uhr'], '#c8321f');
     group.add(canvasPlane(1.1, 0.5, 110, 50, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 110, 50); g.strokeStyle = '#ff3a6a'; g.lineWidth = 4; g.strokeRect(6, 6, 98, 38); g.fillStyle = '#ff5a8a'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('OPEN', 55, 36); }, 4.6, 2.3, fz, { rotY: Math.PI }));
     group.add(glowBox(1.0, 0.03, 0.03, 0xff3a6a, 4.6, 2.03, fz - 0.03));
     for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) f.put('Pendelleuchte', sx * 5.8, z, 0, red, 1, h - 0.1);
     for (const x of [-1.8, 1.8]) f.put('Pendelleuchte', x, 3.2, 0, red, 1, h - 0.1);
-    group.add(canvasPlane(1.8, 0.5, 180, 50, (g) => { g.fillStyle = '#c8321f'; g.fillRect(0, 0, 180, 50); g.fillStyle = '#ffe9b8'; g.font = '700 26px sans-serif'; g.textAlign = 'center'; g.fillText('HIER BESTELLEN', 90, 34); }, 0, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
     // Burger-Bude vertieft: Bestellnummern-Anzeige, zwei Bestellterminals, Tablett- und Mülltrennstation, Jukebox, Burger-Poster, Spender auf dem Tresen
-    group.add(canvasPlane(1.5, 0.5, 150, 50, (g) => { g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 150, 50); g.fillStyle = '#ff4a2a'; g.font = '700 30px monospace'; g.textAlign = 'center'; g.fillText('NR. 47', 75, 36); }, -2.6, 3.15, CLERK_Z + 1.0, { rotY: 0 }));
+    group.add(canvasPlane(0.75, 0.25, 150, 50, (g) => { g.fillStyle = '#0a0c10'; g.fillRect(0, 0, 150, 50); g.fillStyle = '#ff4a2a'; g.font = '700 30px monospace'; g.textAlign = 'center'; g.fillText('NR. 47', 75, 36); }, -2.75, 1.5, CLERK_Z + 1.32, { rotY: 0 }));
+    p.push(vbox(0.8, 0.3, 0.08, -2.75, 1.5, CLERK_Z + 1.27, dark), vbox(0.05, 0.32, 0.05, -2.75, 1.22, CLERK_Z + 1.27, steel)); // steht auf dem Tresen, nicht vor dem Ladenschild
     for (const x of [-3.4, 3.4]) f.put('Bestellterminal', x, -0.6, 0, red);
     f.put('Tablettstation', -hx + 0.42, 4.7, Math.PI / 2).put('Musikbox', hx - 0.36, 4.95, -Math.PI / 2);
     for (const [z, k] of [[0.4, 0], [3.0, 1]] as const) for (const sx of [-1, 1]) group.add(canvasPlane(1.0, 0.8, 100, 80, (g) => { g.fillStyle = '#2a1a10'; g.fillRect(0, 0, 100, 80); for (const [y, c, hh] of [[14, '#e8b068', 12], [28, '#4fa03a', 7], [37, '#5a2e1a', 10], [49, '#f2c200', 5], [56, '#e8b068', 14]] as const) { g.fillStyle = c; g.fillRect(14 + k * 4, y + 4, 72 - k * 8, hh); } g.fillStyle = '#fff'; g.font = '700 11px sans-serif'; g.textAlign = 'center'; g.fillText(k ? 'DOPPELT GUT' : 'SAFTIG', 50, 76); }, sx * (hx - 0.07), 2.4, z, { rotY: -sx * Math.PI / 2 }));
@@ -655,7 +545,6 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   } else if (kind === 'gun') {
     board(1.0, 1.0, -4.4, 2.1, 'ALTERSNACHWEIS', ['Waffenschein vorlegen', 'Verkauf ab 21 Jahren', 'Keine Rückgabe', 'Munition nur gegen Ausweis'], '#7a1f1a');
     board(1.0, 0.8, 4.6, 2.1, 'VIDEOÜBERWACHUNG', ['Dieser Laden wird', 'rund um die Uhr', 'überwacht'], '#2a2c30');
-    for (const x of [-6.5, -2.2, 2.2, 6.5]) p.push(vbox(0.3, 0.26, hz * 2 - 1.0, x, h - 0.18, 0, 0x4a4f55)); // Stahlträger längs
     group.add(glowBox(0.2, 0.14, 0.2, 0xff2a1a, -hx + 0.6, h - 0.3, -hz + 0.6)); group.add(glowBox(0.2, 0.14, 0.2, 0xff2a1a, hx - 0.6, h - 0.3, -hz + 0.6));
     group.add(canvasPlane(0.9, 1.1, 90, 110, (g) => { g.fillStyle = '#f2ecd8'; g.fillRect(0, 0, 90, 110); g.strokeStyle = '#2a2c30'; g.lineWidth = 3; for (const r of [14, 26, 38]) { g.beginPath(); g.arc(45, 55, r, 0, 7); g.stroke(); } g.fillStyle = '#c8281c'; g.beginPath(); g.arc(45, 55, 6, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.arc(58, 44, 3, 0, 7); g.fill(); }, -hx + 0.07, 2.0, 3.8, { rotY: Math.PI / 2 }));
     // Waffenladen vertieft: Panzerglas-Schaukasten, zwei Schutzwesten-Büsten, Messervitrine, Fingerabdruckleser, Sicherheitshinweis
@@ -673,7 +562,6 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   } else if (kind === 'garage') {
     board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Ölwechsel ab $49', 'Reifenwechsel $39', 'Bremsen prüfen $29', 'Inspektion $149'], '#1f5fbf');
     board(1.0, 0.8, 4.6, 2.1, 'SICHERHEIT', ['Schutzbrille tragen', 'Kein Zutritt im', 'Arbeitsbereich'], '#e0a21f', '#f4f1e6', '#2a2c30');
-    for (const x of [-5.0, -1.7, 1.7, 5.0]) { p.push(vbox(0.1, 0.06, 1.6, x, h - 0.1, 2.0, dark)); group.add(glowBox(0.06, 0.04, 1.5, 0xf2f8ff, x, h - 0.16, 2.0)); } // Neonröhren
     p.push(vcyl(0.3, 0.3, 0.14, hx - 1.6, h - 0.34, -1.0, 0x2f6fd0, 14), vcyl(0.12, 0.12, 0.04, hx - 1.6, h - 0.38, -1.0, dark, 10), vbox(0.02, 0.6, 0.02, hx - 1.6, h - 0.95, -1.0, 0x1a1a1a)); // Schlauchaufroller
     for (const [x, z] of [[-4.0, -4.6], [2.6, -4.7], [-1.0, 2.4]] as const) group.add(canvasPlane(1.1, 0.7, 64, 40, (g) => { g.fillStyle = '#1a1c1f'; g.beginPath(); g.ellipse(32, 20, 28, 14, 0.3, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.ellipse(24, 16, 12, 6, 0.2, 0, 7); g.fill(); }, x, 0.125, z, { rotX: -Math.PI / 2 })); // Ölflecken
     // Werkstatt vertieft: Reifenmontier- und Wuchtmaschine, Kompressor, Diagnosewagen, Ersatzteilregal, Wartebereich, Abgasschlauch
@@ -684,7 +572,6 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   } else if (kind === 'dealer') {
     board(1.0, 1.0, -4.4, 2.1, 'FINANZIERUNG', ['ab 0,9 % effektiv', 'Inzahlungnahme', 'Probefahrt sofort', '5 Jahre Garantie'], '#20b2aa');
     board(1.0, 0.8, 4.6, 2.1, 'NEU · GEBRAUCHT', ['Sportwagen · Limousinen', 'Lieferwagen · Taxis', 'Wir kaufen Ihr Auto!'], '#c9302c');
-    for (const x of [-5.6, -2.8, 2.8, 5.6]) { p.push(vcyl(0.07, 0.07, 0.06, x, h - 0.08, 1.2, dark, 8), vbox(0.05, 0.3, 0.05, x, h - 0.4, 1.2, steel)); group.add(glowBox(0.22, 0.05, 0.22, 0xfff6e0, x, h - 0.58, 1.2)); }
     group.add(canvasPlane(5.0, 0.6, 20, 20, (g) => { g.fillStyle = '#3a3f47'; g.fillRect(0, 0, 20, 20); }, 0, 0.125, 1.9, { rotX: -Math.PI / 2 })); // Läufer zum Ausstellungsbereich
     // Autohaus vertieft: Preisständer an jedem Fahrzeug, Konfigurator-Säule, Prospektständer, Schlüsselkasten, Felgenwand
     const show = furnish();
@@ -693,8 +580,6 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   } else if (kind === 'bank') {
     board(1.0, 1.0, -4.4, 2.1, 'ZINSEN & KONDITIONEN', ['Tagesgeld 2,1 %', 'Sparbuch 0,8 %', 'Kredit ab 4,9 %', 'Konto kostenlos'], '#2e9e5b');
     board(1.0, 0.8, 4.6, 2.1, 'KONTO ERÖFFNEN', ['Ausweis mitbringen', 'Beratung am Tisch', 'Fragen? Fragen Sie uns'], '#1f4e8c');
-    group.add(canvasPlane(hx * 2 - 0.4, hz * 2 - 0.4, 256, 256, (g) => { for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { g.fillStyle = (a + b) % 2 ? '#a8b5a4' : '#8fa08c'; g.fillRect(a * 32, b * 32, 32, 32); } }, 0, 0.116, 0, { rotX: -Math.PI / 2 })); // Marmorboden
-    for (const x of [-3.2, 3.2]) { p.push(vcyl(0.03, 0.03, 0.5, x, h - 0.5, -1.0, dark, 6), vcyl(0.3, 0.3, 0.05, x, h - 0.55, -1.0, 0xc9a227, 16)); group.add(glowBox(0.4, 0.04, 0.4, 0xfff6e0, x, h - 0.6, -1.0)); }
     group.add(canvasPlane(1.2, 0.7, 60, 36, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 60, 36); g.fillStyle = '#3aff7a'; g.font = '700 22px monospace'; g.textAlign = 'center'; g.fillText('24 h', 30, 26); }, 7.9, 2.4, -3.9, { rotY: -Math.PI / 2 }));
   } else if (kind === 'jewelry') {
     board(1.0, 1.0, -4.4, 2.1, 'ZERTIFIKATE', ['Alle Steine geprüft', 'Gold 585 / 750', 'Gravur kostenlos', 'Trauringe auf Wunsch'], '#8a6a1a');
@@ -715,19 +600,9 @@ function addTerminalHall(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const blue = 0x1f5fbf, dark = 0x2a2c30, steel = 0x9aa0a6, white = 0xf4f6f8;
   const p: Geo[] = [], R = Math.PI / 2;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#c9c6bd'; g.fillRect(0, 0, 256, 256);
-    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { g.fillStyle = (a + b) % 2 ? '#d6d3ca' : '#bdbab0'; g.fillRect(a * 64, b * 64, 64, 64); }
-    g.strokeStyle = '#a7a499'; g.lineWidth = 2; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, 256); g.moveTo(0, k * 64); g.lineTo(256, k * 64); g.stroke(); }
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [3, 2] }));
   // Hauptschalter: blau mit weißer Platte, Waage, Bildschirm, Boardingkarten-Drucker
   const f = furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, blue);
   p.push(vbox(0.6, 0.05, 0.5, -0.4, 1.18, CLERK_Z + 1.5, steel)); // Gepäckwaage
-  // Wandsockel, Decke, Leuchten
-  p.push(vbox(hx * 2 - 0.04, 1.0, 0.06, 0, 0.6, -hz + 0.05, 0x7a8088), vbox(0.06, 1.0, hz * 2 - 0.04, -hx + 0.05, 0.6, 0, 0x7a8088), vbox(0.06, 1.0, hz * 2 - 0.04, hx - 0.05, 0.6, 0, 0x7a8088));
-  for (const s of [-1, 1]) p.push(vbox(hx - 1.2, 1.0, 0.06, s * (hx / 2 + 0.6), 0.6, hz - 0.05, 0x7a8088));
-  for (const z of [-3.4, 0.4, 3.8]) p.push(vbox(hx * 2 - 0.1, 0.2, 0.3, 0, h - 0.12, z, 0x8a9096));
-  for (const [x, z] of [[-4.6, -1.6], [4.6, -1.6], [-4.6, 2.2], [4.6, 2.2], [0, 3.8], [0, -3.6]] as const) group.add(glowBox(1.8, 0.05, 0.4, 0xf2f8ff, x, h - 0.26, z));
   // Zwei Check-in-Tresen mit Gepäckband, Bildschirmen und Hängeschild (A links, B rechts)
   for (const [sx, name] of [[-1, 'A'], [1, 'B']] as const) {
     const x = sx * 5.8, z = -4.3;
@@ -775,7 +650,6 @@ function addTowerRoom(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
   const dark = 0x2a2c30, steel = 0x9aa0a6, blue = 0x2f80e0, white = 0xf4f6f8;
   const p: Geo[] = [], f = furnish(), R = Math.PI / 2;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, (g) => { g.fillStyle = '#4a525c'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#434a54'; for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ((a + b) % 2) g.fillRect(a * 32, b * 32, 32, 32); }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [3, 2] }));
   // Lotsentresen mit Mikrofon, Tasten, Bildschirmen
   f.put('Tresen', 0, CLERK_Z + 1.5, 0, blue);
   p.push(vbox(0.03, 0.5, 0.03, -1.2, 1.4, CLERK_Z + 1.4, steel), vbox(0.12, 0.08, 0.12, -1.2, 1.67, CLERK_Z + 1.4, dark), vbox(0.5, 0.34, 0.04, 1.4, 1.4, CLERK_Z + 0.75, 0x14171c), vbox(0.4, 0.04, 0.3, 0.2, 1.16, CLERK_Z + 1.5, dark));
@@ -806,7 +680,7 @@ function addTowerRoom(group: THREE.Group) {
 /** Einrichtungen: Tresen mit Schalterkraft und Ausstattung je Art (Krankenbetten, Zellen, Kartentisch, Abflugtafel). */
 function addServiceRoom(group: THREE.Group, kind: 'bank' | 'police' | 'military' | 'realtor' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'hotel' | 'bounty') {
   const { hx, hz } = ROOM;
-  const acc = THEME[kind].accent;
+  const acc = ACCENT[kind];
   const f = furnish(), R = Math.PI / 2;
   f.put('Tresen', 0, CLERK_Z + 1.5, 0, acc);
   if (kind === 'hotel') {
@@ -883,7 +757,7 @@ function addServiceRoom(group: THREE.Group, kind: 'bank' | 'police' | 'military'
     group.add(glassBox(5.6, 0.9, 0.04, 0, 1.7, CLERK_Z + 1.9, 0xbfe4f0, 0.22), box(5.7, 0.06, 0.08, 0x8a9096, 0, 2.18, CLERK_Z + 1.9), ...[-2.8, -0.9, 0.9, 2.8].map((x) => box(0.05, 1.0, 0.07, 0x8a9096, x, 1.68, CLERK_Z + 1.9)));
     f.put('Geldautomat', -6.4, -hz + 0.45, 0, 0x2e9e5b);
     for (const sx of [-1, 1]) f.put('Wartebank', sx * 5.8, 3.9, Math.PI, 0x3a4a5a);
-    group.add(box(2.6, 0.04, 1.6, 0x2e9e5b, 4.8, 0.02, 0.6)); // Teppich im Wartebereich
+    group.add(rug(3.2, 3.2, 4.8, 0.7, 0x24553c, 0xd2c08a)); // Teppich im Wartebereich
     for (const z of [-0.2, 1.4]) f.put('Wartebank', 4.8, z, Math.PI, 0x2f6a4a);
     // Beratungstisch mit Stuhl und Bildschirm, Absperrpfosten vor dem Schalter, Pflanzen und Bilder
     f.put('Schreibtisch', -5.0, 1.0, Math.PI, 0x2e9e5b).put('Buerostuhl', -5.0, 0.15, 0, 0x2a2f36);
@@ -933,40 +807,45 @@ function addShowroom(group: THREE.Group) {
 /** Wohnraum: Bett links hinten, Kleiderschrank rechts, Tresor und Waffenschrank an der Rückwand, Sofa, Teppich. */
 function addHomeRoom(group: THREE.Group) {
   const { hx, hz } = ROOM;
-  group.add(box(7, 0.04, 4, 0x6b3a3a, 0, 0.12, 0.6)); // Teppich
+  group.add(rug(4.4, 3.2, -1.5, 1.6, 0x5c2f33, 0xcdb27c)); // Teppich vor dem Sofa
+  const R = Math.PI / 2;
   furnish().put('Bett', -hx + 1.8, -hz + 1.35, 0, 0xa8382c).put('Nachttisch', -hx + 0.42, -hz + 0.4).put('Nachttisch', -hx + 3.15, -hz + 0.4)
-    .put('Kleiderschrank', hx - 0.42, -hz + 2.0, -Math.PI / 2).put('Tresor', 0.4, -hz + 0.75).put('Waffenschrank', 3.0, -hz + 0.5)
-    .put('Sofa', -1.5, 2.75, Math.PI, 0x3a5a7a).put('Couchtisch', -1.5, 1.4).into(group);
+    .put('Kleiderschrank', hx - 0.42, -hz + 2.0, -R).put('Tresor', 0.4, -hz + 0.75).put('Waffenschrank', 3.0, -hz + 0.5)
+    .put('Sofa', -1.5, 2.75, Math.PI, 0x3a5a7a).put('Couchtisch', -1.5, 1.4)
+    // Kochecke mit Frühstückstisch an der linken Wand, Bücherregal und Pflanze neben der Tür
+    .put('Kueche', -hx + 0.55, 3.35, R, 0x8a9a92, [0.78, 1, 1]).put('Cafetisch', -5.1, 3.4)
+    .put('Stuhl', -5.1, 2.6, 0, 0xc8a878).put('Stuhl', -5.1, 4.2, Math.PI, 0xc8a878)
+    .put('Buecherregal', 2.7, hz - 0.2, Math.PI).put('Pflanze', -1.9, hz - 0.85, 0.7, 0xb8a88c).into(group);
+  group.add(rug(1.5, 0.9, 0, 4.7, 0x5a5348, 0xb8a988, true), rug(1.4, 2.4, -hx + 3.4, -hz + 2.6, 0x3f4a5c, 0xcdb27c)); // Fußmatte, Läufer am Bett
   // Garagenplatz: ein Bodenfeld mit Schild an der linken Wand
   group.add(box(2.6, 0.03, 4.6, 0x3a3d42, hx - 2.2, 0.12, 2.6)); group.add(box(0.12, 0.04, 4.4, 0xe0d8a0, hx - 3.4, 0.14, 2.6));
-  // Grundausstattung: Parkett und je ein Fenster an den Seitenwänden (Bilder, Lampen usw. kommen mit den Einrichtungsstufen)
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, parquet, 0, 0.105, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.5, hz * 0.6] }));
-  addSideWindows(group, [-1.2], 0xf2f2f2);
 }
 
 
 /**
- * Wohnlicher Schmuck je Einrichtungsstufe (Aufwertung „Einrichtung“ in home.ts): Stufe 1 Bild und Stehlampe, 2 dazu Fernseher und Pflanze,
- * 3 dazu Kronleuchter, Bar und goldene Leiste. Liefert eine eigene Gruppe, die beim Betreten an den Wohnraum gehängt wird.
+ * Wohnlicher Schmuck je Einrichtungsstufe (Aufwertung „Einrichtung“ in home.ts): Stufe 1 Bild, Stehlampe und Lesesessel, 2 dazu Fernseher,
+ * Bilder und Pflanzen, 3 dazu Kronleuchter, Bar und goldene Leiste. Liefert eine eigene Gruppe, die beim Betreten an den Wohnraum gehängt wird.
  */
 export function homeDecor(level: number): THREE.Group {
-  const g = new THREE.Group();
-  const { hx, hz, h } = ROOM;
+  const g = new THREE.Group(), { hx, hz, h } = ROOM, f = furnish();
+  /** Gerahmtes Landschaftsbild an der Rückwand. */
+  const picture = (x: number, y: number, w: number, sky: number, land: number) => g.add(box(w + 0.16, w * 0.62 + 0.16, 0.05, 0x5a3a22, x, y, -hz + 0.08), box(w, w * 0.62, 0.02, 0xf2eee2, x, y, -hz + 0.11),
+    box(w - 0.16, w * 0.3, 0.02, sky, x, y + w * 0.11, -hz + 0.125), box(w - 0.16, w * 0.17, 0.02, land, x, y - w * 0.13, -hz + 0.125));
   if (level >= 1) {
-    g.add(box(1.8, 1.1, 0.05, 0x2a2d31, -1.6, 2.2, -hz + 0.1)); g.add(box(1.6, 0.9, 0.06, 0x5a8fb0, -1.6, 2.2, -hz + 0.12)); // Bild
-    furnish().put('Stehlampe', -hx + 0.7, 3.4).into(g);
+    picture(-1.75, 2.45, 1.6, 0x7fb4d4, 0x4a7a4a);
+    f.put('Stehlampe', 0.35, 2.9).put('Sessel', 0.7, 1.35, -Math.PI / 2 - 0.35, 0x8a6a4a);
   }
   if (level >= 2) {
-    g.add(box(0.12, 0.95, 1.7, 0x16181b, -hx + 0.12, 1.5, 0.6)); g.add(glowBox(0.04, 0.8, 1.55, 0x4a7ac0, -hx + 0.2, 1.5, 0.6)); // Fernseher
-    furnish().put('Pflanze', hx - 0.95, hz - 1.4, 0, 0x8a4a2a, 1.1).into(g);
+    f.put('Fernseher', -1.75, -hz + 0.36).put('Pflanze', hx - 0.95, 0.3, 0, 0x8a4a2a, 1.1).put('Pflanze', -hx + 0.75, 0.6, 1.2, 0x8a4a2a, 0.9);
+    picture(5.0, 2.4, 1.0, 0xe8a868, 0x3a5a7a); picture(6.3, 2.4, 1.0, 0x9a8ac8, 0x5a4a3a);
   }
   if (level >= 3) {
-    g.add(glowBox(1.4, 0.12, 1.4, 0xf0c860, 0, h - 0.35, 0.6)); g.add(box(0.06, 0.4, 0.06, 0xc9a24a, 0, h - 0.15, 0.6)); // Kronleuchter
-    g.add(box(0.9, 1.05, 2.4, 0x3a2418, hx - 0.6, 0.55, -0.6)); g.add(box(1.0, 0.08, 2.5, 0xc9a24a, hx - 0.6, 1.1, -0.6)); // Bar
-    for (let k = 0; k < 3; k++) g.add(cyl(0.07, 0.3, 0x6fd0a0, hx - 0.6, 1.3, -1.4 + k * 0.8)); // Flaschen
-    g.add(box(hx * 2 - 0.1, 0.12, 0.06, 0xc9a24a, 0, 2.6, -hz + 0.08)); // goldene Leiste
+    f.put('Kronleuchter', 0, 0.6, 0, undefined, 1.1, h - 0.1).put('Tresenkurz', 5.4, -hz + 1.35, 0, 0x4a2c1c).put('Wandbord', 5.25, -hz + 0.02, 0, 0x4a2c1c, 1, 1.55);
+    for (const x of [4.6, 5.4, 6.2]) f.put('Barhocker', x, -hz + 2.25, 0, 0x8a2a24); // Hausbar
+    [0x6fd0a0, 0xc88a3a, 0x8a2a2a, 0xd8d2b0, 0x4a7ac0].forEach((c, k) => g.add(cyl(0.045, 0.28, c, 4.75 + k * 0.26, 1.78, -hz + 0.16)));
+    g.add(box(hx * 2 - 0.1, 0.12, 0.06, 0xc9a24a, 0, 3.05, -hz + 0.08)); // goldene Leiste
   }
-  return g;
+  return f.into(g), g;
 }
 
 function cyl(r: number, h: number, color: number, x: number, y: number, z: number) {
@@ -975,13 +854,9 @@ function cyl(r: number, h: number, color: number, x: number, y: number, z: numbe
   return m;
 }
 
-/** Leuchtender Quader (Neon, Lampen): sichtbar auch im dunklen Raum. */
-const checker = (a: string, b: string) => (g: CanvasRenderingContext2D) => { g.fillStyle = a; g.fillRect(0, 0, 128, 128); g.fillStyle = b; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); };
-
 /** Burger-Bude: Karo-Boden, rote Theke mit Glasschutz, Küche mit Grill und Fritteuse, Menütafeln, Sitzecken, Hocker, Neon. */
 function addFoodRoom(group: THREE.Group) {
-  const { hx, hz } = ROOM;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#f4f0e4', '#c8321f'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 1.6, hz * 1.1] }));
+  const { hz } = ROOM;
   const f = furnish();
   f.put('Tresen', 0, CLERK_Z + 1.5, 0, 0xc8321f);
   group.add(glassBox(5.0, 0.45, 0.04, 0, 1.4, CLERK_Z + 1.9));
@@ -1008,15 +883,13 @@ function addFoodRoom(group: THREE.Group) {
 /** Waffenladen: dunkle Täfelung, Waffenwand mit Pistolen und Gewehren, Glastheke, Munitionskisten, Zielscheiben, rotes Neon. */
 function addGunRoom(group: THREE.Group) {
   const { hx, hz } = ROOM;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, (g) => { g.fillStyle = '#4a4d54'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#3e4148'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.6, hz * 0.4] }));
-  group.add(box(1.0, 0.02, 7.4, 0xc8483a, 0, 0.12, 1.4)); // roter Laufstreifen zur Theke
+  group.add(rug(1.5, 5.6, 0, 1.9, 0x3a3d40, 0x9a2a20, true)); // Läufer zur Theke
   // Theke mit Glasvitrine
   furnish().put('Waffentheke', 0, CLERK_Z + 1.5).into(group);
   group.add(glassBox(5.3, 0.3, 0.86, 0, 1.04, CLERK_Z + 1.5, 0x9fd0e0, 0.18));
   const arms = armsRack(), right = [1, 0, 0] as const, up = [0, 1, 0] as const;
   for (let k = 0; k < 8; k++) arms.hang((['pistol', 'revolver', 'pistol', 'smg'] as const)[k % 4], -2.35 + k * 0.62, 1.03, CLERK_Z + 1.72, right, up);
   // Waffenwand an der Rückwand: je Seite zwei Spalten Langwaffen, dazwischen Kurzwaffen
-  group.add(box(hx * 2 - 0.3, 2.0, 0.08, 0x59606a, 0, 1.5, -hz + 0.08));
   const LONG = [['rifle', 'shotgun', 'sniper'], ['dmr', 'autoshot', 'rifle'], ['lmg', 'rifle', 'shotgun'], ['sniper', 'dmr', 'rpg']] as const;
   [-6.5, -4.3, 3.9, 6.1].forEach((x, c) => LONG[c].forEach((id, r) => {
     const y = 2.12 - r * 0.46;
@@ -1039,10 +912,6 @@ function addGunRoom(group: THREE.Group) {
 /** Werkstatt: Hebebühne mit Wagen, Werkzeugwand und Werkzeugwagen, Reifenregal, Ölfässer, Rolltor, Warnstreifen am Boden. */
 function addGarageRoom(group: THREE.Group) {
   const { hx, hz } = ROOM;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 256, 256, (g) => {
-    g.fillStyle = '#585d63'; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = '#f2c200'; g.lineWidth = 8; g.setLineDash([22, 16]); g.strokeRect(10, 10, 236, 236);
-  }, 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [1, 1] }));
   const f = furnish();
   f.put('Tresen', 0, CLERK_Z + 1.5, 0, 0x1f5fbf);
   // Hebebühne rechts mit Limousine
@@ -1068,7 +937,6 @@ const vcMesh = (parts: THREE.BufferGeometry[]) => new THREE.Mesh(merge(parts), v
 /** Tankstellen-Kiosk: Regale mit Waren, Kühlschränke mit Leuchttüren, Kaffeeautomat, Zeitungsständer, Zigaretten hinter der Kasse. */
 function addKioskRoom(group: THREE.Group) {
   const { hx, hz } = ROOM;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#d9dcdf', '#b8bcc0'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.8, hz * 0.8] }));
   // Theke mit Kasse, Lottoständer
   const f = furnish(), R = Math.PI / 2;
   f.put('Tresen', 0, CLERK_Z + 1.5, 0, 0xe07b1a).put('Tabakregal', 0, -hz + 0.02, 0, undefined, 1, 1.12);
@@ -1079,7 +947,6 @@ function addKioskRoom(group: THREE.Group) {
   group.add(box(0.7, 0.5, 0.3, 0xd8342a, -1.6, 1.4, CLERK_Z + 1.6));
   group.add(glowBox(0.04, 1.85, 5.6, 0xd8f4ff, -hx + 0.12, 1.2, 1.75)); // beleuchtete Rückwand
   group.add(glassBox(0.04, 1.95, 5.7, -hx + 0.88, 1.2, 1.75, 0xcfe8f0, 0.25)); // Glastüren
-  for (const x of [-4.2, 0, 4.2]) group.add(glowBox(2.4, 0.06, 0.5, 0xf4f8ff, x, 3.9, 1.5));
 }
 
 /** Schaufenster des Juweliers: Sockel, Glashaube und leuchtender Boden; Schmuck kommt in `items`. */
@@ -1088,7 +955,7 @@ const VITRINES: [number, number][] = [[-5.2, -0.4], [-5.2, 1.7], [-5.2, 3.8], [5
 /** Juwelier: Vitrinen mit Ringen, Ketten und Steinen, Glastheke, Tresortür, Spiegel, Teppich und Kronleuchter. */
 function addJewelryRoom(group: THREE.Group) {
   const { hx, hz, h } = ROOM;
-  group.add(box(5.0, 0.02, hz * 2 - 2.0, 0x5a1e2a, 0, 0.11, 0.6)); // Läufer zur Theke
+  group.add(rug(4.4, hz * 2 - 2.6, 0, 0.9, 0x571b28, 0xcfa95a, true)); // Läufer zur Theke
   const f = furnish(), GOLD = 0xd4af37;
   f.put('Schmucktheke', 0, CLERK_Z + 1.5);
   group.add(glassBox(5.3, 0.4, 0.85, 0, 1.23, CLERK_Z + 1.5, 0xcfe8f0, 0.2));
@@ -1105,29 +972,18 @@ function addJewelryRoom(group: THREE.Group) {
 
 function addDealerExtras(group: THREE.Group) {
   const { hx, hz } = ROOM;
-  group.add(canvasPlane(hx * 2 - 0.1, hz * 2 - 0.1, 128, 128, checker('#3a3f47', '#6b727c'), 0, 0.115, 0, { rotX: -Math.PI / 2, repeat: [hx * 0.5, hz * 0.4] }));
   const f = furnish();
   for (const [x, z] of [[-hx + 0.9, hz - 1.2], [hx - 0.9, hz - 1.2], [-hx + 0.9, -hz + 1.0], [hx - 0.9, -hz + 1.0]]) f.put('Pflanze', x, z, x + z, 0xd8d4c8);
   f.into(group);
-  for (const z of [-3.9, -1.3, 1.3, 3.9]) for (const x of [-4.6, 4.6]) group.add(glowBox(1.6, 0.06, 0.4, 0xfff4d0, x, 3.85, z));
 }
 
 const cupGeo = new THREE.CylinderGeometry(0.04, 0.032, 0.11, 8), cupMat = new THREE.MeshLambertMaterial({ color: 0xf4f0e6 });
 
 export function buildInterior(kind: ShopKind): Interior {
-  const { hx, hz, h } = ROOM;
-  const t = THEME[kind];
+  const accent = ACCENT[kind];
   const group = new THREE.Group();
-
-  // Raumhülle: Innenseiten sichtbar
-  const hull = new THREE.BoxGeometry(hx * 2, h, hz * 2);
-  if (kind === 'prison') { const i = [...hull.index!.array]; i.splice(6, 6); hull.setIndex(i); } // Westwand offen: dort liegt die Schleuse zum Zellentrakt
-  const shell = new THREE.Mesh(hull, new THREE.MeshLambertMaterial({ color: t.wall, side: THREE.BackSide }));
-  shell.position.y = h / 2;
-  group.add(shell);
-  group.add(box(hx * 2 - 0.02, 0.1, hz * 2 - 0.02, t.floor, 0, 0.05, 0));
-  const deep = kind === 'cafe' ? 0.35 : 0.1; // Zierleiste hinten; im Café tief genug als Ablage, sonst flach, damit sie nicht durch Schränke stößt
-  group.add(box(hx * 2, 0.35, deep, t.accent, 0, 0.9, -hz + deep / 2));
+  const shell = buildShell(group, kind, SHOPS[kind].name);
+  const hull = new Set<THREE.Object3D>(group.children); // wirft keinen Schatten auf den Boden
 
   let prison: PrisonRig | undefined;
   // Einrichtung je Geschäftsart (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
@@ -1148,7 +1004,7 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'kiosk') addKioskRoom(group);
   else if (kind === 'jewelry') addJewelryRoom(group);
   else { // Autohaus (und Ersatz für Arten ohne eigene Einrichtung)
-    furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, t.accent).into(group);
+    furnish().put('Tresen', 0, CLERK_Z + 1.5, 0, accent).into(group);
     addShowroom(group);
     addDealerExtras(group);
   }
@@ -1157,28 +1013,24 @@ export function buildInterior(kind: ShopKind): Interior {
   const details = detailGeometry(kind);
   if (details) group.add(new THREE.Mesh(details, vcMat));
 
-  // Schild an der Rückwand und Tür
-  const plate = nameplate(SHOPS[kind].name, t.accent);
-  plate.position.set(0, 3.0, -hz + 0.06);
-  group.add(plate);
-  group.add(box(2.2, 2.6, 0.12, 0x2a1f16, 0, 1.3, hz - 0.06));
-  const exit = box(2.2, 0.3, 0.14, 0x28e060, 0, 2.85, hz - 0.08);
-  (exit.material as THREE.MeshLambertMaterial).emissive.setHex(0x28e060);
-  group.add(exit);
+  group.add(floorShadow(group, roomOf(kind), hull)); // vor den Figuren: sie bewegen sich
 
   // Verkäufer
-  const clerk = createHuman(kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : t.accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi', extras: kind === 'bank' || kind === 'jewelry' ? { neck: 1, color: 0x1f3358, watch: true } : { neck: 3, color: kind === 'fbi' ? 0x1f3358 : 0x2a2e36 } }); // Krawatte oder Ausweis am Band
+  const clerk = createHuman(kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi', extras: kind === 'bank' || kind === 'jewelry' ? { neck: 1, color: 0x1f3358, watch: true } : { neck: 3, color: kind === 'fbi' ? 0x1f3358 : 0x2a2e36 } }); // Krawatte oder Ausweis am Band
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';
   group.add(clerk.group);
 
-  // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird
-  // tiefer und schwächer als zuvor: die Decke überstrahlte direkt über den Lampen
-  const l1 = new THREE.PointLight(0xfff0d8, 14, 16, 1.2);
-  l1.position.set(0, h - 1.1, -1.5);
-  const l2 = new THREE.PointLight(0xfff0d8, 11, 16, 1.2);
-  l2.position.set(0, h - 1.1, 2.5);
+  // Licht nur mit begrenzter Reichweite, damit die Stadt darüber nicht beeinflusst wird. Knapp über der Decke: So brennt es
+  // keinen hellen Fleck hinein (ihr Restlicht hat die Decke selbst, siehe roomShell.ts)
+  const l1 = new THREE.PointLight(lightOf(kind), 14.5, 18, 1.1);
+  l1.position.set(0, ROOM.h + 0.05, -1.6);
+  const l2 = new THREE.PointLight(lightOf(kind), 12, 18, 1.1), full = l1.intensity;
+  l2.position.set(0, ROOM.h + 0.05, 2.6);
+  // Nur Vorgabe, nie selbst gezeichnet: Mehr Lichter in der Szene hieße, dass Three.js beim Betreten jeden Shader neu übersetzt
+  // (mehrere Sekunden Standbild). Drinnen leuchten stattdessen die beiden Scheinwerferlichter (`aimHeadlight` in sceneSetup.ts).
+  l1.visible = l2.visible = false;
   group.add(l1, l2);
   prison?.light(l1, l2);
   let guard: Human | undefined;
@@ -1206,6 +1058,7 @@ export function buildInterior(kind: ShopKind): Interior {
   let time = 0;
   const update = (dt: number, scared: boolean, clerkBusy: boolean) => {
     time += dt;
+    shell.update(Math.min(1, l1.intensity / full)); // beim Einbruch ist das Licht aus
     for (const g of guests) { g.handsUp(scared ? 1 : 0); g.animate(0, dt); }
     if (!scared) for (const d of drinkers) { // nach animate: das setzt die Arme jedes Bild neu
       const k = guestSip(d.i, time);
@@ -1214,5 +1067,5 @@ export function buildInterior(kind: ShopKind): Interior {
     }
     if (!scared && !clerkBusy) clerk.animate(0, dt);
   };
-  return { kind, group, clerk, guard, guests, update, prison };
+  return { kind, group, clerk, guard, guests, update, prison, lamps: [l1, l2] };
 }

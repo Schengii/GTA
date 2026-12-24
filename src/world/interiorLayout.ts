@@ -37,6 +37,8 @@ export interface Interior {
   guests: Human[];
   /** Leben im Raum, je Bild: Kundschaft atmet, schaut sich um und trinkt; `scared` = Hände hoch, `clerkBusy` = Verkäufer wird von Überfall oder Haft gesteuert. */
   update(dt: number, scared: boolean, clerkBusy: boolean): void;
+  /** Raumlichter (Decke hinten, vorn). Unsichtbar, also von Three.js nicht mitgezählt: `sceneSetup.ts` überträgt sie je Bild auf die Scheinwerferlichter. */
+  lamps: readonly THREE.PointLight[];
   /** Nur Gefängnis: Zellentür, Schleuse, Insassen (`prisonRoom.ts`). */
   prison?: PrisonRig;
 }
@@ -109,7 +111,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const sx of [-1, 1]) out.push(b(sx * 2.8, 0.4, 0.3, 0.3)); // Säulen
     out.push(b(5.65, 2.6, 0.6, 1.4), b(-3.9, -0.6, 0.6, 0.35)); // Sitzgruppe, Gepäckwagen
   } else if (kind === 'home') {
-    out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35)); // Sofa, Couchtisch
+    out.push(b(-1.5, 2.75, 1.3, 0.6), b(-1.5, 1.4, 0.6, 0.35), b(-ROOM.hx + 0.4, 3.35, 0.4, 1.35), b(-5.1, 3.4, 0.4, 0.4), b(2.7, ROOM.hz - 0.2, 0.5, 0.2)); // Sofa, Couchtisch, Kochecke, Frühstückstisch, Bücherregal
   } else if (kind === 'hospital') {
     out.push(b(-5.2, 1.2, 1.3, 0.35), b(-5.2, 3.4, 1.3, 0.35), b(6.2, 1.1, 1.05, 0.5), b(6.2, 3.7, 1.05, 0.5), b(6.4, 2.4, 1.3, 0.1), b(-5.5, -5.2, 2.1, 0.35), b(4.4, -5.4, 0.6, 0.2), b(5.8, -5.4, 0.6, 0.2), b(-ROOM.hx + 0.45, -0.5, 0.35, 0.45), b(-1.6, 4.5, 0.45, 0.45), b(-ROOM.hx + 0.8, ROOM.hz - 0.8, 0.3, 0.3), b(ROOM.hx - 0.9, ROOM.hz - 1.2, 0.3, 0.3)); // Stuhlreihen, Betten, Vorhang, Medikamentenschrank, Schaukästen, Automat, Rollstuhl, Pflanzen
   } else if (kind === 'bounty') {
@@ -147,7 +149,7 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     for (const sx of [-1, 1]) out.push(b(sx * 7.2, 4.8, 0.45, 0.45)); // Pflanzen
   } else if (kind === 'realtor') out.push(b(-5.2, 0.4, 1.9, 0.9), b(4.6, 0.4, 1.0, 0.75), b(2.6, ROOM.hz - 0.3, 0.27, 0.22), b(-5.8, 3.8, 0.75, 0.35), b(5.8, 3.8, 0.75, 0.35));
   // Wohn- und Nutzräume: nur Möbel im begehbaren Teil (weiter hinten als z = -1 kommt man nicht)
-  else if (kind === 'house') out.push(b(0.5, -0.5, 0.9, 0.95), b(-ROOM.hx + 0.2, 1.6, 0.2, 1.32), b(ROOM.hx - 0.9, 3.5, 0.3, 0.3), b(-ROOM.hx + 0.7, 4.8, 0.3, 0.3)); // Esstisch, Regale, Pflanzen
+  else if (kind === 'house') out.push(b(0.5, -0.5, 0.9, 0.95), b(-ROOM.hx + 0.2, 1.6, 0.2, 1.32), b(ROOM.hx - 0.9, 3.5, 0.3, 0.3), b(-ROOM.hx + 0.7, 4.8, 0.3, 0.3), b(-5.7, 3.7, 0.5, 0.5), b(-4.4, 4.3, 0.35, 0.3), b(3.6, 5.2, 1.0, 0.35), b(5.8, 4.8, 0.7, 0.7)); // Esstisch, Regale, Pflanzen, Leseecke, Garderobe, Arbeitsplatz
   else if (kind === 'office') {
     for (const x of [-5, -1.7, 1.7, 5]) out.push(b(x, 0.35, 0.8, 0.7)); // Schreibtische samt Stuhl
     out.push(b(-4.6, 3.6, 1.5, 1.2), b(ROOM.hx - 0.35, 4.2, 0.25, 0.25), b(ROOM.hx - 0.9, 3.0, 0.3, 0.3)); // Besprechung, Wasserspender, Pflanze
@@ -156,13 +158,13 @@ export function interiorBoxes(kind: ShopKind): InteriorBox[] {
     out.push(b(-ROOM.hx + 0.3, 1.3, 0.25, 0.45), b(-ROOM.hx + 0.3, 4.2, 0.25, 0.45), b(ROOM.hx - 0.2, 3.0, 0.2, 1.32)); // Spinde, Regale
   } else if (kind === 'cafe') {
     for (const x of [-4.5, -1.5, 1.5, 4.5]) for (const z of [0.2, 3.2]) out.push(b(x, z, 0.95, 0.35)); // Tische mit Stühlen
-  } else if (kind === 'gym') out.push(b(ROOM.hx - 0.5, 0.6, 0.3, 0.86), b(-ROOM.hx + 0.35, -1.4, 0.25, 0.25), b(ROOM.hx - 0.8, 4.6, 0.3, 0.3)); // Hanteln, Wasserspender, Pflanze
+  } else if (kind === 'gym') out.push(b(3.1, 2.2, 0.6, 0.7), b(5.6, 2.4, 0.6, 0.6), b(-5.4, 0.6, 0.25, 0.6), b(-3.9, 0.6, 0.25, 0.6), b(-2.3, 0.75, 0.3, 1.1), b(ROOM.hx - 0.5, 0.6, 0.3, 0.86), b(-ROOM.hx + 0.35, -1.4, 0.25, 0.25), b(ROOM.hx - 0.8, 4.6, 0.3, 0.3)); // Kraftstation, Boxsack, Ergometer, Rudergerät, Hanteln, Wasserspender, Pflanze
   else if (kind === 'library') {
     for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) out.push(b(x, -2.2, 0.27, 2.62)); // Regalreihen
     out.push(b(-4.1, 3.7, 3.1, 0.95), b(ROOM.hx - 1.8, ROOM.hz - 1.6, 1.4, 0.5)); // Lesetische, Ausleihe
   } else if (kind === 'church') {
     for (const z of [-1.4, 0.4, 2.2, 4.0]) for (const sx of [-1, 1]) out.push(b(sx * 3.1, z, 1.6, 0.3)); // Kirchenbänke
-  } else if (kind === 'kinder') out.push(b(ROOM.hx - 0.2, 1.4, 0.2, 1.6), b(-ROOM.hx + 0.8, 4.6, 0.3, 0.3)); // Regale, Pflanze
+  } else if (kind === 'kinder') out.push(b(ROOM.hx - 0.2, 1.4, 0.2, 1.6), b(-ROOM.hx + 0.8, 4.6, 0.3, 0.3), b(4.4, 3.4, 0.85, 0.75), b(2.0, 0.8, 0.4, 0.4), b(-6.7, 3.3, 0.5, 0.3), b(-3.6, ROOM.hz - 0.2, 0.8, 0.2)); // Regale, Pflanze, Spielhaus, Schaukelpferde, Spielzeugregal
   for (const g of GUESTS[kind] ?? []) out.push(b(g.x, g.z, 0.3, 0.3));
   return out;
 }
