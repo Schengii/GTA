@@ -81,7 +81,7 @@ test('N3: Hinweise im Spiel nennen die belegte Taste statt der Standardtaste', a
     const g = (window as any).__game;
     let st: any = null;
     for (let x = -700; x <= 700 && !st; x += 140) for (let z = -700; z <= 700 && !st; z += 140) { g.tp(x, z, 0); for (let i = 0; i < 2; i++) g.step(0.05); const a = g.city.stallsNear(x, z, 160); if (a.length) st = a[0]; }
-    g.tp(st.x, st.z - 2.0, 0);
+    g.tp(st.x, st.z - st.back * 2.0, 0);
     for (let i = 0; i < 12; i++) g.step(0.05);
     return document.getElementById('hint')!.textContent;
   });

@@ -1,7 +1,7 @@
 import { DIFFICULTIES, type Difficulty } from '../gameplay/difficulty';
 
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). Rein, speichert in einem eigenen Schlüssel. */
-export interface Settings { /** Schwierigkeitsgrad (gameplay/difficulty.ts) */ difficulty: Difficulty; radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean; /** Zufällige Unfälle zwischen KI-Autos (gameplay/ambientCrash.ts) */ crashes: boolean; /** Zufällige Stromausfälle mit dunklen Ampeln (gameplay/blackout.ts) */ blackouts: boolean; /** Nachbearbeitung: Leuchten heller Lichter, Farbkorrektur, Vignette (render/post.ts) */ effects: boolean }
+export interface Settings { /** Schwierigkeitsgrad (gameplay/difficulty.ts) */ difficulty: Difficulty; radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean; /** Zufällige Unfälle zwischen KI-Autos (gameplay/ambientCrash.ts) */ crashes: boolean; /** Zufällige Stromausfälle mit dunklen Ampeln (gameplay/blackout.ts) */ blackouts: boolean; /** Nachbearbeitung: Leuchten heller Lichter, Farbkorrektur, Vignette (render/post.ts) */ effects: boolean; /** Ego-Ansicht (Ich-Perspektive) statt Verfolgerkamera, auch mit Taste I */ ego: boolean }
 
 export type Quality = 0 | 1 | 2;
 export const QUALITY_NAMES = ['niedrig', 'mittel', 'hoch'] as const;
@@ -16,7 +16,7 @@ export const QUALITY: Record<Quality, QualityProfile> = {
 export const pixelRatioFor = (q: Quality, devicePixelRatio: number) => Math.min(devicePixelRatio, QUALITY[q].pixelRatioCap) * QUALITY[q].renderScale;
 
 export const SETTINGS_KEY = 'gta-settings-v1';
-export const DEFAULT_SETTINGS: Settings = { difficulty: 1, radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true };
+export const DEFAULT_SETTINGS: Settings = { difficulty: 1, radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true, ego: false };
 export const MOUSE_STEP = 0.25;
 const clampMouse = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(0.25, Math.round(v * 4) / 4)) : d);
 export const VOLUME_STEP = 0.1;
@@ -26,7 +26,7 @@ const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFi
 export function parseSettings(raw: string | null): Settings {
   try {
     const o = raw ? JSON.parse(raw) as Partial<Settings> : {};
-    return { difficulty: o.difficulty === 0 || o.difficulty === 2 ? o.difficulty : 1, radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true, crashes: o.crashes !== false, blackouts: o.blackouts !== false, effects: o.effects !== false };
+    return { difficulty: o.difficulty === 0 || o.difficulty === 2 ? o.difficulty : 1, radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true, crashes: o.crashes !== false, blackouts: o.blackouts !== false, effects: o.effects !== false, ego: o.ego === true };
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 
@@ -38,6 +38,7 @@ export function changeSetting(s: Settings, key: keyof Settings, dir: number): Se
   if (key === 'crashes') return { ...s, crashes: !s.crashes };
   if (key === 'blackouts') return { ...s, blackouts: !s.blackouts };
   if (key === 'effects') return { ...s, effects: !s.effects };
+  if (key === 'ego') return { ...s, ego: !s.ego };
   if (key === 'mouse') return { ...s, mouse: clampMouse(s.mouse + Math.sign(dir) * MOUSE_STEP, s.mouse) };
   if (key === 'quality') return { ...s, quality: Math.min(2, Math.max(0, s.quality + Math.sign(dir))) as Quality };
   const k = key as 'radio' | 'sfx' | 'motor' | 'sirens' | 'ambient';
@@ -54,6 +55,7 @@ export const settingRows = (s: Settings): { key: keyof Settings; label: string; 
   { key: 'shadows', label: 'Schatten', value: s.shadows ? 'an' : 'aus' },
   { key: 'quality', label: 'Grafik (Auflösung, Sichtweite)', value: QUALITY_NAMES[s.quality] },
   { key: 'effects', label: 'Lichteffekte und Farbkorrektur', value: s.effects ? 'an' : 'aus' },
+  { key: 'ego', label: 'Kamera (Taste I)', value: s.ego ? 'Ego-Ansicht' : 'Verfolger' },
   { key: 'mouse', label: 'Mausempfindlichkeit', value: `${Math.round(s.mouse * 100)} %` },
   { key: 'invertY', label: 'Maus: Y-Achse umkehren', value: s.invertY ? 'an' : 'aus' },
   { key: 'crashes', label: 'Zufällige Unfälle im Verkehr', value: s.crashes ? 'an' : 'aus' },

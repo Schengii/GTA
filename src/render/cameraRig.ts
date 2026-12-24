@@ -2,7 +2,7 @@
 import type * as THREE from 'three';
 import { groundHeight } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
-import { INTERIOR_Y, ROOM, clampToRoom } from '../world/interiorLayout';
+import { INTERIOR_Y, ROOM, ROOM_VIEW, clampToRoom, type RoomView } from '../world/interiorLayout';
 import { TRAM_TOTAL } from '../world/tramRoute';
 import { pullCameraOut, pullOutOfCrowns, type ClipBox } from './cameraClip';
 import { angleDelta } from '../util/angle';
@@ -18,8 +18,8 @@ export const MOUSE_LOOK_HOLD = 1.5;
 /** Zielen aus dem Auto: Drehpunkt so weit über dem Dach (m) und Grundabstand der Kamera (m, plus halbe Fahrzeuglänge). */
 /** Zielfernrohr: so viel Neigung (rad) weniger als die Schulterkamera, damit die übliche Neigung waagerecht durchs Fernrohr blickt. */
 export const SCOPE_PITCH = 0.3;
-/** Ego-Ansicht: Augenhöhe zu Fuß (m, geduckt um 0,45 weniger), Höhe und Vorsprung der Flugzeugkanzel. */
-export const EGO_EYE_FOOT = 1.62;
+/** Ego-Ansicht: Augenhöhe zu Fuß (m, geduckt um 0,45 weniger) und Vorsprung vor der Körperachse (Hals bleibt aus dem Bild), Höhe und Vorsprung der Flugzeugkanzel. */
+export const EGO_EYE_FOOT = 1.72, EGO_FORWARD = 0.15;
 export const CAR_AIM_ABOVE = 0.55, CAR_AIM_DIST = 2.2;
 /** Flugzeugkamera: Abstand hinter der Maschine und Blickpunkt vor dem Bug (m). */
 export const PLANE_CAM_DIST = 24, PLANE_CAM_AHEAD = 30;
@@ -28,7 +28,9 @@ export const SPEED_FOV = 9, SPEED_FOV_AT = 40;
 export const speedFovFor = (speed: number, reduced: boolean) => Math.min(1, Math.abs(speed) / SPEED_FOV_AT) ** 1.5 * SPEED_FOV * (reduced ? 0.33 : 1);
 
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
-export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number }; group: { position: { y: number } } }
+export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number; width?: number; bodyH?: number }; group: { position: { y: number }; rotation?: { y: number }; userData?: { view?: WindowView } } }
+/** Augenpunkt am Fenster (lokal): Höhe, Lage längs, seitlicher Abstand von der Wagenmitte. */
+export interface WindowView { y: number; z: number; side: number }
 
 export interface CameraCtx {
   yaw: number; pitch: number;
@@ -36,7 +38,7 @@ export interface CameraCtx {
   free: boolean;
   /** 0..1: Heranzoomen bei Festnahme, Sturz, Aufwachen. */
   zoom: number;
-  interior: { cx: number; cz: number } | null;
+  interior: { cx: number; cz: number; /** Engere Grenzen für die Kamera (Zelle). */ view?: RoomView } | null;
   flying: Aircraft | null;
   follow: CamFollow | null;
   driving: Vehicle | null;
@@ -51,6 +53,8 @@ export interface CameraCtx {
   speedFov?: number;
   /** Ego-Ansicht (Ich-Perspektive) zu Fuß, im Fahrzeug und im Flugzeug; die Maus dreht den Blick frei. */
   ego?: boolean;
+  /** Kopf der Spielfigur aus- und einblenden (Ego-Ansicht zu Fuß zeigt Körper, Arme und Waffe). */
+  headless?: (on: boolean) => void;
   /** Fensterblick bei der Mitfahrt in Zug, Bahn und Bus: Kamera auf Augenhöhe im Wagen, Blick frei drehbar. */
   window?: boolean;
 }
@@ -68,8 +72,8 @@ export function egoEye(spec: EgoSpec, seat: { x: number; y: number; z: number; s
   }
 }
 
-/** Seitlicher Abstand der Fensterblick-Kamera von der Wagenmitte (m), fast an der Scheibe. */
-const WINDOW_SIDE = 1.15;
+/** Augenpunkt je Fahrzeugart, wenn der Wagen keinen eigenen nennt (`group.userData.view`). */
+const windowView = (c: CamFollow): WindowView => c.group.userData?.view ?? (c.spec.kind === 'bus' ? { y: 1.95, z: -0.4, side: 0.75 } : { y: 1.85, z: 0, side: 0.75 });
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkManager, vehicles: Vehicle[]) {
   /** Erlaubter Abstand der Kamera vom Drehpunkt (zieht vor Hauswänden sofort heran, gibt danach weich nach). */
@@ -82,10 +86,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   let speedK = 0;
   /** Fensterblick war im letzten Bild aktiv (beim Einschalten blickt die Kamera erst zur Seite). */
   let windowOn = false;
+  /** Drehung des Wagens im letzten Bild: der Fensterblick schwenkt in Kurven mit. */
+  let windowTurn = 0;
   /** Figur fürs Zielfernrohr ausgeblendet (nur dann wieder einblenden). */
   let scopeHid = false;
-  /** Figur für die Ego-Ansicht zu Fuß ausgeblendet. */
-  let egoHid = false;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
   function keepOutOfWalls(px: number, py: number, pz: number, dt: number) {
     const dx = camera.position.x - px, dy = camera.position.y - py, dz = camera.position.z - pz, d = Math.hypot(dx, dy, dz);
@@ -103,18 +107,21 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     aimK += ((c.aim && !c.flying && (!c.follow || c.follow === c.driving) ? 1 : 0) - aimK) * Math.min(1, dt * 12);
     scopeK += ((c.aim && !interior ? c.scope ?? 0 : 0) - scopeK) * Math.min(1, dt * 10);
     speedK += ((interior ? 0 : c.speedFov ?? 0) - speedK) * Math.min(1, dt * 2.5);
-    const fov = (interior ? 80 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK) - scopeK + speedK; // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
+    const fov = (interior && !c.ego ? 80 : c.ego && !c.follow && !c.flying ? 72 : 65) - 11 * c.zoom - (interior ? 0 : 9 * aimK) - scopeK + speedK; // im kleinen Raum weiterer Blickwinkel; beim Zielen leicht herangezoomt
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const cam = c.follow;
     const win = !!(cam && c.window && !c.flying && !c.driving && !interior);
+    const wasWin = windowOn;
     if (win && !windowOn) { yaw = cam!.heading - Math.PI / 2; pitch = 0; } // zur rechten Seite, Blick waagerecht
     windowOn = win;
     if (win) {
-      const eye = cam!.group.position.y + 1.8, cp = Math.cos(pitch);
+      const w = windowView(cam!), turn = cam!.group.rotation?.y ?? cam!.heading, eye = cam!.group.position.y + w.y, cp = Math.cos(pitch);
+      if (wasWin) yaw += angleDelta(windowTurn, turn);
+      windowTurn = turn;
       const lx = -Math.sin(yaw), lz = -Math.cos(yaw);
       // Seitlich zur Fensterscheibe rücken (nur der Querteil des Blicks), damit das Fensterband das Bild füllt und nicht die Wagenwand
-      const side = lx * Math.cos(cam!.heading) - lz * Math.sin(cam!.heading), off = WINDOW_SIDE * Math.max(-1, Math.min(1, side * 1.5));
-      const ex = cam!.x + Math.cos(cam!.heading) * off, ez = cam!.z - Math.sin(cam!.heading) * off;
+      const side = lx * Math.cos(turn) - lz * Math.sin(turn), off = w.side * Math.max(-1, Math.min(1, side * 1.5));
+      const ex = cam!.x + Math.cos(turn) * off + Math.sin(turn) * w.z, ez = cam!.z - Math.sin(turn) * off + Math.cos(turn) * w.z;
       camera.position.set(ex, eye, ez);
       camera.lookAt(ex + lx * cp, eye - Math.sin(pitch), ez + lz * cp);
     } else if (c.flying && c.ego) {
@@ -170,10 +177,10 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       // Zielfernrohr: ab halbem Zoom Blick aus den Augen der Figur, die dafür ausgeblendet wird
       const scoped = !interior && (c.scope ?? 0) > 0 && scopeK > (c.scope ?? 0) * 0.5;
       if (scoped !== scopeHid) { if (scoped) { if (player.visible) { player.visible = false; scopeHid = true; } } else { player.visible = true; scopeHid = false; } }
-      const egoFoot = !!c.ego && !interior;
-      if (egoFoot !== egoHid) { if (egoFoot) { if (player.visible) { player.visible = false; egoHid = true; } } else { player.visible = true; egoHid = false; } }
+      const egoFoot = !!c.ego;
+      c.headless?.(egoFoot);
       if (egoFoot && !scoped) {
-        const ex = p.x - Math.sin(yaw) * 0.12, ey = p.y + EGO_EYE_FOOT - 0.45 * c.crouchK, ez = p.z - Math.cos(yaw) * 0.12, cp = Math.cos(pitch);
+        const ex = p.x - Math.sin(yaw) * EGO_FORWARD, ey = p.y + EGO_EYE_FOOT - 0.45 * c.crouchK, ez = p.z - Math.cos(yaw) * EGO_FORWARD, cp = Math.cos(pitch);
         camera.position.set(ex, ey, ez);
         camera.lookAt(ex - Math.sin(yaw) * cp, ey - Math.sin(pitch), ez - Math.cos(yaw) * cp);
         return { yaw, pitch };
@@ -190,15 +197,15 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       const sh = 0.8 * aimK, sx = Math.cos(yaw) * sh, sz = -Math.sin(yaw) * sh;
       camera.position.set(p.x + sx + Math.sin(yaw) * Math.cos(pitch) * dist, p.y + 1.5 + Math.sin(pitch) * dist, p.z + sz + Math.cos(yaw) * Math.cos(pitch) * dist);
       if (interior) { // Kamera bleibt im Raum: auf der Linie zur Figur heranrücken statt an der Wand entlangzurutschen
-        const t = roomRayLimit(p.x, p.z, camera.position.x, camera.position.z, interior.cx, interior.cz, 0.5);
+        const t = roomRayLimit(p.x, p.z, camera.position.x, camera.position.z, interior.cx, interior.cz, interior.view ? 0.1 : 0.5, interior.view);
         camera.position.x = p.x + (camera.position.x - p.x) * t;
         camera.position.z = p.z + (camera.position.z - p.z) * t;
-        const off = wallSideOffset(p.x - interior.cx, p.z - interior.cz, camera.position.x - interior.cx, camera.position.z - interior.cz);
+        const off = interior.view ? { x: camera.position.x - interior.cx, z: camera.position.z - interior.cz } : wallSideOffset(p.x - interior.cx, p.z - interior.cz, camera.position.x - interior.cx, camera.position.z - interior.cz);
         camera.position.x = interior.cx + off.x; camera.position.z = interior.cz + off.z;
         // seitlich mit größerem Abstand (Wand nicht formatfüllend), an Tür- und Tresenwand knapp wie bisher
-        camera.position.x = clampToRoom(camera.position.x, 0, interior.cx, interior.cz, ROOM_CAM_GAP).x;
-        camera.position.z = clampToRoom(0, camera.position.z, interior.cx, interior.cz, 0.35).z;
-        camera.position.y = Math.max(INTERIOR_Y + 0.4, Math.min(camera.position.y, INTERIOR_Y + ROOM.h - 0.3));
+        camera.position.x = clampToRoom(camera.position.x, 0, interior.cx, interior.cz, interior.view ? 0.15 : ROOM_CAM_GAP, interior.view).x;
+        camera.position.z = clampToRoom(0, camera.position.z, interior.cx, interior.cz, interior.view ? 0.15 : 0.35, interior.view).z;
+        camera.position.y = Math.max(INTERIOR_Y + 0.4, Math.min(camera.position.y, INTERIOR_Y + (interior.view ?? ROOM_VIEW).h - 0.3));
       } else {
         camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z, p.y) + 0.7);
         keepOutOfWalls(p.x, p.y + 1.5, p.z, dt);
@@ -237,15 +244,15 @@ const ROOM_NEAR_WALL = 2.5, ROOM_SIDE_STEP = 2.8;
  * Anteil (0..1) der Strecke Figur → Kamera, der noch im Raum (mit Rand `margin`) liegt.
  * Rein, damit es ohne Renderer testbar ist.
  */
-export function roomRayLimit(px: number, pz: number, cx: number, cz: number, rx: number, rz: number, margin: number): number {
+export function roomRayLimit(px: number, pz: number, cx: number, cz: number, rx: number, rz: number, margin: number, room = ROOM_VIEW): number {
   let t = 1;
   const lim = (from: number, to: number, lo: number, hi: number) => {
     const d = to - from;
     if (to > hi && d > 0) t = Math.min(t, Math.max(0, (hi - from) / d));
     if (to < lo && d < 0) t = Math.min(t, Math.max(0, (lo - from) / d));
   };
-  lim(px, cx, rx - ROOM.hx + margin, rx + ROOM.hx - margin);
-  lim(pz, cz, rz - ROOM.hz + margin, rz + ROOM.hz - margin);
+  lim(px, cx, rx + room.x0 + margin, rx + room.x1 - margin);
+  lim(pz, cz, rz + room.z0 + margin, rz + room.z1 - margin);
   return t;
 }
 

@@ -16,7 +16,7 @@ const LIST: Map_ = { A: '@choose', '↑': '@prev', '←': '@prev', '↓': '@next
 /** Taste je Knopf und Lage. Werte mit `@` sind Aktionen ohne Taste. */
 export const PAD_MAP: Record<PadContext, Map_> = {
   foot: { A: 'ShiftLeft', B: 'KeyV', X: 'Space', Y: 'KeyF', LB: 'Tab', RB: 'KeyE', LT: 'KeyX', RT: 'KeyG', Ansicht: 'KeyM', Menü: 'Escape', L3: 'KeyC', R3: 'KeyB', '↑': 'KeyP', '↓': 'KeyK', '←': '@weaponPrev', '→': '@weaponNext' },
-  car: { A: 'Space', B: 'KeyQ', X: 'KeyG', Y: 'KeyF', LB: 'KeyZ', RB: 'KeyC', LT: 'KeyS', RT: 'KeyW', Ansicht: 'KeyM', Menü: 'Escape', R3: 'KeyB', '↑': 'KeyP', '↓': 'KeyK', '←': 'KeyJ', '→': 'KeyE' },
+  car: { A: 'Space', B: 'KeyQ', X: 'KeyG', Y: 'KeyF', LB: 'KeyZ', RB: 'KeyC', LT: 'KeyS', RT: 'KeyW', Ansicht: 'KeyM', Menü: 'Escape', L3: 'KeyI', R3: 'KeyB', '↑': 'KeyP', '↓': 'KeyK', '←': 'KeyJ', '→': 'KeyE' },
   air: { A: 'Space', RT: 'Space', LT: 'ShiftLeft', B: 'KeyC', Y: 'KeyF', X: 'KeyG', RB: 'KeyB', LB: 'KeyE', Ansicht: 'KeyM', Menü: 'Escape' },
   dialogue: { A: 'Enter', X: 'Enter', Menü: 'Escape' },
   shop: { ...LIST, B: 'KeyE', Menü: 'KeyE' },

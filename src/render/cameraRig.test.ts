@@ -86,15 +86,16 @@ describe('Ego-Ansicht', () => {
     expect(dir.y).toBeGreaterThan(0.3); // Blick nach oben (negative Neigung)
   });
 
-  it('zu Fuß: Augenhöhe, Figur ausgeblendet und beim Ausschalten wieder da', () => {
+  it('zu Fuß: Augenhöhe, Kopf ausgeblendet und beim Ausschalten wieder da', () => {
     const cam = new THREE.PerspectiveCamera(), rig = createCameraRig(cam, world, []), player = new THREE.Object3D();
     player.position.set(5, 0, 5);
-    rig.update(1 / 30, base({ player, ego: true, pitch: 0 }));
+    let head = true; const headless = (on: boolean) => { head = !on; };
+    rig.update(1 / 30, base({ player, ego: true, pitch: 0, headless }));
     expect(cam.position.y).toBeCloseTo(EGO_EYE_FOOT);
-    expect(player.visible).toBe(false);
+    expect(head).toBe(false); expect(player.visible).toBe(true); // Körper, Arme und Waffe bleiben im Bild
     rig.update(1 / 30, base({ player, ego: true, pitch: 0, crouchK: 1 }));
     expect(cam.position.y).toBeCloseTo(EGO_EYE_FOOT - 0.45);
-    rig.update(1 / 30, base({ player, ego: false }));
-    expect(player.visible).toBe(true);
+    rig.update(1 / 30, base({ player, ego: false, headless }));
+    expect(head).toBe(true);
   });
 });

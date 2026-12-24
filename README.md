@@ -23,6 +23,7 @@ npm run dev
 | Leertaste | Handbremse | Auto |
 | Q | Radio | Auto |
 | J | Taxi- oder Einsatzdienst | Auto |
+| V | Ego-Ansicht am Steuer ein/aus | Auto |
 | B | mitfahren/aussteigen | Bus |
 | Z | gedrückt: Zeitraffer | Bus |
 | V | beim Mitfahren: Fensterblick ein/aus | Bus |
@@ -43,7 +44,7 @@ npm run dev
 | N | Nachtsicht ein/aus (Gerät aus dem Kommando) | Sonst |
 | U / O | Sprengladung legen / alle zünden (bis 120 m) | Sonst |
 | L | Rauchgranate werfen (verdeckt vor der Polizei) | Sonst |
-| I | Ego-Ansicht ein/aus (zu Fuß, im Fahrzeug, im Flugzeug) | Sonst |
+| I | Ego-Ansicht ein/aus (zu Fuß, in Räumen, im Fahrzeug, im Flugzeug; auch in den Einstellungen) | Sonst |
 | M | Karte | Sonst |
 | Esc | Pause | Sonst |
 | H | Hilfe schließen | Sonst |
@@ -60,7 +61,7 @@ Ein angeschlossener Controller (Standard-Layout, Xbox-Bezeichnungen) wird erkann
 | Lage | Belegung |
 | --- | --- |
 | Zu Fuß | Sticks laufen und Kamera, A rennen, X springen, Y ein-/aussteigen, B Nahkampf, RB benutzen, RT zielen und schießen, LT nachladen, LB Waffenmenü, ←/→ Waffe, ↑ Handy, ↓ Kanister, L3 ducken, R3 Bus, Ansicht Karte, Menü Pause |
-| Auto | linker Stick lenken, RT Gas, LT Bremse, A Handbremse, X/LB/RB schießen (vorn/links/rechts), B Radio, ← Taxi-Dienst, → benutzen |
+| Auto | linker Stick lenken, RT Gas, LT Bremse, A Handbremse, X/LB/RB schießen (vorn/links/rechts), B Radio, L3 Ego-Ansicht, ← Taxi-Dienst, → benutzen |
 | Flugzeug, Hubschrauber | linker Stick wie WASD, rechter Stick Nase, RT/A steigen, LT sinken, X Kanone, RB Rakete (Militär) |
 | Läden und Handy | ↑/↓ Nummer wählen, A bestätigen, B zurück |
 | Menüs | ↑/↓ Knopf wählen, A bestätigen, B zurück |
