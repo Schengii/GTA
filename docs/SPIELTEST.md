@@ -173,6 +173,12 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Schwierigkeit: auf leicht und schwer je eine Fahndung mit 3 Sternen und den Panzer bei 5 Sternen; fühlen sich die Stufen deutlich und fair an?
 - [ ] Fitnessstudio, Bibliothek, Kirche: hinten im Raum E; Preise ($80, gratis, $150) und Wirkung (+8 Leben bis +40, +40 XP, halber Verlust) angemessen?
 
+### Hauptstadt Bonn (2026-12-25)
+- [ ] Schnellreise zum Alten Rathaus, zu Fuß über Markt, Sternstraße und Münsterplatz: Stimmen Lage, Größe und Eindruck der Häuser? Bleibt man irgendwo hängen?
+- [ ] Mit dem Wagen von der bisherigen Stadt über die Autobahn nach Bonn (Navi auf den Hauptbahnhof): Führt der Weg sinnvoll, stört der Übergang am Rand?
+- [ ] Rheinufer, Poppelsdorfer Allee und Bundesviertel abfahren, einmal bei Tag und einmal bei Nacht.
+- [ ] Mit Hubschrauber über die Stadt fliegen: Wie wirkt sie aus der Höhe?
+
 ### Straßenraum und Marktplatz (2026-12-23)
 - [ ] Wochenmarkt zu Fuß ablaufen (Tag und Abend): Stände, Portal, Imbisswagen; kaufen und überfallen, Händler steht hinter dem Tresen.
 - [ ] Gehwege in mehreren Bezirken: Stehen die Möbel sinnvoll, kommt man überall vorbei? Zeitungskasten, E-Roller und Stadtplan umfahren.

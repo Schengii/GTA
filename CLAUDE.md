@@ -27,6 +27,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
 - **Wahrzeichen aus Blender** – `world/landmarks.ts`, `scripts/blender/wahrzeichen.py`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
+- **Hauptstadt Bonn** – `src/bonn/` (`region.ts`, `gate.ts`, `town.ts`, `materials.ts`), `scripts/bonn/kacheln.mjs`: Kacheln in `public/bonn/` nie von Hand ändern, Straßen dort nur über `bonnTown`, Läden und Firmen erfunden, Quellenangabe OpenStreetMap stehen lassen
 - **Umland aus Blender** – `world/country.ts`, `world/specialScene.ts`, `scripts/blender/umland.py`
 - **Schiffe aus Blender** – `world/umland.ts`, `scripts/blender/schiffe.py`
 - **Autobahn aus Blender** – `world/highway.ts`, `world/rampMesh.ts`, `scripts/blender/autobahn.py`

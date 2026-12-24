@@ -89,5 +89,12 @@ Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Bo
 
 Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md) (Verzeichnis) und [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) (ausführlich), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
 
+## Hauptstadt Bonn
+Zehn Kilometer westlich der Stadt steht die Bonner Innenstadt im Maßstab 1:1, erreichbar über die Autobahn, die Schnellreise oder mit dem Taxi. Straßen, Plätze und Sehenswürdigkeiten tragen ihre echten Namen, Läden und Firmen sind erfunden.
+
+Datenquellen:
+- Straßen, Wege, Möbel und Namen: © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende, Lizenz [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Die daraus abgeleiteten Dateien in `public/bonn/` stehen ebenfalls unter der ODbL.
+- Gebäude (LoD2), Gelände (DGM1) und Kataster (ALKIS): Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0.
+
 ## Roadmap
 Abgeschlossen, siehe [docs/ROADMAP.md](docs/ROADMAP.md) (Archiv). Änderungen: [CHANGELOG.md](CHANGELOG.md), Spieltest: [docs/SPIELTEST.md](docs/SPIELTEST.md).
