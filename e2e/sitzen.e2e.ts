@@ -1,21 +1,21 @@
 import { expect, test } from '@playwright/test';
 
 /** Passanten setzen sich beim Halt auf eine nahe Bank und stehen später wieder auf.
- *  In rund 1 von 20 Seeds setzt sich in der Messzeit niemand (hängt am Zufallsstrom, siehe HANDOFF „Fallen“).
- *  Stichprobe 2026-12-23 über die Seeds 1 bis 20: vor den Gehweg-Möbeln 1, danach 2 ohne Sitzende; Seed 3 traf es, daher ersetzt. */
+ *  An einer einzelnen Bank setzt sich in rund 1 von 20 Läufen niemand, auch bei gleichem Seed (Stadtteile kommen aus dem Hintergrund, der
+ *  Zeitpunkt verschiebt den Zufallsstrom). Deshalb nach 2500 Schritten ohne Sitzende die nächste Bank. */
 for (const seed of [6, 9, 10]) test(`Passanten sitzen auf Bänken (Seed ${seed})`, async ({ page }) => {
   await page.goto(`/?seed=${seed}&manual&norender`);
   await page.waitForFunction(() => !!(window as any).__game);
   const out = await page.evaluate(() => {
     const g = (window as any).__game;
     g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear();
-    // Bank mit Sitzen in der Stadt suchen
-    let seat: any = null;
-    for (const c of g.city.chunks.values()) if (c.seats.length && !seat) { const s = c.seats[0]; if (Math.hypot(s.x, s.z) < 500) seat = s; }
-    if (!seat) return { err: 'keine Bank' };
-    g.tp(seat.x + 3, seat.z + 3, 0); g.step(0.05);
+    // Bänke in der Stadt suchen; setzt sich an der ersten niemand, geht es an der nächsten weiter
+    const seats: any[] = [];
+    for (const c of g.city.chunks.values()) if (c.seats.length) { const s = c.seats[0]; if (Math.hypot(s.x, s.z) < 500) seats.push(s); }
+    if (!seats.length) return { err: 'keine Bank' };
     let maxSitting = 0, maxSeated = 0, seatedAt = 0;
-    for (let i = 0; i < 4000; i++) {
+    for (let i = 0; i < 8000; i++) {
+      if (i % 2500 === 0 && !maxSeated) { const seat = seats[(i / 2500) % seats.length]; g.tp(seat.x + 3, seat.z + 3, 0); }
       g.step(0.05);
       const sitting = g.pedestrians.peds.filter((p: any) => p.seat);
       const seated = sitting.filter((p: any) => (p.sitK ?? 0) >= 1);

@@ -24,17 +24,19 @@ test.describe('Zeugen und Überwachungskameras', () => {
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
       // Kreuzungskamera suchen und einen Punkt in ihrem Bild nehmen
-      let cam: any = null;
+      let cam: any = null, who = '', tx = 0, tz = 0;
       for (const [x, z] of [[300, 300], [-300, 200], [200, -300], [500, 100]]) {
         g.tp(x, z, 0); for (let i = 0; i < 10; i++) g.step(0.05);
         cam = g.camsAt(x, z, 200).find((c: any) => c.pole);
-        if (cam) break;
+        if (!cam) continue;
+        tx = cam.x + Math.sin(cam.yaw) * 12; tz = cam.z + Math.cos(cam.yaw) * 12;
+        g.tp(tx, tz, 0); for (let i = 0; i < 10; i++) g.step(0.05);
+        g.police.clear(); g.wanted.clear();
+        who = g.wanted.offense(2, { x: tx, z: tz, min: 8 });
+        if (who !== 'police') break; // zufällig ein Beamter in Sicht: nächste Kreuzung
+        g.wanted.clear();
       }
       if (!cam) return { cam: false };
-      const tx = cam.x + Math.sin(cam.yaw) * 12, tz = cam.z + Math.cos(cam.yaw) * 12;
-      g.tp(tx, tz, 0); for (let i = 0; i < 10; i++) g.step(0.05);
-      g.police.clear(); g.wanted.clear();
-      const who = g.wanted.offense(2, { x: tx, z: tz, min: 8 });
       g.step(0.05);
       const early = g.wanted.stars;
       g.tp(tx + 260, tz, 0); // Spieler ist weg, bevor die Aufnahme ausgewertet ist

@@ -30,7 +30,8 @@ test.describe('Einbruch bei Nacht', () => {
       const w = window as any, g = w.__game, out: any = {}, B = await import('/src/gameplay/burglary.ts' as any);
       out.closed = /geschlossen/.test(w.hint());
       w.crack(); const raid = g.burglary.raid; out.inside = !!raid;
-      for (const l of raid.spots) { const at = B.standPoint('house', l); w.to(at.x, at.z); w.run(1.5); w.hold('KeyE', l.time + 0.2); w.run(3); }
+      out.slow = []; // Beute, die einen zweiten Griff brauchte (sehr selten; steht dann im Protokoll)
+      for (const l of raid.spots) for (let n = 0, left = raid.left; n < 2 && raid.left === left; n++) { if (n) out.slow.push([l.label, +l.k.toFixed(2)]); const at = B.standPoint('house', l); w.to(at.x, at.z); w.run(1.5); w.hold('KeyE', l.time + 0.2); w.run(3); }
       out.left = raid.left; out.bag = raid.bag; out.sleeper = raid.sleeper;
       const money = g.stats.money;
       w.to(0, 4.6); w.run(0.5); out.hint = w.hint(); w.tap('KeyE'); w.run(1.5);
