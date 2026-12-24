@@ -204,7 +204,7 @@ import { HORIZON_COLOR, createSky, createStars } from './render/sky';
 import type { PostFx } from './render/post';
 import { angleDelta } from './util/angle';
 import { drawHitboxes } from './combat/hitboxView';
-import { travelSpots } from './world/travelSpots';
+import type { TravelSpot } from './world/travelSpots';
 import { markerClock, questMarker } from './render/markerBeam';
 import { installToneCurve } from './render/toneCurve';
 import { formatClock, nightUniform, powerUniform, sunDirection } from './render/daynight';
@@ -2925,6 +2925,8 @@ function openSlots() {
   }, () => banner('Spielstände nicht geladen: Verbindung prüfen'));
 }
 
+/** Ziele der zuletzt geöffneten Schnellreise-Liste. */
+let travel: TravelSpot[] = [];
 const menus = new Menus({
   onSlots: openSlots,
   onSlotLoad: (i) => slotsMenu?.load(i),
@@ -2948,9 +2950,13 @@ const menus = new Menus({
     return `Gespeichert: ${REBINDABLE.find((x) => x.code === logical)?.label} = ${keyLabel(physical)}`;
   },
   onKeysReset: () => { bindings = {}; applyBindings(); showKeysMenu(); },
-  onTravel: () => menus.showTravel(travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z), () => menus.showPause()),
+  onTravel: () => void retryLoad(() => import('./world/travelSpots')).then((m) => {
+    if (state !== 'paused') return; // während des Ladens weitergespielt
+    travel = m.travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z);
+    menus.showTravel(travel, () => menus.showPause());
+  }).catch(() => {}),
   onTravelTo: (i) => {
-    const t = travelSpots(home.properties, PLAYER_START.x, PLAYER_START.z)[i];
+    const t = travel[i];
     if (!t || state !== 'paused') return;
     if (interior) leaveShop();
     driving = null; riding = null;
