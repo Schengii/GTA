@@ -115,6 +115,8 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Parkmöbel und Spielgeräte aus Blender** – `world/playground.ts`, `scripts/blender/park.py`
 - **Schnellreise** – `world/travelSpots.ts`, `ui/menus.ts`
 - **Gehwege aus Blender** – `world/walkways.ts`, `scripts/blender/gehweg.py`
+- **Stadttechnik aus Blender** – `world/cameraMesh.ts`, `scripts/blender/stadttechnik.py`
+- **Müllabfuhr** – `traffic/refuse.ts`, `gameplay/dutyWiring.ts`
 - **Zerbrechliches Straßenmöbel** – `gameplay/debris.ts`, `world/propFilter.ts`
 - **Autoklau und -verkauf** – `gameplay/ejected.ts`, `gameplay/carSale.ts`
 - **Begehbare Gebäude** – `gameplay/shops.ts`, `world/interior.ts`
@@ -129,7 +131,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Krankenhaus** – `world/civic.ts`, `world/interior.ts`
 - **Flughafen** – `world/interior.ts`, `interiorLayout.ts`
 - **Läden Details** – `world/interior.ts`, `interiorLayout.ts`
-- **Gefängnis** – `world/civic.ts`, `world/interior.ts`
+- **Gefängnis** – `world/prisonLayout.ts`, `gameplay/custody.ts`, `scripts/blender/gefaengnis.py`
 - **Studio, Bibliothek, Kirche** – `gameplay/wellness.ts`
 - **Juwelier** – `gameplay/hiding.ts`, `gameplay/phone.ts`
 - **Figuren-Körper** – `npc/humanBody.ts`, `npc/umbrellas.ts`

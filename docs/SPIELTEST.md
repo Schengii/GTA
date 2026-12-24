@@ -174,3 +174,10 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Wochenmarkt zu Fuß ablaufen (Tag und Abend): Stände, Portal, Imbisswagen; kaufen und überfallen, Händler steht hinter dem Tresen.
 - [ ] Gehwege in mehreren Bezirken: Stehen die Möbel sinnvoll, kommt man überall vorbei? Zeitungskasten, E-Roller und Stadtplan umfahren.
 - [ ] Übergang zwischen Fern- und Nahfassung beim Vorbeifahren: Fällt der Wechsel auf?
+
+### Einsätze, Bahn, Gefängnis, Müllabfuhr (2026-12-24)
+- [ ] Müllwagen im Verkehr beobachten und den eigenen Einsatz fahren (Taste J): Wirkt das Leeren flüssig, sind 10 bis 15 s je Halt angenehm?
+- [ ] Unfall abwarten, bis alle Wagen zur Wache zurückfahren: Öffnen die Tore, bleibt niemand hängen?
+- [ ] Festnehmen lassen: Einlieferung, Zelle, Ausbruch und Entlassung; stimmt die Länge der Szenen?
+- [ ] Auto auf den Bahnübergang stellen: Signal wird rot, der Zug hält davor.
+- [ ] Ego-Ansicht zu Fuß, im Laden, im Auto und im Zug.

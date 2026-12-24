@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- Müllabfuhr mit Mannschaft: Zwei Müllwerker fahren auf den Trittbrettern mit, schieben die Tonnen ans Heck, der Lifter kippt sie aus. Läuft im eigenen Einsatz (Haltestellen liegen jetzt am Gehweg statt mitten auf der Kreuzung, Bezahlung angepasst) und bei Müllwagen im Verkehr.
+- Stadttechnik neu in Blender modelliert (`scripts/blender/stadttechnik.py`): Mülleimer und Laternen je Bezirk, Trennstationen, Mülltonnen, Ampeln mit Ausleger über der Fahrbahn, Schildermasten, schwenkende Kameras, Fahrleitung der Straßenbahn, Leitkegel, Bremsschwellen. Neue Schilder: Haltverbote und Kinder; auf der Fahrbahn stehen Tempo 30, Schule und Fahrradsymbole. Umgefahrene Schilder und Möbel fallen als Ganzes um.
+- Gefängnis innen und außen neu in Blender modelliert (`scripts/blender/gefaengnis.py`): Aufnahme mit Erkennungsdienst, zweigeschossiger Zellentrakt, Hof mit Häftlingen und Wachen, Schiebetor. Festnahme, Einlieferung und Entlassung laufen als Szenen mit Handschellen, Foto und Fingerabdruck (überspringbar).
+- Polizei und Bautrupp bauen Absperrungen von Hand auf und ab: Kegel, Ständer und Flatterband kommen aus dem Kofferraum, Schranken und Werkzeug aus dem Baustellenwagen, der Mast wird aufgerichtet.
+- Einsatzfahrzeuge fahren in Sichtweite des Spielers bis zu ihrer Wache, zum Krankenhaus oder zum Schrottplatz zurück; die Tore der Wachen öffnen sich, dahinter liegt eine Halle.
+- Bahn: Signale zeigen Rot und Grün, Züge halten vor blockierten Gleisen. Die Schranken schließen früher und ihre Lampen zeigen zur richtigen Straßenseite. Türen öffnen nur am Bahnsteig, Fahrgäste steigen sichtbar ein und aus. Schilder am Hauptbahnhof überlappen nicht mehr.
+- Ego-Ansicht auch zu Fuß in Räumen und am Steuer (I, am Steuer auch V, am Controller L3), Wahl wird gemerkt.
+- Behoben: Aus einem gestohlenen Auto fällt nach der Zerstörung keine Leiche mehr. Richtungspfeile auf der Fahrbahn zeigen in Fahrtrichtung. Asphaltflicken liegen nicht mehr auf Pflaster.
 - Marktplatz neu in Blender modelliert (`scripts/blender/markt.py` → `src/world/market.bin`): vier Stände (Obst, Gemüse, Blumen, Brot) mit Auslage, Waage, Kasse und Preisschildern, zwei Dachformen in wechselnden Farben, Marktportal, Standuhr, Handkarre, Steigen, Imbisswagen mit Stehtischen und Licht am Abend. Die Stände stehen in zwei Reihen mit einer Gasse dazwischen, Händler und Kundschaft auf der richtigen Seite.
 - Gehwege je Bezirk eingerichtet, Modelle aus Blender (`scripts/blender/gehweg.py` → `src/world/walk.bin`): Stadtplan, Paketstation, Altglascontainer, Ladesäule, Zeitungskästen, E-Roller, Schwengelpumpe, Pollerkette, Räder an den Bügeln und Pflasterarbeiten neben Baustellen. Straßenbäume stehen in Baumscheiben, in Altstadt und Zentrum meist mit Gusseisengitter. Kanaldeckel und Abläufe haben ein eigenes Relief.
 - Auf dem Podest des Autohauses steht ein Motorroller statt eines Kastens. Flicken im Asphalt sind heller und heben sich weniger ab.
