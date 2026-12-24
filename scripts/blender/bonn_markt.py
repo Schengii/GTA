@@ -15,6 +15,8 @@ from autos import TAU, export, lerp, make, scene  # noqa: E402
 from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit, schrift  # noqa: E402
 import bonn_werk as W  # noqa: E402
 from bonn_werk import EISEN, GOLDEN  # noqa: E402
+from bonn_bahnhof import hauptbahnhof  # noqa: E402
+from bonn_innenstadt import beethovenhaus, denkmal, postpalais, sterntor  # noqa: E402
 from bonn_muenster import muenster  # noqa: E402
 
 SCHIEFER = lit('schiefer', 0x4a4b50)
@@ -286,7 +288,7 @@ def vorplatz(b):
 
 # ----------------------------------------------------------------
 
-MODELS = {'Altes-Rathaus': rathaus, 'Muenster': muenster}
+MODELS = {'Altes-Rathaus': rathaus, 'Muenster': muenster, 'Beethoven-Haus': beethovenhaus, 'Beethoven-Denkmal': denkmal, 'Postpalais': postpalais, 'Sterntor': sterntor, 'Hauptbahnhof': hauptbahnhof}
 
 
 def main():

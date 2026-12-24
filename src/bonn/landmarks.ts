@@ -9,7 +9,7 @@ export interface Landmark {
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
   y: number;
-  /** Je ein Punkt in den Häusern, die das Modell ersetzt. */
+  /** Je ein Punkt in den Häusern, die das Modell ersetzt; leer bei Denkmälern, die frei stehen. */
   over: readonly (readonly [number, number])[];
   /** Ab diesem Abstand (m) steht das einfache Haus. */
   reach: number;
@@ -40,6 +40,11 @@ function townHallStairs(): Parts {
 export const LANDMARKS: readonly Landmark[] = [
   { ...townHallStairs(), model: 'Altes-Rathaus', a: [-9870.2, -396.4], b: [-9882.9, -373.4], y: 13.15, over: [[-9865, -380], [-9847.6, -383.3]], reach: 260 },
   { model: 'Muenster', a: [-10139.64, -217.02], b: [-10070.76, -204.52], y: 11.2, over: [[-10106, -212], [-10091.5, -217]], reach: 420 },
+  { model: 'Beethoven-Haus', a: [-9988.9, -590.0], b: [-9989.1, -583.0], y: 9.9, over: [[-9983, -586.5]], reach: 200 },
+  { model: 'Sterntor', a: [-10188.31, -426.51], b: [-10177.79, -409.49], y: 12, over: [[-10186, -423], [-10182.7, -411], [-10183, -420]], reach: 240 },
+  { model: 'Postpalais', a: [-10169.3, -316.7], b: [-10151.7, -336.1], y: 12.5, over: [[-10166, -329]], reach: 260 },
+  { model: 'Hauptbahnhof', a: [-10261.85, -74.59], b: [-10323.95, -106.91], y: 9.2, over: [[-10278, -69]], reach: 320, decks: [{ w: 11.3, pts: [0, 0, 2.5, 0, 0.9, 0.4] }, { w: 9.5, pts: [0, 0.9, 0.45, 0, 0.9, 0] }] },
+  { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
 ];
 
 /** Lage des Modells in der Welt. */
@@ -62,6 +67,9 @@ export function sightParts(ox: number, oz: number, size: number) {
   }
   return { solids, decks };
 }
+
+/** Denkmäler ohne Haus, die in dieser Kachel stehen. */
+export const freeSights = (ox: number, oz: number, size: number) => LANDMARKS.filter((l) => { const f = frame(l); return !l.over.length && f.x >= ox && f.x < ox + size && f.z >= oz && f.z < oz + size; });
 
 /** Liegt (x, z) in diesem Umriss [x, z, …]? */
 export function inRing(r: ArrayLike<number>, x: number, z: number): boolean {

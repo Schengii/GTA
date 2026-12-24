@@ -2,7 +2,8 @@
  * Häuser einer Bonner Kachel als zwei Netze (reine Rechnung, läuft im Hintergrund): Fassaden mit ihren Maßen je Punkt, aus denen der Shader
  * (`materials.ts`) Fenster, Türen, Gesimse und Läden zeichnet, und Dächer mit Traufe, Schornsteinen und Attika.
  */
-import { landmarkOf } from './landmarks';
+import { CHUNK_SIZE } from '../world/dims';
+import { freeSights, landmarkOf } from './landmarks';
 import { type BonnTile, type Facade, type House, Side, Style } from './format';
 import { MeshOut, triangulate, type Geo } from './mesh';
 
@@ -41,6 +42,7 @@ export function buildHouses(t: BonnTile, ox: number, oz: number): HousesOut {
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz);
     roofs(r, h, ox, oz);
   }
+  for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts };
 }
 const width = (p: readonly number[]) => { let a = Infinity, b = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } return b - a; };
