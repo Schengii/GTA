@@ -4,6 +4,7 @@
  * Zustand und Abhängigkeiten kommen über ein Env-Objekt aus Gettern und Rückrufen.
  */
 import * as THREE from 'three';
+import { gearGeometry, gearMat } from '../traffic/gearModels';
 import type { Bullets } from './bullets';
 import type { Grenades } from './grenades';
 import type { Loadout, WeaponId, WeaponSpec } from './weapons';
@@ -52,6 +53,8 @@ export interface PlayerFireEnv {
   noteShot: (x: number, z: number) => void;
   /** Granatwurf erhöht die Fahndung. */
   crime: (n: number) => void;
+  /** Hemdfarbe des Spielers für den Arm am Autofenster. */
+  sleeve?: () => number;
   recoil: (t: number) => void;
   shake: (t: number) => void;
   /** Panzergranate im Flug: schlägt nach t Sekunden bei (x, y, z) ein. */
@@ -70,6 +73,15 @@ export function createPlayerFire(env: PlayerFireEnv) {
     bx(0.2, 0.2, 0.4, 0xd9531e, 0, 0, 0.1); // Ärmel
     bx(0.13, 0.13, 0.4, 0xf0c8a0, 0, 0, 0.45); // Unterarm und Hand
     carArm.visible = false;
+  }
+  /** Arm aus Blender, Ärmel in der Farbe der Kleidung (0 = noch der einfache). */
+  let sleeve = 0, armMesh: THREE.Mesh | null = null;
+  function dressArm() {
+    const want = env.sleeve?.() ?? 0xd9531e, g = want === sleeve ? null : gearGeometry('Fahrerarm', want);
+    if (!g) return;
+    sleeve = want;
+    if (armMesh) { armMesh.geometry = g; return; }
+    carArm.clear(); carArm.add(armMesh = new THREE.Mesh(g, gearMat)); if (carGun) carArm.add(carGun.mesh);
   }
   /** Waffe in der Hand des Arms (dasselbe Modell wie zu Fuß, Lauf entlang +z). */
   let carGun: { id: WeaponId; mesh: THREE.Mesh } | null = null;
@@ -101,6 +113,7 @@ export function createPlayerFire(env: PlayerFireEnv) {
     if (!driving) return;
     const sp = driving.spec;
     if (carArm.parent !== driving.group) driving.group.add(carArm);
+    dressArm();
     if (carGun?.id !== loadout.current) {
       if (carGun) carArm.remove(carGun.mesh);
       carGun = { id: loadout.current, mesh: weaponMesh(loadout.current) };

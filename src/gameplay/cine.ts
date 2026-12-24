@@ -1,5 +1,6 @@
 /** Zwischenanimationen (Einsteigen, Türen, Festnahme, Sturz, Aufwachen); aus `main.ts` ausgelagert. */
 import * as THREE from 'three';
+import { gearGeometry, gearMat } from '../traffic/gearModels';
 import type { Human } from '../npc/human';
 import type { Vehicle } from '../vehicles/vehicle';
 import { angleDelta } from '../util/angle';
@@ -56,7 +57,10 @@ export function createCine(env: CineEnv) {
     animDoor.visible = false;
     env.scene.add(animDoor);
   }
+  let fineDoor = false;
   const placeAnimDoor = (tx: number, tz: number) => {
+    const leaf = fineDoor ? null : gearGeometry('Tuerblatt', 0x4d5a63);
+    if (leaf) { fineDoor = true; animDoorPivot.clear(); animDoorPivot.add(new THREE.Mesh(leaf, gearMat)); }
     const sh = env.shopAt(tx, tz);
     if (!sh) { animDoor.visible = false; return; }
     animDoor.position.set(sh.x - sh.nx * 0.82, env.groundHeight(sh.x, sh.z), sh.z - sh.nz * 0.82);

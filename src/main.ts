@@ -1048,7 +1048,7 @@ function updateCollectibles(dt: number, px: number, pz: number) {
     banner(`PÄCKCHEN ${n}/${COLLECTIBLE_COUNT}  +${r.money}${r.stage ? '  ·  STUFENBONUS' : ''}`);
     gainXp(r.xp);
   }
-  updatePackageMesh(pkgMesh, collectibles(), progress.pkgA, progress.pkgB, pkgT);
+  updatePackageMesh(pkgMesh, collectibles(), progress.pkgA, progress.pkgB, pkgT, cx, cz);
 }
 const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
@@ -1892,6 +1892,17 @@ const phoneBlock = (): string | null => jailer.state ? 'Dein Handy wurde einkass
 /** Auftrag, den ein Kontakt per SMS vergeben hat (Bonus, Hitze bei heißer Ware). */
 let smsJob: JobContact | null = null;
 const fishing = createFishing(() => Math.random());
+/** Rute, Schnur und Schwimmer; nachgeladen beim ersten Auswerfen. */
+let fishGear: import('./gameplay/fishingGear').FishingGear | null = null;
+function castLine() {
+  const was = fishing.state, { x, z } = player.position, msg = fishing.cast(x, z, waterNear(x, z));
+  if (was === 'idle' && fishing.state === 'wait') void Promise.all([import('./gameplay/fishingGear'), loadGear()]).then(([m]) => {
+    if (fishing.state === 'idle') return;
+    fishGear ??= new m.FishingGear(scene); fishGear.cast(x, z, player.rotation.y, (a, b) => groundHeight(a, b));
+    player.rotation.y = fishGear.facing(x, z) ?? player.rotation.y;
+  }).catch(() => {});
+  return msg;
+}
 // Fotomodus: Bildschirmfoto mit Filter, gespeichert als PNG-Download; aufgenommen unmittelbar nach dem Rendern
 let photoFilter = 0, shotPending = false;
 function saveScreenshot() {
@@ -1942,7 +1953,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
   cycleFilter: () => { photoFilter = nextFilter(photoFilter); return `Filter: ${PHOTO_FILTERS[photoFilter].name}`; },
   filterName: () => PHOTO_FILTERS[photoFilter].name,
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
-  fish: () => fishing.cast(player.position.x, player.position.z, waterNear(player.position.x, player.position.z)),
+  fish: castLine,
   fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
   achievements: () => achRows(progress),
   goals: () => { rollDay(progress); return goalViews(progress).map((v) => ({ label: v.def.text, hint: v.claimed ? `erledigt +${money(v.def.reward)}` : `${Math.min(v.have, v.def.target)} / ${v.def.target} · ${money(v.def.reward)}` })); },
@@ -2122,6 +2133,7 @@ police.onHeliCrash.push((x, y, z) => crashBoom(x, y, z));
 /** Schießen des Spielers: Waffe, Arm im Auto, Granate, Panzerkanone, Fadenkreuz (combat/playerFire.ts). */
 const playerFire = createPlayerFire({
   camera, scene, bullets, grenades, particles, sfx, pedestrians, loadout, city, vehicles,
+  sleeve: () => OUTFITS[home.outfit]?.shirt ?? 0xd9531e,
   player: () => player, driving: () => driving, indoors: () => !!interior, gunDown, triggerDown, carAim: carAiming, yaw: () => yaw,
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
   onShot: (crime) => { progress.shots++; if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
@@ -2177,6 +2189,7 @@ function updateHeld() {
   if (cineCtl.current?.scene) { heldKey = undefined; return; } // Festnahme und Haft: die Szene bestimmt, was die Figur hält
   let want: HeldId | null = null;
   if (!driving && (!interior || range.active) && !swimming) want = meleeT > 0 && loadout.bat ? 'bat' : loadout.current;
+  if (fishGear?.active) { heldKey = undefined; playerHuman.setAim(false); return; } // Angel in der Hand
   if (want !== heldKey) { heldKey = want; playerHuman.hold(want ? heldModel(want) : null); }
   playerHuman.reload(!driving && !interior && loadout.reloading ? 1 - loadout.reloadT / WEAPONS[loadout.current].reload : 0);
   playerHuman.setAim(!driving && (!interior || range.active) && gunDown() && loadout.current !== 'grenade', AIM_POSES[loadout.current]);
@@ -2678,10 +2691,12 @@ function stepPlayer(dt: number) {
       if (fr.msg) banner(fr.msg);
       if (fr.money) stats.earn(fr.money);
       if (fr.mask !== undefined) progress.fishMask = fr.mask;
+      if (fr.fish !== undefined) fishGear?.land(fr.fish);
       const fh = fishing.hint();
       if (fh) hintEl.textContent = fh;
     }
   }
+  fishGear?.update(dt, fishing.state, playerHuman, !driving && !interior && !riding && !flying && !swimming);
 }
 
 /** Haft, Überfälle, Nachspiel, Panzergranaten. */

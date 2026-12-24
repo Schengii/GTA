@@ -4,6 +4,7 @@
  * dieselben Trefferkörper und zünden beim ersten Treffer, am Boden oder nach Ablauf der Flugzeit.
  */
 import * as THREE from 'three';
+import { gearMesh } from '../traffic/gearModels';
 import { merge, paint, rod, vbox } from '../render/vcGeo';
 import type { Aircraft } from '../vehicles/aircraft';
 import type { Bullet, Bullets } from './bullets';
@@ -135,7 +136,7 @@ export function createAirArms(env: AirArmsEnv) {
     const v0 = Math.max(0, a.speed) + 25;
     const m = muzzle(a, side), d = aimFrom(a, m, (s) => (Math.sqrt(v0 * v0 + 280 * s) - v0) / 140); // Rakete beschleunigt mit 140 m/s²
     const mesh = new THREE.Group();
-    mesh.add(new THREE.Mesh(body, rocketMat), new THREE.Mesh(flameGeo, flameMat));
+    mesh.add(gearMesh('Luftrakete', () => new THREE.Mesh(body, rocketMat)), new THREE.Mesh(flameGeo, flameMat));
     mesh.position.set(m.x, m.y, m.z);
     mesh.lookAt(m.x + d.x, m.y + d.y, m.z + d.z);
     env.scene.add(mesh);
