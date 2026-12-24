@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { PoliceManager } from './police';
-import { CORDON_LINGER } from './investigation';
 import { investigationReady } from './investigationDesk';
 import type { Vehicle } from '../vehicles/vehicle';
 
@@ -57,6 +56,7 @@ describe('Absperrung am Tatort', () => {
     const police = new PoliceManager(scene, vehicles);
     expect(police.report(30, 40, accident)).toBe(true);
     let group: THREE.Object3D | undefined, maxPlaced = 0, full = false, crouched = false;
+    const packing: number[] = [];
     for (let t = 0; t < 260; t += 0.1) {
       police.update(0.1, 0, 0, 0, 0, null);
       const n = police.investigations.list[0];
@@ -65,6 +65,7 @@ describe('Absperrung am Tatort', () => {
         expect(group.parent).toBe(scene);
         maxPlaced = Math.max(maxPlaced, n.cordon.placedCount);
         if (n.cordon.done && maxPlaced === n.cordon.slots.length) full = true;
+        if (n.phase === 'back') packing.push(n.cordon.placedCount);
         if (!n.cordon.done && n.cops.some((o) => o.human.group.children[0].position.y < -0.05)) crouched = true;
       }
       if (police.investigations.list.length === 0) break;
@@ -72,9 +73,9 @@ describe('Absperrung am Tatort', () => {
     expect(full).toBe(true); // vollständig aufgestellt (nicht nur auf einmal eingeblendet)
     expect(crouched).toBe(true); // Beamte bücken sich beim Abstellen
     expect(police.investigations.active).toBe(0);
-    expect(group!.parent).toBe(scene); // die Absperrung bleibt noch kurz stehen ...
-    for (let t = 0; t < CORDON_LINGER + 1; t += 0.1) police.update(0.1, 0, 0, 0, 0, null);
-    expect(group!.parent).toBeNull(); // ... und wird danach weggeräumt
+    for (let i = 1; i < packing.length; i++) expect(packing[i - 1] - packing[i]).toBeLessThanOrEqual(2); // Stück für Stück eingesammelt ...
+    expect(packing[packing.length - 1]).toBe(0);
+    expect(group!.parent).toBeNull(); // ... und weg, bevor der Streifenwagen abfährt
   });
 });
 

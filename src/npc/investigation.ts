@@ -8,6 +8,7 @@ import { isWild, onLand, wildSpawnSpot } from '../traffic/wildAccess';
 import { DIRS, ROAD_CENTER, intersectionCenter, laneTo } from '../traffic/trafficAI';
 import { LEAVE_WAIT, SCENE_R, driveRoute as driveTo, leaveSlow, sceneBusy, type RouteState as DriveState } from '../traffic/autodrive';
 import { approachOpen } from '../world/network';
+import { spawnView } from '../traffic/responder';
 import type { InvestigationDesk } from './investigationDesk';
 import { AID_REACH, AID_SPEED, FirstAid } from './firstAid';
 import type { Cop, Officer, PoliceManager } from './police';
@@ -19,8 +20,10 @@ export const cordonReady = import('../traffic/cordon').then((m) => { Cordon = m.
 
 /** Sekunden, die die Beamten am Tatort ermitteln. */
 export const INVESTIGATE_TIME = 25;
-/** Absperrung bleibt nach dem Abrücken der Beamten noch so lange (s) stehen. */
-export const CORDON_LINGER = 15;
+/** Nach getaner Arbeit halten die Beamten noch so lange (s) Wache und räumen dann ab; ohne Beamte bleibt die Absperrung so lange stehen. */
+export const CORDON_LINGER = 5;
+/** Spätestens nach so vielen Sekunden ist abgeräumt (Beamte hängen fest). */
+export const PACK_LIMIT = 60;
 /** Gleichzeitige Einsätze. */
 export const MAX_INVESTIGATIONS = 2;
 /** Dauer einer Zeugenbefragung (s), Abstand des Beamten zum Zeugen (m), Umkreis, in dem Zeugen zum Einsatz gehören (m). */
@@ -105,13 +108,14 @@ export class Investigations {
     const idle = wild ? null : this.police.dispatchIdle(x, z);
     if (idle) cop = this.police.makeCopCar(idle.x, idle.z, idle.heading, undefined, idle);
     else if (!wild) {
-      for (let tries = 0; tries < 12 && !cop; tries++) { // keine Wache in der Nähe: Wagen taucht auf einer Straße in 130 m Abstand auf
+      for (let tries = 0; tries < 24 && !cop; tries++) { // keine Wache in der Nähe: Wagen taucht auf einer Straße in 130 m Abstand auf, möglichst außer Sicht
         const ang = Math.random() * Math.PI * 2, gx = x + Math.cos(ang) * 130, gz = z + Math.sin(ang) * 130;
         if (!isCityChunk(Math.floor(gx / CHUNK_SIZE), Math.floor(gz / CHUNK_SIZE))) continue;
         const ci = Math.round((gx - ROAD_CENTER) / CELL), cj = Math.round((gz - ROAD_CENTER) / CELL), c = intersectionCenter(ci, cj);
         const d = DIRS[Math.floor(Math.random() * 4)], o = laneTo(c, d);
         if (!approachOpen(ci, cj, d.dx, d.dz)) continue; // nicht in einer Sackgasse vor der Schranke starten
         const sx = c.x - d.dx * 40 + o.x, sz = c.z - d.dz * 40 + o.z;
+        if (tries < 12 && spawnView.hidden && !spawnView.hidden(sx, sz)) continue;
         if (this.vehicles.some((w) => Math.hypot(w.x - sx, w.z - sz) < 12)) continue;
         cop = this.police.makeCopCar(sx, sz, Math.atan2(d.dx, d.dz));
       }
@@ -227,8 +231,8 @@ export class Investigations {
           n.spots = [{ x: n.x + 0.9, z: n.z + 0.4 }, { x: n.x - 1.4, z: n.z - 0.8 }];
           if (Cordon) {
             n.cordon = wr
-              ? new Cordon(n.x, n.z, groundHeight(n.x, n.z), wr.spec.width / 2 + 4.4, wr.spec.length / 2 + 3.4, wr.heading, { x: v.x, z: v.z })
-              : new Cordon(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z });
+              ? new Cordon(n.x, n.z, groundHeight(n.x, n.z), wr.spec.width / 2 + 4.4, wr.spec.length / 2 + 3.4, wr.heading, { x: v.x, z: v.z }, v)
+              : new Cordon(n.x, n.z, groundHeight(n.x, n.z), 5, 5, 0, { x: v.x, z: v.z }, v);
             this.scene.add(n.cordon.group);
           }
         }
@@ -283,13 +287,20 @@ export class Investigations {
       } else if (n.phase === 'back') {
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.police.setBeaconPhase(n.cop, lamp);
+        if (n.cordon) { // Beamte sammeln Kegel, Ständer und Band ein und räumen alles in den Kofferraum
+          const ws = n.cops.filter((o) => this.police.officers.includes(o) && o.hp > 0 && o.state === 'run');
+          const packed = n.cordon.pack(ws, dt, (w, tx, tz, wdt) => this.walk(w as Officer, tx, tz, wdt, world));
+          n.cordon.update(dt);
+          if (!packed && n.t < PACK_LIMIT) continue;
+          this.dropCones(n, !ws.length); // ohne Beamte bleibt alles noch kurz stehen
+          for (const o of ws) { o.human.crouch(0); o.human.grip(0); }
+          n.t = 0;
+        }
         let waiting = 0;
         for (const o of n.cops) {
           if (!this.police.officers.includes(o) || o.state !== 'run') continue;
           if (this.walk(o, v.x, v.z, dt, world) || Math.hypot(o.x - v.x, o.z - v.z) < 2.2) { this.removeCop(o); } else waiting++;
         }
-        n.cordon?.update(dt);
-        if (n.cordon && (waiting === 0 || n.t > 20)) this.dropCones(n, true); // Kegel und Band bleiben noch kurz stehen
         if (waiting === 0 || n.t > 20) { for (const o of n.cops) if (this.police.officers.includes(o)) this.removeCop(o); n.phase = 'leave'; n.t = 0; }
       } else {
         if (!n.away) {

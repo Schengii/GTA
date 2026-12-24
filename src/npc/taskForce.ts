@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { gearGeometry, gearMat, gearMesh } from '../traffic/gearModels';
 import { Vehicle } from '../vehicles/vehicle';
-import { spawnAtStation, spawnOnRoad, type Responder } from '../traffic/responder';
+import { spawnAtStation, spawnOnRoad, spawnView, type Responder } from '../traffic/responder';
 import { FBI_BLOCK } from '../world/city';
 import { BLOCK, CELL } from '../world/dims';
 import { fbiForecourt } from '../world/fbiHq';
@@ -13,6 +13,7 @@ import { laneOffset } from '../traffic/trafficAI';
 import { FBI_SPEC, addFbiMarkings, agentLook, forensicLook } from './fbiUnits';
 import { driveRoute } from '../traffic/autodrive';
 import { roadSpotNear } from '../traffic/dispatch';
+import { rideHome } from '../traffic/stationRuns';
 import { CordonBuild } from '../traffic/cordon';
 import type { ChunkManager } from '../world/chunkManager';
 import { createHuman, type Human } from './human';
@@ -25,8 +26,10 @@ export const WORK_TIME = 55;
 export const FORECOURT_SEEN = 130;
 /** Die Besatzung kommt aus dem Eingang: frühestens nach so vielen Sekunden rollen die Wagen vom Stellplatz. */
 const BOARD_TIME = 2.5, ROLL = 6.5, HURRY = 3;
-/** So lange (s) darf die Heimfahrt dauern, bevor die Wagen verschwinden. */
+/** So lange (s) darf die Heimfahrt dauern, bevor die Wagen verschwinden (im Blick des Spielers dreimal so lange). */
 const HOME_LIMIT = 90;
+/** So lange (s) darf das Abräumen der Absperrung dauern. */
+const PACK_LIMIT = 45;
 
 export interface OutLeg { pts: { x: number; z: number }[]; rev: number; end: number }
 /**
@@ -388,15 +391,26 @@ export function createTaskForce(env: TaskForceEnv) {
       if (!c.announced && c.bounty && c.t >= WORK_TIME * ANNOUNCE_AT && alive.length) { c.announced = true; env.announce(); }
       if (c.t >= WORK_TIME || !alive.length) { if (c.witness) env.witnesses.question(c.witness, null); c.witness = null; flash.visible = false; c.phase = 'return'; c.t = 0; }
     } else if (c.phase === 'return') {
-      let all = true;
-      for (const m of alive) {
+      let all = true, packing = false;
+      const near = Math.hypot(c.x - env.player().x, c.z - env.player().z) < FORECOURT_SEEN;
+      if (c.cordon && near && alive.length && c.t < PACK_LIMIT) { // zwei räumen erst die Absperrung ab, die anderen steigen schon ein
+        const ws = alive.slice(0, 2).map((m) => ({ human: m.h, x: m.h.group.position.x, z: m.h.group.position.z, m }));
+        const packed = c.cordon.pack(ws, dt, (w, tx, tz, wdt) => {
+          const there = walk((w as (typeof ws)[number]).m, tx, tz, tx, tz + 0.01, wdt), p = w.human.group.position;
+          w.x = p.x; w.z = p.z;
+          return there || Math.hypot(tx - p.x, tz - p.z) < 0.3;
+        });
+        if (!packed) { all = false; packing = true; }
+      }
+      for (const [i, m] of alive.entries()) {
+        if (packing && i < 2) continue;
         const v = c.cars[m.car]?.v ?? c.cars[0]?.v;
         m.h.wave(false); m.h.phone(false);
         if (!v) continue;
         if (walk(m, v.x, v.z + 0.01, v.x, v.z, dt) || Math.hypot(v.x - m.h.group.position.x, v.z - m.h.group.position.z) < 1.8) env.scene.remove(m.h.group);
         else all = false;
       }
-      if (all || c.t > 15) {
+      if (all || c.t > PACK_LIMIT + 15) {
         for (const m of alive) env.scene.remove(m.h.group);
         for (const r of c.cars) r.v.anchored = false;
         c.phase = 'leave'; c.t = 0;
@@ -405,8 +419,9 @@ export function createTaskForce(env: TaskForceEnv) {
       const p = env.player(), list = legs.get(c);
       const far = c.cars.every((r) => Math.hypot(r.v.x - p.x, r.v.z - p.z) > 120);
       if (!list) { // an der Kreuzung gestartet: zurück dorthin und weg
-        for (const r of c.cars) driveRoute(r.v, r, r.origin.x, r.origin.z, 4, dt, env.world, env.vehicles);
-        if (c.t > 25 || far) clear();
+        let gone = true;
+        for (const r of c.cars) if (rideHome(r, driveRoute(r.v, r, r.origin.x, r.origin.z, 4, dt, env.world, env.vehicles), c.t, p.x, p.z, 120) !== 'gone') gone = false;
+        if (gone) clear();
       } else returnHome(c, list, dt, far && Math.hypot(hq.x - p.x, hq.z - p.z) > FORECOURT_SEEN);
     } else {
       // Abgestellt: die Besatzung geht ins Haus, danach verschwinden die Wagen
@@ -420,7 +435,7 @@ export function createTaskForce(env: TaskForceEnv) {
   /** Vom Tatort zurück: bis vor das Tor mit der Fahr-KI, dann nacheinander auf die Stellplätze. `unseen`: niemand schaut zu. */
   function returnHome(c: TaskCase, list: Leg[], dt: number, unseen: boolean) {
     const f = fbiForecourt(hq.x, hq.z);
-    if (unseen || c.t > HOME_LIMIT) { clear(); return; }
+    if (unseen || (c.t > HOME_LIMIT && (c.t > HOME_LIMIT * 3 || c.cars.every((r) => spawnView.hidden?.(r.v.x, r.v.z) ?? true)))) { clear(); return; }
     const active = list.filter((e) => owned(e.r));
     active.forEach((e, k) => {
       const v = e.r.v;

@@ -28,6 +28,31 @@ describe('Bautrupp', () => {
     expect(scene.children.length).toBe(0);
   });
 
+  it('zwei Arbeiter tragen Schranken, Schild und Werkzeug heran, richten den Mast nach und nach auf und verstauen alles wieder', () => {
+    const scene = new THREE.Scene(), vehicles: Vehicle[] = [], mast = { lift: 0, dx: 1, dz: 0 };
+    let restored = 0, down = 0, held = 0, steps = 0, last = 0;
+    const crew = new RepairCrew(scene, vehicles, { spark: () => {} });
+    crew.report(60, 40, () => { restored++; }, mast);
+    for (let t = 0, seen = false; t < 300; t += 0.05) {
+      crew.update(0.05, 0, 0, null);
+      const a = crew.active;
+      if (a) seen = true; else if (seen) break;
+      if (!a) continue;
+      down = Math.max(down, a.gear.filter((g) => g.state === 'down').length);
+      held = Math.max(held, a.gear.filter((g) => g.state === 'held').length);
+      if (a.phase === 'setup') expect(a.t).toBeLessThan(45); // nicht nur durch die Frist fertig
+      expect(mast.lift - last).toBeLessThan(0.1); // ruckfrei
+      if (mast.lift > last) steps++;
+      last = mast.lift;
+      if (!restored) expect(a.phase === 'work' || mast.lift === 0).toBe(true);
+    }
+    expect(restored).toBe(1);
+    expect(down).toBe(6); // vier Schranken, Schild, Werkzeugkiste
+    expect(held).toBeGreaterThanOrEqual(3);
+    expect(steps).toBeGreaterThan(20);
+    expect(scene.children.length).toBe(0);
+  });
+
   it('Aufträge in Spielerferne werden nach langer Zeit stillschweigend erledigt', () => {
     const scene = new THREE.Scene();
     let restored = 0;

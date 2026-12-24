@@ -20,7 +20,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
       g.tp(0, 0); g.step(0.1);
       const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
       const sx = 27, sz = 37;
-      const wrecks = [[25, 36, 0.25], [30, 41, 2.6]].map(([x, z, h]) => { const w = new ctor(spec, x, z, h); w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); return w; });
+      const wrecks = [[25, 36, 0.25], [30, 41, 2.6]].map(([x, z, h]) => { const w = new ctor(spec, x, z, h); w.aiControlled = true; w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); return w; });
       g.tp(30, 62, 0); g.step(0.05);
       // zwei Passanten in der Nähe schwer verletzt und gleich gefunden
       const near = g.pedestrians.peds.filter((p: any) => p.state === 'walk' && !p.bridge).sort((a: any, b: any) => Math.hypot(a.x - sx, a.z - sz) - Math.hypot(b.x - sx, b.z - sz)).slice(0, 2);

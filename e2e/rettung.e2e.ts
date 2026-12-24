@@ -13,7 +13,7 @@ test('Wrack-Einsatz: Erste Hilfe durch die Polizei, Absperrung, Trage und Abschl
     g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear();
     g.tp(0, 0); g.step(0.1); for (let q = 0; q < 40; q++) g.step(0.05);
     const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
-    const wreck = new ctor(spec, 25, 36, 0.25); /* auf der Straße, leicht quer */ wreck.damage(1000); g.vehicles.push(wreck); g.scene.add(wreck.group);
+    const wreck = new ctor(spec, 25, 36, 0.25); /* auf der Straße, leicht quer */ wreck.aiControlled = true; wreck.damage(1000); g.vehicles.push(wreck); g.scene.add(wreck.group);
     g.tp(30, 62, 0); g.step(0.05);
     const last = new Map<any, { x: number; z: number; h: number }>();
     const jumps: Record<string, number> = {}, maxJ: Record<string, number> = {};

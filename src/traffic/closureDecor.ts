@@ -156,7 +156,19 @@ export function closureDecorSpecs(s: ClosureSpot, ground: (x: number, z: number)
   return { gate, gateLabels, fixed, approach, labels };
 }
 
-/** Meshes einer Zufahrt: `group` (alles) und `gate` (Gitter, wird für Einsatzwagen ausgeblendet). */
+/**
+ * Gitter aufschwenken (k = 0 zu, 1 offen): dreht um das Ende am Bordstein in den gesperrten Teil hinein. Gibt Platz und Blick des
+ * Polizisten, der es am anderen Ende führt und danach auf dem Gehweg steht.
+ */
+export function swingGate(s: ClosureSpot, gate: THREE.Object3D, k: number): { x: number; z: number; heading: number } {
+  const P = closurePoint(s, 0, s.hw - 0.4), shut = Math.atan2(s.dz, -s.dx), turn = Math.atan2(s.dx, s.dz) - shut, a = Math.atan2(Math.sin(turn), Math.cos(turn)) * k * 0.97;
+  const c = Math.cos(a), n = Math.sin(a);
+  gate.rotation.y = a; gate.position.set(P.x - (P.x * c + P.z * n), 0, P.z - (-P.x * n + P.z * c));
+  const dir = shut + a, ahead = dir + Math.sign(turn && Math.sin(turn)) * Math.PI / 2, r = s.hw - 1.4;
+  return { x: P.x + Math.sin(dir) * r + Math.sin(ahead) * 0.75, z: P.z + Math.cos(dir) * r + Math.cos(ahead) * 0.75, heading: ahead + Math.PI };
+}
+
+/** Meshes einer Zufahrt: `group` (alles) und `gate` (Gitter, schwenkt für Einsatzwagen auf, `swingGate`). */
 export function buildClosure(s: ClosureSpot, turn: DetourTurn | null = null): { group: THREE.Group; gate: THREE.Group } {
   const { gate, gateLabels, fixed, approach, labels } = closureDecorSpecs(s, (x, z) => groundHeight(x, z), turn);
   const group = decorGroup({ boxes: [...fixed, ...approach], labels }), g = decorGroup({ boxes: gate, labels: gateLabels });

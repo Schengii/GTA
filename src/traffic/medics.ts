@@ -1,4 +1,4 @@
-import { stationRuns } from './stationRuns';
+import { rideHome, stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -286,12 +286,12 @@ export class MedicService {
         if ((d < 34 && v.speed < 2) || inc.t > 150) { for (let k = 0; k < (inc.rescued ?? 1); k++) if (this.patientsAt(h.x, h.z).length < MAX_PATIENTS) this.patients.push({ hx: h.x, hz: h.z, age: 0 }); inc.phase = 'leave'; inc.t = 0; }
       } else if (inc.phase === 'leave' && inc.amb) {
         const r = inc.amb, v = r.v;
-        this.flashLights(v, inc.quiet);
+        this.flashLights(v, inc.quiet || r.quiet);
         const d = driveTo(v, r, r.origin.x, r.origin.z, 4, dt, world, this.vehicles);
         leaveSlow(v, p.x, p.z);
-        const home = stationRuns.current?.homeward(r, d, inc.t) ?? 'no';
+        const home = rideHome(r, d, inc.t, px, pz);
         if (home === 'taken') { inc.amb = null; this.finish(i); } // ab hier fährt er in die Wache
-        else if (home === 'no' && (d < 30 || inc.t > 30 || Math.hypot(v.x - px, v.z - pz) > 220)) this.finish(i);
+        else if (home === 'gone') this.finish(i);
       } else if (!inc.amb) this.incidents.splice(i, 1);
     }
   }

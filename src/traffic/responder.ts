@@ -13,7 +13,10 @@ import { CELL, BLOCK } from '../world/city';
  * Straße setzen und gelbe Warnleuchten. Eigene Datei, damit der Wrack-Einsatz (`rescue.ts`) nachgeladen werden kann.
  */
 
-export interface Responder { v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial; blue?: boolean } }
+/** Verdeckt vor dem Spieler (gesetzt von `StationRuns`)? Neue Wagen erscheinen möglichst an solchen Stellen. */
+export const spawnView: { hidden: ((x: number, z: number) => boolean) | null } = { hidden: null };
+
+export interface Responder { /** Heimfahrt ohne Blaulicht. */ quiet?: boolean;  v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial; blue?: boolean } }
 
 const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
 /** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */
@@ -37,9 +40,10 @@ export function nearestStation(stations: StationLot[] | undefined, ax: number, a
 /** Einsatzfahrzeug fährt an der Kreuzung neben der Wache los (20 m vor der Kreuzung, in Fahrtrichtung der Spur). */
 export function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: VehicleSpec, st: StationLot, px: number, pz: number): Responder | null {
   const c = intersectionCenter(st.i, st.j);
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < (spawnView.hidden ? 8 : 4); k++) { // erst nur Zufahrten, die der Spieler nicht sieht
     const d = DIRS[(Math.floor(Math.random() * 4) + k) % 4], o = laneTo(c, d);
     const x = c.x - d.dx * 20 + o.x, z = c.z - d.dz * 20 + o.z;
+    if (k < 4 && spawnView.hidden && !spawnView.hidden(x, z)) continue;
     if (Math.hypot(x - px, z - pz) < 40 || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
     const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
@@ -64,6 +68,16 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
     scene.add(v.group); vehicles.push(v);
     return { v, origin: { x: s.x, z: s.z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
   }
+  let open: { x: number; z: number; d: (typeof DIRS)[number] } | null = null; // im Blick des Spielers: nur, wenn sich nichts Verdecktes findet
+  const put = ({ x, z, d }: { x: number; z: number; d: (typeof DIRS)[number] }): Responder => {
+    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+    v.aiControlled = true;
+    v.disposable = false;
+    v.careful = true;
+    scene.add(v.group);
+    vehicles.push(v);
+    return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
+  };
   for (let tries = 0; tries < 30; tries++) {
     const ang = Math.random() * Math.PI * 2, dist = range[0] + Math.random() * (range[1] - range[0]);
     const gx = ax + Math.cos(ang) * dist, gz = az + Math.sin(ang) * dist;
@@ -80,15 +94,9 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
       if (!best || score > best.score) best = { x, z, d, score };
     }
     if (!best) continue;
-    const { x, z, d } = best;
-    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
-    v.aiControlled = true;
-    v.disposable = false;
-    v.careful = true;
-    scene.add(v.group);
-    vehicles.push(v);
-    return { v, origin: { x, z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
+    if (spawnView.hidden && !spawnView.hidden(best.x, best.z)) { if (!open || Math.hypot(best.x - px, best.z - pz) > Math.hypot(open.x - px, open.z - pz)) open = best; continue; }
+    return put(best);
   }
-  return null;
+  return open ? put(open) : null;
 }
 

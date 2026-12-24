@@ -1,4 +1,4 @@
-import { stationRuns } from './stationRuns';
+import { rideHome, stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -163,9 +163,10 @@ export class DispatchService {
     if (k >= 0) this.vehicles.splice(k, 1);
   }
 
-  private lights(v: Vehicle) {
+  private lights(v: Vehicle, off = false) {
     const b = v.beacon;
     if (!b) return;
+    if (off) { b.red.color.setHex(0x400000); b.blue.color.setHex(0x000a40); return; }
     const on = Math.sin(this.flash * 12) > 0;
     b.red.color.setHex(on ? 0xff3020 : 0x400000);
     b.blue.color.setHex(on ? 0x000a40 : 0x3a6bff);
@@ -177,7 +178,7 @@ export class DispatchService {
       const c = this.calls[i], v = c.r.v;
       c.t += dt;
       if (!this.vehicles.includes(v) || v.wrecked) { this.hooks.notice(c.kind, `${DISPATCH_INFO[c.kind].name} ist ausgefallen. Ruf noch einmal an.`); this.calls.splice(i, 1); continue; } // zerstört oder entfernt
-      this.lights(v);
+      this.lights(v, c.r.quiet);
       if (v.hp < MIN_HP) v.hp = MIN_HP; // Einsatzwagen im Dienst sind robust: Rempeln in der Stadt zerstört den Einsatz nicht
       if (v.staged) continue; // rückt noch aus
       if (c.phase === 'drive') {
@@ -201,9 +202,9 @@ export class DispatchService {
         else if (!c.warned && c.t > 3) { c.warned = true; this.hooks.notice(c.kind, 'Komm zum Einsatzwagen!'); }
       } else {
         const d = driveRoute(v, c.r, c.r.origin.x, c.r.origin.z, 4, dt, world);
-        const home = stationRuns.current?.homeward(c.r, d, c.t) ?? 'no';
+        const home = rideHome(c.r, d, c.t, px, pz, 260);
         if (home === 'taken') { this.dropCrew(c); this.calls.splice(i, 1); }
-        else if (home === 'no' && (d < 30 || c.t > 40 || Math.hypot(v.x - px, v.z - pz) > 260)) { this.remove(c); this.calls.splice(i, 1); }
+        else if (home === 'gone') { this.remove(c); this.calls.splice(i, 1); }
       }
     }
   }

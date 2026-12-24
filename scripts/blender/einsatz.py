@@ -10,6 +10,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import absperrung  # noqa: E402
 from autos import TAU, export, make, scene  # noqa: E402
 from baustelle import beam  # noqa: E402
 from karosserie import Teile  # noqa: E402
@@ -253,6 +254,7 @@ def camera():
 MODELS = {
     'Trage-Liege': bed, 'Trage-Beine': bed_legs, 'Trage-Rollen': bed_wheels, 'Abdecktuch': cover, 'Fussplatte': foot, 'Warnleuchte': lamp_body, 'Sandsackpaar': bags, 'Fackel': flare,
     'Nagelsperre': strip, 'Nagelsperre-gefaltet': strip_roll, 'Strahlrohr': nozzle, 'Fotokamera': camera,
+    **absperrung.MODELS,
 }
 
 

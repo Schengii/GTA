@@ -12,7 +12,7 @@ await p.evaluate(() => {
   const g = window.__game; g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear(); g.setTime(0.5);
   g.tp(0, 0); g.step(0.1); for (let q = 0; q < 40; q++) g.step(0.05);
   const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
-  window.__ws = [[25, 36, 0.25], [25, 100, 0.1], [25, -30, 0.3]].map(([x, z, h]) => { const w = new ctor(spec, x, z, h); w.damage(1000); w.burn = 0; g.vehicles.push(w); g.scene.add(w.group); return w; });
+  window.__ws = [[25, 36, 0.25], [25, 100, 0.1], [25, -30, 0.3]].map(([x, z, h]) => { const w = new ctor(spec, x, z, h); w.aiControlled = true; w.damage(1000); w.burn = 0; g.vehicles.push(w); g.scene.add(w.group); return w; });
   g.tp(30, 62, 0); g.step(0.05);
 });
 console.log('start');

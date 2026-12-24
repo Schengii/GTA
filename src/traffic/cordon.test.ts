@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
 import { createHuman } from '../npc/human';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
 const walker = (x: number, z: number): CordonWalker => {
   const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96 });
@@ -46,12 +47,35 @@ describe('Absperrung mit Aufbau', () => {
     expect(t).toBeLessThan(25);
     expect(crouched).toBe(true);
     const tape = c.group.getObjectByName('tape') as THREE.Mesh, p = tape.geometry.attributes.position;
-    expect(p.count).toBe(8 * 4); // acht Abschnitte in einem Mesh
-    let sum = 0; for (let i = 0; i < p.count; i += 4) sum += Math.hypot(p.getX(i + 2) - p.getX(i), p.getZ(i + 2) - p.getZ(i));
+    expect(p.count).toBe(8 * 14); // acht Abschnitte zu je sechs Teilstücken in einem Mesh
+    let sum = 0; for (let i = 0; i < p.count; i += 14) sum += Math.hypot(p.getX(i + 12) - p.getX(i), p.getZ(i + 12) - p.getZ(i));
     expect(sum).toBeCloseTo(c.length, 1); // lückenlos rundherum
     for (const g of c.guardSpots) expect(Math.hypot(g.x - 10, g.z - 20)).toBeGreaterThan(Math.hypot(6, 4)); // außerhalb
     c.dispose();
     expect(c.group.parent).toBeNull();
+  });
+
+  it('Material kommt aus dem Kofferraum, liegt in den Händen und wird am Ende wieder eingeräumt', () => {
+    const scene = new THREE.Scene(), car = new Vehicle(VEHICLE_SPECS.sedan, 14, 4, 0.4);
+    const c = new CordonBuild(0, 0, 0, 5, 5, 0, { x: car.x, z: car.z }, car);
+    scene.add(c.group);
+    const ws = [walker(12.6, 4), walker(15.4, 4)], base = car.group.children.length;
+    const cones = c.group.children.filter((o): o is THREE.InstancedMesh => (o as THREE.InstancedMesh).isInstancedMesh && o.name !== 'faltsignale')[0], m = new THREE.Matrix4(), at = new THREE.Vector3();
+    let lid = false, carried = 0, t = 0;
+    const look = () => { for (let i = 0; i < cones.count; i++) { cones.getMatrixAt(i, m); at.setFromMatrixPosition(m); if (m.elements[0] || m.elements[2]) if (at.y > 0.4 && ws.some((w) => Math.hypot(w.x - at.x, w.z - at.z) < 0.8)) carried++; } };
+    while (t < 45 && !(c.done && t > 5)) { ws.forEach((w, k) => c.drive(k as 0 | 1, w, 0.05, walk)); c.update(0.05); t += 0.05; if (car.group.children.length > base) lid = true; look(); }
+    expect(c.done).toBe(true);
+    expect(lid).toBe(true); // Klappe ging auf
+    expect(carried).toBeGreaterThan(20); // Kegel in den Händen zu sehen
+    for (let k = 0; k < 40; k++) c.update(0.05);
+    expect(car.group.children.length).toBe(base); // Klappe wieder zu
+    let last = c.placedCount, packed = false; t = 0;
+    while (t < 60 && !packed) { packed = c.pack(ws, 0.05, walk); c.update(0.05); t += 0.05; expect(c.placedCount).toBeLessThanOrEqual(last); expect(last - c.placedCount).toBeLessThanOrEqual(2); last = c.placedCount; }
+    expect(packed).toBe(true);
+    expect(c.placedCount).toBe(0);
+    expect(t).toBeLessThan(35);
+    for (const w of ws) expect(Math.hypot(w.x - car.x, w.z - car.z)).toBeLessThan(5); // beide stehen am Kofferraum
+    c.dispose();
   });
 
   it('Leuchten blinken: nach dem Aufstellen wechseln Lampen zwischen an und aus', () => {

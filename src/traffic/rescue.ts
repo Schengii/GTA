@@ -1,4 +1,4 @@
-import { stationRuns } from './stationRuns';
+import { rideHome, stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -13,7 +13,7 @@ import { inStretch, mergeStretches, stretchEnds, stretchKey, stretchLine, stretc
 import { addAmber, spawnOnRoad, type Responder } from './responder';
 import { LEAVE_WAIT, capSpeed, driveRoute as driveTo, hitsVehicle, leaveSlow, sceneBusy } from './autodrive';
 import { CordonBuild, type CordonWalker, type WalkFn } from './cordon';
-import { CORDON_LINGER } from '../npc/investigation';
+import { CORDON_LINGER, PACK_LIMIT } from '../npc/investigation';
 import { StretcherCrew } from './stretcher';
 import { AID_REACH, AID_SPEED, FirstAid, type Casualty } from '../npc/firstAid';
 import { FireCrew } from './fireCrew';
@@ -24,7 +24,7 @@ const hospitalPad = (): RoofPad => ({ x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2 + 1
 import { FIRE_COMMAND_SPEC, FIRE_LADDER_SPEC, FIRE_RESCUE_SPEC, FIRE_TANKER_SPEC, isFireFleet } from '../vehicles/fireFleet';
 import { MajorIncident } from './majorIncident';
 import { BLOCK_MIN, BLOCK_WAIT, EARLY_TOW_MAX_DRIVING, blockScore, pickClearFirst, type RoadKind } from './clearOrder';
-import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
+import { buildClosure, closedPieceAt, closureCrew, closureSpots, gateBusy, inPiece, pieceKey, pieceLines, spotKey, swingGate, turnOf, type ClosedPiece, type ClosureSpot } from './closureDecor';
 import { intersectionCenter, planDetour, roadClosure } from './trafficAI';
 
 /** Streifenwagen an der Absperrung (steht still, Blaulicht). */
@@ -112,7 +112,7 @@ export const HEAVY_MAX = 2, HEAVY_WAIT = 400;
 /** Vollsperrung: höchstens so viele Zufahrten gleichzeitig aufgebaut, nur im Umkreis (m) des Spielers. */
 export const CLOSURE_BUILT_MAX = 6, CLOSURE_SHOW = 220;
 /** So lange (s) bleibt ein Gitter nach dem letzten Anlass offen (kein Flackern, wenn ein Wagen kurz stockt). */
-const GATE_HOLD = 1.5;
+const GATE_HOLD = 1.5, GATE_TIME = 1.5, GATE_REACH = 26;
 
 export interface RescueHooks {
   /** Ziel für den Abschleppwagen (Tor des Schrottplatzes) oder null; ohne Angabe der nächste Schrottplatz der Stadt. */
@@ -138,7 +138,7 @@ export interface RescueHooks {
 }
 
 /** Zufahrt der Vollsperrung; aufgebaut nur nahe am Spieler. */
-interface Closure { spot: ClosureSpot; built: { group: THREE.Group; gate: THREE.Group; officer: Human; car: Responder | null; /** Restzeit (s), die das Gitter noch offen bleibt. */ openT: number } | null }
+interface Closure { spot: ClosureSpot; built: { group: THREE.Group; gate: THREE.Group; officer: Human; car: Responder | null; /** Restzeit (s), die das Gitter noch offen bleibt; wie weit es offen ist (0..1). */ openT: number; swing: number } | null }
 
 /**
  * Einsatz nach einem Wrack (Unfall oder Brand): Polizei sperrt ab, der Rettungswagen versorgt den Verletzten, die Feuerwehr löscht.
@@ -214,7 +214,7 @@ export class RescueService {
       const r = spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, undefined, REINFORCE_RANGE);
       if (r) return this.outfit(r);
     }
-    const out = near || spec === FIRE_COMMAND_SPEC ? null : stationRuns.current?.depart(spec, wreck.x, wreck.z); // der Leitwagen hat Polizei-Stil, startet aber an der Feuerwache (spawnOnRoad)
+    const out = near ? null : stationRuns.current?.depart(spec, wreck.x, wreck.z);
     if (out) return this.outfit(out);
     return this.outfit(spawnOnRoad(this.scene, this.vehicles, spec, wreck.x, wreck.z, px, pz, isFireFleet(spec) ? FIRE_LOTS : spec === VEHICLE_SPECS.ambulance ? EMS_LOTS : undefined));
   }
@@ -289,7 +289,7 @@ export class RescueService {
    */
   private setupCordon(inc: Incident) {
     const w = inc.wreck, y = groundHeight(w.x, w.z), car = inc.cop?.v;
-    const build = new CordonBuild(w.x, w.z, y, w.spec.width / 2 + 4.4, w.spec.length / 2 + 3.4, w.heading, car ? { x: car.x, z: car.z } : undefined);
+    const build = new CordonBuild(w.x, w.z, y, w.spec.width / 2 + 4.4, w.spec.length / 2 + 3.4, w.heading, car ? { x: car.x, z: car.z } : undefined, car);
     this.scene.add(build.group);
     const officers: CordonWalker[] = [];
     if (car) {
@@ -305,13 +305,46 @@ export class RescueService {
     inc.cordon = { build, officers, aid: new FirstAid() };
   }
 
-  /** Absperrung bleibt nach dem Ende des Einsatzes noch `CORDON_LINGER` s stehen (Beamte halten Wache), dann wird sie abgebaut. */
-  private lingering: { cordon: { build: CordonBuild; officers: CordonWalker[] }; t: number }[] = [];
+  /**
+   * Ende des Einsatzes: Die Beamten halten noch `CORDON_LINGER` s Wache, sammeln dann Kegel, Ständer und Band ein, räumen alles in
+   * den Kofferraum, steigen ein, und erst danach rückt der Streifenwagen ab.
+   */
+  private lingering: { cordon: { build: CordonBuild; officers: CordonWalker[] }; car: Responder | null; t: number; state: 'guard' | 'pack' | 'board' }[] = [];
+  private linger(cordon: { build: CordonBuild; officers: CordonWalker[] }, car: Responder | null, at: { x: number; z: number }) {
+    if (car) car.from ??= { x: at.x, z: at.z };
+    this.lingering.push({ cordon, car, t: 0, state: 'guard' });
+  }
+  private tickLingering(dt: number, px: number, pz: number, world: ChunkManager | null) {
+    for (let i = this.lingering.length - 1; i >= 0; i--) {
+      const l = this.lingering[i], { build, officers } = l.cordon, r = l.car;
+      l.t += dt;
+      if (r?.v.wrecked) { this.lose(r); build.loseCar(); l.car = null; }
+      else if (r) { this.flashLights(r); r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); }
+      const far = Math.hypot(build.cx - px, build.cz - pz) > 260; // sieht niemand
+      if (l.state === 'guard') {
+        officers.forEach((o, k) => build.drive(k as 0 | 1, o, dt, this.cordonWalk));
+        if (l.t > CORDON_LINGER || far) { l.state = 'pack'; l.t = 0; }
+      } else if (l.state === 'pack' && (build.pack(officers, dt, this.cordonWalk) || l.t > PACK_LIMIT || far)) {
+        l.state = 'board'; l.t = 0;
+        build.dispose();
+      }
+      if (l.state !== 'board') { build.update(dt); continue; }
+      for (let k = officers.length - 1; k >= 0; k--) { // einsteigen (ohne Wagen gehen sie einfach)
+        const o = officers[k], v = l.car?.v, side = k ? 1 : -1;
+        o.human.crouch(0); o.human.grip(0);
+        const tx = v ? v.x + Math.cos(v.heading) * side * (v.spec.width / 2 + 0.6) : o.x, tz = v ? v.z - Math.sin(v.heading) * side * (v.spec.width / 2 + 0.6) : o.z;
+        if (!v || far || l.t > 15 || this.cordonWalk(o, tx, tz, dt)) { this.scene.remove(o.human.group); officers.splice(k, 1); }
+      }
+      if (officers.length) continue;
+      if (l.car) { const c = l.car; c.v.anchored = false; c.leaving = true; c.age = 0; this.leavers.push(c); }
+      this.lingering.splice(i, 1);
+    }
+  }
   private lingerCordon(inc: Incident) {
     if (!inc.cordon) return;
     inc.cordon.aid.stop(inc.cordon.officers[0]);
-    this.lingering.push({ cordon: inc.cordon, t: CORDON_LINGER });
-    inc.cordon = undefined;
+    this.linger(inc.cordon, inc.cop, inc.wreck);
+    inc.cordon = undefined; inc.cop = null; // der Wagen wartet auf seine Besatzung
   }
 
   /** Absperrung abbauen (Beamte steigen wieder ein). */
@@ -331,6 +364,11 @@ export class RescueService {
   };
 
   private flashLights(r: Responder | null) {
+    if (r?.leaving && r.quiet) { // Heimfahrt: Blaulicht aus, der Abschleppwagen fährt ohne Rundumlicht
+      const [a, b] = r.amber ? [r.amber.a, r.amber.b] : r.v.beacon ? [r.v.beacon.red, r.v.beacon.blue] : [];
+      a?.color.setHex(r.amber && !r.amber.blue ? 0x4a3000 : 0x400000); b?.color.setHex(r.amber && !r.amber.blue ? 0x4a3000 : 0x000a40);
+      return;
+    }
     if (r?.amber) {
       const on = Math.sin(this.flash * (r.amber.blue ? 12 : 9)) > 0;
       if (r.amber.blue) { r.amber.a.color.setHex(on ? 0xff3020 : 0x400000); r.amber.b.color.setHex(on ? 0x000a40 : 0x3a6bff); }
@@ -517,7 +555,7 @@ export class RescueService {
   }
 
   private setupLzCordon(op: HeliOp) {
-    const build = new CordonBuild(op.lz.x, op.lz.z, groundHeight(op.lz.x, op.lz.z), 8, 8, 0, op.cop ? { x: op.cop.v.x, z: op.cop.v.z } : undefined);
+    const build = new CordonBuild(op.lz.x, op.lz.z, groundHeight(op.lz.x, op.lz.z), 8, 8, 0, op.cop ? { x: op.cop.v.x, z: op.cop.v.z } : undefined, op.cop?.v);
     this.scene.add(build.group);
     const officers: CordonWalker[] = [];
     const car = op.cop?.v;
@@ -563,7 +601,7 @@ export class RescueService {
     if (!op) return;
     op.heli.dispose();
     if (op.block) this.remove(op.block);
-    if (op.cordon) { if (linger) this.lingering.push({ cordon: op.cordon, t: CORDON_LINGER }); else { op.cordon.build.dispose(); for (const o of op.cordon.officers) this.scene.remove(o.human.group); } }
+    if (op.cordon && linger) { this.linger(op.cordon, op.cop, op.lz); op.cop = null; } else if (op.cordon) { op.cordon.build.dispose(); for (const o of op.cordon.officers) this.scene.remove(o.human.group); }
     if (op.cop) { op.cop.v.anchored = false; op.cop.leaving = true; op.cop.age = 0; op.cop.from ??= { x: op.lz.x, z: op.lz.z }; this.leavers.push(op.cop); }
     inc.heliOp = undefined;
   }
@@ -665,7 +703,7 @@ export class RescueService {
   private discard(p: Incident) {
     const k = this.incidents.indexOf(p);
     if (k >= 0) this.incidents.splice(k, 1);
-    this.dropMedics(p); this.dropCordon(p);
+    this.dropMedics(p); this.lingerCordon(p);
     this.remove(p.wreck);
     this.wrapUp(p);
   }
@@ -675,12 +713,7 @@ export class RescueService {
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
-    for (let i = this.lingering.length - 1; i >= 0; i--) {
-      const l = this.lingering[i];
-      l.cordon.officers.forEach((o, k) => l.cordon.build.drive(k as 0 | 1, o, dt, this.cordonWalk));
-      l.cordon.build.update(dt);
-      if ((l.t -= dt) <= 0) { l.cordon.build.dispose(); for (const o of l.cordon.officers) this.scene.remove(o.human.group); this.lingering.splice(i, 1); }
-    }
+    this.tickLingering(dt, px, pz, world);
     this.protectCrews();
     if (this.heliCool > 0) this.heliCool -= dt;
     this.heliT -= dt;
@@ -700,15 +733,16 @@ export class RescueService {
       for (const v of wrecks) {
         if (this.incidents.length >= this.major.maxIncidents || this.abandoned.has(v) || this.incidents.some((n) => n.wreck === v)) continue;
         v.burn = BURN_UNTIL_EXTINGUISHED;
-        const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: 'pending', ambT: 0 };
-        // Verletzter liegt neben dem Wrack
-        const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 });
-        // liegt parallel neben dem Wagen (Füße zum Heck), damit die Sanitäter rundherum Platz haben
-        const sd = v.spec.width / 2 + 2.0, ix = v.x + Math.cos(v.heading) * sd - Math.sin(v.heading) * 0.9, iz = v.z - Math.sin(v.heading) * sd - Math.cos(v.heading) * 0.9;
-        h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + Math.PI + (Math.random() - 0.5) * 0.3; h.fall(1);
-        this.scene.add(h.group);
-        inc.injured = { h, x: ix, z: iz };
-        inc.dead = Math.random() < WRECK_DEAD_CHANCE;
+        const inc: Incident = { wreck: v, phase: 'burn', t: 0, age: 0, fire: null, tow: null, cop: null, amb: null, copState: 'drive', ambState: v.vacant ? 'done' : 'pending', ambT: 0 };
+        if (!v.vacant) { // Verletzter liegt neben dem Wrack; saß niemand (oder nur der Spieler) darin, kommt auch kein Rettungswagen
+          const h = createHuman({ shirt: 0x6a7a9a, pants: 0x3a3a44, skin: 0xe0b48c, scale: 1.1, top: 2, accent: 0xe8e8e8 });
+          // liegt parallel neben dem Wagen (Füße zum Heck), damit die Sanitäter rundherum Platz haben
+          const sd = v.spec.width / 2 + 2.0, ix = v.x + Math.cos(v.heading) * sd - Math.sin(v.heading) * 0.9, iz = v.z - Math.sin(v.heading) * sd - Math.cos(v.heading) * 0.9;
+          h.group.position.set(ix, groundHeight(ix, iz), iz); h.group.rotation.y = v.heading + Math.PI + (Math.random() - 0.5) * 0.3; h.fall(1);
+          this.scene.add(h.group);
+          inc.injured = { h, x: ix, z: iz };
+          inc.dead = Math.random() < WRECK_DEAD_CHANCE;
+        }
         const lead = this.incidents.find((n) => !n.lead && (n.phase === 'burn' || n.phase === 'fireArrive' || n.phase === 'spray') && Math.hypot(n.wreck.x - v.x, n.wreck.z - v.z) < CLUSTER_R);
         if (lead) { inc.lead = lead; inc.copState = 'scene'; } // keine eigene Streife: die des ersten Einsatzes sichert ab
         else if (this.hooks.policeAt?.(v.x, v.z)) inc.copState = 'scene'; // Unfallermittlung ist schon da
@@ -865,6 +899,8 @@ export class RescueService {
         this.flashLights(r);
         inc.rig.haulUpdate(dt);
         inc.rig2?.haulUpdate(dt);
+        // Unfallstelle geräumt: Die Streife baut ab, sobald der Abschleppwagen weg ist und dort kein weiterer Einsatz läuft
+        if (inc.cordon && Math.hypot(w.x - r.from.x, w.z - r.from.z) > 30 && !this.incidents.some((o) => o !== inc && (o.lead === inc || o === inc.partner))) this.lingerCordon(inc);
         if ((d < 12 && r.v.speed < 4) || inc.t > HAUL_TIMEOUT) { inc.phase = 'drop'; inc.t = 0; }
         else if (Math.hypot(r.v.x - px, r.v.z - pz) > 260) { const p = inc.partner, pk = p ? this.incidents.indexOf(p) : -1; this.finish(i, false); if (p) { this.discard(p); if (pk >= 0 && pk < i) i--; } } // Spieler ist weit weg: Wracks gelten als entsorgt
       } else if (inc.phase === 'drop') {
@@ -896,9 +932,9 @@ export class RescueService {
       const d = driveTo(r.v, r, r.origin.x, r.origin.z, 4, dt, world, this.vehicles);
       r.from ??= { x: r.v.x, z: r.v.z };
       leaveSlow(r.v, r.from.x, r.from.z); // langsam vom Unfallort weg
-      const home = stationRuns.current?.homeward(r, d, r.age) ?? 'no';
+      const home = !this.vehicles.includes(r.v) ? 'gone' : rideHome(r, d, r.age, px, pz);
       if (home === 'taken') this.leavers.splice(i, 1); // ab hier fährt er in die Wache
-      else if (!this.vehicles.includes(r.v) || (home === 'no' && (d < 30 || r.age > 40 || Math.hypot(r.v.x - px, r.v.z - pz) > 220))) { this.remove(r.v); this.leavers.splice(i, 1); }
+      else if (home === 'gone') { this.remove(r.v); this.leavers.splice(i, 1); }
     }
     this.tickClosures(dt, world);
   }
@@ -1002,7 +1038,7 @@ export class RescueService {
       this.scene.add(v.group); this.vehicles.push(v);
       car = { v, origin: { x: spot.x, z: spot.z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
     }
-    c.built = { group, gate, officer, car, openT: 0 };
+    c.built = { group, gate, officer, car, openT: 0, swing: 0 };
   }
 
   private unbuildClosure(c: Closure) {
@@ -1056,11 +1092,17 @@ export class RescueService {
     for (const c of this.closures) {
       const b = c.built;
       if (!b) continue;
-      b.openT = gateBusy(c.spot, this.vehicles.filter((v) => v !== b.car?.v && !v.wrecked)) ? GATE_HOLD : b.openT - dt;
+      b.openT = gateBusy(c.spot, this.vehicles.filter((v) => v !== b.car?.v && !v.wrecked), GATE_REACH) ? GATE_HOLD : b.openT - dt;
       const open = b.openT > 0;
-      b.gate.visible = !open;
-      b.officer.wave(open);
-      b.officer.animate(0, dt);
+      const was = b.swing;
+      b.swing = Math.max(0, Math.min(1, was + ((open ? 1 : -1) * dt) / GATE_TIME));
+      const moving = b.swing !== was, at = swingGate(c.spot, b.gate, b.swing * b.swing * (3 - 2 * b.swing)), o = b.officer.group; // der Polizist führt das Gitter und winkt dann durch
+      const pace = moving && dt > 0 ? Math.hypot(at.x - o.position.x, at.z - o.position.z) / dt : 0;
+      o.position.set(at.x, groundHeight(at.x, at.z), at.z);
+      o.rotation.y = moving ? at.heading : Math.atan2(-c.spot.dx, -c.spot.dz);
+      b.officer.grip(moving ? 1 : 0);
+      b.officer.wave(open && b.swing === 1);
+      b.officer.animate(Math.min(2.5, pace), dt);
       if (!b.car) continue;
       if (b.car.v.wrecked) { this.lose(b.car); b.car = null; continue; }
       this.flashLights(b.car);

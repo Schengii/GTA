@@ -1160,7 +1160,7 @@ export class PoliceManager {
       const dist = Math.hypot(dx, dz);
       // Überzählige oder weit entfernte Wagen abziehen
       // Militär kommt von der Basis (bis 700 m entfernt) und zählt nicht zur Streifenzahl: sonst würde es sofort wieder abgezogen
-      if ((stars === 0 && dist > 120 && c.home === null) || dist > (c.military ? 900 : 320) || (stars > 0 && !c.military && this.cops.length > want && dist > 160)) {
+      if ((stars === 0 && dist > 120 && c.home === null && (dist > 260 || !this.copLos || !this.copLos(tx, tz, v.x, v.z))) || dist > (c.military ? 900 : 320) || (stars > 0 && !c.military && this.cops.length > want && dist > 160)) {
         if (stars > 0 && dist > 300) this.spawnTimer = Math.max(this.spawnTimer, OUTRUN_RESPAWN); // abgehängt: Ersatz erst nach einer Pause
         this.remove(i); continue;
       }

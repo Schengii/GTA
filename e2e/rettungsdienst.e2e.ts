@@ -109,7 +109,7 @@ test('Rettungshubschrauber landet, lädt über die Türschalen am Heck ein und f
     g.ui.start(); g.step(0.05); g.police.clear(); g.wanted.clear(); g.setTime(0.5);
     g.tp(0, 0); for (let q = 0; q < 40; q++) g.step(0.05);
     const V = g.vehicles[0].constructor;
-    for (const [x, z, h] of [[25, 36, 0.25], [25, 100, 0.1], [25, -30, 0.3]]) { const w = new V(g.SPECS.sedan, x, z, h); w.damage(1000); w.burn = 0; g.vehicles.push(w); g.scene.add(w.group); }
+    for (const [x, z, h] of [[25, 36, 0.25], [25, 100, 0.1], [25, -30, 0.3]]) { const w = new V(g.SPECS.sedan, x, z, h); w.aiControlled = true; w.damage(1000); w.burn = 0; g.vehicles.push(w); g.scene.add(w.group); }
     g.tp(30, 62, 0);
     const phases: string[] = []; let open = 0, openInAir = 0, parts = 0, lifted = false;
     for (let i = 0; i < 9000; i++) {

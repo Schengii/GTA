@@ -17,7 +17,7 @@ test('Unfall mit zwei Wracks: Vollsperrung, Umleitung, Freigabe nach dem Abschle
     const c = ai.intersectionCenter(seg![0], seg![1]);
     g.tp(c.x + 31, c.z + 40, Math.PI); for (let q = 0; q < 60; q++) g.step(0.05);
     const ctor = g.vehicles[0].constructor, spec = g.vehicles[0].spec;
-    const wrecks = [[c.x + 26, c.z + 2, 1.4], [c.x + 34, c.z - 2.5, -1.9]].map(([x, z, h]) => { const w = new ctor(spec, x, z, h); w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); return w; });
+    const wrecks = [[c.x + 26, c.z + 2, 1.4], [c.x + 34, c.z - 2.5, -1.9]].map(([x, z, h]) => { const w = new ctor(spec, x, z, h); w.aiControlled = true; w.damage(1000); g.vehicles.push(w); g.scene.add(w.group); return w; });
     for (let q = 0; q < 40; q++) g.step(0.05);
     const svc = g.rescue.service;
     (window as any).__t = { wrecks, closed: ai.roadClosure, c };

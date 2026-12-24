@@ -314,6 +314,8 @@ export class Vehicle {
   private rampVy = 0;
   /** Wird von der Verkehrs-KI gesteuert (nicht von main.ts bewegt). */
   aiControlled = false;
+  /** Beim Zerstören saß niemand darin (geparkt, gestohlen und verlassen, Besatzung draußen) oder nur der Spieler: Der Wrack-Einsatz findet dann keinen Verletzten. */
+  vacant = false;
   /** Restzeit (s), in der der Wagen durch kleine feste Hindernisse fährt (KI-Ausweg aus dem Festfahren, `TrafficAI`). */
   ghostT = 0;
   /** Darf entfernt werden, wenn weit weg und ohne Fahrer. */
@@ -980,6 +982,7 @@ export class Vehicle {
       return false;
     }
     this.wrecked = true;
+    this.vacant = !this.aiControlled || (this.spec.style === 'police' && this.crewOut > 1);
     this.burn = 10;
     this.wreckT = 0;
     this.bodyMat.color.setHex(this.paint).multiplyScalar(0.5); // Lackreste für die Blasen im Wrack-Shader

@@ -16,7 +16,7 @@ describe('Feuerwehr und Abschleppdienst', () => {
     const scene = new THREE.Scene();
     const vehicles: Vehicle[] = [];
     const wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
-    wreck.damage(1000);
+    wreck.aiControlled = true; wreck.damage(1000);
     expect(wreck.wrecked).toBe(true);
     vehicles.push(wreck);
     let sprays = 0;
@@ -36,10 +36,24 @@ describe('Feuerwehr und Abschleppdienst', () => {
     expect(removedAt).toBeGreaterThan(extinguishedAt);
   });
 
+  it('leerer Wagen (geparkt oder vom Spieler gestohlen): niemand liegt daneben, kein Rettungswagen, Feuerwehr und Abschleppdienst kommen trotzdem', () => {
+    const vehicles: Vehicle[] = [], wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
+    wreck.damage(1000); vehicles.push(wreck);
+    expect(wreck.vacant).toBe(true);
+    const rescue = new RescueService(new THREE.Scene(), vehicles, { skip: () => false, spray: () => {}, smoke: () => {} });
+    let hurt = false, amb = false, gone = false;
+    for (let t = 0; t < 400 && !gone; t += 0.1) {
+      rescue.update(0.1, 0, 0, null);
+      hurt ||= rescue.incidents.some((n) => !!n.injured); amb ||= vehicles.some((v) => v.spec.style === 'ambulance');
+      gone = !vehicles.includes(wreck);
+    }
+    expect([hurt, amb, gone]).toEqual([false, false, true]);
+  });
+
   it('übersprungene Fahrzeuge (Spielerwagen) bleiben unberührt', () => {
     const vehicles: Vehicle[] = [];
     const wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
-    wreck.damage(1000);
+    wreck.aiControlled = true; wreck.damage(1000);
     vehicles.push(wreck);
     const rescue = new RescueService(new THREE.Scene(), vehicles, { skip: (v) => v === wreck, spray: () => {}, smoke: () => {} });
     for (let t = 0; t < 30; t += 0.1) rescue.update(0.1, 0, 0, null);
@@ -57,7 +71,7 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
     const scene = new THREE.Scene();
     const vehicles: Vehicle[] = [];
     const wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
-    wreck.damage(1000);
+    wreck.aiControlled = true; wreck.damage(1000);
     vehicles.push(wreck);
     const gate = { x: 60, z: 30 };
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => gate });
@@ -98,13 +112,13 @@ describe('Einsatzreihenfolge bei einem Wrack', () => {
     const scene = new THREE.Scene();
     const vehicles: Vehicle[] = [];
     const wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
-    wreck.damage(1000);
+    wreck.aiControlled = true; wreck.damage(1000);
     vehicles.push(wreck);
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: 50, z: 30 }) });
     for (let t = 0; t < 900 && (rescue.active > 0 || vehicles.length > 0); t += 0.1) rescue.update(0.1, 0, 0, null);
     expect(rescue.active).toBe(0);
     expect(vehicles.length).toBe(0);
-    for (let t = 0; t < 20; t += 0.1) rescue.update(0.1, 0, 0, null); // die Absperrung bleibt noch CORDON_LINGER Sekunden stehen
+    for (let t = 0; t < 5; t += 0.1) rescue.update(0.1, 0, 0, null);
     expect(scene.children.length).toBe(0);
   });
 });
@@ -136,7 +150,7 @@ describe('Verstärkung und Großschadenslage', () => {
   const setup = () => {
     const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
     const wreck = new Vehicle(VEHICLE_SPECS.sedan, 20, 30, 0);
-    wreck.damage(1000);
+    wreck.aiControlled = true; wreck.damage(1000);
     vehicles.push(wreck);
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: 60, z: 30 }), notice: (t) => notices.push(t) });
     const inc = () => rescue.incidents.find((n) => n.wreck === wreck);
@@ -149,7 +163,7 @@ describe('Verstärkung und Großschadenslage', () => {
     let t = 0;
     for (; t < 60 && !inc()?.fire; t += 0.1) rescue.update(0.1, 0, 0, null);
     const first = inc()!.fire!.v;
-    first.damage(1000);
+    first.aiControlled = true; first.damage(1000);
     let replacement: Vehicle | null = null, spawnDist = 0, removed = false;
     for (; t < 900; t += 0.1) {
       rescue.update(0.1, 0, 0, null);
@@ -216,7 +230,7 @@ describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
     let i = 0;
     while (segmentFrom(i, 0, 1, 0).type === 'closed') i++; // Straße in x-Richtung
     const a = new Vehicle(VEHICLE_SPECS.sedan, intersectionCenter(i, 0).x + 28, c.z + 2, Math.PI / 2), b = new Vehicle(VEHICLE_SPECS.van, intersectionCenter(i, 0).x + 36, c.z - 2, -Math.PI / 2);
-    for (const v of [a, b]) { v.damage(1000); vehicles.push(v); }
+    for (const v of [a, b]) { v.aiControlled = true; v.damage(1000); vehicles.push(v); }
     const spot = { x: a.x, z: a.z + 30 }; // Spielerposition bleibt, auch wenn der Abschleppwagen das Wrack wegzieht
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: 300, z: 300 }), notice: (t) => notices.push(t) });
     rescue.update(0.1, spot.x, spot.z, null);
@@ -239,7 +253,7 @@ describe('Vollsperrung bei Unfällen mit mehreren Fahrzeugen', () => {
   it('ein einzelnes Wrack sperrt die Straße nicht', () => {
     const vehicles: Vehicle[] = [];
     const w = new Vehicle(VEHICLE_SPECS.sedan, intersectionCenter(0, 0).x + 28, intersectionCenter(0, 0).z, 0);
-    w.damage(1000); vehicles.push(w);
+    w.aiControlled = true; w.damage(1000); vehicles.push(w);
     const rescue = new RescueService(new THREE.Scene(), vehicles, { skip: () => false, spray: () => {}, smoke: () => {} });
     rescue.update(0.1, w.x, w.z + 30, null);
     expect(roadClosure.at).toBeNull();
@@ -253,7 +267,7 @@ describe('Massenkarambolage im Umland', () => {
     restore = seedRandom(5);
     const X = ROAD_OFFSET, Z0 = -3000; // Nordhälfte, trockenes Land
     const scene = new THREE.Scene(), vehicles: Vehicle[] = [], notices: string[] = [];
-    const wrecks = [0, 14, 30, 46].map((dz, k) => { const w = new Vehicle(k % 2 ? VEHICLE_SPECS.van : VEHICLE_SPECS.sedan, X + (k % 2 ? 1.5 : -1.5), Z0 + dz, k % 2 ? 0.3 : Math.PI); w.damage(1000); vehicles.push(w); return w; });
+    const wrecks = [0, 14, 30, 46].map((dz, k) => { const w = new Vehicle(k % 2 ? VEHICLE_SPECS.van : VEHICLE_SPECS.sedan, X + (k % 2 ? 1.5 : -1.5), Z0 + dz, k % 2 ? 0.3 : Math.PI); w.aiControlled = true; w.damage(1000); vehicles.push(w); return w; });
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: X, z: Z0 + 260 }), notice: (t) => notices.push(t) });
     const px = X + 3, pz = Z0 - 90;
     rescue.update(0.1, px, pz, null);
@@ -284,7 +298,7 @@ describe('Massenkarambolage im Umland', () => {
     restore = seedRandom(8);
     const X = ROAD_OFFSET, Z0 = -3000;
     const scene = new THREE.Scene(), vehicles: Vehicle[] = [];
-    const wrecks = Array.from({ length: 12 }, (_, k) => { const w = new Vehicle(k % 2 ? VEHICLE_SPECS.van : VEHICLE_SPECS.sedan, X + (k % 2 ? 1.5 : -1.5), Z0 + k * 14, k % 2 ? 0.3 : Math.PI); w.damage(1000); vehicles.push(w); return w; });
+    const wrecks = Array.from({ length: 12 }, (_, k) => { const w = new Vehicle(k % 2 ? VEHICLE_SPECS.van : VEHICLE_SPECS.sedan, X + (k % 2 ? 1.5 : -1.5), Z0 + k * 14, k % 2 ? 0.3 : Math.PI); w.aiControlled = true; w.damage(1000); vehicles.push(w); return w; });
     const rescue = new RescueService(scene, vehicles, { skip: () => false, spray: () => {}, smoke: () => {}, scrapyard: () => ({ x: X, z: Z0 + 230 }) });
     const px = X + 3, pz = Z0 + 120, served = new Map<Vehicle, Set<Vehicle>>();
     let gone = -1, maxInc = 0;
