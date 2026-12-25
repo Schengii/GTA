@@ -17,7 +17,7 @@ export const loadFacade = () => loadModels(url);
 
 type Ring = keyof typeof REACH;
 /** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell; `spiegel…`: Scheiben der Hochhäuser, siehe `KIND`) und Leuchte die Farbe der Aufstellung an. */
-const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13, fels: 14, wasser: 15, laub: 16 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
+const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13, fels: 14, wasser: 15, laub: 16, bruch: 17 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
 /** Vordächer, Markisen, Balkone und Erker weichen, wenn sie zwischen Kamera und Figur stehen (sonst sieht man darunter nur Stoff); Türen und Fenster bleiben. */
 const VEIL = 0.5;
 /** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`; +2 = Dreieck ragt über `VEIL` m vor die Wand und weicht der Kamera). */
@@ -49,7 +49,10 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
         else if (w < (hr < 22.5 ? 0.62 : 0.2)) gGlow += mix(vec3(1.0, 0.76, 0.44), vec3(0.95, 0.9, 0.78), fract(w * 17.0)) * (0.3 + 0.3 * fract(w * 53.0));
       } else if (vKind.y > 1.5 && vKind.y < 2.5) gGlow += diffuseColor.rgb * 1.5;
       else {
-        if (vKind.y > 15.5) { // geschnittenes Laub: Blättchen in zwei Größen, dazwischen Schatten
+        if (vKind.y > 16.5) { // Bruchsteinmauer und Kopfsteinpflaster: ungleich lange, rundliche Steine in Lagen, jeder mit eigenem Ton
+          vec3 an = abs(n); vec2 q = an.y > max(an.x, an.z) ? P : vec2(dot(P, normalize(vec2(n.z, -n.x) + 1e-4)), vWPos.y); q += 0.012 * vec2(vnoise(q * 9.0), vnoise(q.yx * 9.0)); float zeile = floor(q.y / 0.155), x = q.x / 0.24 + 7.31 * lattice(ivec2(int(zeile), 3)), i = floor(x), a = 0.32 * lattice(ivec2(int(i), int(zeile))), f = x - i; if (f < a) { i -= 1.0; f += 1.0; } float ende = 1.0 + 0.32 * lattice(ivec2(int(i) + 1, int(zeile))), start = 0.32 * lattice(ivec2(int(i), int(zeile)));
+          float ton = lattice(ivec2(int(i) + 91, int(zeile))), rx = min(f - start, ende - f) * 0.24, ry = min(fract(q.y / 0.155), 1.0 - fract(q.y / 0.155)) * 0.155, rand = min(rx, ry), nah = 1.0 - smoothstep(16.0, 55.0, d); vec3 c = diffuseColor.rgb * mix(vec3(0.74, 0.78, 0.84), vec3(1.3, 1.17, 1.0), ton) * (0.82 + 0.36 * fract(ton * 37.0)); c *= 0.86 + 0.28 * vnoise(q * vec2(31.0, 27.0)); c *= mix(0.42, 1.0, smoothstep(0.004, 0.02, rand)) * (0.94 + 0.1 * smoothstep(0.02, 0.06, rand)); diffuseColor.rgb = mix(diffuseColor.rgb * 0.95, c, nah);
+        } else if (vKind.y > 15.5) { // geschnittenes Laub: Blättchen in zwei Größen, dazwischen Schatten
           vec3 an = abs(n); vec2 q = an.y > max(an.x, an.z) ? P : vec2(an.x > an.z ? P.y : P.x, vWPos.y); float dark = 1.0, near = 1.0 - smoothstep(14.0, 60.0, d);
           for (int s = 0; s < 2; s++) { float z = s == 0 ? 0.075 : 0.045; vec2 g = q / z + vec2(float(s) * 17.3, vnoise(q * 3.0) * 1.5), i0 = floor(g), f = g - i0; float a = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = vec2(x, y); float r = lattice(ivec2(i0 + c) + ivec2(s * 31, 5)); vec2 o = c + 0.2 + 0.6 * vec2(r, fract(r * 57.0)) - f; float e = length(o * mat2(cos(r * 6.0), sin(r * 6.0), -sin(r * 6.0), cos(r * 6.0)) * vec2(1.0, 1.7)); if (e < a) { a = e; id = fract(r * 91.0); } } dark *= mix(1.0, (0.62 + 0.62 * id) * (1.12 - 0.62 * a), near * (s == 0 ? 1.0 : 0.6)); }
           diffuseColor.rgb *= dark * (0.8 + 0.4 * vnoise(q * 1.1 + vWPos.y));
