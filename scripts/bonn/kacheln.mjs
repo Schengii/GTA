@@ -17,6 +17,7 @@ import * as F from './flaechen.mjs';
 import { SIZE, baseKind, ground } from './boden.mjs';
 import { house, houseInfo } from './haeuser.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
+import { deckhoehen, istBruecke, verbinden } from './bruecken.mjs';
 import { buildMap } from './karte.mjs';
 import { einschnitte, hoehen, korrektur, pflasterlinien } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth } from './strassen.mjs';
@@ -54,6 +55,9 @@ function prepare(D, R) {
   // Brücken: Decks spannen sich zwischen den Höhen ihrer Enden
   const deckWege = [...strassen, ...wege, ...D.wege.filter((w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? ''))].filter((w) => isBridge(w.t) && !isTunnel(w.t));
   for (const w of deckWege) w.deck = true;
+  // Fußgängerbrücken so breit wie ihr Umriss in der Karte, falls sie allein darauf liegen
+  const umrisse = [...D.wege.filter((w) => w.t.man_made === 'bridge' && w.p.length > 3).map((w) => w.p), ...D.flaechen.filter((f) => f.t.man_made === 'bridge').flatMap((f) => f.aussen)], mitte = (w) => { let s = length(w.p) / 2; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], [bx, bz] = w.p[i], l = Math.hypot(bx - ax, bz - az); if (s <= l) return [ax + ((bx - ax) * s) / (l || 1), az + ((bz - az) * s) / (l || 1)]; s -= l; } return w.p.at(-1); };
+  for (const r of umrisse) { const drauf = deckWege.filter((w) => imRing(r, ...mitte(w))); if (drauf.length !== 1 || !isPath(drauf[0].t)) continue; let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } const b = Math.abs(a) / 2 / length(drauf[0].p); if (b > 1.2 && b < 9) drauf[0].breit = b; }
   // Markierungen
   const mark = [], quer = [], ampeln = [];
   const cut = (w, line, a, b, keep = 0) => { // Linie nahe Kreuzungen auslassen, an denen eine gleich wichtige oder wichtigere Straße quert
@@ -107,27 +111,18 @@ function prepare(D, R) {
   return { strassen, wege, deckWege, mark, quer, ampeln: amp, schilder };
 }
 
-/** Deckhöhen: Enden liegen auf dem Gelände, dazwischen gleichmäßig (Netz aus zusammenhängenden Brückenstücken). */
-function deckHeights(deckWege, hoehe) {
-  const n = new Map(), land = new Set();
-  for (const w of deckWege) { const p = w.p; for (let i = 0; i < p.length; i++) { const k = pk(p[i]); if (!n.has(k)) n.set(k, { x: p[i][0], z: p[i][1], nb: [], y: 0 }); if (i) { const a = n.get(pk(p[i - 1])), b = n.get(k), d = Math.max(0.1, Math.hypot(a.x - b.x, a.z - b.z)); a.nb.push([b, 1 / d]); b.nb.push([a, 1 / d]); } } }
-  for (const o of n.values()) { if (o.nb.length === 1) { o.fix = true; o.y = hoehe(o.x, o.z); land.add(o); } }
-  const free = [...n.values()].filter((o) => !o.fix); for (const o of free) o.y = hoehe(o.x, o.z) + 3;
-  for (let it = 0; it < 4000; it++) { let m = 0; for (const o of free) { let s = 0, g = 0; for (const [b, k] of o.nb) { s += b.y * k; g += k; } const y = s / g; m = Math.max(m, Math.abs(y - o.y)); o.y = y; } if (m < 0.002) break; }
-  return n;
-}
-
 if (isMainThread) {
   const [, , dir, only] = process.argv, t0 = Date.now(), log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${s}`), out = fileURLToPath(new URL('../../public/bonn/', import.meta.url));
   const D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(D.box); fs.mkdirSync(out, { recursive: true });
-  const bau = fs.readdirSync(dir).filter((f) => /^bau_.*\.v8$/.test(f)), bekannt = [];
+  const bau = fs.readdirSync(dir).filter((f) => /^bau_.*\.v8$/.test(f)), bekannt = [], koerper = [];
   for (const f of bau) for (const h of v8.deserialize(fs.readFileSync(path.join(dir, f)))) {
+    if (istBruecke(h.l[0])) { koerper.push(...h.l); continue; }
     for (const p of h.l) R.fill(p.umriss, /1610|Überdachung/.test(p.fn + (p.art ?? '')) ? BIT.dach : BIT.haus);
     const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
   }
   log('Raster'); if (only !== 'karte') log(`${kronen(dir, R).length} Baumkronen`);
-  const V = prepare(D, R), g = dgmReader(path.join(dir, 'dgm')), decks = deckHeights(V.deckWege, (x, z) => { const h = g.at(...toUtm(x, z)); return (h === h ? h : 55) - H0; });
-  for (const w of V.deckWege) w.y = w.p.map((p) => Math.round(decks.get(pk(p)).y * 100) / 100);
+  const V = prepare(D, R), g = dgmReader(path.join(dir, 'dgm')), b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom')), R); verbinden(V.deckWege);
+  log(`Brückenhöhen: ${b.amtlich} amtlich, ${b.luft} aus dem Oberflächenmodell, ${b.geschaetzt} geschätzt; Enden ohne Anschluss: ${b.haengend.join('; ')}`);
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
   if (!only || only === 'karte') { const q = buildMap(D, V.strassen, V.wege, [REGION.cx0 * SIZE, REGION.cz0 * SIZE, (REGION.cx1 + 1) * SIZE, (REGION.cz1 + 1) * SIZE], dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); if (only) process.exit(0); }
   const r = only ? (([cx0, cz0, cx1, cz1]) => ({ cx0, cz0, cx1, cz1 }))(only.split(',').map(Number)) : REGION, jobs = [];
@@ -153,7 +148,7 @@ if (isMainThread) {
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   c.kroneI = new Index(kronen(dir, R), (k) => [k[0], k[1], k[0], k[1]]);
   c.punktI = new Index(D.punkte, (p) => [p.x, p.z, p.x, p.z]); c.strasseI = new Index(V.strassen, (w) => boxOf(w.p, w.w / 2)); c.wegI = new Index(V.wege, (w) => boxOf(w.p, 3));
-  c.markI = new Index(V.mark, (m) => boxOf(m.p, 1)); c.querI = new Index(V.quer, (p) => [p.x, p.z, p.x, p.z]); c.schildI = new Index(V.schilder, (p) => [p.x, p.z, p.x, p.z]); c.ampelI = new Index(V.ampeln, (p) => [p.x, p.z, p.x, p.z]); c.deckI = new Index(V.deckWege, (w) => boxOf(w.p, 8));
+  c.markI = new Index(V.mark, (m) => boxOf(m.p, 1)); c.querI = new Index(V.quer, (p) => [p.x, p.z, p.x, p.z]); c.schildI = new Index(V.schilder, (p) => [p.x, p.z, p.x, p.z]); c.ampelI = new Index(V.ampeln, (p) => [p.x, p.z, p.x, p.z]); c.deckI = new Index(V.deckWege, (w) => boxOf(w.d.map((q) => [q[0], q[2]]), 8));
   const alt = new Index(bekannt, (b) => [b[0], b[1], b[0], b[1]]);
   /** Stimmen der Nachbarn mit bekanntem Baujahr: überwiegend vor 1919? */
   c.alt = (h) => { const l = alt.near(h.x - 130, h.z - 130, h.x + 130, h.z + 130).map((b) => [Math.hypot(b[0] - h.x, b[1] - h.z), b[2]]).sort((a, b) => a[0] - b[0]).slice(0, 8); if (l.length < 2) return false; let s = 0, w = 0; for (const [d, v] of l) { const k = 1 / (15 + d); s += v * k; w += k; } return s / w > 0.55; };
@@ -162,7 +157,7 @@ if (isMainThread) {
     if (cx === null) { process.exit(0); }
     // Häuser dieser Spalte samt Nachbarn
     const k0 = Math.floor((cx * SIZE - 60) / 1000), k1 = Math.floor(((cx + 1) * SIZE + 60) / 1000); for (const k of [...spalten.keys()]) if (k < k0 || k > k1) spalten.delete(k);
-    const alle = []; for (let k = k0; k <= k1; k++) for (const h of load(k)) if (h.x > cx * SIZE - 60 && h.x < (cx + 1) * SIZE + 60) alle.push(h);
+    const alle = []; for (let k = k0; k <= k1; k++) for (const h of load(k)) if (!istBruecke(h.l[0]) && h.x > cx * SIZE - 60 && h.x < (cx + 1) * SIZE + 60) alle.push(h);
     c.teilI = new Index(alle.flatMap((h) => h.l), (p) => [p.x0, p.z0, p.x1, p.z1]);
     c.hausI = new Index(alle.flatMap((h) => h.l).filter((p) => !/1610|Überdachung/.test(p.fn + (p.art ?? ''))), (p) => [p.x0, p.z0, p.x1, p.z1]);
     const sum = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }; let t = performance.now(); const lap = (k) => { const n = performance.now(); sum[k] += n - t; t = n; };
@@ -231,10 +226,17 @@ function water(c, cx, cz) {
 function deckTiles(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, out = [];
   for (const w of c.deckI.near(ox - 20, oz - 20, ox + SIZE + 20, oz + SIZE + 20)) {
-    const fine = []; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], [bx, bz] = w.p[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 12)); for (let k = i > 1 ? 1 : 0; k <= n; k++) fine.push([ax + ((bx - ax) * k) / n, w.y[i - 1] + ((w.y[i] - w.y[i - 1]) * k) / n, az + ((bz - az) * k) / n]); }
-    let cur = null; const kind = w.t.railway ? 2 : isRoad(w.t) ? 0 : 1, wide = kind === 2 ? 4.4 : kind === 0 ? w.w : pathWidth(w.t), flush = () => { if (cur) out.push({ kind, w: F.cm(wide), pts: cur }); cur = null; };
-    for (let i = 1; i < fine.length; i++) { const a = fine[i - 1], b = fine[i], mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2; if (mx < ox || mx >= ox + SIZE || mz < oz || mz >= oz + SIZE) { flush(); continue; } cur ??= [F.cm(a[0] - ox), F.cm(a[1]), F.cm(a[2] - oz)]; cur.push(F.cm(b[0] - ox), F.cm(b[1]), F.cm(b[2] - oz)); }
+    const fine = w.d, drin = (a, b) => { const x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2; return x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE; }, pt = (a) => [F.cm(a[0] - ox), F.cm(a[1]), F.cm(a[2] - oz)];
+    for (const f of w.fuell) if (drin(...f.pts)) out.push({ kind: 6, w: F.cm(f.w), pts: f.pts.flatMap(pt) });
+    let cur = null, frei = 0; const flush = () => { if (cur) out.push({ kind: w.art | (frei << 4), w: F.cm(w.halb * 2), pts: gerade(cur) }); cur = null; };
+    for (let i = 1; i < fine.length; i++) { const a = fine[i - 1], b = fine[i]; if (cur && frei !== w.frei[i - 1]) flush(); if (!drin(a, b)) { flush(); continue; } frei = w.frei[i - 1]; cur ??= pt(a); cur.push(...pt(b)); }
     flush();
   }
   return out;
+}
+/** Punkte eines Decks (cm, je drei Zahlen) weglassen, die auf einer Geraden liegen. */
+function gerade(p) {
+  const n = p.length / 3, out = [0]; let v = 0;
+  for (let i = 2; i < n; i++) for (let k = v + 1; k < i; k++) { const [ax, ay, az, bx, by, bz, x, y, z] = [...p.slice(v * 3, v * 3 + 3), ...p.slice(i * 3, i * 3 + 3), ...p.slice(k * 3, k * 3 + 3)], l = Math.hypot(bx - ax, bz - az) || 1, f = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (l * l); if (l > 2400 || Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / l > 3 || Math.abs(ay + (by - ay) * f - y) > 3) { out.push(i - 1); v = i - 1; break; } }
+  if (n > 1) out.push(n - 1); return out.flatMap((i) => p.slice(i * 3, i * 3 + 3));
 }

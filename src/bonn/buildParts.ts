@@ -6,7 +6,7 @@ import { type BonnTile, type Deck, LineKind } from './format';
 import { split } from './buildGround';
 import { MeshOut, triangulate, type Geo } from './mesh';
 
-export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14 } as const;
+export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15 } as const;
 type C3 = [number, number, number];
 type V3 = [number, number, number];
 
@@ -62,7 +62,7 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
       case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz); break;
     }
   }
-  for (const d of t.decks) deck(k, d, Y, ox, oz);
+  for (const d of t.decks) if (d.kind === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y); } }
   for (const w of t.water) { const { pts, tris } = triangulate(w.rings.map((r) => r.map((v) => v / 100))), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(k.m.vert(ox + pts[i], w.y / 100, oz + pts[i + 1], 0, 1, 0, 60, 84, 78, Part.wasser, 0, 0, 0, pts[i], pts[i + 1])); for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, s = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (s > 0) k.m.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); else k.m.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); } }
   for (let i = 0; i < posts.length; i += 4) { const y = Math.min(posts[i + 1], Y(posts[i] - ox, posts[i + 2] - oz)) - 0.1; k.box(posts[i], y, posts[i + 2], 0.07, posts[i + 1] + posts[i + 3] - y, 0.07, 1, 0, [120, 124, 127], Part.glatt); }
   return k.m.done();
@@ -83,27 +83,54 @@ function stairs(k: Kit, raw: number[], w: number, Y: (x: number, z: number) => n
 }
 
 /** Gleis: im Pflaster nur zwei Rillenschienen, sonst Schwellen und aufrechte Schienen. */
-function tracks(k: Kit, raw: number[], flush: boolean, Y: (x: number, z: number) => number, ox: number, oz: number) {
-  const p = split(raw, 4), w = p.map((v, i) => v + (i % 2 ? oz : ox)), steel: C3 = [150, 152, 154], rust: C3 = [104, 78, 60], G = 0.7175, y: number[] = [];
-  for (let i = 0; i < p.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(p.length - 2, i + 2), dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1, q = flush ? 0.8 : 1.3; y.push(Math.max(Y(p[i], p[i + 1]), Y(p[i] - (dz / l) * q, p[i + 1] + (dx / l) * q), Y(p[i] + (dz / l) * q, p[i + 1] - (dx / l) * q))); }
+function tracks(k: Kit, raw: number[], flush: boolean, Y: (x: number, z: number) => number, ox: number, oz: number, hoehe?: number[]) {
+  const p = hoehe ? raw : split(raw, 4), w = p.map((v, i) => v + (i % 2 ? oz : ox)), steel: C3 = [150, 152, 154], rust: C3 = [104, 78, 60], G = 0.7175, y: number[] = hoehe ?? [];
+  if (!hoehe) for (let i = 0; i < p.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(p.length - 2, i + 2), dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1, q = flush ? 0.8 : 1.3; y.push(Math.max(Y(p[i], p[i + 1]), Y(p[i] - (dz / l) * q, p[i + 1] + (dx / l) * q), Y(p[i] + (dz / l) * q, p[i + 1] - (dx / l) * q))); }
   if (flush) { for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.075, 0.014], q: [s * G - 0.075, 0.014], n: [0, 1], col: steel, kind: Part.rille, v: [0, 1] }]); return; }
   k.sweep(w, y, [{ o: [1.3, 0.05], q: [-1.3, 0.05], n: [0, 1], col: [122, 112, 100], kind: Part.schwellen, v: [0, 2.6] }]);
   for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.036, 0.2], q: [s * G - 0.036, 0.2], n: [0, 1], col: steel, kind: Part.schiene, v: [0, 1] }, { o: [s * G + 0.05, 0.05], q: [s * G + 0.036, 0.2], n: [1, 0.2], col: rust, kind: Part.glatt }, { o: [s * G - 0.036, 0.2], q: [s * G - 0.05, 0.05], n: [-1, 0.2], col: rust, kind: Part.glatt }]);
 }
 
-/** Brücke: Platte mit Kappen, Geländer und Pfeilern. */
-function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, oz: number) {
-  const p: number[] = [], y: number[] = [], q = d.pts; if (q.length < 6) return;
+/** Achse eines Decks in Schritten von höchstens 4 m: Lage [x, z, …] und Höhe. */
+function deckLine(q: readonly number[]) {
+  const p: number[] = [], y: number[] = [];
   for (let i = 3; i < q.length; i += 3) { const ax = q[i - 3] / 100, ay = q[i - 2] / 100, az = q[i - 1] / 100, bx = q[i] / 100, by = q[i + 1] / 100, bz = q[i + 2] / 100, n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4)); for (let j = i === 3 ? 0 : 1; j <= n; j++) { p.push(ax + ((bx - ax) * j) / n, az + ((bz - az) * j) / n); y.push(ay + ((by - ay) * j) / n); } }
-  const world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, T = d.kind === 1 ? 0.45 : 1.1, con: C3 = [168, 164, 156], top = d.kind === 0 ? Part.asphalt : d.kind === 1 ? Part.weg : Part.schotter, cap = d.kind === 1 ? 0.12 : 0.3;
+  return { p, y };
+}
+/** Wasserspiegel (m) an einer Stelle der Kachel, null an Land. */
+const waterAt = (t: BonnTile) => (x: number, z: number): number | null => {
+  for (const w of t.water) { let on = false; for (const r of w.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const az = r[i + 1] / 100, bz = r[j + 1] / 100; if (az > z !== bz > z && x < ((r[j] / 100 - r[i] / 100) * (z - az)) / (bz - az) + r[i] / 100) on = !on; } if (on) return w.y / 100; }
+  return null;
+};
+/** Holzbrücke: Bohlen quer auf zwei Trägern, dunkles Stabgeländer mit Handlauf, Joche mit Betonköpfen im Wasser. */
+function woodDeck(k: Kit, d: Deck, Y: (x: number, z: number) => number, W: (x: number, z: number) => number | null, ox: number, oz: number) {
+  if (d.pts.length < 6) return; const { p, y } = deckLine(d.pts), world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, wood: C3 = [134, 112, 90], beam: C3 = [74, 60, 48], dark: C3 = [38, 34, 33], n = [1, -1];
+  k.sweep(world, y, [{ o: [w, 0.02], q: [-w, 0.02], n: [0, 1], col: wood, kind: Part.bohlen, v: [0, 2 * w] }, { o: [-w, -0.06], q: [w, -0.06], n: [0, -1], col: beam, kind: Part.bohlen, v: [0, 2 * w] },
+    ...n.flatMap((s) => [{ o: [s * w, s > 0 ? -0.06 : 0.02] as [number, number], q: [s * w, s > 0 ? 0.02 : -0.06] as [number, number], n: [s, 0] as [number, number], col: wood, kind: Part.glatt }, ...n.map((f) => ({ o: [s * (w - 0.22) + f * 0.08, f > 0 ? -0.42 : -0.06] as [number, number], q: [s * (w - 0.22) + f * 0.08, f > 0 ? -0.06 : -0.42] as [number, number], n: [f, 0] as [number, number], col: beam, kind: Part.glatt }))])]);
+  for (const s of n) k.sweep(world, y, [{ o: [s * (w - 0.05), 0.02], q: [s * (w - 0.05), 1.12], n: [1, 0], col: dark, kind: Part.stabzaun, k: 44, v: [0, 1.1] }, { o: [s * (w - 0.05) + 0.045, 1.13], q: [s * (w - 0.05) - 0.045, 1.13], n: [0, 1], col: dark, kind: Part.glatt }]);
+  let run = 6; for (let i = 1; i < y.length - 1; i++) {
+    const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1, x = p[i * 2], z = p[i * 2 + 1], g = Y(x, z), h = y[i] - 0.42 - g; run += l; if (run < 11 || h < 0.5) continue; run = 0;
+    const ax = dx / l, az = dz / l, wet = W(x, z); k.box(ox + x, y[i] - 0.62, oz + z, 0.12, 0.2, w + 0.1, ax, az, beam, Part.glatt);
+    for (const s of n) { k.box(ox + x - az * s * (w - 0.35), g - 0.4, oz + z + ax * s * (w - 0.35), 0.14, h + 0.3, 0.14, ax, az, beam, Part.glatt); if (wet !== null) k.box(ox + x - az * s * (w + 1.5), wet - 0.25, oz + z + ax * s * (w + 1.5), 0.42, 0.42, 1.5, ax, az, [152, 148, 138], Part.beton); }
+  }
+}
+
+/** Brücke: Platte mit Kappen, Geländer und Pfeilern; Rampen und Widerlager sind bis zum Boden geschlossen. */
+function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  if (d.pts.length < 6) return; const { p, y } = deckLine(d.pts), art = d.kind & 15, foot = art === 1 || art === 4, red = art === 4, street = art === 0 || art === 5, zu = (s: number) => art === 6 || !!(d.kind & (s > 0 ? 16 : 32)); // zu = Nachbardeck schließt an
+  const world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, T = foot ? 0.45 : 1.1, con: C3 = [168, 164, 156], top = street ? Part.asphalt : red || art === 6 ? Part.beton : foot ? Part.weg : Part.schotter, cap = foot ? 0.12 : 0.3, R = zu(1) ? w : w - cap, L = zu(-1) ? -w : cap - w;
   k.sweep(world, y, [
-    { o: [w - cap, 0], q: [-w + cap, 0], n: [0, 1], col: d.kind === 0 ? [92, 95, 99] : d.kind === 1 ? [148, 142, 132] : [128, 120, 110], kind: top, v: [0, 2 * (w - cap)] },
-    ...[1, -1].flatMap((s) => [{ o: [s > 0 ? w : -w + cap, 0.18] as [number, number], q: [s > 0 ? w - cap : -w, 0.18] as [number, number], n: [0, 1] as [number, number], col: con, kind: Part.beton, v: [0, cap] as [number, number] },
+    { o: [R, 0], q: [L, 0], n: [0, 1], col: street ? [92, 95, 99] : red ? [176, 165, 145] : art === 6 ? con : foot ? [148, 142, 132] : [128, 120, 110], kind: top, v: [0, R - L] },
+    ...[1, -1].flatMap((s) => zu(s) ? [{ o: [s * w, s > 0 ? -T : 0] as [number, number], q: [s * w, s > 0 ? 0 : -T] as [number, number], n: [s, 0] as [number, number], col: con, kind: Part.beton }] : [{ o: [s > 0 ? w : -w + cap, 0.18] as [number, number], q: [s > 0 ? w - cap : -w, 0.18] as [number, number], n: [0, 1] as [number, number], col: con, kind: Part.beton, v: [0, cap] as [number, number] },
       { o: [s * w, s > 0 ? -T : 0.18] as [number, number], q: [s * w, s > 0 ? 0.18 : -T] as [number, number], n: [s, 0] as [number, number], col: con, kind: Part.beton }, { o: [s * (w - cap), s > 0 ? 0.18 : 0] as [number, number], q: [s * (w - cap), s > 0 ? 0 : 0.18] as [number, number], n: [-s, 0] as [number, number], col: con, kind: Part.beton }]),
     { o: [-w, -T], q: [w, -T], n: [0, -1], col: [140, 136, 130], kind: Part.beton, v: [0, 2 * w] },
   ]);
-  for (const s of [1, -1]) k.sweep(world, y, [{ o: [s * (w - 0.12), 0.18], q: [s * (w - 0.12), 1.23], n: [1, 0], col: [70, 82, 92], kind: Part.stabzaun, k: 42, v: [0, 1.05] }]);
-  let run = 12; for (let i = 1; i < y.length; i++) { const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1; run += l; const g = Y(p[i * 2], p[i * 2 + 1]); if (run < 24 || y[i] - T - g < 2.2) continue; run = 0; const ax = dx / l, az = dz / l; for (const s of w > 3 ? [-0.55, 0.55] : [0]) k.box(ox + p[i * 2] - az * s * w, g - 0.5, oz + p[i * 2 + 1] + ax * s * w, 0.45, y[i] - T - g + 0.5, 0.45, ax, az, con, Part.beton); }
+  for (const s of [1, -1]) if (!zu(s)) k.sweep(world, y, [{ o: [s * (w - 0.12), 0.18], q: [s * (w - 0.12), 1.23], n: [1, 0], col: red ? [172, 62, 58] : [70, 82, 92], kind: Part.stabzaun, k: 42, v: [0, 1.05] }, ...(red ? [{ o: [s * (w - 0.12) + 0.05, 1.25] as [number, number], q: [s * (w - 0.12) - 0.05, 1.25] as [number, number], n: [0, 1] as [number, number], col: [178, 70, 64] as C3, kind: Part.glatt }] : [])]);
+  if (!foot) for (let i = 1; i < y.length; i++) { // Hohlraum unter 2,2 m: Stützwand bis zum Boden
+    const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1], g = Math.min(Y(ax, az), Y(bx, bz)), u = Math.min(y[i], y[i - 1]) - T + 0.05, l = Math.hypot(bx - ax, bz - az); if (l < 0.05 || u - g < 0.02 || u - g > 2.2) continue;
+    k.box(ox + (ax + bx) / 2, g - 1, oz + (az + bz) / 2, l / 2 + 0.02, u - g + 1, w - 0.06, (bx - ax) / l, (bz - az) / l, con, Part.beton);
+  }
+  let run = 12; if (art !== 6) for (let i = 1; i < y.length; i++) { const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1; run += l; const g = Y(p[i * 2], p[i * 2 + 1]); if (run < 24 || y[i] - T - g < 2.2) continue; run = 0; const ax = dx / l, az = dz / l; for (const s of w > 3 ? [-0.55, 0.55] : [0]) k.box(ox + p[i * 2] - az * s * w, g - 0.5, oz + p[i * 2 + 1] + ax * s * w, 0.45, y[i] - T - g + 0.5, 0.45, ax, az, con, Part.beton); }
 }
 
 /** Höhe des Brückendecks an einer Stelle (m, Kachelmaß), null daneben. Genommen wird das höchste, das `y` erreicht. */

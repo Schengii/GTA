@@ -347,6 +347,7 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
     }
     else if (kd == 12) { c *= 0.86 + 0.2 * vnoise(p * 0.4) + (vnoise(p * 23.0) - 0.5) * 0.3 * k1; slick = 1.0; }
     else if (kd == 13) { vec3 b = laid(p, vec2(0.3, 0.3), 0.5); c *= mix(1.0, 0.85 + 0.3 * bhash(b.yz), k2) * (1.0 - (1.0 - smoothstep(0.003, 0.009, b.x)) * 0.4 * k1); slick = 0.8; }
+    else if (kd == 15) { float b = u / 0.145, i = floor(b), e = min(fract(b), 1.0 - fract(b)) * 0.145; c *= mix(1.0, 0.78 + 0.42 * bhash(vec2(i, 5.0)), k2) * (0.9 + 0.2 * vnoise(vec2(b * 6.0, v * 1.7 + i * 7.0))) * (1.0 - (1.0 - smoothstep(0.004, 0.011, e)) * 0.7 * k1); slick = 0.7; }
     else if (kd == 14) { vec3 b = cells(p / 0.09); c *= mix(0.9, (0.6 + 0.75 * b.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, b.y)), k1); }
     ${LIT}
     diffuseColor.rgb = c;

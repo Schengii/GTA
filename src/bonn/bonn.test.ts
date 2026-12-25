@@ -70,6 +70,11 @@ describe('Bonn: gebaute Kachel', () => {
     for (const l of [...d.lamps, ...d.trees]) { expect(Math.abs(terrainHeight(l.x, l.z) - l.y!)).toBeLessThan(0.2); }
     for (const l of d.lamps) expect(solidHit(b.solids, l.x, l.y! + 2, l.z, 0.05)).toBe(false); setBonnGround(-41, -2, null);
   });
+  it('die Kennedybrücke liegt auf ihrer echten Höhe, trägt kein Haus und hat zwischen den Spuren keine Lücke; die Treppe führt hinauf', () => {
+    const b = tile(-37, -4), D = (x: number, z: number, y = 30) => deckAt(b.decks, x + 37 * CHUNK_SIZE, z + 4 * CHUNK_SIZE, y);
+    for (let s = -10; s <= 10; s++) { const x = -9060 + s * 0.19, z = -772.5 + s * 0.98, h = D(x, z); expect(h, `quer ${s}`).toBeGreaterThan(11); expect(h).toBeLessThan(12.2); expect(solidHit(b.solids, x, h! + 1, z, 0.3)).toBe(false); }
+    let y = 4.9; for (let i = 0; i <= 18; i++) { const h = D(-9098.9 - i, -781 + i * 0.21, y); expect(h, `Treppe ${i}`).not.toBeNull(); expect(Math.abs(h! - y)).toBeLessThan(1); y = h!; } expect(y).toBeGreaterThan(11.5);
+  });
   it('Straßenschilder nennen zwei Straßen der Karte', () => {
     const names = new Set(readMap(load('karte')).ways.map((w) => w.name)); let n = 0; for (const [cx, cz] of [[-42, -3], [-43, 3]]) for (const o of readTile(load(`${cx}_${cz}`)).things) if (o.kind === ThingKind.schild) { n++; const [a, b] = o.text!.split('|'); expect(a).not.toBe(b); expect(names.has(a) && names.has(b)).toBe(true); } expect(n).toBeGreaterThan(3);
   });
