@@ -15,6 +15,9 @@ const lightMap = (() => {
 })();
 export function setLight(cx: number, cz: number, d: Uint8Array) { const l = lightLayer(cx, cz); (lightMap.image.data as Uint8Array).set(d, l * LN * LN * 2); lightMap.addLayerUpdate(l); lightMap.needsUpdate = true; }
 
+/** Zufallswert zu einem Feld; anders als `hash21` auch bei Kennungen weit über 10 000 genau (sonst Streifen im Kies). Steht vor allem anderen, auch die Auslagen brauchen ihn. */
+const HASH = /* glsl */ `
+  float bhash(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }`;
 const HELP = /* glsl */ `
   uniform sampler2DArray uLight;
   // Schein der Laternen (0 bis 2) und Schattierung am Hausfuß (0 bis 1)
@@ -30,7 +33,7 @@ const HELP = /* glsl */ `
   // Risse und Kiesel: Abstand zum nächsten Zufallspunkt (x) und zur Zellgrenze (y)
   vec3 cells(vec2 p) {
     vec2 i = floor(p), f = p - i; float a = 9.0, b = 9.0, id = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = vec2(hash21(i + g), hash21(i + g + 57.0)) * 0.7 + 0.15; float d = length(g + o - f); if (d < a) { b = a; a = d; id = hash21(i + g + 11.0); } else if (d < b) b = d; }
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = vec2(bhash(i + g), bhash(i + g + 57.0)) * 0.7 + 0.15; float d = length(g + o - f); if (d < a) { b = a; a = d; id = bhash(i + g + 11.0); } else if (d < b) b = d; }
     return vec3(a, b - a, id);
   }`;
 
@@ -40,7 +43,7 @@ function bonnMat(key: string, extra: Extra, code: string, opt: THREE.MeshLambert
   mat.onBeforeCompile = (shader, renderer) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${extra.vert}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.assign}`);
     prev.call(mat, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('vec3 gRefl = vec3(0.0);', `vec3 gRefl = vec3(0.0);\n${extra.frag}\n${HELP}`);
+    shader.fragmentShader = shader.fragmentShader.replace('vec3 gRefl = vec3(0.0);', `vec3 gRefl = vec3(0.0);\n${HASH}\n${extra.frag}\n${HELP}`);
     shader.uniforms.uLight = { value: lightMap }; Object.assign(shader.uniforms, extra.uniforms);
   };
   return mat;
@@ -75,12 +78,12 @@ export const groundMat = bonnMat('bonn-ground', {
       c *= 0.82 + 0.36 * big;
       if (kind == 16) c *= 1.0 + 0.1 * sign(sin(q.x * 0.62)) * (1.0 - smoothstep(120.0, 300.0, d));
       if (kind == 1) c = mix(c, vec3(0.3, 0.28, 0.12), smoothstep(0.55, 0.9, vnoise(p * 1.3)) * 0.35);
-      if (k1 > 0.0) { float h = vnoise(p * vec2(31.0, 17.0)) * 0.6 + vnoise(p.yx * vec2(43.0, 19.0)) * 0.4; c *= 1.0 + (h - 0.5) * 0.75 * k1; vec2 fl = floor(p / 0.16); if (kind < 3 && hash21(fl) > (kind == 1 ? 0.982 : 0.994)) c = mix(c, hash21(fl + 5.0) < 0.6 ? vec3(0.75, 0.74, 0.68) : vec3(0.75, 0.6, 0.06), k1 * (1.0 - smoothstep(0.035, 0.06, length(fract(p / 0.16) - 0.5) * 0.16))); }
+      if (k1 > 0.0) { float h = vnoise(p * vec2(31.0, 17.0)) * 0.6 + vnoise(p.yx * vec2(43.0, 19.0)) * 0.4; c *= 1.0 + (h - 0.5) * 0.75 * k1; vec2 fl = floor(p / 0.16); if (kind < 3 && bhash(fl) > (kind == 1 ? 0.982 : 0.994)) c = mix(c, bhash(fl + 5.0) < 0.6 ? vec3(0.75, 0.74, 0.68) : vec3(0.75, 0.6, 0.06), k1 * (1.0 - smoothstep(0.035, 0.06, length(fract(p / 0.16) - 0.5) * 0.16))); }
       slick = 0.12;
     } else if (kind == 3) { // Waldboden
-      c = mix(vec3(0.115, 0.085, 0.05), vec3(0.09, 0.12, 0.04), smoothstep(0.4, 0.7, mid)) * (0.8 + 0.4 * big); c *= 1.0 + (fine - 0.5) * 0.7 * k1; c = leafLitter(c, p, 0.75, k1); slick = 0.1;
+      c = mix(vec3(0.115, 0.085, 0.05), vec3(0.09, 0.12, 0.04), smoothstep(0.4, 0.7, mid)) * (0.8 + 0.4 * big); c *= 1.0 + (fine - 0.5) * 0.7 * k1; c = leafLitter(c, mod(p, 220.0), 0.75, k1); slick = 0.1;
     } else if (kind == 4) { // Feld
-      float f = hash21(floor(p / 140.0)); c = f < 0.4 ? vec3(0.2, 0.135, 0.085) : f < 0.7 ? vec3(0.15, 0.23, 0.07) : vec3(0.5, 0.39, 0.16); c *= (0.85 + 0.3 * big) * (1.0 + 0.3 * sin(q.y * 8.4) * k2); slick = 0.1;
+      float f = bhash(floor(p / 140.0)); c = f < 0.4 ? vec3(0.2, 0.135, 0.085) : f < 0.7 ? vec3(0.15, 0.23, 0.07) : vec3(0.5, 0.39, 0.16); c *= (0.85 + 0.3 * big) * (1.0 + 0.3 * sin(q.y * 8.4) * k2); slick = 0.1;
     } else if (kind == 5) { // Beet mit Blumen in Tuffs
       c = vec3(0.095, 0.066, 0.045) * (0.8 + 0.4 * mid) * (1.0 + (fine - 0.5) * 0.6 * k1); vec3 v = cells(p / 0.34);
       float t = 1.0 - smoothstep(0.3, 0.5, v.x); c = mix(c, vec3(0.08, 0.15, 0.04), t * 0.9); float w = vnoise(floor(p / 1.6) + 3.0); vec3 fc = w < 0.35 ? vec3(0.62, 0.05, 0.06) : w < 0.5 ? vec3(0.75, 0.55, 0.04) : w < 0.68 ? vec3(0.4, 0.09, 0.42) : vec3(0.74, 0.7, 0.66); c = mix(c, fc, (1.0 - smoothstep(0.1, 0.24, v.x)) * step(0.25, v.z) * mix(0.4, 0.95, k2)); slick = 0.1;
@@ -92,30 +95,30 @@ export const groundMat = bonnMat('bonn-ground', {
       c *= 0.86 + 0.18 * big + 0.12 * mid; c *= 1.0 + (fine - 0.5) * 0.45 * k1;
       if (kind != 17) {
         c = mix(c, c * vec3(1.07, 1.02, 0.94), smoothstep(0.5, 0.8, mid));
-        vec2 pc = floor(p / vec2(13.0, 11.0)), pf = (fract(p / vec2(13.0, 11.0)) - 0.5) * vec2(13.0, 11.0); float h3 = hash21(pc + 14.0); // Flickstellen
-        if (h3 > 0.5 && k2 > 0.0) { float h1 = hash21(pc + 5.0), h2 = hash21(pc + 9.0); vec2 r = abs(mat2(cos(h1 * 3.0), sin(h1 * 3.0), -sin(h1 * 3.0), cos(h1 * 3.0)) * pf) - vec2(0.5 + 2.2 * h1, 0.4 + 1.1 * h2); float sd = max(r.x, r.y) + (vnoise(p * 2.6) - 0.5) * 0.12; c *= 1.0 - (1.0 - smoothstep(-0.04, 0.08, sd)) * (h2 > 0.75 ? -0.12 : 0.1 + 0.14 * h1) * k2; c *= 1.0 - (1.0 - smoothstep(0.02, 0.07, abs(sd))) * 0.3 * k2; }
+        vec2 pc = floor(p / vec2(13.0, 11.0)), pf = (fract(p / vec2(13.0, 11.0)) - 0.5) * vec2(13.0, 11.0); float h3 = bhash(pc + 14.0); // Flickstellen
+        if (h3 > 0.5 && k2 > 0.0) { float h1 = bhash(pc + 5.0), h2 = bhash(pc + 9.0); vec2 r = abs(mat2(cos(h1 * 3.0), sin(h1 * 3.0), -sin(h1 * 3.0), cos(h1 * 3.0)) * pf) - vec2(0.5 + 2.2 * h1, 0.4 + 1.1 * h2); float sd = max(r.x, r.y) + (vnoise(p * 2.6) - 0.5) * 0.12; c *= 1.0 - (1.0 - smoothstep(-0.04, 0.08, sd)) * (h2 > 0.75 ? -0.12 : 0.1 + 0.14 * h1) * k2; c *= 1.0 - (1.0 - smoothstep(0.02, 0.07, abs(sd))) * 0.3 * k2; }
         if (k2 > 0.0) { vec2 w = p + (vec2(vnoise(p * 2.7 + 3.0), vnoise(p * 2.7 + 40.0)) - 0.5) * 0.7; c *= 1.0 - (1.0 - smoothstep(0.0015, 0.009, abs(vnoise(w * 0.45) - 0.5))) * 0.45 * k2 * smoothstep(0.42, 0.62, big); }
       }
       slick = 1.0;
     } else if (kind == 11 || kind == 14) { // Gehwegplatten 30 cm im Verband; große Natursteinplatten
-      vec3 v = kind == 11 ? laid(q, vec2(0.3, 0.3), 0.5) : laid(q, vec2(0.62 + 0.0, 0.4), 0.37); float h = hash21(v.yz);
+      vec3 v = kind == 11 ? laid(q, vec2(0.3, 0.3), 0.5) : laid(q, vec2(0.62 + 0.0, 0.4), 0.37); float h = bhash(v.yz);
       c = kind == 11 ? vec3(0.31, 0.3, 0.28) : mix(vec3(0.27, 0.255, 0.23), vec3(0.35, 0.31, 0.25), h); c *= mix(1.0, 0.8 + 0.4 * h, k2) * (0.86 + 0.18 * big + 0.1 * mid);
       c *= 1.0 - (1.0 - smoothstep(0.003, 0.009, v.x)) * 0.5 * k1; c *= 1.0 + (fine - 0.5) * 0.22 * k1; c *= 1.0 - 0.22 * smoothstep(0.62, 0.8, vnoise(p * 1.7 + 9.0)) * k2; slick = 0.8;
     } else if (kind == 12 || kind == 22 || kind == 23 || kind == 19) { // Betonpflaster im Fischgrät oder Läufer; Höfe gemischt
-      float z = kind == 19 ? hash21(floor(p / 26.0)) : kind == 23 ? 0.3 : 0.6;
+      float z = kind == 19 ? bhash(floor(p / 26.0)) : kind == 23 ? 0.3 : 0.6;
       if (kind == 19 && z < 0.35) { c = vec3(0.15, 0.148, 0.146) * (0.84 + 0.3 * mid) * (1.0 + (fine - 0.5) * 0.4 * k1); slick = 0.9; }
-      else { vec3 v = kind == 12 || kind == 22 ? herring(q, 0.1) : laid(q, vec2(0.2, 0.1), 0.5); float h = hash21(v.yz); c = kind == 22 ? vec3(0.21, 0.175, 0.16) : kind == 23 ? vec3(0.2, 0.198, 0.194) : kind == 19 && z > 0.72 ? vec3(0.26, 0.19, 0.165) : vec3(0.265, 0.255, 0.24); c *= mix(1.0, 0.76 + 0.48 * h, k2 * 0.8) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.5 * k1; c = mix(c, vec3(0.12, 0.15, 0.06), (1.0 - smoothstep(0.0, 0.012, v.x)) * smoothstep(0.6, 0.8, mid) * 0.6 * k1); slick = 0.75; }
+      else { vec3 v = kind == 12 || kind == 22 ? herring(q, 0.1) : laid(q, vec2(0.2, 0.1), 0.5); float h = bhash(v.yz); c = kind == 22 ? vec3(0.21, 0.175, 0.16) : kind == 23 ? vec3(0.2, 0.198, 0.194) : kind == 19 && z > 0.72 ? vec3(0.26, 0.19, 0.165) : vec3(0.265, 0.255, 0.24); c *= mix(1.0, 0.76 + 0.48 * h, k2 * 0.8) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.5 * k1; c = mix(c, vec3(0.12, 0.15, 0.06), (1.0 - smoothstep(0.0, 0.012, v.x)) * smoothstep(0.6, 0.8, mid) * 0.6 * k1); slick = 0.75; }
     } else if (kind == 13) { // Kopfstein: gewölbte Basaltsteine
-      vec2 w = q + (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 19.0)) - 0.5) * 0.05; vec3 v = laid(w, vec2(0.13, 0.11), 0.5); float h = hash21(v.yz), dome = smoothstep(0.0, 0.04, v.x);
+      vec2 w = q + (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 19.0)) - 0.5) * 0.05; vec3 v = laid(w, vec2(0.13, 0.11), 0.5); float h = bhash(v.yz), dome = smoothstep(0.0, 0.04, v.x);
       c = mix(vec3(0.15, 0.148, 0.15), vec3(0.225, 0.2, 0.18), h) * (0.82 + 0.24 * big + 0.12 * mid); c *= mix(0.8, mix(0.35, 1.12, dome), k1); slick = 0.85;
     } else if (kind == 15) { // Gleisschotter
       c = vec3(0.23, 0.205, 0.18) * (0.8 + 0.4 * mid); vec3 v = cells(p / 0.09); c *= mix(0.9, (0.6 + 0.75 * v.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, v.y)), k1); c = mix(c, vec3(0.2, 0.13, 0.08), smoothstep(0.5, 0.9, big) * 0.35); slick = 0.2;
     } else if (kind == 20) { // Beton in Feldern
-      vec3 v = laid(q, vec2(2.5, 2.5), 0.0); c = vec3(0.32, 0.315, 0.3) * (0.84 + 0.2 * big + 0.12 * mid) * (0.94 + 0.12 * hash21(v.yz)); c *= 1.0 - (1.0 - smoothstep(0.006, 0.02, v.x)) * 0.45 * k2; c *= 1.0 + (fine - 0.5) * 0.2 * k1; slick = 0.9;
+      vec3 v = laid(q, vec2(2.5, 2.5), 0.0); c = vec3(0.32, 0.315, 0.3) * (0.84 + 0.2 * big + 0.12 * mid) * (0.94 + 0.12 * bhash(v.yz)); c *= 1.0 - (1.0 - smoothstep(0.006, 0.02, v.x)) * 0.45 * k2; c *= 1.0 + (fine - 0.5) * 0.2 * k1; slick = 0.9;
     } else if (kind == 40) { // Bordstein aus Basaltlava, Stoß je Meter
-      float u = vEdge.x / 80.0; c = vec3(0.3, 0.295, 0.285) * (0.86 + 0.28 * hash21(floor(vWPos.xz * 1.0 + 0.5))) * (1.0 + (fine - 0.5) * 0.3 * k1); c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.014, min(fract(u), 1.0 - fract(u)))) * k1; c *= 0.72 + 0.28 * smoothstep(0.0, 110.0, vEdge.y); slick = 0.7;
+      float u = vEdge.x / 80.0; c = vec3(0.3, 0.295, 0.285) * (0.86 + 0.28 * bhash(floor(vWPos.xz * 1.0 + 0.5))) * (1.0 + (fine - 0.5) * 0.3 * k1); c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.014, min(fract(u), 1.0 - fract(u)))) * k1; c *= 0.72 + 0.28 * smoothstep(0.0, 110.0, vEdge.y); slick = 0.7;
     } else if (kind == 41) { // Rinne: zwei Reihen Kleinpflaster
-      float u = vEdge.x / 80.0, w = vEdge.y / 255.0; float a = abs(fract(w * 2.0) - 0.5), b = abs(fract(u / 0.16 + floor(w * 2.0) * 0.5) - 0.5); c = vec3(0.17, 0.165, 0.16) * (0.75 + 0.5 * hash21(vec2(floor(u / 0.16 + floor(w * 2.0) * 0.5), floor(w * 2.0) + floor(p.x * 0.3)))); c *= 1.0 - 0.5 * max(smoothstep(0.4, 0.47, a), smoothstep(0.42, 0.48, b)) * k1; c = mix(c, vec3(0.07, 0.06, 0.05), 0.3 * mid); slick = 0.9;
+      float u = vEdge.x / 80.0, w = vEdge.y / 255.0; float a = abs(fract(w * 2.0) - 0.5), b = abs(fract(u / 0.16 + floor(w * 2.0) * 0.5) - 0.5); c = vec3(0.17, 0.165, 0.16) * (0.75 + 0.5 * bhash(vec2(floor(u / 0.16 + floor(w * 2.0) * 0.5), floor(w * 2.0) + floor(p.x * 0.3)))); c *= 1.0 - 0.5 * max(smoothstep(0.4, 0.47, a), smoothstep(0.42, 0.48, b)) * k1; c = mix(c, vec3(0.07, 0.06, 0.05), 0.3 * mid); slick = 0.9;
     } else c = vec3(0.13, 0.115, 0.095);
     ${LIT}
     diffuseColor.rgb = c;
@@ -126,7 +129,7 @@ export const markMat = bonnMat('bonn-marks', { vert: 'attribute vec2 aMark;\nvar
     vec2 p = vWPos.xz + vec2(10000.0, 0.0); float d = length(cameraPosition - vWPos), kg = 1.0 - smoothstep(10.0, 28.0, d), slick = 0.8;
     float wear = d < 80.0 ? vnoise(p * 1.1) * 0.5 + vnoise(p * 6.3) * 0.5 : 0.5;
     vec3 c = vMark.y > 0.5 ? vec3(0.8, 0.52, 0.05) : vec3(0.8); c *= 0.74 + 0.26 * wear;
-    if (d < 80.0) { float grain = hash21(floor(p * 85.0)) * 0.6 + hash21(floor(p * 31.0)) * 0.4, bare = smoothstep(0.16, -0.12, wear - 0.3 + (grain - 0.5) * 0.3 * kg); bare = max(bare, (1.0 - smoothstep(0.0, 0.03, abs(vnoise(p * 2.3 + 17.0) - 0.5))) * 0.5 * kg); c = mix(c * (1.0 - 0.2 * grain * kg), vec3(0.1, 0.105, 0.115), bare * 0.8); }
+    if (d < 80.0) { float grain = bhash(floor(p * 85.0)) * 0.6 + bhash(floor(p * 31.0)) * 0.4, bare = smoothstep(0.16, -0.12, wear - 0.3 + (grain - 0.5) * 0.3 * kg); bare = max(bare, (1.0 - smoothstep(0.0, 0.03, abs(vnoise(p * 2.3 + 17.0) - 0.5))) * 0.5 * kg); c = mix(c * (1.0 - 0.2 * grain * kg), vec3(0.1, 0.105, 0.115), bare * 0.8); }
     ${LIT}
     diffuseColor.rgb = c;
   }`, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
@@ -142,9 +145,9 @@ const WARES = /* glsl */ `
   vec4 bonnWares(float k, vec2 q, float id, vec3 sig, float hd) {
     vec3 wall = mix(vec3(0.2, 0.18, 0.155), sig * 0.6 + 0.1, 0.35) * (0.65 + 0.35 * smoothstep(0.2, 2.2, q.y)), c = wall; float lamp = 0.0;
     if (k == 3.0 || k == 17.0) { // Kleider: Puppen, Schuhe: Stufen
-      float g = 0.95, i = floor(q.x / g), x = q.x - (i + 0.5) * g, h = hash21(vec2(i, id)); vec3 cl = h < 0.2 ? vec3(0.35, 0.05, 0.06) : h < 0.4 ? vec3(0.05, 0.08, 0.2) : h < 0.6 ? vec3(0.42, 0.38, 0.3) : h < 0.8 ? vec3(0.06, 0.06, 0.065) : vec3(0.1, 0.2, 0.14);
+      float g = 0.95, i = floor(q.x / g), x = q.x - (i + 0.5) * g, h = bhash(vec2(i, id)); vec3 cl = h < 0.2 ? vec3(0.35, 0.05, 0.06) : h < 0.4 ? vec3(0.05, 0.08, 0.2) : h < 0.6 ? vec3(0.42, 0.38, 0.3) : h < 0.8 ? vec3(0.06, 0.06, 0.065) : vec3(0.1, 0.2, 0.14);
       if (k == 3.0) { float w = q.y < 1.0 ? 0.13 + 0.05 * (1.0 - q.y) : q.y < 1.12 ? 0.115 : 0.12 + 0.09 * smoothstep(1.1, 1.45, q.y); if (q.y > 0.5 && q.y < 1.56 && abs(x) < w) c = cl * (1.15 - 2.2 * abs(x)) * (q.y < 1.0 && h > 0.5 ? 0.6 : 1.0); if (length(vec2(x, (q.y - 1.75) * 0.8)) < 0.085 || (abs(x) < 0.03 && q.y > 1.5 && q.y < 1.7)) c = vec3(0.5, 0.44, 0.38); }
-      else { float r = floor(q.y / 0.42); vec2 f = vec2(fract(q.x / 0.36) - 0.5, fract(q.y / 0.42)); if (q.y < 1.75) { c = f.y < 0.08 ? vec3(0.42, 0.36, 0.28) : wall * 0.7; float hh = hash21(vec2(floor(q.x / 0.36), r + id)); if (f.y < 0.08 + 0.32 * smoothstep(0.36, -0.2, f.x) && abs(f.x) < 0.34 && f.y > 0.08) c = hh < 0.4 ? vec3(0.05) : hh < 0.7 ? vec3(0.25, 0.12, 0.05) : vec3(0.45, 0.42, 0.4); } }
+      else { float r = floor(q.y / 0.42); vec2 f = vec2(fract(q.x / 0.36) - 0.5, fract(q.y / 0.42)); if (q.y < 1.75) { c = f.y < 0.08 ? vec3(0.42, 0.36, 0.28) : wall * 0.7; float hh = bhash(vec2(floor(q.x / 0.36), r + id)); if (f.y < 0.08 + 0.32 * smoothstep(0.36, -0.2, f.x) && abs(f.x) < 0.34 && f.y > 0.08) c = hh < 0.4 ? vec3(0.05) : hh < 0.7 ? vec3(0.25, 0.12, 0.05) : vec3(0.45, 0.42, 0.4); } }
     } else if (k == 4.0 || k == 5.0 || k == 6.0 || k == 20.0) { // Gasträume: Tische, Stühle, Hängelampen
       float g = 1.7, i = floor(q.x / g), x = q.x - (i + 0.5) * g; c = wall * 0.75; if (q.y < 1.05) c = mix(c, vec3(0.16, 0.09, 0.05), 0.7);
       if (abs(x) < 0.42 && q.y > 0.7 && q.y < 0.76) c = vec3(0.4, 0.26, 0.14); if (abs(x) < 0.035 && q.y < 0.7) c = vec3(0.04); if (abs(abs(x) - 0.62) < 0.05 && q.y < 0.95 || abs(abs(x) - 0.52) < 0.14 && abs(q.y - 0.46) < 0.03) c = vec3(0.09, 0.05, 0.03);
@@ -153,14 +156,14 @@ const WARES = /* glsl */ `
       c = vec3(0.34, 0.34, 0.33) * (0.7 + 0.3 * smoothstep(0.0, 2.0, q.y)); if (q.y < 1.0) c = mix(vec3(0.3, 0.29, 0.27), sig * 0.7, 0.35); if (q.y > 1.0 && q.y < 1.04) c = vec3(0.5); float x = fract(q.x / 2.6) - 0.5, n = vnoise(q * 13.0); if (abs(x) < 0.12 * n + 0.05 && q.y > 1.04 && q.y < 1.55) c = vec3(0.03, 0.1, 0.03) * (0.6 + n);
       if (k == 8.0) { float m = abs(fract(q.x / 1.3) - 0.5) * 1.3; if (m < 0.33 && q.y > 1.12 && q.y < 2.05) c = m > 0.3 ? vec3(0.5, 0.42, 0.25) : vec3(0.3, 0.33, 0.35); }
     } else if (k == 15.0) { // Blumen in Eimern
-      float r = floor(q.y / 0.5), n = vnoise(q * 9.0), h = hash21(vec2(floor(q.x / 0.34), r + id)); vec2 f = vec2(fract(q.x / 0.34) - 0.5, fract(q.y / 0.5)); if (q.y < 1.7) { c = vec3(0.03, 0.09, 0.025) * (0.5 + n); if (f.y < 0.4 && abs(f.x) < 0.36) c = vec3(0.3, 0.32, 0.33); if (f.y > 0.55 && n > 0.45) c = h < 0.25 ? vec3(0.6, 0.06, 0.08) : h < 0.5 ? vec3(0.65, 0.5, 0.06) : h < 0.75 ? vec3(0.6, 0.55, 0.55) : vec3(0.4, 0.12, 0.42); }
+      float r = floor(q.y / 0.5), n = vnoise(q * 9.0), h = bhash(vec2(floor(q.x / 0.34), r + id)); vec2 f = vec2(fract(q.x / 0.34) - 0.5, fract(q.y / 0.5)); if (q.y < 1.7) { c = vec3(0.03, 0.09, 0.025) * (0.5 + n); if (f.y < 0.4 && abs(f.x) < 0.36) c = vec3(0.3, 0.32, 0.33); if (f.y > 0.55 && n > 0.45) c = h < 0.25 ? vec3(0.6, 0.06, 0.08) : h < 0.5 ? vec3(0.65, 0.5, 0.06) : h < 0.75 ? vec3(0.6, 0.55, 0.55) : vec3(0.4, 0.12, 0.42); }
     } else if (k == 2.0 || k == 11.0 || k == 12.0) { // Theke mit Ware, dahinter Regal
-      if (q.y < 0.95) { c = vec3(0.34, 0.27, 0.2); if (q.y > 0.5) { vec2 f = vec2(fract(q.x / 0.24) - 0.5, (q.y - 0.55) / 0.3); float h = hash21(vec2(floor(q.x / 0.24), id)); c = vec3(0.55, 0.5, 0.42); if (length(vec2(f.x * 1.3, f.y - 0.25)) < 0.5 && f.y > 0.0) c = k == 2.0 ? mix(vec3(0.42, 0.22, 0.07), vec3(0.24, 0.11, 0.04), h) : k == 12.0 ? vec3(0.6, 0.45, 0.15) : vec3(0.08); } }
-      else { vec2 f = vec2(fract(q.x / 0.45) - 0.5, fract(q.y / 0.45)); if (f.y < 0.08) c = vec3(0.3, 0.2, 0.11); else if (abs(f.x) < 0.38 && f.y < 0.55) c = k == 2.0 ? vec3(0.36, 0.19, 0.07) * (0.7 + 0.6 * hash21(floor(q / 0.45) + id)) : wall * 1.5; }
+      if (q.y < 0.95) { c = vec3(0.34, 0.27, 0.2); if (q.y > 0.5) { vec2 f = vec2(fract(q.x / 0.24) - 0.5, (q.y - 0.55) / 0.3); float h = bhash(vec2(floor(q.x / 0.24), id)); c = vec3(0.55, 0.5, 0.42); if (length(vec2(f.x * 1.3, f.y - 0.25)) < 0.5 && f.y > 0.0) c = k == 2.0 ? mix(vec3(0.42, 0.22, 0.07), vec3(0.24, 0.11, 0.04), h) : k == 12.0 ? vec3(0.6, 0.45, 0.15) : vec3(0.08); } }
+      else { vec2 f = vec2(fract(q.x / 0.45) - 0.5, fract(q.y / 0.45)); if (f.y < 0.08) c = vec3(0.3, 0.2, 0.11); else if (abs(f.x) < 0.38 && f.y < 0.55) c = k == 2.0 ? vec3(0.36, 0.19, 0.07) * (0.7 + 0.6 * bhash(floor(q / 0.45) + id)) : wall * 1.5; }
     } else if (k == 16.0) { // Fahrräder
-      float g = 1.75, i = floor(q.x / g); vec2 f = vec2(q.x - (i + 0.5) * g, q.y - 0.78); float a = length(f - vec2(-0.52, 0.0)), b = length(f - vec2(0.52, 0.0)), h = hash21(vec2(i, id)); if (abs(a - 0.33) < 0.022 || abs(b - 0.33) < 0.022) c = vec3(0.03); vec2 u = vec2(abs(f.x + 0.02) - 0.02, f.y); if (abs(f.y - 0.42) < 0.02 && abs(f.x) < 0.36 || abs(f.y - 0.42 * (abs(f.x) - 0.05) / 0.33) < 0.03 && abs(f.x) < 0.38 && f.y > 0.0 || abs(f.y) < 0.018 && f.x < 0.05 && f.x > -0.52) c = h < 0.33 ? vec3(0.45, 0.04, 0.04) : h < 0.66 ? vec3(0.04, 0.15, 0.4) : vec3(0.4, 0.4, 0.42); if (f.x < -0.24 && f.x > -0.46 && abs(f.y - 0.52) < 0.025) c = vec3(0.03);
+      float g = 1.75, i = floor(q.x / g); vec2 f = vec2(q.x - (i + 0.5) * g, q.y - 0.78); float a = length(f - vec2(-0.52, 0.0)), b = length(f - vec2(0.52, 0.0)), h = bhash(vec2(i, id)); if (abs(a - 0.33) < 0.022 || abs(b - 0.33) < 0.022) c = vec3(0.03); vec2 u = vec2(abs(f.x + 0.02) - 0.02, f.y); if (abs(f.y - 0.42) < 0.02 && abs(f.x) < 0.36 || abs(f.y - 0.42 * (abs(f.x) - 0.05) / 0.33) < 0.03 && abs(f.x) < 0.38 && f.y > 0.0 || abs(f.y) < 0.018 && f.x < 0.05 && f.x > -0.52) c = h < 0.33 ? vec3(0.45, 0.04, 0.04) : h < 0.66 ? vec3(0.04, 0.15, 0.4) : vec3(0.4, 0.4, 0.42); if (f.x < -0.24 && f.x > -0.46 && abs(f.y - 0.52) < 0.025) c = vec3(0.03);
     } else { // Regale voller Ware
-      float hy = k == 13.0 ? 0.33 : 0.42, wx = k == 13.0 ? 0.055 : 0.17, r = floor(q.y / hy); vec2 f = vec2(q.x / wx, fract(q.y / hy)); float h = hash21(vec2(floor(f.x), r + id)), h2 = hash21(vec2(floor(f.x) + 40.0, r)); c = vec3(0.13, 0.11, 0.09);
+      float hy = k == 13.0 ? 0.33 : 0.42, wx = k == 13.0 ? 0.055 : 0.17, r = floor(q.y / hy); vec2 f = vec2(q.x / wx, fract(q.y / hy)); float h = bhash(vec2(floor(f.x), r + id)), h2 = bhash(vec2(floor(f.x) + 40.0, r)); c = vec3(0.13, 0.11, 0.09);
       if (f.y < 0.09) c = k == 18.0 ? vec3(0.4) : vec3(0.3, 0.22, 0.14); else if (f.y < 0.35 + 0.5 * h2 && fract(f.x) > 0.08) c = (h < 0.2 ? vec3(0.42, 0.07, 0.06) : h < 0.4 ? vec3(0.07, 0.16, 0.34) : h < 0.6 ? vec3(0.48, 0.43, 0.32) : h < 0.8 ? vec3(0.08, 0.24, 0.12) : vec3(0.5, 0.36, 0.06)) * (k == 18.0 ? 0.35 : 0.75); if (q.y > 2.15) c = wall;
     }
     float up = smoothstep(hd + 0.55, hd - 0.2, q.y); return vec4(c * (0.35 + 0.65 * up), lamp);
@@ -197,8 +200,8 @@ export const wallMat = bonnMat('bonn-walls', {
     // Putz, Klinker, Naturstein
     float stain = vnoise(wp * vec2(0.13, 0.09)), grit = k1 > 0.0 ? vnoise(wp * 27.0) * 0.6 + vnoise(wp * 61.0) * 0.4 : 0.5;
     bool brick = base.r > base.g * 1.75 && base.r < 0.5 && st != 7, stone = st == 7;
-    if (brick) { vec3 v = laid(wp, vec2(0.25, 0.077), 0.5); float h = hash21(v.yz); c *= mix(1.0, 0.72 + 0.56 * h, k2); c = mix(c, vec3(0.36, 0.33, 0.29), (1.0 - smoothstep(0.004, 0.01, v.x)) * 0.75 * k1); }
-    else if (stone) { vec3 v = laid(wp, vec2(0.62, 0.33), 0.41); float h = hash21(v.yz); c *= mix(1.0, 0.76 + 0.48 * h, k2); c *= 1.0 - (1.0 - smoothstep(0.006, 0.018, v.x)) * 0.35 * k2; }
+    if (brick) { vec3 v = laid(wp, vec2(0.25, 0.077), 0.5); float h = bhash(v.yz); c *= mix(1.0, 0.72 + 0.56 * h, k2); c = mix(c, vec3(0.36, 0.33, 0.29), (1.0 - smoothstep(0.004, 0.01, v.x)) * 0.75 * k1); }
+    else if (stone) { vec3 v = laid(wp, vec2(0.62, 0.33), 0.41); float h = bhash(v.yz); c *= mix(1.0, 0.76 + 0.48 * h, k2); c *= 1.0 - (1.0 - smoothstep(0.006, 0.018, v.x)) * 0.35 * k2; }
     else c *= 1.0 + (grit - 0.5) * 0.12 * k1;
     c *= 0.88 + 0.2 * stain;
     float wash = smoothstep(0.55, 0.9, vnoise(vec2(wp.x * 1.1, 3.0))) * vnoise(vec2(wp.x * 3.0, y * 0.35));
@@ -213,15 +216,15 @@ export const wallMat = bonnMat('bonn-walls', {
     }
     if (st == 5 && !brick) c *= 1.0 - (1.0 - smoothstep(0.006, 0.02, min(abs(fract(s / (bw * 2.0)) - 0.5) * bw * 2.0, abs(fy - 0.05)))) * 0.3 * k2;
     if (st == 6) { c *= 1.0 + 0.16 * sin(s * 24.0) * (1.0 - smoothstep(0.08, 0.2, fw2.x)); }
-    if (st == 0) { vec3 v = vec3(abs(fract(s / 0.16) - 0.5) * 0.16, floor(s / 0.16), 0.0); if (seed > 0.55) c = mix(c, vec3(0.19, 0.125, 0.075) * (0.75 + 0.5 * hash21(v.yy)), 0.8) * (1.0 - (1.0 - smoothstep(0.004, 0.012, 0.08 - v.x)) * 0.0); }
+    if (st == 0) { vec3 v = vec3(abs(fract(s / 0.16) - 0.5) * 0.16, floor(s / 0.16), 0.0); if (seed > 0.55) c = mix(c, vec3(0.19, 0.125, 0.075) * (0.75 + 0.5 * bhash(v.yy)), 0.8) * (1.0 - (1.0 - smoothstep(0.004, 0.012, 0.08 - v.x)) * 0.0); }
     float plinth = st == 0 || st == 6 || st == 9 ? 0.0 : st == 1 || st == 8 ? 0.62 : 0.36; // Sockel
     if (y < plinth && !shop) c = brick ? c * 0.75 : mix(vec3(0.2, 0.19, 0.18), base, 0.22) * (0.9 + 0.2 * stain);
 
-    float wet = 0.0, id = hash21(vec2(col + seed * 57.0, row * 7.0 + floor(vWPos.x * 0.02))), glass = 0.0; vec3 inner = vec3(0.0), glow = vec3(0.0); vec2 rc = vec2(0.0);
+    float wet = 0.0, id = bhash(vec2(col + seed * 57.0, row * 7.0 + floor(vWPos.x * 0.02))), glass = 0.0; vec3 inner = vec3(0.0), glow = vec3(0.0); vec2 rc = vec2(0.0);
     float eve = uHour < 12.0 ? uHour + 24.0 : uHour, home = eve > 23.5 ? 0.12 : eve > 22.0 ? 0.35 : 0.58;
     vec2 eye = vec2(dot(I, T), I.y) / max(dot(I, -n), 0.04);
     if (shop && y < gh && s > 0.25 && s < L - 0.25) { // Laden: Sockel, Schaufenster zwischen Pfeilern, Schildband
-      float un = max(1.0, max(vMore.z, floor(L / 7.5))), uw = (L - 0.5) / un, ui = floor((s - 0.25) / uw), us = s - 0.25 - (ui + 0.5) * uw, uh = hash21(vec2(ui + seed * 31.0, shopK)), pn = max(2.0, floor(uw / 1.7 + 0.5)), pw = uw / pn, pc = floor(us / pw + pn * 0.5), qx = us + uw * 0.5 - (pc + 0.5) * pw;
+      float un = max(1.0, max(vMore.z, floor(L / 7.5))), uw = (L - 0.5) / un, ui = floor((s - 0.25) / uw), us = s - 0.25 - (ui + 0.5) * uw, uh = bhash(vec2(ui + seed * 31.0, shopK)), pn = max(2.0, floor(uw / 1.7 + 0.5)), pw = uw / pn, pc = floor(us / pw + pn * 0.5), qx = us + uw * 0.5 - (pc + 0.5) * pw;
       vec3 sig = shopK == 7.0 ? vec3(0.62, 0.6, 0.56) : shopK == 9.0 ? vec3(0.66, 0.47, 0.03) : shopK == 14.0 ? vec3(0.02, 0.08, 0.2) : uh < 0.16 ? vec3(0.5, 0.03, 0.035) : uh < 0.32 ? vec3(0.02, 0.09, 0.22) : uh < 0.48 ? vec3(0.02, 0.14, 0.07) : uh < 0.62 ? vec3(0.03, 0.03, 0.035) : uh < 0.76 ? vec3(0.62, 0.6, 0.55) : uh < 0.88 ? vec3(0.65, 0.33, 0.02) : vec3(0.22, 0.05, 0.16);
       vec3 fr = uh > 0.5 ? vec3(0.045, 0.047, 0.05) : vec3(0.3, 0.3, 0.29); float band0 = gh - 0.95; bool dr = pc == floor(pn * 0.5); float sill = dr ? 0.04 : 0.42, hd = min(band0 - 0.12, 2.75);
       if (abs(us) > uw * 0.5 - 0.22) c = mix(c, trim, 0.4);
@@ -270,7 +273,7 @@ export const wallMat = bonnMat('bonn-walls', {
             glass = 1.0 - fm; bool lit = fract(id * 13.1) < (st == 5 || st == 9 ? 0.14 : st == 7 ? 0.0 : home);
             vec2 w = v + 0.75 * eye; float cur = fract(id * 5.3), edge = abs(w.x) - hf.x * (0.35 + 0.5 * fract(id * 3.7)); vec3 cl = cur < 0.6 ? vec3(0.42, 0.4, 0.36) : cur < 0.8 ? vec3(0.35, 0.25, 0.17) : vec3(0.24, 0.29, 0.33);
             inner = vec3(0.028, 0.027, 0.026) * (1.0 + smoothstep(-hf.y, hf.y, -w.y)); bool cloth = (st < 5 || st == 10 || st == 8) && edge > 0.0 && cur < 0.85; if (cloth) inner = cl * (0.5 + 0.18 * sin(w.x * 42.0)) * 0.5; if (st == 5 && fract(id * 9.1) < 0.35 && v.y > hf.y * (1.0 - 2.0 * fract(id * 17.0))) inner = vec3(0.3, 0.3, 0.29) * (0.6 + 0.4 * step(0.4, fract(v.y / 0.05)));
-            if (st == 7) { vec2 g = floor(v / 0.16); float h = hash21(g); inner = (h < 0.3 ? vec3(0.05, 0.06, 0.2) : h < 0.55 ? vec3(0.2, 0.03, 0.03) : h < 0.75 ? vec3(0.2, 0.14, 0.02) : vec3(0.03, 0.12, 0.07)) * 0.5; }
+            if (st == 7) { vec2 g = floor(v / 0.16); float h = bhash(g); inner = (h < 0.3 ? vec3(0.05, 0.06, 0.2) : h < 0.55 ? vec3(0.2, 0.03, 0.03) : h < 0.75 ? vec3(0.2, 0.14, 0.02) : vec3(0.03, 0.12, 0.07)) * 0.5; }
             if (lit) { vec3 lc = fract(id * 31.0) < 0.75 ? vec3(1.0, 0.72, 0.42) : fract(id * 31.0) < 0.9 ? vec3(0.95, 0.88, 0.75) : vec3(0.5, 0.62, 1.0); glow += lc * (cloth ? 0.55 : 0.85) * (0.55 + 0.45 * smoothstep(-hf.y * 1.4, hf.y, w.y)) * glass; }
             c = mix(inner, fr * (0.85 + 0.2 * smoothstep(-0.03, 0.03, v.y - hf.y + fb)), fm);
           }
@@ -282,7 +285,7 @@ export const wallMat = bonnMat('bonn-walls', {
     else if (st == 12) { vec2 g = vec2(s / 0.8, y / 1.1), f = abs(fract(g) - 0.5); if (max(f.x, f.y) > 0.46) c = vec3(0.6, 0.62, 0.62); else { glass = 1.0; inner = mix(vec3(0.05, 0.12, 0.035), vec3(0.1, 0.11, 0.1), smoothstep(0.3, 2.6, y + vnoise(wp * 1.7) * 1.4)); } }
     // Glas: Spiegelbild des Himmels
     if (glass > 0.0) {
-      vec3 V = I / max(d, 0.01), wob = vec3(0.0); wob = (vec3(hash21(vec2(col, row) + 3.0), hash21(vec2(col, row) + 8.0), hash21(vec2(col, row) + 17.0)) - 0.5) * 0.03; vec3 R = reflect(V, normalize(n + wob)); float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(-V, n), 0.0, 1.0), 5.0);
+      vec3 V = I / max(d, 0.01), wob = vec3(0.0); wob = (vec3(bhash(vec2(col, row) + 3.0), bhash(vec2(col, row) + 8.0), bhash(vec2(col, row) + 17.0)) - 0.5) * 0.03; vec3 R = reflect(V, normalize(n + wob)); float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(-V, n), 0.0, 1.0), 5.0);
       if (shop && y < gh) c = inner; else if (st == 12) c = inner;
       float city = 1.0 - smoothstep(0.02, 0.22, R.y - 0.12 + (vnoise(vec2(R.x, R.z) * 9.0 + col) - 0.5) * 0.14); vec3 sk = mix(skyReflect(R), vec3(0.11, 0.105, 0.095) * (0.4 + 0.6 * (1.0 - uNight)), city * 0.75);
       gRefl += sk * glass * mix(fr, 0.2, st == 9 || st == 5 ? 0.5 : 0.18) * (1.0 - 0.7 * uNight); c *= 1.0 - 0.2 * glass;
@@ -301,19 +304,19 @@ export const roofMat = bonnMat('bonn-roofs', { vert: 'attribute vec2 aRoof;\natt
     vec3 c = diffuseColor.rgb; vec2 p = vWPos.xz + vec2(10000.0, 0.0); float blot = vnoise(p * 0.33 + seed * 40.0), slick = 0.4;
     vec2 aa = vec2(length(vec2(dFdx(u), dFdy(u))), length(vec2(dFdx(v), dFdy(v))));
     if (so == 0) { // flach: Kies, Bitumen oder Gründach
-      float fine = hash21(floor(p * 9.0)); if (seed < 0.45) c = vec3(0.3, 0.285, 0.26) * (0.86 + 0.28 * mix(0.5, fine, k1)); else if (seed < 0.8) { float ln = floor(u / 1.05); c = (seed < 0.6 ? vec3(0.13, 0.135, 0.145) : vec3(0.36, 0.36, 0.35)) * (0.9 + 0.2 * hash21(vec2(ln, floor(v / 7.0)))) * (1.0 - 0.4 * step(fract(u / 1.05), 0.05) * k2); } else c = mix(vec3(0.11, 0.17, 0.065), vec3(0.25, 0.22, 0.1), smoothstep(0.35, 0.8, vnoise(p * 0.9 + 11.0))) * (0.8 + 0.4 * mix(0.5, fine, k1));
+      float fine = bhash(floor(p * 9.0)); if (seed < 0.45) c = vec3(0.3, 0.285, 0.26) * (0.86 + 0.28 * mix(0.5, fine, k1)); else if (seed < 0.8) { float ln = floor(u / 1.05); c = (seed < 0.6 ? vec3(0.13, 0.135, 0.145) : vec3(0.36, 0.36, 0.35)) * (0.9 + 0.2 * bhash(vec2(ln, floor(v / 7.0)))) * (1.0 - 0.4 * step(fract(u / 1.05), 0.05) * k2); } else c = mix(vec3(0.11, 0.17, 0.065), vec3(0.25, 0.22, 0.1), smoothstep(0.35, 0.8, vnoise(p * 0.9 + 11.0))) * (0.8 + 0.4 * mix(0.5, fine, k1));
       c *= 0.8 + 0.4 * blot; slick = 1.0;
     } else if (so == 1) { // Ziegel: Reihen 34 cm, Pfannen 21 cm gewölbt
-      float r = floor(v / 0.34), fv = fract(v / 0.34), fu = fract(u / 0.21 + mod(r, 2.0) * 0.0), h = hash21(vec2(floor(u / 0.21), r)); c *= mix(1.0, 0.78 + 0.44 * h, k2) * (0.82 + 0.32 * blot);
+      float r = floor(v / 0.34), fv = fract(v / 0.34), fu = fract(u / 0.21 + mod(r, 2.0) * 0.0), h = bhash(vec2(floor(u / 0.21), r)); c *= mix(1.0, 0.78 + 0.44 * h, k2) * (0.82 + 0.32 * blot);
       c *= 1.0 - (0.32 * smoothstep(0.75, 1.0, fv) * k2) * (1.0 - smoothstep(0.1, 0.3, aa.y)); c *= 1.0 + 0.3 * sin(fu * 6.283) * k1 * (1.0 - smoothstep(0.04, 0.1, aa.x)); c = mix(c, vec3(0.12, 0.13, 0.07), smoothstep(0.62, 0.85, vnoise(p * 0.8 + 5.0)) * 0.4);
     } else if (so == 2) { // Schiefer
-      float r = floor(v / 0.2), fv = fract(v / 0.2), uu = u / 0.26 + mod(r, 2.0) * 0.5, h = hash21(vec2(floor(uu), r)); c *= mix(1.0, 0.7 + 0.6 * h, k2) * (0.85 + 0.3 * blot); c *= 1.0 - 0.35 * max(smoothstep(0.82, 1.0, fv), 1.0 - smoothstep(0.0, 0.05, abs(fract(uu) - 0.5) < 0.46 ? 0.1 : 0.0)) * k1; slick = 1.2;
+      float r = floor(v / 0.2), fv = fract(v / 0.2), uu = u / 0.26 + mod(r, 2.0) * 0.5, h = bhash(vec2(floor(uu), r)); c *= mix(1.0, 0.7 + 0.6 * h, k2) * (0.85 + 0.3 * blot); c *= 1.0 - 0.35 * max(smoothstep(0.82, 1.0, fv), 1.0 - smoothstep(0.0, 0.05, abs(fract(uu) - 0.5) < 0.46 ? 0.1 : 0.0)) * k1; slick = 1.2;
     } else if (so == 3) { c *= 0.9 + 0.2 * blot; float f = abs(fract(u / 0.55) - 0.5); c *= 1.0 + (smoothstep(0.44, 0.47, f) * 0.35 - smoothstep(0.40, 0.44, f) * 0.3) * k2; slick = 1.2; }
     else if (so == 4) { vec2 f = abs(fract(vec2(u / 0.8, v / 1.5)) - 0.5); float b = step(0.46, max(f.x, f.y)); vec3 V = normalize(vWPos - cameraPosition); c = mix(vec3(0.06, 0.1, 0.06), vec3(0.55), b); gRefl += skyReflect(reflect(V, normalize(vWN))) * 0.3 * (1.0 - b) * (1.0 - 0.7 * uNight); gGlow += vec3(1.0, 0.85, 0.6) * 0.12 * (1.0 - b); }
-    else if (so == 6) { vec3 b = laid(vec2(u, v), vec2(0.25, 0.077), 0.5); if (c.r > c.g * 1.4) { c *= mix(1.0, 0.75 + 0.5 * hash21(b.yz), k2); c = mix(c, vec3(0.34, 0.31, 0.27), (1.0 - smoothstep(0.004, 0.01, b.x)) * 0.7 * k1); } c *= 0.8 + 0.3 * blot; }
+    else if (so == 6) { vec3 b = laid(vec2(u, v), vec2(0.25, 0.077), 0.5); if (c.r > c.g * 1.4) { c *= mix(1.0, 0.75 + 0.5 * bhash(b.yz), k2); c = mix(c, vec3(0.34, 0.31, 0.27), (1.0 - smoothstep(0.004, 0.01, b.x)) * 0.7 * k1); } c *= 0.8 + 0.3 * blot; }
     else c *= 0.9 + 0.15 * blot;
     if ((so == 1 || so == 2) && vSort.w > 90.0 && v > 1.1 && v < 4.4) { // Dachfenster in lockerer Folge
-      float cell = floor(u / 3.4), h = hash21(vec2(cell, seed * 77.0 + floor(vWPos.y * 0.0))); vec2 q = vec2((fract(u / 3.4) - 0.5) * 3.4, v - 2.4); 
+      float cell = floor(u / 3.4), h = bhash(vec2(cell, seed * 77.0 + floor(vWPos.y * 0.0))); vec2 q = vec2((fract(u / 3.4) - 0.5) * 3.4, v - 2.4); 
       if (h > 0.62) { vec2 e = vec2(0.42, 0.62) - abs(q); float m = min(e.x, e.y); if (m > 0.0) { if (m < 0.07) c = vec3(0.07, 0.072, 0.075); else { vec3 V = normalize(vWPos - cameraPosition); c = vec3(0.03); vec3 sr = skyReflect(reflect(V, normalize(vWN))); gRefl += mix(sr, vec3(dot(sr, vec3(0.33))), 0.6) * 0.2 * (1.0 - 0.7 * uNight); gGlow += vec3(1.0, 0.75, 0.45) * step(0.75, h) * 0.7; } } }
     }
     c *= mix(1.0, 0.72, uWet); gWet += wetSheen(vWPos, uWet * 0.12 * slick * (1.0 - 0.6 * uNight), HORIZON_C);
@@ -325,21 +328,21 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
     int kd = int(vPart.x + 0.5); float d = length(cameraPosition - vWPos), k1 = 1.0 - smoothstep(14.0, 40.0, d), k2 = 1.0 - smoothstep(50.0, 150.0, d), slick = 0.5, u = vPv.x, v = vPv.y;
     vec2 p = vWPos.xz + vec2(10000.0, 0.0); vec3 c = diffuseColor.rgb; float blot = vnoise(vec2(u, v) * 0.6 + p.x * 0.01), fine = k1 > 0.0 ? vnoise(vec2(u, v) * 29.0) : 0.5, aa = length(vec2(dFdx(u), dFdy(u)));
     if (kd == 1) c *= (0.84 + 0.24 * blot) * (1.0 + (fine - 0.5) * 0.14 * k1) * (0.75 + 0.25 * smoothstep(-0.1, 0.5, v));
-    else if (kd == 2) { vec3 b = laid(vec2(u, v), vec2(0.25, 0.077), 0.5); c *= mix(1.0, 0.72 + 0.56 * hash21(b.yz), k2) * (0.85 + 0.2 * blot); c = mix(c, vec3(0.36, 0.33, 0.29), (1.0 - smoothstep(0.004, 0.01, b.x)) * 0.75 * k1); }
+    else if (kd == 2) { vec3 b = laid(vec2(u, v), vec2(0.25, 0.077), 0.5); c *= mix(1.0, 0.72 + 0.56 * bhash(b.yz), k2) * (0.85 + 0.2 * blot); c = mix(c, vec3(0.36, 0.33, 0.29), (1.0 - smoothstep(0.004, 0.01, b.x)) * 0.75 * k1); }
     else if (kd == 3) { vec3 b = cells(vec2(u / 0.42, v / 0.24)); c *= mix(1.0, 0.68 + 0.6 * b.z, k2) * (0.82 + 0.28 * blot); c *= 1.0 - (1.0 - smoothstep(0.03, 0.12, b.y)) * 0.55 * k1; c = mix(c, vec3(0.1, 0.13, 0.05), smoothstep(0.6, 0.85, vnoise(vec2(u, v) * 1.4)) * 0.45); }
     else if (kd == 4) { float h = vnoise(vec2(u, v) * 9.0) * 0.5 + vnoise(vec2(u, v) * 21.0) * 0.5; c *= 0.55 + 0.95 * h; c *= 0.8 + 0.3 * smoothstep(0.0, 1.2, v); slick = 0.1; }
     else if (kd == 5 || kd == 6) { // Zaun: Stäbe oder Latten, dazwischen Luft
       float h = vPart.y / 40.0, g = kd == 5 ? 0.115 : 0.13, w = kd == 5 ? 0.085 : 0.36, f = abs(fract(u / g) - 0.5), post = abs(fract(u / 2.4) - 0.5) * 2.4; bool rail = abs(v - 0.14) < 0.022 || abs(v - h + 0.1) < 0.022, pole = post < 0.03; float cover = smoothstep(0.0, 1.0, (w - f) / max(aa / g, 0.02) + 0.5);
-      float keep = rail || pole ? 1.0 : aa / g > 0.7 ? step(hash21(floor(gl_FragCoord.xy)), 2.0 * w) : cover; if (keep < 0.5) discard; if (kd == 6) c *= 0.75 + 0.5 * hash21(vec2(floor(u / g), 1.0));
+      float keep = rail || pole ? 1.0 : aa / g > 0.7 ? step(bhash(floor(gl_FragCoord.xy)), 2.0 * w) : cover; if (keep < 0.5) discard; if (kd == 6) c *= 0.75 + 0.5 * bhash(vec2(floor(u / g), 1.0));
     }
     else if (kd == 7) { c *= (0.84 + 0.24 * blot) * (1.0 + (fine - 0.5) * 0.24 * k1); }
     else if (kd == 8 || kd == 10) { float f = abs(v - 0.5); if (kd == 10 && f > 0.32) c = vec3(0.02); else { vec3 V = normalize(vWPos - cameraPosition); gRefl += skyReflect(reflect(V, vec3(0.0, 1.0, 0.0))) * 0.3; c *= 0.55; } }
-    else if (kd == 9) { float f = fract(u / 0.62), s = step(abs(f - 0.5), 0.2) * step(abs(v - 1.3), 1.28); if (s < 0.5) { if (k2 > 0.0 || true) { vec3 b = cells(p / 0.09); c = vec3(0.23, 0.205, 0.18) * mix(0.9, (0.6 + 0.75 * b.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, b.y)), k1); } } else c = (hash21(vec2(floor(u / 0.62), 3.0)) < 0.5 ? vec3(0.33, 0.32, 0.3) : vec3(0.3, 0.29, 0.27)) * (0.85 + 0.3 * blot); }
+    else if (kd == 9) { float f = fract(u / 0.62), s = step(abs(f - 0.5), 0.2) * step(abs(v - 1.3), 1.28); if (s < 0.5) { if (k2 > 0.0 || true) { vec3 b = cells(p / 0.09); c = vec3(0.23, 0.205, 0.18) * mix(0.9, (0.6 + 0.75 * b.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, b.y)), k1); } } else c = (bhash(vec2(floor(u / 0.62), 3.0)) < 0.5 ? vec3(0.33, 0.32, 0.3) : vec3(0.3, 0.29, 0.27)) * (0.85 + 0.3 * blot); }
     else if (kd == 11) { // Teich
       vec3 V = normalize(vWPos - cameraPosition), wn = normalize(vec3((vnoise(p * 1.7 + uTime * 0.35) - 0.5) * 0.09, 1.0, (vnoise(p * 1.9 - uTime * 0.3 + 30.0) - 0.5) * 0.09)); float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(-V, wn), 0.0, 1.0), 5.0); c = mix(vec3(0.045, 0.075, 0.05), vec3(0.03, 0.055, 0.05), blot); gRefl += skyReflect(reflect(V, wn)) * fr; slick = 0.0;
     }
     else if (kd == 12) { c *= 0.86 + 0.2 * vnoise(p * 0.4) + (vnoise(p * 23.0) - 0.5) * 0.3 * k1; slick = 1.0; }
-    else if (kd == 13) { vec3 b = laid(p, vec2(0.3, 0.3), 0.5); c *= mix(1.0, 0.85 + 0.3 * hash21(b.yz), k2) * (1.0 - (1.0 - smoothstep(0.003, 0.009, b.x)) * 0.4 * k1); slick = 0.8; }
+    else if (kd == 13) { vec3 b = laid(p, vec2(0.3, 0.3), 0.5); c *= mix(1.0, 0.85 + 0.3 * bhash(b.yz), k2) * (1.0 - (1.0 - smoothstep(0.003, 0.009, b.x)) * 0.4 * k1); slick = 0.8; }
     else if (kd == 14) { vec3 b = cells(p / 0.09); c *= mix(0.9, (0.6 + 0.75 * b.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, b.y)), k1); }
     ${LIT}
     diffuseColor.rgb = c;
