@@ -25,6 +25,7 @@ import { spurfrei } from './spurfrei.mjs';
 import { einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
+import { bahnlinien } from './linien.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
 import { umland } from './umland.mjs';
 import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
@@ -154,7 +155,7 @@ if (isMainThread) {
   const g = dgmFeld(dir, KM); log('Gelände'); const V = prepare(D, R, heightFn(g, R)); log(`Straßen, ${V.platz.length} Stellplätze, ${V.steige.length} Bahnsteige, ${V.masten.length} Fahrleitungsmasten`); const b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom'), 40), R); verbinden(V.deckWege);
   log(`Brückenhöhen: ${b.amtlich} amtlich, ${b.luft} aus dem Oberflächenmodell, ${b.geschaetzt} geschätzt; Enden ohne Anschluss: ${b.haengend.join('; ')}`);
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
-  const karte = () => { const q = buildMap(D, V.strassen, V.wege, V.halte, dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); }; if (only === 'karte') { karte(); process.exit(0); }
+  const karte = () => { const q = buildMap(D, V.strassen, V.wege, V.halte, dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); const l = bahnlinien(dir, D, heightFn(g, R), V.deckWege); log(`bahn.bin ${save(path.join(out, 'bahn.bin'), l.bytes)} Bytes: ${l.info}`); }; if (only === 'karte') { karte(); process.exit(0); }
   const r = only ? (([cx0, cz0, cx1, cz1]) => ({ cx0, cz0, cx1, cz1 }))(only.split(',').map(Number)) : GEBIET, jobs = [];
   for (let cx = r.cx0; cx <= r.cx1; cx++) jobs.push(cx);
   if (!only) for (const f of fs.readdirSync(out)) if (/^-?\d+_-?\d+\.bin$/.test(f)) fs.rmSync(path.join(out, f));
