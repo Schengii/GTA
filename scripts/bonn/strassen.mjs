@@ -62,5 +62,5 @@ export function pathWidth(t) {
 }
 /** Führt der Weg über eine Brücke, durch einen Tunnel oder ein Haus? */
 export const isBridge = (t) => !!t.bridge && t.bridge !== 'no';
-export const isTunnel = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || num(t.layer) < 0 || t.location === 'underground' || t.indoor === 'yes';
+export const isTunnel = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (num(t.layer) < 0 && !/;/.test(t.layer)) || t.location === 'underground' || t.indoor === 'yes';
 export const isPassage = (t) => t.tunnel === 'building_passage' || !!t.covered && t.covered !== 'no';

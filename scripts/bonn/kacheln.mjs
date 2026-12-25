@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { HN, LineKind as L, Writer, writeTile } from '../../src/bonn/format.ts';
 import { H0, toUtm } from './geo.mjs';
 import { dgmReader } from './quellen.mjs';
+import { kronen } from './baeume.mjs';
 import { BIT, Raster } from './raster.mjs';
 import * as F from './flaechen.mjs';
 import { SIZE, baseKind, ground } from './boden.mjs';
@@ -122,7 +123,7 @@ if (isMainThread) {
     for (const p of h.l) R.fill(p.umriss, /1610|Überdachung/.test(p.fn + (p.art ?? '')) ? BIT.dach : BIT.haus);
     const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
   }
-  log('Raster');
+  log('Raster'); if (only !== 'karte') log(`${kronen(dir, R).length} Baumkronen`);
   const V = prepare(D, R), g = dgmReader(path.join(dir, 'dgm')), decks = deckHeights(V.deckWege, (x, z) => { const h = g.at(...toUtm(x, z)); return (h === h ? h : 55) - H0; });
   for (const w of V.deckWege) w.y = w.p.map((p) => Math.round(decks.get(pk(p)).y * 100) / 100);
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
@@ -148,6 +149,7 @@ if (isMainThread) {
   const c = { R, hoehe: heightFn(g, R) }, spalten = new Map();
   const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t, r: [...f.aussen, ...f.innen] }))];
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
+  c.kroneI = new Index(kronen(dir, R), (k) => [k[0], k[1], k[0], k[1]]);
   c.punktI = new Index(D.punkte, (p) => [p.x, p.z, p.x, p.z]); c.strasseI = new Index(V.strassen, (w) => boxOf(w.p, w.w / 2)); c.wegI = new Index(V.wege, (w) => boxOf(w.p, 3));
   c.markI = new Index(V.mark, (m) => boxOf(m.p, 1)); c.querI = new Index(V.quer, (p) => [p.x, p.z, p.x, p.z]); c.schildI = new Index(V.schilder, (p) => [p.x, p.z, p.x, p.z]); c.ampelI = new Index(V.ampeln, (p) => [p.x, p.z, p.x, p.z]); c.deckI = new Index(V.deckWege, (w) => boxOf(w.p, 8));
   const alt = new Index(bekannt, (b) => [b[0], b[1], b[0], b[1]]);

@@ -21,6 +21,8 @@ export function along(p, s) {
   for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz); if (s <= l || i === p.length - 1) return [p[i - 1][0] + (dx / (l || 1)) * s, p[i - 1][1] + (dz / (l || 1)) * s, dx / (l || 1), dz / (l || 1)]; s -= l; }
   return [p[0][0], p[0][1], 1, 0];
 }
+/** Abstand eines Punkts von einer Strecke. */
+const abstand = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
 export const length = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
 /** Linie seitlich versetzen (d > 0 = rechts der Laufrichtung). */
 export function shift(p, d) {
@@ -35,12 +37,12 @@ export function part(p, s0, s1) {
 }
 
 /** Laubbaum: Höhe in dm aus der Karte, sonst nach Gattung geschätzt. */
-function tree(t, x, z) {
-  const needle = t.leaf_type === 'needleleaved' || /Picea|Pinus|Abies|Taxus|Larix|Thuja|Cedrus/.test(t.genus ?? t.species ?? ''), h = num(t.height) || (num(t.circumference) ? Math.min(24, 5 + num(t.circumference) * 7) : 0) || 7 + zufall(x, z) * 8;
+function tree(t, x, z, krone) {
+  const needle = t.leaf_type === 'needleleaved' || /Picea|Pinus|Abies|Taxus|Larix|Thuja|Cedrus/.test(t.genus ?? t.species ?? ''), h = krone || num(t.height) || (num(t.circumference) ? Math.min(24, 5 + num(t.circumference) * 7) : 0) || 7 + zufall(x, z) * 8;
   return { kind: needle ? T.nadelbaum : T.laubbaum, n: Math.round(h * 10) };
 }
 const POINT = [
-  [(t) => t.natural === 'tree', (t, x, z) => tree(t, x, z)],
+  [(t) => t.natural === 'tree', (t, x, z, krone) => tree(t, x, z, krone(x, z))],
   [(t) => t.highway === 'street_lamp', () => ({ kind: T.laterne })],
   [(t) => t.amenity === 'bench', () => ({ kind: T.bank })],
   [(t) => t.amenity === 'waste_basket', () => ({ kind: T.papierkorb })],
@@ -62,10 +64,12 @@ const POINT = [
 export function things(c, cx, cz, drops) {
   const ox = cx * SIZE, oz = cz * SIZE, R = c.R, out = [], inside = (x, z) => x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE;
   const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (kind === T.laterne && !inside(x, z) && x > ox - 14 && x < ox + SIZE + 14 && z > oz - 14 && z < oz + SIZE + 14) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: 0, text: '' }); if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 80) }); };
-  const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [];
+  const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI);
+  /** Höhe der gemessenen Krone über einem Baum der Karte (0 = keine gefunden). */
+  const krone = (x, z) => { let d = 4, h = 0; for (const k of kronen) { const q = Math.hypot(k[0] - x, k[1] - z); if (q < d && k[2] > 3) { d = q; h = k[2]; } } return h; };
   for (const p of near(c.punktI, 30)) {
     for (const [test, make] of POINT) if (test(p.t)) {
-      const o = make(p.t, p.x, p.z); if (!o) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
+      const o = make(p.t, p.x, p.z, krone); if (!o) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
       if (o.kind === T.laterne) { lamps.push([x, z]); const d = towardRoad(R, x, z, 12); if (d) ry = turn(d[0], d[1]); if (R.at(x, z) & BIT.haus) break; }
       else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { if (R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.wasser)) break; trees.push([x, z]); }
       else if (p.t.direction && num(p.t.direction) === num(p.t.direction)) { const a = (num(p.t.direction) * Math.PI) / 180; ry = turn(Math.sin(a), -Math.cos(a)); }
@@ -75,10 +79,19 @@ export function things(c, cx, cz, drops) {
     }
   }
   const free = (l, x, z, r) => !l.some((q) => Math.hypot(q[0] - x, q[1] - z) < r);
-  // Baumreihen und Wälder, in denen die Karte keine einzelnen Bäume nennt
-  for (const w of near(c.linieI)) if (w.t.natural === 'tree_row') { const l = length(w.p); for (let s = 0; s <= l; s += 8) { const [x, z] = along(w.p, s); if (free(trees, x, z, 4)) { trees.push([x, z]); const o = tree(w.t, x, z); put(o.kind, x, z, 0, o.n); } } }
-  const G = 6.5;
-  for (let i = Math.floor(ox / G) - 1; i <= (ox + SIZE) / G + 1; i++) for (let j = Math.floor(oz / G) - 1; j <= (oz + SIZE) / G + 1; j++) {
+  // Baumreihen, in denen die Karte keine einzelnen Bäume nennt
+  for (const w of near(c.linieI)) if (w.t.natural === 'tree_row') { const l = length(w.p); for (let s = 0; s <= l; s += 8) { const [x, z] = along(w.p, s); if (free(trees, x, z, 4)) { trees.push([x, z]); const o = tree(w.t, x, z, krone(x, z)); put(o.kind, x, z, 0, o.n); } } }
+  // Alle übrigen Bäume an ihrer gemessenen Stelle (`baeume.mjs`); eine Krone über der Straße gehört zu einem Stamm daneben
+  const decks = near(c.deckI), KEIN = BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn;
+  for (const [kx, kz, h] of kronen) {
+    let x = kx, z = kz; if (R.at(x, z) & (BIT.haus | BIT.dach | BIT.wasser | BIT.bahn) || !free(trees, x, z, Math.max(3, Math.min(5, 2.2 + h * 0.13)))) continue;
+    if (R.at(x, z) & BIT.fahrbahn) { let ok = false; for (let r = 1; r <= 3.5 && !ok; r += 0.5) for (let k = 0; k < 12 && !ok; k++) { const a = kx + r * Math.cos(k * 0.5236), b = kz + r * Math.sin(k * 0.5236); if (!(R.at(a, b) & KEIN) && !(R.at(a + 0.8 * Math.cos(k * 0.5236), b + 0.8 * Math.sin(k * 0.5236)) & BIT.fahrbahn)) { x = a; z = b; ok = true; } } if (!ok) continue; }
+    if (h < 4.5 && !(R.at(x, z) & (BIT.gruen | BIT.wald))) continue; // niedrig und außerhalb der Gärten: meist Fahrzeug oder Möbel
+    if (decks.some((w) => w.p.some((p, i) => i && abstand(x, z, w.p[i - 1], p) < (w.w ?? 4) / 2 + 2))) continue;
+    trees.push([x, z]); if (h < 3.2) put(T.busch, x, z, 0, Math.round(h * 8)); else put(zufall(x, z, 7) < (R.at(x, z) & BIT.wald ? 0.12 : 0.16) ? T.nadelbaum : T.laubbaum, x, z, 0, Math.round(Math.min(34, h) * 10));
+  }
+  const G = 6.5; // ohne Oberflächenmodell: Wälder und Gärten nach Zufall
+  if (!c.kroneI.g.size) for (let i = Math.floor(ox / G) - 1; i <= (ox + SIZE) / G + 1; i++) for (let j = Math.floor(oz / G) - 1; j <= (oz + SIZE) / G + 1; j++) {
     const x = (i + 0.15 + 0.7 * zufall(i, j, 1)) * G, z = (j + 0.15 + 0.7 * zufall(i, j, 2)) * G, b = R.at(x, z);
     if (b & BIT.wald && !(b & (BIT.fahrbahn | BIT.haus | BIT.wasser | BIT.dach | BIT.bahn)) && zufall(i, j, 3) < 0.8 && free(trees, x, z, 4)) { trees.push([x, z]); const nadel = zufall(i, j, 4) < 0.12; put(nadel ? T.nadelbaum : T.laubbaum, x, z, 0, Math.round(100 + zufall(i, j, 5) * 110)); }
     else if (b & BIT.gruen && !(b & (BIT.fahrbahn | BIT.haus | BIT.strasse | BIT.wasser | BIT.dach | BIT.bahn | BIT.wald)) && zufall(i, j, 6) < 0.13 && free(trees, x, z, 5)) { // Gärten

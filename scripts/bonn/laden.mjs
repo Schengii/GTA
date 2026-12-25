@@ -1,5 +1,5 @@
 /**
- * Schritt 0: amtliche Daten (Geobasis NRW, Lizenz dl-de/zero-2-0: Gebäude mit Dachform, Gelände 1 m, Kataster) und OpenStreetMap (ODbL,
+ * Schritt 0: amtliche Daten (Geobasis NRW, Lizenz dl-de/zero-2-0: Gebäude mit Dachform, Gelände und Oberfläche 1 m, Kataster) und OpenStreetMap (ODbL,
  * „© OpenStreetMap-Mitwirkende“) für Bonn holen, rund 3 GB. Vorhandenes bleibt stehen. Danach `sammeln.mjs`, dann `kacheln.mjs`.
  * Aufruf: `node scripts/bonn/laden.mjs <Datenordner> [e0,n0,e1,n1]` (UTM-Kilometer, Vorgabe 364,5617,369,5623).
  */
@@ -11,12 +11,13 @@ import { pipeline } from 'node:stream/promises';
 
 const [, , dir, box = '364,5617,369,5623'] = process.argv, [e0, n0, e1, n1] = box.split(',').map(Number), BASE = 'https://www.opengeodata.nrw.de/produkte/geobasis/';
 if (!dir) { console.error('Datenordner fehlt'); process.exit(1); }
-for (const d of ['lod2', 'dgm', 'alkis']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+for (const d of ['lod2', 'dgm', 'dom', 'alkis']) fs.mkdirSync(path.join(dir, d), { recursive: true });
 const names = async (p) => (await (await fetch(`${BASE}${p}index.json`)).json()).datasets.flatMap((d) => d.files.map((f) => f.name));
-const jobs = [], dgm = await names('hm/dgm1_tiff/dgm1_tiff/'), kat = (await names('lk/akt/gru_vereinfacht_gpkg/')).find((n) => /05314000.*bonn/i.test(n) || /bonn/i.test(n));
+const jobs = [], dgm = await names('hm/dgm1_tiff/dgm1_tiff/'), dom = await names('hm/dom1_tiff/dom1_tiff/'), kat = (await names('lk/akt/gru_vereinfacht_gpkg/')).find((n) => /05314000.*bonn/i.test(n) || /bonn/i.test(n));
 for (let e = e0; e <= e1; e++) for (let n = n0; n <= n1; n++) {
   jobs.push([`${BASE}3dg/lod2_gml/lod2_gml/LoD2_32_${e}_${n}_1_NW.gml`, `lod2/${e}_${n}.gml`]);
   const d = dgm.filter((x) => x.startsWith(`dgm1_32_${e}_${n}_1_`)).sort().pop(); if (d) jobs.push([`${BASE}hm/dgm1_tiff/dgm1_tiff/${d}`, `dgm/${e}_${n}.tif`]);
+  const o = dom.filter((x) => x.startsWith(`dom1_32_${e}_${n}_1_`)).sort().pop(); if (o) jobs.push([`${BASE}hm/dom1_tiff/dom1_tiff/${o}`, `dom/${e}_${n}.tif`]);
 }
 if (kat) jobs.push([`${BASE}lk/akt/gru_vereinfacht_gpkg/${kat}`, 'alkis.zip']);
 jobs.push(['https://download.bbbike.org/osm/bbbike/Bonn/Bonn.osm.pbf', 'bonn.osm.pbf']);
