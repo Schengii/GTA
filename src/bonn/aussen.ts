@@ -1,11 +1,14 @@
 /**
  * Wahrzeichen der äußeren Stadtteile (`scripts/blender/bonn_aussen.py` → `aussen.bin`), alle genordet: x nach Osten, z nach Süden.
+ * Doppelkirche: Ursprung unter der Turmmitte, x läuft entlang der Kirchenachse (3,6° gegen die Karte gedreht).
  * Godesburg: Ursprung in der Achse des Bergfrieds, y = 0 ist der Burghof; Hof, Terrassenhalle und Aufzugsteg sind begehbar.
  */
 import type { Landmark } from './landmarks.ts';
 import { type Solid, at, box, rund, zug } from './aue.ts';
 
 const ring = (top: number, ...p: readonly number[]): Solid => ({ top, ring: p }), kreis = (x: number, z: number, r: number, top: number, n = 14): Solid => ({ top, ring: Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]).flat() });
+/** Schauseite um `grad` gegen den Uhrzeigersinn gedreht. */
+const schraeg = (x: number, z: number, grad: number) => { const c = Math.cos((grad * Math.PI) / 180), s = Math.sin((grad * Math.PI) / 180); return { a: [x - c, z + s], b: [x + c, z - s] } as const; };
 /** Terrassenhalle: Streifen von der Hofkante bis zur Mauer im Osten. */
 const halle = Array.from({ length: 9 }, (_, i) => { const z = 4.4 + 2 * i, x1 = z < 6.2 ? 29.6 : 29.1 - ((z - 6.2) * 11.5) / 15.1, x0 = z < 8 ? 12.9 - ((z - 2.8) * 1.4) / 5.2 : 11.5 - ((z - 8) * 1.9) / 12.8; return { w: 2.04, pts: [x0 - 0.1, 0.32, z, x1 - 0.4, 0.32, z] }; });
 
@@ -23,5 +26,9 @@ export const AUSSEN: readonly Landmark[] = [
     ],
     decks: [...halle, { w: 1.7, pts: [-26.4, -0.13, 13.44, -21.8, -0.13, 9] }],
     paved: [[0, 0, 13], [-14, 2, 9], [-2, 12, 7], [6, 8, 8], [-14, 8, 6]], clear: [[16.9, 11.2, 4]],
+  }),
+  at(-8972.7, -2095, 12.35, 'Doppelkirche', 900, {
+    file: 'aussen', ...schraeg(-8972.7, -2095, 3.6), over: [[-8975, -2095], [-8990, -2100], [-8983, -2099.5], [-8986, -2103], [-8987.5, -2103.5], [-8990, -2088], [-8991, -2078]],
+    solids: rund(1.25, [-7.83, 14.5, 1.45]), clear: [[-7.83, 14.5, 2.2]],
   }),
 ];

@@ -182,7 +182,7 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Beide Rheinbrücken zu Fuß und mit dem Wagen, dazu die Uferwege darunter: Gibt es Löcher, Kanten oder Stellen zum Hängenbleiben?
 - [ ] Unterführungen mit dem Wagen (Poppelsdorfer Allee, Bundeskanzlerplatz, Endenicher Ei): Kamera, Licht und Regen in Ordnung?
 - [ ] Bad Godesberger Tunnel und Tunnel Oberkassel in beiden Richtungen durchfahren: Kamera, Licht, Portale in Ordnung?
-- [ ] Ein Ausflug in die äußeren Stadtteile (Godesburg, Muffendorf, Schwarzrheindorf, Kreuzberg, Röttgen, Duisdorf): Stimmen Gelände und Ortsbild? Ruckelt der Kottenforst?
+- [ ] Ein Ausflug in die äußeren Stadtteile (Godesburg, Muffendorf, Doppelkirche in Schwarzrheindorf, Kreuzberg, Röttgen, Duisdorf): Stimmen Gelände und Ortsbild? Ruckelt der Kottenforst?
 - [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
 
 ### Straßenraum und Marktplatz (2026-12-23)

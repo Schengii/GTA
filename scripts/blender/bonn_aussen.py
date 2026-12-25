@@ -1,4 +1,4 @@
-"""Bonner Wahrzeichen außerhalb der Innenstadt: Godesburg. Schreibt src/bonn/aussen.bin.
+"""Bonner Wahrzeichen außerhalb der Innenstadt: Godesburg, Doppelkirche Schwarzrheindorf. Schreibt src/bonn/aussen.bin.
 
 Aufruf:  blender -b --factory-startup -P scripts/blender/bonn_aussen.py      (nur zur Probe: NUR=Godesburg BONN_OUT=<Datei>)
 Lage und Maße stehen in src/bonn/landmarks.ts und src/bonn/aussen.ts, Einzelheiten folgen freien Fotos.
@@ -8,9 +8,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bonn_werk as W  # noqa: E402
+from bonn_doppelkirche import doppelkirche  # noqa: E402
 from bonn_godesburg import godesburg  # noqa: E402
 
-MODELS = {'Godesburg': godesburg}
+MODELS = {'Godesburg': godesburg, 'Doppelkirche': doppelkirche}
 
 if __name__ == '__main__':
     W.schreibe(MODELS, 'aussen.bin')
