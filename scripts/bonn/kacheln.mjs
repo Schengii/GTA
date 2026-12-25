@@ -18,6 +18,7 @@ import { SIZE, baseKind, ground } from './boden.mjs';
 import { house, houseInfo } from './haeuser.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
 import { buildMap } from './karte.mjs';
+import { korrektur, pflasterlinien } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth } from './strassen.mjs';
 
 /** Kacheln, die es gibt (Nummern wie die Chunks des Spiels, ganz im geladenen Datengebiet). */
@@ -102,6 +103,7 @@ function prepare(D, R) {
     const [a, b] = [...m.values()].sort((p, q) => RANK[p.w.t.highway] - RANK[q.w.t.highway]), [x, z] = a.w.p[a.i], pair = [a.w.t.name, b.w.t.name].sort().join('|'); if (schilder.some((s) => s.pair === pair && Math.hypot(s.x - x, s.z - z) < 24)) continue;
     const dir = ({ w, i }) => { const p = w.p[Math.max(0, i - 1)], q = w.p[Math.min(w.p.length - 1, i + 1)]; return turn(q[0] - p[0], q[1] - p[1]); }; schilder.push({ x, z, pair, na: a.w.t.name, nb: b.w.t.name, a: dir(a), b: dir(b) });
   }
+  for (const p of pflasterlinien) mark.push({ kind: L.weiss, a: 45, b: 0, p });
   return { strassen, wege, deckWege, mark, quer, ampeln: amp, schilder };
 }
 
@@ -147,7 +149,7 @@ if (isMainThread) {
 } else {
   const { dir, out, shared, box, V, bekannt } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmReader(path.join(dir, 'dgm'));
   const c = { R, hoehe: heightFn(g, R) }, spalten = new Map();
-  const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t, r: [...f.aussen, ...f.innen] }))];
+  const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t, r: [...f.aussen, ...f.innen] })), ...korrektur];
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   c.kroneI = new Index(kronen(dir, R), (k) => [k[0], k[1], k[0], k[1]]);
   c.punktI = new Index(D.punkte, (p) => [p.x, p.z, p.x, p.z]); c.strasseI = new Index(V.strassen, (w) => boxOf(w.p, w.w / 2)); c.wegI = new Index(V.wege, (w) => boxOf(w.p, 3));

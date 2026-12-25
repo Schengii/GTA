@@ -11,10 +11,10 @@ export const HN = 67;
 /** Bodenbeläge; die Nummern stehen in den Dateien. Fahrbahnen (`LOW`) liegen eine Bordsteinhöhe tiefer als alles andere. */
 export const Ground = {
   rasen: 0, wiese: 1, garten: 2, wald: 3, acker: 4, beet: 5, kies: 6, erde: 7, sand: 8, asphalt: 9, gehasphalt: 10, platten: 11, pflaster: 12, kopfstein: 13,
-  naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23,
+  naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23, granit: 24,
 } as const;
 export type GroundKind = (typeof Ground)[keyof typeof Ground];
-export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz]);
+export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.granit]);
 
 /** Bauweise eines Hauses (bestimmt Fenster, Farben und Schmuck). */
 export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, modern: 4, buero: 5, halle: 6, kirche: 7, prunk: 8, glas: 9, einfamilien: 10, dach: 11, treibhaus: 12 } as const;

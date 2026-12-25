@@ -83,6 +83,7 @@ export function ground(c, cx, cz) {
   for (const f of near(c.flaecheI)) if ((f.t.amenity === 'parking' && !/underground|multi-storey|rooftop/.test(f.t.parking ?? '')) || (f.t.amenity === 'parking_space' && f.t.parking !== 'underground')) parks.push(...F.evenOdd(f.r.map(P)));
   const order = []; // [Belag, Fläche], oben zuerst
   if (islands.length) order.push([G.platten, F.union(islands)]);
+  for (const f of near(c.flaecheI)) if (f.t.belag) order.push([G[f.t.belag], F.evenOdd(f.r.map(P))]); // Berichtigungen, siehe korrektur.mjs
   low.sort((a, b) => a.k - b.k || a.kind - b.kind);
   for (const l of low) { const q = order.at(-1); if (q && q[0] === l.kind && LOW.has(l.kind)) q[1].push(...l.area); else order.push([l.kind, [...l.area]]); }
   if (fillet.length) order.push([G.asphalt, fillet]);

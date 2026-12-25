@@ -34,8 +34,8 @@ export function buildHouses(t: BonnTile, ox: number, oz: number): HousesOut {
   // aWall: Lage entlang der Wand, Höhe über dem Boden, Breite und Traufhöhe der Fläche (m)
   const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [];
   for (const h of t.houses) {
-    if (h.style === Style.dach) { openRoof(h, all.r, posts, ox, oz); continue; }
     const sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
+    if (h.style === Style.dach) { openRoof(h, r, sight ? [] : posts, ox, oz); continue; } // Pfosten ersetzter Dächer entfallen: Sie stünden auch neben dem Modell
     const wall = rgb(h.color || pick(WALLS[h.style], h.seed)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
     // Haustür an der längsten Wand zur Straße, sonst zum Hof
     let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side !== Side.blind) { const L = Math.max(...f.polys.map((p) => width(p))) * (f.side === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }

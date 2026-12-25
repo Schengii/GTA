@@ -108,9 +108,9 @@ export const groundMat = bonnMat('bonn-ground', {
       float z = kind == 19 ? bhash(floor(p / 26.0)) : kind == 23 ? 0.3 : 0.6;
       if (kind == 19 && z < 0.35) { c = vec3(0.15, 0.148, 0.146) * (0.84 + 0.3 * mid) * (1.0 + (fine - 0.5) * 0.4 * k1); slick = 0.9; }
       else { vec3 v = kind == 12 || kind == 22 ? herring(q, 0.1) : laid(q, vec2(0.2, 0.1), 0.5); float h = bhash(v.yz); c = kind == 22 ? vec3(0.21, 0.175, 0.16) : kind == 23 ? vec3(0.2, 0.198, 0.194) : kind == 19 && z > 0.72 ? vec3(0.26, 0.19, 0.165) : vec3(0.265, 0.255, 0.24); c *= mix(1.0, 0.76 + 0.48 * h, k2 * 0.8) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.5 * k1; c = mix(c, vec3(0.12, 0.15, 0.06), (1.0 - smoothstep(0.0, 0.012, v.x)) * smoothstep(0.6, 0.8, mid) * 0.6 * k1); slick = 0.75; }
-    } else if (kind == 13) { // Kopfstein: gewölbte Basaltsteine
+    } else if (kind == 13 || kind == 24) { // Kopfstein: gewölbte Basaltsteine; heller Granit auf Plätzen
       vec2 w = q + (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 19.0)) - 0.5) * 0.05; vec3 v = laid(w, vec2(0.13, 0.11), 0.5); float h = bhash(v.yz), dome = smoothstep(0.0, 0.04, v.x);
-      c = mix(vec3(0.15, 0.148, 0.15), vec3(0.225, 0.2, 0.18), h) * (0.82 + 0.24 * big + 0.12 * mid); c *= mix(0.8, mix(0.35, 1.12, dome), k1); slick = 0.85;
+      c = (kind == 24 ? mix(vec3(0.3, 0.3, 0.295), vec3(0.42, 0.405, 0.38), h) : mix(vec3(0.15, 0.148, 0.15), vec3(0.225, 0.2, 0.18), h)) * (0.82 + 0.24 * big + 0.12 * mid); c *= mix(0.8, mix(0.35, 1.12, dome), k1); slick = 0.85;
     } else if (kind == 15) { // Gleisschotter
       c = vec3(0.23, 0.205, 0.18) * (0.8 + 0.4 * mid); vec3 v = cells(p / 0.09); c *= mix(0.9, (0.6 + 0.75 * v.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, v.y)), k1); c = mix(c, vec3(0.2, 0.13, 0.08), smoothstep(0.5, 0.9, big) * 0.35); slick = 0.2;
     } else if (kind == 20) { // Beton in Feldern
