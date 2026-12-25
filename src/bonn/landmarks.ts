@@ -31,10 +31,10 @@ export interface Landmark {
 
 type Parts = Required<Pick<Landmark, 'solids' | 'decks'>>;
 const box = (x0: number, x1: number, z0: number, z1: number, top: number, base?: number) => ({ top, base, ring: [x0, z0, x1, z0, x1, z1, x0, z1] });
-/** Lauf einer Treppe entlang x: begehbare Rampe, darunter Mauerwerk in Scheiben knapp unter den Stufen; `rail`: Geländer an diesen z. */
+/** Lauf einer Treppe entlang x: begehbare Rampe, darunter Mauerwerk in Scheiben unter den Stufen (bei steilen Läufen tiefer, sonst hält die nächste Scheibe die Figur auf); `rail`: Geländer an diesen z. */
 function flight(p: Parts, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, rail: readonly number[]) {
-  (p.decks as object[]).push({ w: z1 - z0, pts: [x0, y0, (z0 + z1) / 2, x1, y1, (z0 + z1) / 2] }); const n = Math.ceil(Math.abs(x1 - x0) / 0.4), out = p.solids as { top: number; ring: number[] }[];
-  for (let i = 0; i < n; i++) { const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n, y = Math.min(y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n); if (y > 0.35) out.push(box(Math.min(a, b), Math.max(a, b), z0, z1, y - 0.3)); for (const z of rail) out.push(box(Math.min(a, b), Math.max(a, b), z - 0.05, z + 0.05, y + 0.95)); }
+  (p.decks as object[]).push({ w: z1 - z0, pts: [x0, y0, (z0 + z1) / 2, x1, y1, (z0 + z1) / 2] }); const n = Math.ceil(Math.abs(x1 - x0) / 0.4), under = Math.max(0.3, 0.72 * Math.abs((y1 - y0) / (x1 - x0))), out = p.solids as { top: number; ring: number[] }[];
+  for (let i = 0; i < n; i++) { const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n, y = Math.min(y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n); if (y > 0.35) out.push(box(Math.min(a, b), Math.max(a, b), z0, z1, y - under)); for (const z of rail) out.push(box(Math.min(a, b), Math.max(a, b), z - 0.05, z + 0.05, y + 0.95)); }
 }
 /** Koblenzer Tor: Mauern zwischen den vier Durchgängen, Säulenpaare davor, darüber alles ab 9 m. */
 const gateSolids = () => [box(-121.4, -61.3, -17.4, -6.1, 17.8), box(-61.4, -16.3, -18.3, -1, 17.8), box(-11.6, -6.88, -19.4, -0.2, 16.4), box(-5.28, -2.27, -19.4, -0.2, 16.4), box(2.57, 5.6, -19.4, -0.2, 16.4), box(7.2, 61.7, -18.3, -1, 17.8), box(7.2, 10.35, -19.4, -0.2, 16.4),
@@ -69,13 +69,36 @@ function townHallStairs(): Parts {
 function artMuseum(): Parts {
   const p: Parts = { solids: [], decks: [] }, s = p.solids as { top: number; ring: number[]; base?: number }[], rund = (x: number, z: number, r: number, top: number) => s.push({ top, ring: Array.from({ length: 8 }, (_, i) => [x + r * Math.cos((i + 0.5) * Math.PI / 4), z + r * Math.sin((i + 0.5) * Math.PI / 4)]).flat() });
   s.push({ top: 15.1, ring: [-8, -17.9, 21.5, -17.9, 21.5, -19.4, 30.3, -19.4, 30.3, -26.1, 31.6, -26.1, 31.7, -57.6, 10.2, -57.7, 10.2, -66.1, 20.7, -66.1, 20.7, -80.8, 34.4, -80.8, 35.4, -82.4, 35.4, -91.3, 44.8, -91.3, 44.8, -93.2, -43.8, -93.2, -43.8, -3.3, -41.6, -5.3, -41.6, -14.2, -33, -14.2, -31.2, -15.7, -31.2, -28.9, -18.3, -28.9, -16.4, -30.4, -16.4, -39.4, -8, -39.4] },
-    { top: 6.6, ring: [-6, -7.2, 12.3, -10.4, 12.8, -12.2, 13.1, -14, 12.9, -17.9, -8, -17.9, -6, -11] }, { top: 15.1, ring: [-13.6, -11, -1.6, -11, 2.4, -12.6, 4.8, -14, 4.6, -16, 3.6, -16.7, -8, -16.7] }, { top: 5.2, ring: [-6.4, -9.2, -14.3, -7.6, -14.7, -6.8, -14.6, -5.8, -13.8, -4.8, -12.5, -4.6, -6, -5.7] },
+    { top: 6.1, ring: [-6, -7.2, 12.3, -10.4, 12.8, -12.2, 13.1, -14, 12.9, -17.9, -8, -17.9, -6, -11] }, { top: 7.6, base: 6.6, ring: [-6, -7.2, 12.3, -10.4, 13, -14, 12.9, -15.4, 12.7, -15.4, 12.8, -14, 12.1, -10.6, -6, -7.4] }, { top: 15.1, ring: [-13.6, -11, -1.6, -11, 2.4, -12.6, 4.8, -14, 4.6, -16, 3.6, -16.7, -8, -16.7] }, { top: 5.2, ring: [-6.4, -9.2, -14.3, -7.6, -14.7, -6.8, -14.6, -5.8, -13.8, -4.8, -12.5, -4.6, -6, -5.7] },
     { top: 8, ring: [32, -58.6, 35.4, -51, 37.4, -41.8, 34.4, -47, 32, -54] }, { top: 3, ring: [-52.7, -43.2, -50.4, -43.2, -50.4, -74, -51.1, -80, -52.6, -86.2] }, { top: 2.7, ring: [-52.6, -12, -51.2, -16, -50.4, -21, -50.4, -38.7, -52.7, -38.7] },
     { base: 14.3, top: 15.1, ring: [-14.2, -0.2, 49.6, -0.2, 49.6, -31.2, 44.3, -31, 40, -30, 36.5, -28.4, 31.7, -24.7, 22.7, -17.2, 16, -14.9, 3, -11.6, -0.4, -10.3, -8.2, -6] });
   s.push(box(44.5, 46, -31.2, -0.6, 12.7), box(48.9, 49.6, -80.3, -0.2, 15.1), box(46, 48.9, -31.2, -12, 15.1), box(44.4, 48.9, -78.4, -31.2, 15.1), box(48.7, 49.6, -93.2, -90.9, 15.1)); rund(46.3, -79.2, 1.95, 12.4);
   for (const [x, z] of [[-8.5, -25], [-8.5, -21.7], [27.6, -19], [30.8, -22.2]]) rund(x, z, 1.6, 6.4);
   for (const [x, z] of [[-7, -2.9], [-4.9, -2.9], [-1.7, -5], [13.9, -2.9], [16, -5.1], [16, -13.3], [22.3, -5.1], [23.4, -2.9], [25.4, -2.9], [29.6, -7.2], [31.7, -5.1], [42.2, -16.7], [43, -18.7], [-14.4, -24.4], [-13.3, -26.6], [24.9, -64], [22.7, -62.9], [46, -85.8], [46, -83.8], [48, -82.7]]) rund(x, z, 0.36, 14.3);
-  flight(p, 12.9, 6.6, 21.4, 2.2, -17.8, -15.5, [-15.5]); return p;
+  flight(p, 12.9, 6.6, 21.4, 2.2, -17.8, -15.5, [-15.5]); (p.decks as object[]).push({ w: 7.4, pts: [-5, 6.6, -14.2, 12.9, 6.6, -14.2] }, { w: 2.6, pts: [-5.6, 6.6, -9.3, 5, 6.6, -9.3] }); return p; // Treppe und Terrasse über dem Café
+}
+
+/** Bundeskunsthalle: Quadrat mit Eingangshof hinter dem Durchgang, Freitreppen vorn und hinten, begehbarer Dachgarten auf 11,3 m. */
+function artHall(): Parts {
+  const p: Parts = { solids: [], decks: [] }, s = p.solids as { top: number; ring: number[]; base?: number }[], d = p.decks as { w: number; pts: number[] }[], R = 11, A = 12.6;
+  const rund = (x: number, z: number, r: number, top: number, base?: number) => s.push({ top, base, ring: Array.from({ length: 10 }, (_, i) => [x + r * Math.cos(i * Math.PI / 5), z + r * Math.sin(i * Math.PI / 5)]).flat() });
+  const wave = Array.from({ length: 31 }, (_, i) => { const g = 0.44 * Math.sin((i / 30) * 6.75 * 2 * Math.PI); return [-36.6 + (23.2 * i) / 30 + g, -31.2 + (23.3 * i) / 30 - g]; });
+  s.push({ top: R, ring: [...wave.flat(), 48.1, -7.9, 48.1, -94.5, -36.6, -94.5] }, { top: A, base: R, ring: [...wave.flat(), ...wave.map(([x, z]) => [x + 0.35, z - 0.35]).reverse().flat()] });
+  s.push(box(-48.1, -36.6, -96.3, 0, R), box(-36.6, -30.3, -7.9, 0, R), box(-27, -1.3, -7.9, 0, R), box(1.3, 48.1, -7.9, 0, R), box(-30.3, -27, -7.9, 0, A, 8.3));
+  for (const q of [-1, 1]) {
+    const b = (x0: number, x1: number, z0: number, z1: number, top: number, base?: number) => s.push(box(Math.min(q * x0, q * x1), Math.max(q * x0, q * x1), z0, z1, top, base));
+    b(11.3, 48.1, -96.3, -94.4, 10.6); b(1, 11.3, -96.3, -95.95, A); b(1, 11.3, -94.5, -94.05, A, R); b(11.3, 48.1, -96.3, -95.85, A, R); b(47.65, 48.1, -96.3, 0, A, R); b(1.3, 48.1, -0.45, 0, A, R); b(48.1, 48.7, -96.8, 0.5, 0.7); b(12.9, 48.1, -96.8, -96.3, 0.7);
+    b(1, 37.3, -86.5, -82, 13.3, R); b(34, 37.3, -86.5, -42.4, 13.3, R); b(5.3, 8.2, -11.7, -7, 13.6, R);
+    flight(p, q * 12.1, 0.15, q * 1, 5.65, -97.72, -96.35, [-97.86]); flight(p, q * 1, 5.65, q * 11.3, 11.3, -95.95, -94.5, []);
+  }
+  s.push(box(-37.05, -36.6, -31.2, -7.9, A, R), box(-36.6, -13.4, -7.9, -7.45, A, R), box(15.25, 25.85, -74.15, -53.85, A, R), box(-1, 1, -98, -96.3, 5.35), box(-1, 1, -98, -97.72, 6.6), box(-12.2, -8.2, -11.6, -7.6, 14.2, R), box(38.2, 41.9, -95.2, -90.2, 16.1, R), box(-2.3, 2.3, -29.3, -24.7, 13, R), box(18.2, 24.2, -30, -24, 12.2, R), box(-22.4, -20, -39.9, -35.1, 12.2, R), box(-17.3, -15.4, -26, -14.1, A, R), box(-7.1, -5.6, -26, -14.3, A, R), box(-35.4, -33.9, -19.3, -17.8, 1.95));
+  d.push({ w: 2, pts: [0, 5.65, -97.7, 0, 5.65, -94.5] }, { w: 1.7, pts: [0, 0.15, 15, 0, 11.3, -7.2] });
+  for (let i = 0; i < 56; i++) { const z = 15 - (22.2 * i) / 56, e = z - 22.2 / 56, y = 0.15 + (11.15 * i) / 56; if (y > 0.5) s.push(box(-1.3, 1.3, e, z, y - 0.4)); for (const q of [-1.08, 1.08]) s.push(box(q - 0.2, q + 0.2, e, z, Math.min(A, y + 1.25))); }
+  d.push({ w: 11.5, pts: [-42.35, 11.3, 0, -42.35, 11.3, -96.3] }, { w: 7.9, pts: [-36.6, 11.3, -3.95, -2, 11.3, -3.95] }, { w: 7.2, pts: [2.2, 11.3, -3.6, 48.1, 11.3, -3.6] }, { w: 24, pts: [-13.4, 11.3, -19.2, 48.1, 11.3, -19.2] }, { w: 62.8, pts: [-36.6, 11.3, -62.6, 48.1, 11.3, -62.6] }, { w: 2.4, pts: [12, 11.3, -95.1, 48.1, 11.3, -95.1] }, { w: 2.4, pts: [-12, 11.3, -95.1, -48.1, 11.3, -95.1] });
+  for (let i = 0; i < 16; i++) { const z = -31.2 + 1.456 * i, x = -36.6 + 1.45 * i; d.push({ w: 1.5, pts: [x, 11.3, z + 0.73, -13, 11.3, z + 0.73] }); }
+  rund(-15.9, -53.6, 5.6, 26, R); rund(5.2, -58.8, 4.6, 24, R); rund(0, -42.7, 3.8, 22, R); for (const x of [-31.7, -25.5]) rund(x, -6.35, 0.85, 13.1, R); rund(8.4, -14.8, 0.2, 15, R);
+  for (let k = 0; k < 16; k++) rund(-52.5, -85.5 + (119 * k) / 15, 0.62, 14);
+  return p;
 }
 
 export const LANDMARKS: readonly Landmark[] = [
@@ -96,7 +119,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { model: 'Haus-der-Geschichte', file: 'bund', a: [-8757.4, 1624.5], b: [-8825.4, 1539.3], y: 11.4, over: [[-8800, 1600]], reach: 360 },
   { ...artMuseum(), model: 'Kunstmuseum', file: 'bund', open: true, a: [-8669.7, 1925.2], b: [-8594.8, 1871.8], y: 13.2, reach: 360,
     over: [[-8683.4, 1861.3], [-8655.1, 1885.3], [-8618.3, 1883.6], [-8623.0, 1830.5], [-8656.8, 1822.7], [-8652.8, 1805.1], [-8669.0, 1895.2], [-8670.2, 1910.8], [-8641.8, 1831.6], [-8638.8, 1804.9], [-8661.6, 1803.1], [-8667.3, 1807.2]], clear: [[34.2, -51.8, 3], ...[-28.3, -47.5, -54.7, -59.7, -68.3].map((z) => [-51, z, 3] as const)] },
-  { model: 'Bundeskunsthalle', file: 'bund', a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977]], reach: 380 },
+  { ...artHall(), model: 'Bundeskunsthalle', file: 'bund', open: true, a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977], [-8582.4, 1924.8]], reach: 420, clear: [[0, 15, 3], [-0.5, 2, 3], [-0.9, -6.6, 1.5], [-34.8, -18.6, 3], [-31.3, 30.1, 1], [-11.5, -97, 1.5], [0.6, -96.7, 1.5], [11.5, -97, 1.5]] },
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
 ];
 

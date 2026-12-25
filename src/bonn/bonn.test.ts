@@ -92,6 +92,10 @@ describe('Bonn: Wahrzeichen', () => {
     const [mx, mz] = toWorld(f, 0.2, -35.2), bx = Math.floor(mx / CHUNK_SIZE), bz = Math.floor(mz / CHUNK_SIZE), b = tile(bx, bz); setBonnGround(bx, bz, { h: b.h, raise: b.raise }); expect(bonnGrass(mx, mz)).toBe(false); setBonnGround(bx, bz, null);
     for (const [x, z] of [[-10, -6], [12, -6], [-28, -35], [28, -20], [0, -63], [-19, -16], [20, -54]]) expect(stuck(x, z, 0.4), `${x}/${z}`).toBe(true);
   });
+  it('auf jeder Treppe der Wahrzeichen ist die Mittellinie frei', () => {
+    for (const l of LANDMARKS) for (const d of l.decks ?? []) { const f = frame(l), p = d.pts, n = Math.hypot(p[3] - p[0], p[5] - p[2]); if (Math.abs(p[4] - p[1]) < 0.1 * n) continue;
+      for (let s = 0; s <= n; s += 0.25) { const k = s / n, [x, z] = toWorld(f, p[0] + (p[3] - p[0]) * k, p[2] + (p[5] - p[2]) * k), t = tile(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)); expect(solidPush(t.solids, x, z, 0.45, l.y + p[1] + (p[4] - p[1]) * k), `${l.model} bei ${s.toFixed(1)} von ${n.toFixed(1)} m`).toBeNull(); } }
+  });
   it('die Freitreppe des Rathauses ist begehbar, durch ihr Mauerwerk kommt man nicht', () => {
     const l = LANDMARKS[0], f = frame(l), [cx, cz] = [Math.floor(f.x / CHUNK_SIZE), Math.floor(f.z / CHUNK_SIZE)], b = tile(cx, cz); setBonnGround(cx, cz, { h: b.h, raise: b.raise, deck: (x, z, y) => deckAt(b.decks, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, y) });
     for (const s of [-1, 1]) { // Platz → Podest → Balkon
