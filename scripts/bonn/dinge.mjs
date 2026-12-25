@@ -1,5 +1,5 @@
 /** Einzelne Dinge und Linien einer Kachel: Bäume, Laternen, Möbel, Markierungen, Zäune, Gleise, Brücken. */
-import { LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
+import { Ground, LOW, LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
 import { blick, malForm, malNummer, malRadius } from './denkmale.mjs';
 import { JUNGE_BAEUME, leuchten } from './korrektur.mjs';
 import * as F from './flaechen.mjs';
@@ -66,15 +66,43 @@ const POINT = [
   [(t) => t.amenity === 'vending_machine', () => ({ kind: T.automat })],
 ];
 
-export function things(c, cx, cz, drops) {
+/** Böden, auf denen Bäume von selbst wachsen; überall sonst stehen nur Straßenbäume. */
+const WEICH = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.beet, Ground.erde]);
+/** `areas`: gezeichnete Beläge der Kachel (cm). */
+export function things(c, cx, cz, drops, areas) {
   const ox = cx * SIZE, oz = cz * SIZE, R = c.R, out = [], inside = (x, z) => x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE;
   const spur = spurfrei(c.strasseI.near(ox - 30, oz - 30, ox + SIZE + 30, oz + SIZE + 30));
   /** Lage, an der ein Ding mit Halbmesser `r` keiner Bahn im Weg steht: daneben gerückt; null = dort ist kein Platz oder es ist ein Baum (Dächer und Fahrleitung der Bahnsteige sehen aus der Luft wie Kronen aus). */
   const gleise = c.linieI.near(ox - 20, oz - 20, ox + SIZE + 20, oz + SIZE + 20).filter((w) => isRail(w.t) && !isTunnel(w.t));
-  const amGleis = (x, z, r, baum) => { for (let i = 0; i < 3; i++) { let d = 9, nx = 0, nz = 0; for (const { p } of gleise) for (let k = 1; k < p.length; k++) { const [ax, az] = p[k - 1], dx = p[k][0] - ax, dz = p[k][1] - az, l = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), qx = x - ax - dx * u, qz = z - az - dz * u, e = Math.hypot(qx, qz); if (e < d) { const L = Math.sqrt(l); d = e; [nx, nz] = e > 0.05 ? [qx / e, qz / e] : [-dz / L, dx / L]; } } const fehlt = (baum ? 2.6 : 1.4 + r) - d; if (fehlt <= 0) return [x, z]; if (baum) return null; x += nx * (fehlt + 0.03); z += nz * (fehlt + 0.03); } return null; };
+  const amGleis = (x, z, r, baum) => { for (let i = 0; i < 3; i++) { let d = 9, nx = 0, nz = 0; for (const { p } of gleise) for (let k = 1; k < p.length; k++) { const [ax, az] = p[k - 1], dx = p[k][0] - ax, dz = p[k][1] - az, l = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), qx = x - ax - dx * u, qz = z - az - dz * u, e = Math.hypot(qx, qz); if (e < d) { const L = Math.sqrt(l); d = e; [nx, nz] = e > 0.05 ? [qx / e, qz / e] : [-dz / L, dx / L]; } } const fehlt = (baum ? 3.2 : 1.4 + r) - d; if (fehlt <= 0) return [x, z]; if (baum) return null; x += nx * (fehlt + 0.03); z += nz * (fehlt + 0.03); } return null; };
   const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (gleise.length && (NEBEN[kind] || kind === T.busch || kind === T.ampel)) { const q = amGleis(x, z, NEBEN[kind] ?? 0.2, kind === T.laubbaum || kind === T.nadelbaum || kind === T.busch); if (!q) return; if (q[0] !== x && R.at(q[0], q[1]) & (BIT.haus | BIT.fahrbahn)) { if (kind !== T.ampel) return; } else [x, z] = q; } if (NEBEN[kind]) { const haus = kind === T.haltestelle && n && spur.punkt(x, z, WARTEHAUS); if (kind === T.haltestelle && n && !haus) n = 0; const q = haus || spur.punkt(x, z, NEBEN[kind]); if (!q || (q[0] !== x && R.at(q[0], q[1]) & BIT.haus)) return; [x, z] = q; if (kind === T.laterne && unterDeck(x, z, 0.4)) return; /* ragte durch die Fahrbahn der Brücke */ } if (kind === T.fahrradstaender) { const a = (ry / 128) * Math.PI, frei = (m) => [-1, 1].every((v) => !spur.tief(x + Math.cos(a) * v * m, z - Math.sin(a) * v * m, 0.35)); while (n > 4 && !frei((Math.min(12, Math.round(n / 2)) - 1) * 0.45)) n -= 2; if (!frei((Math.max(2, Math.round(n / 2)) - 1) * 0.45)) return; } if (kind === T.laterne && !inside(x, z) && x > ox - 14 && x < ox + SIZE + 14 && z > oz - 14 && z < oz + SIZE + 14) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: 0, text: '' }); if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 80) }); };
   for (const [x, z, h] of [...BRUECKENLICHT, ...leuchten]) { const m = (22 * h) / 6; if (x > ox - m && x < ox + SIZE + m && z > oz - m && z < oz + SIZE + m) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: Math.round(h * 10), text: '' }); }
   const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI), decks = near(c.deckI), unterDeck = (x, z, rand = 2) => decks.some((w) => w.p.some((p, i) => i && abstand(x, z, w.p[i - 1], p) < (w.w ?? 4) / 2 + rand));
+  const flaechen = (areas ?? []).map((a) => { const b = [Infinity, Infinity, -Infinity, -Infinity], r = a.rings[0]; for (let i = 0; i < r.length; i += 2) { b[0] = Math.min(b[0], r[i]); b[1] = Math.min(b[1], r[i + 1]); b[2] = Math.max(b[2], r[i]); b[3] = Math.max(b[3], r[i + 1]); } return { kind: a.kind, rings: a.rings, b }; });
+  /** Belag, der an dieser Stelle gezeichnet wird; null = außerhalb der Kachel, auf einem Bahnsteig oder in einem Trog. */
+  const boden = (x, z) => { const a = (x - ox) * 100, b = (z - oz) * 100; for (const f of flaechen) { if (a < f.b[0] || b < f.b[1] || a > f.b[2] || b > f.b[3]) continue; let on = false; for (const r of f.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > b !== r[j + 1] > b && a < ((r[j] - r[i]) * (b - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; if (on) return f.kind; } return null; };
+  const wege = near(c.wegI).filter((w) => w.t.highway !== 'pedestrian' && !isTunnel(w.t) && !isBridge(w.t)).map((w) => ({ p: w.p, r: w.t.footway === 'sidewalk' ? 0.9 : pathWidth(w.t) / 2 }));
+  const aufWeg = (x, z, rand) => wege.some((w) => w.p.some((p, i) => i && abstand(x, z, w.p[i - 1], p) < w.r + rand));
+  /** Richtungen, in denen näher als `r` ein Haus oder Dach steht. */
+  const hausNah = (x, z, r) => { for (let i = 0; i < 12; i++) if (R.ray(x, z, Math.sin(i * 0.5236), Math.cos(i * 0.5236), r, (b) => b & (BIT.haus | BIT.dach)) < r) return true; return false; };
+  /**
+   * Stellt einen Baum oder Busch auf (`karte`: Er ist einzeln verzeichnet, sonst stammt er aus der Luftauswertung und ist unsicherer). Fahrbahnen, Gleise und Wege
+   * bleiben frei. Auf Pflaster findet die Luftauswertung auch Markisen, Masten und Hauskanten: Dort zählen nur hohe Kronen mit Abstand zum Haus, und am Straßenrand
+   * rücken sie wie echte Straßenbäume an den Bordstein, wenn daneben noch Platz zum Gehen bleibt.
+   */
+  const baum = (kind, x, z, n, karte) => {
+    const h = kind === T.busch ? 3 : n / 10, wald = R.at(x, z) & BIT.wald; if (R.at(x, z) & (BIT.haus | BIT.dach | BIT.wasser) || (!karte && R.at(x, z) & BIT.bahn) || unterDeck(x, z)) return;
+    const q = spur.punkt(x, z, 0.7, karte ? 2.5 : 1.2); if (!q) return; [x, z] = q; if (!amGleis(x, z, 0, true) || R.at(x, z) & (BIT.haus | BIT.fahrbahn)) return;
+    if (inside(x, z)) {
+      const g = boden(x, z); if (g === null || LOW.has(g)) return; if (!WEICH.has(g)) {
+        if (kind === T.busch || (!karte && (h < 7 || hausNah(x, z, 3.2)))) return; const d = towardRoad(R, x, z, 4); if (d && d[2] > 0.8) { const a = x + d[0] * (d[2] - 0.8), b = z + d[1] * (d[2] - 0.8), k = boden(a, b); if (k !== null && !LOW.has(k) && !spur.tief(a, b, 0.6) && amGleis(a, b, 0, true)) { x = a; z = b; } } if (hausNah(x, z, karte ? 1.6 : 2.4)) return;
+      } else if (!wald && !karte && hausNah(x, z, 2)) return;
+      for (let i = 0; i < 6; i++) { const k = boden(x + 0.45 * Math.sin(i * 1.0472), z + 0.45 * Math.cos(i * 1.0472)); if (k !== null && LOW.has(k)) return; }
+      if (aufWeg(x, z, karte ? 0 : 0.5)) return; if (!free(trees, x, z, karte ? 3 : wald ? Math.max(3, Math.min(5, 2.2 + h * 0.13)) : WEICH.has(g) ? Math.max(5, Math.min(10, 2.8 + h * 0.36)) : 10)) return;
+    }
+    trees.push([x, z]); put(kind, x, z, 0, Math.round(n));
+  };
+  const free = (l, x, z, r) => !l.some((q) => Math.hypot(q[0] - x, q[1] - z) < r);
   /** Höhe der gemessenen Krone über einem Baum der Karte (0 = keine gefunden). */
   const krone = (x, z) => { const jung = JUNGE_BAEUME.find(({ um: [a, b, r] }) => Math.hypot(a - x, b - z) < r); if (jung) return jung.h * (0.88 + 0.24 * zufall(x, z, 9)); let d = 4, h = 0; for (const k of kronen) { const q = Math.hypot(k[0] - x, k[1] - z); if (q < d && k[2] > 3) { d = q; h = k[2]; } } return h; };
   const male = []; // schon aufgestellte Denkmäler: [x, z, Form]
@@ -85,7 +113,7 @@ export function things(c, cx, cz, drops) {
     for (const [test, make] of POINT) if (test(p.t)) {
       const o = make(p.t, p.x, p.z, krone); if (!o) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
       if (o.kind === T.laterne) { if (getragen(x, z)) break; lamps.push([x, z]); const d = towardRoad(R, x, z, 12); if (d) ry = turn(d[0], d[1]); if (R.at(x, z) & BIT.haus) break; }
-      else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { if (R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.wasser) || unterDeck(x, z)) break; trees.push([x, z]); }
+      else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { baum(o.kind, x, z, o.n, true); break; }
       else if (blick(p.t) === blick(p.t)) { const a = (blick(p.t) * Math.PI) / 180; ry = turn(Math.sin(a), -Math.cos(a)); }
       else { const d = towardRoad(R, x, z, 7) ?? towardRoad(R, x, z, 6, BIT.dach); if (d) ry = turn(d[0], d[1]); }
       if (o.kind === T.mal) { mal(o.form, x, z, ry); break; }
@@ -93,17 +121,11 @@ export function things(c, cx, cz, drops) {
       put(o.kind, x, z, ry, o.n ?? 0, o.text ?? ''); break;
     }
   }
-  const free = (l, x, z, r) => !l.some((q) => Math.hypot(q[0] - x, q[1] - z) < r);
   // Baumreihen, in denen die Karte keine einzelnen Bäume nennt
-  for (const w of near(c.linieI)) if (w.t.natural === 'tree_row') { const l = length(w.p); for (let s = 0; s <= l; s += 8) { const [x, z] = along(w.p, s); if (free(trees, x, z, 4) && !unterDeck(x, z)) { trees.push([x, z]); const o = tree(w.t, x, z, krone(x, z)); put(o.kind, x, z, 0, o.n); } } }
-  // Alle übrigen Bäume an ihrer gemessenen Stelle (`baeume.mjs`); eine Krone über der Straße gehört zu einem Stamm daneben
-  const KEIN = BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn;
+  for (const w of near(c.linieI)) if (w.t.natural === 'tree_row') { const l = length(w.p); for (let s = 0; s <= l; s += 8) { const [x, z] = along(w.p, s); const o = tree(w.t, x, z, krone(x, z)); baum(o.kind, x, z, o.n, true); } }
+  // Alle übrigen Bäume an ihrer gemessenen Stelle (`baeume.mjs`), höchste zuerst; `baum` sortiert aus, was im Weg stünde oder zur selben Krone gehört
   for (const [kx, kz, h] of kronen) {
-    let x = kx, z = kz; if (R.at(x, z) & (BIT.haus | BIT.dach | BIT.wasser | BIT.bahn) || !free(trees, x, z, Math.max(3, Math.min(5, 2.2 + h * 0.13)))) continue;
-    if (R.at(x, z) & BIT.fahrbahn) { let ok = false; for (let r = 1; r <= 3.5 && !ok; r += 0.5) for (let k = 0; k < 12 && !ok; k++) { const a = kx + r * Math.cos(k * 0.5236), b = kz + r * Math.sin(k * 0.5236); if (!(R.at(a, b) & KEIN) && !(R.at(a + 0.8 * Math.cos(k * 0.5236), b + 0.8 * Math.sin(k * 0.5236)) & BIT.fahrbahn)) { x = a; z = b; ok = true; } } if (!ok) continue; }
-    if (h < 4.5 && !(R.at(x, z) & (BIT.gruen | BIT.wald))) continue; // niedrig und außerhalb der Gärten: meist Fahrzeug oder Möbel
-    if (unterDeck(x, z)) continue;
-    trees.push([x, z]); if (h < 3.2) put(T.busch, x, z, 0, Math.round(h * 8)); else put(zufall(x, z, 7) < (R.at(x, z) & BIT.wald ? 0.12 : 0.16) ? T.nadelbaum : T.laubbaum, x, z, 0, Math.round(Math.min(34, h) * 10));
+    if (h < 3.6) baum(T.busch, kx, kz, h * 8, false); else baum(zufall(kx, kz, 7) < (R.at(kx, kz) & BIT.wald ? 0.12 : 0.16) ? T.nadelbaum : T.laubbaum, kx, kz, Math.min(34, h) * 10, false);
   }
   const G = 6.5; // ohne Oberflächenmodell: Wälder und Gärten nach Zufall
   if (!c.kroneI.g.size) for (let i = Math.floor(ox / G) - 1; i <= (ox + SIZE) / G + 1; i++) for (let j = Math.floor(oz / G) - 1; j <= (oz + SIZE) / G + 1; j++) {

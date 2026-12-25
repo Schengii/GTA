@@ -5,7 +5,7 @@ import { ZEILEN } from './gebiet';
 import { TUNNEL_COVER_R, rainCover } from '../render/rainCover';
 import { navPath, pathLength } from '../ui/navRoute';
 import { type BonnBuilt, buildTile, transfers } from './build';
-import { HN, LineKind, SHOPS, ThingKind, readTile, writeTile } from './format';
+import { HN, LOW, LineKind, SHOPS, ThingKind, readTile, writeTile } from './format';
 import { readMap, writeMap } from './mapFormat';
 import { PER_KIND, SHOP_SIGNS } from './names';
 import { BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, cutAt, profile, setBonnBase, setBonnGround } from './region';
@@ -142,6 +142,12 @@ describe('Bonn: gebaute Kachel', () => {
       for (const o of t.things) if (o.kind === ThingKind.laubbaum || o.kind === ThingKind.nadelbaum || o.kind === ThingKind.laterne) for (const { pts: p } of gleise) for (let i = 2; i < p.length; i += 2) {
         const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], u = Math.max(0, Math.min(1, ((o.x - p[i - 2]) * dx + (o.z - p[i - 1]) * dz) / (dx * dx + dz * dz || 1))); n++; expect(Math.hypot(o.x - p[i - 2] - dx * u, o.z - p[i - 1] - dz * u), `${k} ${o.kind} ${o.x}/${o.z}`).toBeGreaterThan(150);
       }
+    } expect(n).toBeGreaterThan(100);
+  });
+  it('Bäume und Büsche stehen nie auf der Fahrbahn, und auf Pflaster nur mit Abstand zueinander', () => {
+    let n = 0; for (const k of ['-41_-1', '-40_3', '-26_21', '-35_-3', '-44_1']) {
+      const t = readTile(load(k)), auf = (x: number, z: number) => t.areas.find((a) => { let on = false; for (const r of a.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; })?.kind;
+      for (const o of t.things) if (o.kind === ThingKind.laubbaum || o.kind === ThingKind.nadelbaum || o.kind === ThingKind.busch) { n++; const g = auf(o.x, o.z); if (g !== undefined) expect(LOW.has(g), `${k}: Baum bei ${o.x / 100}, ${o.z / 100} auf Belag ${g}`).toBe(false); }
     } expect(n).toBeGreaterThan(100);
   });
   it('Hochbahnsteige liegen auf Höhe der Wagentüren, ihre Enden sind Rampen', () => {
