@@ -26,7 +26,10 @@ export class MeshOut {
       const [k, size] = this.kinds[a], l = this.lists[a];
       if (k === 'f') { const f = new Float32Array(l.length); for (let i = 0; i < l.length; i++) f[i] = l[i]; attrs[name] = { array: f, size, normalized: false }; return; }
       if (k === 'i8n') { // auf vier Bytes je Punkt auffüllen (Grafikkarten lesen sonst langsam)
-        const n = l.length / size, b = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let j = 0; j < size; j++) b[i * 4 + j] = Math.max(-127, Math.min(127, Math.round(l[i * size + j] * 127))); attrs[name] = { array: b, size: 4, normalized: true }; return;
+        const n = l.length / size, b = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let j = 0; j < size; j++) b[i * 4 + j] = Math.max(-127, Math.min(127, Math.round(l[i * size + j] * 127)));
+        // Ohne Richtung (doppelte Punkte einer Linie) teilt der Shader durch null, und ein einziges Pixel färbt über das Leuchten den halben Bildschirm schwarz
+        if (name === 'normal') for (let i = 0; i < b.length; i += 4) if (!b[i] && !b[i + 1] && !b[i + 2]) b[i + 1] = 127;
+        attrs[name] = { array: b, size: 4, normalized: true }; return;
       }
       const n = l.length / size, w = size === 3 ? 4 : size, b = new Uint8Array(n * w); for (let i = 0; i < n; i++) for (let j = 0; j < size; j++) b[i * w + j] = Math.max(0, Math.min(255, Math.round(l[i * size + j])));
       attrs[name] = { array: b, size: w, normalized: k === 'u8n' };

@@ -40,7 +40,7 @@ export function buildHouses(t: BonnTile, ox: number, oz: number): HousesOut {
     // Haustür an der längsten Wand zur Straße, sonst zum Hof
     let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side !== Side.blind) { const L = Math.max(...f.polys.map((p) => width(p))) * (f.side === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz);
-    roofs(r, h, ox, oz);
+    seams(w, h, wall, ox, oz); roofs(r, h, ox, oz);
   }
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts };
@@ -66,6 +66,24 @@ function facade(w: MeshOut, r: MeshOut, h: House, f: Facade, poly: number[], wal
     const as = poly[a * 2] / 100, ay = poly[a * 2 + 1] / 100, bs = poly[b * 2] / 100, by = poly[b * 2 + 1] / 100;
     if (bs - as < 0.35 || Math.min(ay, by) < h.base / 100 + 1.6) continue; const flat = Math.abs(by - ay) < 0.06, top = Math.min(ay, by) > h.base / 100 + H - 0.3; if (!top) continue;
     ledge(r, h, wall, X, Z, dx, dz, nx, nz, as, ay, bs, by, flat);
+  }
+}
+
+/**
+ * Ritzen schließen: Fast gerade Wandstücke fasst `scripts/bonn/haeuser.mjs` zu einer Ebene zusammen, dabei bleiben an runden Ecken Lücken von einigen
+ * Zentimetern. Ein schmaler Streifen verbindet das rechte Ende einer Wand mit dem nächsten linken.
+ */
+function seams(w: MeshOut, h: House, wall: [number, number, number], ox: number, oz: number) {
+  interface End { x: number; z: number; y0: number; y1: number; nx: number; nz: number } const lefts: End[] = [], rights: End[] = [];
+  for (const f of h.facades) for (const p of f.polys) {
+    const dx = f.dx / 10000, dz = f.dz / 10000; let a = Infinity, b = -Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); }
+    for (const [s, list] of [[a, lefts], [b, rights]] as const) { let y0 = Infinity, y1 = -Infinity; for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - s) < 8) { y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); } list.push({ x: ox + (f.x + dx * s) / 100, z: oz + (f.z + dz * s) / 100, y0: y0 / 100, y1: y1 / 100, nx: -dz, nz: dx }); }
+  }
+  for (const a of rights) {
+    let b: End | null = null, gap = 0.3; for (const o of lefts) { const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < gap && Math.min(o.y1, a.y1) > Math.max(o.y0, a.y0) + 0.5) { gap = d; b = o; } }
+    if (!b || gap < 0.006) continue; const y0 = Math.min(a.y0, b.y0), y1 = Math.min(a.y1, b.y1), l = Math.hypot(a.nx + b.nx, a.nz + b.nz) || 1, nx = (a.nx + b.nx) / l, nz = (a.nz + b.nz) / l;
+    const v = (e: End, y: number) => w.vert(e.x, y, e.z, nx, 0, nz, 0, y - h.base / 100, gap, (h.eave - h.base) / 100, h.style, Side.blind, 1, h.seed, 0, 0, 0, 0, ...wall), q = [v(a, y0), v(b, y0), v(b, y1), v(a, y1)];
+    w.quad(q[0], q[1], q[2], q[3]); w.quad(q[3], q[2], q[1], q[0]);
   }
 }
 

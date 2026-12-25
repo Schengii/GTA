@@ -55,7 +55,7 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
         ends(k, world(p), y, w * 0.95, h, c, Part.hecke); break;
       }
       case LineKind.zaun: case LineKind.gelaender: {
-        const p = split(raw, 3), y = H(p), h = l.a / 100, metal = l.kind === LineKind.gelaender || l.b === 1 || seed < 0.45, c: C3 = metal ? (seed < 0.25 ? [52, 74, 58] : [58, 62, 66]) : [122, 92, 62];
+        const p = split(raw, 3), y = H(p), h = l.a / 100, metal = l.kind === LineKind.gelaender || l.b === 1 || seed < 0.82, c: C3 = metal ? (seed < 0.25 ? [52, 74, 58] : [58, 62, 66]) : [122, 92, 62];
         k.sweep(world(p), y, [{ o: [0, 0], q: [0, h], n: [1, 0], col: c, kind: metal ? Part.stabzaun : Part.lattenzaun, k: Math.round(h * 40) }]); break;
       }
       case LineKind.treppe: stairs(k, raw, l.a / 200, Y, ox, oz); break;
