@@ -1319,7 +1319,7 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
   `);
 }
 
-/** Gelände: Landstraßen (alle 372 m, Linien des Stadtrasters) als Asphalt mit Randlinien und gestrichelter Mitte. aRoad = 0 blendet sie aus (Tunnel). */
+/** Gelände: Landstraßen (alle 372 m, Linien des Stadtrasters) als Asphalt mit Randlinien und gestrichelter Mitte. aRoad.x = 0 blendet sie aus (Tunnel), -1 lässt nur die Autobahn; aRoad.y = Anteil der Äcker. */
 export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
   const base = patch(mat, 'gta-terrain', /* glsl */ `
     {
@@ -1353,7 +1353,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       vec2 g = vWPos.xz - 55.0, sq = floor(g / 372.0), l = g - sq * 372.0;
       float farm = mod(mod(sq.x, 97.0) * 37.0 + mod(sq.y, 97.0) * 59.0 + 23.0, 97.0);
       bool strip = vWPos.x > -1430.0 && vWPos.x < -1065.0 && vWPos.z > -315.0 && vWPos.z < 55.0; // Stadtflughafen
-      float green = clamp((diffuseColor.g - diffuseColor.r) * 9.0, 0.0, 1.0) * smoothstep(0.4, 1.0, vWPos.y);
+      float green = clamp((diffuseColor.g - diffuseColor.r) * 9.0, 0.0, 1.0) * smoothstep(0.4, 1.0, vWPos.y) * vFeld;
       if (farm < 45.5 && green > 0.01 && !strip) {
         vec2 pc = floor(l / vec2(93.0, 124.0)), u = l - pc * vec2(93.0, 124.0);
         float h = mod(farm * 13.0 + pc.x * 29.0 + pc.y * 47.0, 97.0);
@@ -1376,7 +1376,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
     {
       // Wegrand: Schotterbankett neben dem Asphalt, dahinter ein ungemähter, dunklerer Streifen
       float rv = min(abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0), abs(mod(vWPos.z - 55.0 + 186.0, 372.0) - 186.0));
-      float on = step(-0.7, vWPos.y) * vRoad, wob = vnoise(vWPos.xz * 0.7);
+      float on = step(-0.7, vWPos.y) * max(vRoad, 0.0), wob = vnoise(vWPos.xz * 0.7);
       diffuseColor.rgb *= 1.0 - 0.2 * on * (1.0 - smoothstep(6.5, 9.5, rv + wob * 2.0));
       float gr = on * (1.0 - smoothstep(5.3, 5.9, rv + wob * 0.7));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.31, 0.27) * (0.65 + 0.35 * vnoise(vWPos.xz * 17.0) + 0.35 * vnoise(mat2(0.8, 0.6, -0.6, 0.8) * vWPos.xz * 11.0)), gr * 0.8);
@@ -1385,7 +1385,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
       float rx = abs(mod(vWPos.x - 55.0 + 186.0, 372.0) - 186.0);
       float rz = abs(mod(vWPos.z - 55.0 + 186.0, 372.0) - 186.0);
       float d = min(rx, rz);
-      float onRoad = (1.0 - smoothstep(4.3, 4.9, d)) * step(-0.7, vWPos.y) * vRoad;
+      float onRoad = (1.0 - smoothstep(4.3, 4.9, d)) * step(-0.7, vWPos.y) * max(vRoad, 0.0);
       float along = rx < rz ? vWPos.z : vWPos.x;
       float dash = step(0.5, fract(along / 9.0));
       float center = (1.0 - smoothstep(0.12, 0.2, d)) * dash;
@@ -1396,7 +1396,7 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
     {
       // Autobahn A1 (Mitte z = 241): Betonmittelstreifen, zwei Spuren je Richtung, Randlinien, Standstreifen
       float hd = abs(vWPos.z - 241.0);
-      float onHw = (1.0 - smoothstep(10.7, 11.1, hd)) * step(abs(vWPos.x), 6200.0) * step(-0.7, vWPos.y) * vRoad;
+      float onHw = (1.0 - smoothstep(10.7, 11.1, hd)) * step(abs(vWPos.x), 6200.0) * step(-0.7, vWPos.y) * abs(vRoad);
       vec3 hw = vec3(0.19, 0.195, 0.21) * (hd > 8.6 ? 1.12 : 1.0);
       hw = mix(hw, vec3(0.52, 0.53, 0.54), 1.0 - smoothstep(0.85, 1.05, hd));
       float dashL = (1.0 - smoothstep(0.08, 0.17, abs(hd - 4.7))) * step(0.5, fract(vWPos.x / 14.0));
@@ -1417,10 +1417,10 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
   const prev = base.onBeforeCompile;
   base.onBeforeCompile = (shader, renderer) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aRoad;\nvarying float vRoad;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 aRoad;\nvarying float vRoad;\nvarying float vFeld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad.x; vFeld = aRoad.y;');
     prev.call(base, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vRoad;');
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vWN;', 'varying vec3 vWN;\nvarying float vRoad;\nvarying float vFeld;');
   };
   return base;
 }

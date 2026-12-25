@@ -22,6 +22,7 @@ import { buildMap } from './karte.mjs';
 import { einschnitte, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
+import { umland } from './umland.mjs';
 import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
 
 /** Umfang des Höhenrasters `basis.bin` (31 m): die Stadt und `UMLAND` m ringsum. */
@@ -147,7 +148,7 @@ if (isMainThread) {
     const w = new Writer(), q = basisHoehen({ R, hoehe: heightFn(g, R), unter: V.unter }, g, D); let last = 0;
     w.u8(1); w.i(GEBIET.cx0); w.i(GEBIET.cz0); w.i(GEBIET.cx1); w.i(GEBIET.cz1);
     for (const v of q) { const h = Math.round(v * 100); w.i(h - last); last = h; }
-    log(`basis.bin ${save(path.join(out, 'basis.bin'), w.done())} Bytes`);
+    save(path.join(out, 'basis.bin'), w.done()); log(`basis.bin ${umland(dir, path.join(out, 'basis.bin')).bytes} Bytes`);
   }
 } else {
   const { dir, out, shared, gelaende, box, V, bekannt } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmFeld(dir, KM, gelaende);
@@ -205,7 +206,7 @@ function tileHeight(c, x, z) {
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
     if (h < 5 && fluss(c, x, z)) { // Rhein: Die Böschung bleibt, wie sie vermessen ist; wo das Geländemodell den Wasserspiegel zeigt, fällt das Bett stetig ab
-      const sieg = istSieg(x, z, h), flut = sieg ? siegLinie(x) : flutlinie(x, z); if (h > flut) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else if (c.hoehe(x + r * Math.sin(i * 0.785), z + r * Math.cos(i * 0.785)) > flut) { w = r; break; }
+      const p = z < NORD ? pegel(c, x, z) : null, sieg = p === null && istSieg(x, z, h), flut = p ?? (sieg ? siegLinie(x) : flutlinie(x, z)); if (h > flut) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else if (c.hoehe(x + r * Math.sin(i * 0.785), z + r * Math.cos(i * 0.785)) > flut) { w = r; break; }
       return flut - (sieg ? Math.min(4.6 + flut, w * 0.55) : Math.min(5.4, w * 0.3));
     }
     const y = h < 0.5 ? null : teich(c, x, z); // Teichgrund auch dort unter dem Spiegel, wo das Geländemodell am Ufer schon ansteigt
@@ -268,6 +269,13 @@ function spiegel(c, n, p) { const hs = p[0].filter((_, i) => i % Math.ceil(p[0].
 function imRing(r, x, z) { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; }
 /** Höhe (m), bis zu der das Geländemodell die Wasserfläche des Rheins zeigt: Der Spiegel steigt flussaufwärts von −2,4 auf −1,1 (gemessen je 250 m). */
 const flutlinie = (x, z) => -2.05 + 0.000225 * ((x + 9350) * 0.749 + (z + 700) * 0.663);
+/** Nördlich davon stammt das Geländemodell aus Befliegungen mit bis zu 2 m höherem Rhein, von Blatt zu Blatt verschieden: Dort gilt der Pegel, den es ringsum in der Flussmitte zeigt. */
+const NORD = -1480;
+function pegel(c, x, z) {
+  if (!c.pegel) { c.pegel = new Map(); for (const n of c.nutzI.near(-15000, -6000, -8000, NORD)) if (n.bez === 'Fluss') for (const p of n.p) { if (spiegel(c, n, p) !== WATER) continue; const [x0, z0, x1, z1] = boxOf(p[0]); for (let a = Math.ceil(x0 / 40) * 40; a < x1; a += 40) for (let b = Math.ceil(z0 / 40) * 40; b < Math.min(z1, NORD); b += 40) { if (!imRing(p[0], a, b) || p[0].some((q, i) => { const o = p[0][(i || p[0].length) - 1], ex = q[0] - o[0], ez = q[1] - o[1], k = Math.max(0, Math.min(1, ((a - o[0]) * ex + (b - o[1]) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(o[0] + ex * k - a, o[1] + ez * k - b) < 25; })) continue; const k = `${Math.floor(a / 120)}_${Math.floor(b / 120)}`; if (!c.pegel.has(k)) c.pegel.set(k, []); c.pegel.get(k).push([a, b, c.hoehe(a, b)]); } } }
+  const l = [], i = Math.floor(x / 120), j = Math.floor(z / 120); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of c.pegel.get(`${i + a}_${j + b}`) ?? []) l.push([Math.hypot(q[0] - x, q[1] - z), q[2]]);
+  const nah = l.filter((q) => q[0] < 150).sort((a, b) => a[0] - b[0]).slice(0, 7).map((q) => q[1]).sort((a, b) => a - b); return nah.length ? nah[nah.length >> 1] + 0.13 : null;
+}
 /** Sieg: ihr Spiegel liegt höher als der Rhein und fällt zur Mündung (gemessen, x in Spielmetern → Höhe); im Spiel liegt ihr Wasser wie das des Rheins. */
 const SIEG = [[-11600, -0.75], [-10100, -0.55], [-9500, -0.35], [-9250, -0.1], [-8900, 0.15], [-8500, 0.45], [-8100, 1.05], [-7900, 1.3]];
 const siegLinie = (x) => { for (let i = 1; i < SIEG.length; i++) if (x < SIEG[i][0]) { const [a, p] = SIEG[i - 1], [b, q] = SIEG[i]; return p + ((q - p) * Math.max(0, x - a)) / (b - a); } return SIEG.at(-1)[1]; };

@@ -9,7 +9,7 @@ describe('Äcker und Gras', () => {
   it('Äcker halten Abstand zu Landstraßen und kommen in allen Arten vor', () => {
     const crops = new Map<string, number>();
     let n = 0;
-    for (let x = -4000; x < -1400; x += 23) for (let z = -2500; z < 2500; z += 29) {
+    for (let x = -1900; x < 700; x += 23) for (let z = -6000; z < -1500; z += 29) {
       n++;
       const f = fieldAt(x, z);
       if (!f) continue;

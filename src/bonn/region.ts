@@ -30,13 +30,18 @@ const weich = (a: number, b: number, v: number) => { const t = Math.max(0, Math.
 /** Anteil der Hügel der Spielwelt an einer Stelle: 0 = echtes Gelände, 1 = unverändert. */
 export function bonnFade(x: number, z: number): number { if (x > BONN_EAST || x < X0 - FERN || z < Z0 - FERN || z > Z1 + FERN) return 1; const o = weich(OST, BONN_EAST, x); return o >= 1 ? 1 : Math.max(o, weich(NAH, FERN, bonnDist(x, z))); }
 
+/** Echtes Umland der Hauptstadt: Dort gibt es keine Landstraßen, Äcker und Höfe der Spielwelt. Gilt auch im Stadtgebiet selbst. */
+export const bonnNah = (x: number, z: number) => x < BONN_EAST && bonnFade(x, z) < 0.5;
+/** Bodenbedeckung des Umlands (`scripts/bonn/umland.mjs`). */
+export const Land = { wiese: 0, ort: 1, feld: 2, wein: 3, wald: 4, wasser: 5 } as const;
+
 /** Karte und Straßennetz (`town.ts`), sobald nachgeladen; Minikarte, Navi und Ortsanzeige fragen hier. */
 export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null } = { map: null, drive: null, spawn: null, spot: null };
 
 /** Grobes Höhenraster (31 m) der Stadt und `UMLAND` Kacheln ringsum; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
 export const UMLAND = 10;
 const STEP = CHUNK_SIZE / 8, NX = (BONN.cx1 - BONN.cx0 + 1 + 2 * UMLAND) * 8 + 1, NZ = (BONN.cz1 - BONN.cz0 + 1 + 2 * UMLAND) * 8 + 1, GX = X0 - UMLAND * CHUNK_SIZE, GZ = Z0 - UMLAND * CHUNK_SIZE;
-let coarse: Float32Array | null = null, raw: Uint8Array | null = null;
+let coarse: Float32Array | null = null, land: Uint8Array | null = null, raw: Uint8Array | null = null;
 /** Die eingelesene Datei, zum Weiterreichen an das Hintergrundprogramm der Wildnis. */
 export const bonnBase = () => raw;
 export const bonnReady = () => coarse !== null;
@@ -49,13 +54,22 @@ export function setBonnBase(b: Uint8Array) {
   if (box[0] !== BONN.cx0 || box[1] !== BONN.cz0 || box[2] !== BONN.cx1 || box[3] !== BONN.cz1) throw new Error('Bonn: basis.bin passt nicht zum Gebiet');
   const h = new Float32Array(NX * NZ); let last = 0;
   for (let i = 0; i < h.length; i++) { last += int(); h[i] = last / 100; }
-  coarse = h; raw = b;
+  const l = new Uint8Array(h.length); for (let i = 0; p < b.length && i < l.length;) { const v = int(), n = Math.floor(v / 8); l.fill(v % 8, i, i + n); i += n; }
+  coarse = h; land = l; raw = b;
 }
 /** Grobe Höhe, auch außerhalb (dann die am nächsten Rand). */
 export function bonnCoarse(x: number, z: number): number {
   if (!coarse) return PLAIN;
   const fx = Math.max(0, Math.min(NX - 1.001, (x - GX) / STEP)), fz = Math.max(0, Math.min(NZ - 1.001, (z - GZ) / STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * NX + i;
   return (coarse[k] * (1 - u) + coarse[k + 1] * u) * (1 - v) + (coarse[k + NX] * (1 - u) + coarse[k + NX + 1] * u) * v;
+}
+
+/** Bodenbedeckung am nächsten Rasterpunkt. */
+export function bonnLand(x: number, z: number): number { return land ? land[Math.max(0, Math.min(NZ - 1, Math.round((z - GZ) / STEP))) * NX + Math.max(0, Math.min(NX - 1, Math.round((x - GX) / STEP)))] : 0; }
+/** Anteil einer Bodenbedeckung 0..1, zwischen den Rasterpunkten gemittelt. */
+export function bonnLandTeil(x: number, z: number, art: number): number {
+  if (!land) return 0; const fx = Math.max(0, Math.min(NX - 1.001, (x - GX) / STEP)), fz = Math.max(0, Math.min(NZ - 1.001, (z - GZ) / STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * NX + i, l = land, a = (q: number) => +(l[q] === art);
+  return (a(k) * (1 - u) + a(k + 1) * u) * (1 - v) + (a(k + NX) * (1 - u) + a(k + NX + 1) * u) * v;
 }
 
 /** Fläche, auf der man stehen kann, über dem Boden einer Kachel (Brücken, Treppen, Bahnsteige). */

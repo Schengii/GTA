@@ -1,3 +1,4 @@
+import { Land, bonnLand, bonnNah } from '../bonn/region';
 import { FIELD, HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING } from './terrain';
 
 /**
@@ -24,7 +25,7 @@ export function fieldAt(x: number, z: number): { crop: Crop; edge: number } | nu
   const S = WILD_ROAD_SPACING, sx = Math.floor((x - ROAD_OFFSET) / S), sz = Math.floor((z - ROAD_OFFSET) / S);
   const lx = x - ROAD_OFFSET - sx * S, lz = z - ROAD_OFFSET - sz * S, px = Math.floor(lx / PARCEL_X), pz = Math.floor(lz / PARCEL_Z);
   const crop = cropOf(sx, sz, px, pz);
-  if (!crop) return null;
+  if (!crop || (bonnNah(x, z) && bonnLand(x, z) !== Land.feld)) return null;
   const ux = lx - px * PARCEL_X, uz = lz - pz * PARCEL_Z;
   const edge = Math.min(ux, PARCEL_X - ux, uz, PARCEL_Z - uz, Math.min(lx, S - lx, lz, S - lz) - FIELD_ROAD_GAP, Math.abs(z - HW_Z) - FIELD_HW_GAP);
   return edge > 0 ? { crop, edge } : null;

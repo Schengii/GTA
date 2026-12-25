@@ -274,7 +274,7 @@ export function buildTerrainMesh(n: TerrainNet): THREE.Mesh {
   g.setAttribute('position', new THREE.BufferAttribute(n.pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(n.nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(n.color, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(n.road, 1));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(n.road, 2));
   g.setIndex(new THREE.BufferAttribute(n.idx, 1));
   g.computeBoundingSphere(); g.computeBoundingBox();
   const m = new THREE.Mesh(g, terrainMat);

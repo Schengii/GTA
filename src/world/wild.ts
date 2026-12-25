@@ -19,6 +19,8 @@ import { addAirport } from './airportBuild';
 import { addAirfield } from './airfieldBuild';
 /** Abstand zur nächsten Straße, die Autobahn zählt mit (ihr Rand liegt 11 m von der Mitte, daher −6 als Puffer). */
 const roadDistance = (x: number, z: number) => Math.min(rawRoadDistance(x, z), highwayDist(x, z) - 6, baseDist(x, z) - 8, airportDist(x, z) - 8, fieldDist(x, z) - 8);
+import { fillBonnLand } from '../bonn/land';
+import { bonnNah } from '../bonn/region';
 import { setWildFill, type ChunkData, type PropShape } from './city';
 /** Schilder stehen neben ihrer Straße; dort darf keine Querstraße und nicht die Autobahn verlaufen. */
 const overTunnel = (x: number, z: number) => Math.abs(x - TUNNEL_X) < 20 && Math.abs(z - TUNNEL_Z) < TUNNEL_HALF + 4;
@@ -98,6 +100,7 @@ export function fillWild(data: ChunkData, cx: number, cz: number) {
     return h0;
   };
 
+  if (bonnNah(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2)) { fillBonnLand(data, cx, cz, tree); clearRampZones(data, x0, z0); addHighway(data, cx, cz); return; }
   // Streuobjekte
   for (let i = 0; i < 110; i++) {
     const x = x0 + rng() * CHUNK_SIZE, z = z0 + rng() * CHUNK_SIZE;

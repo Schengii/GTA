@@ -83,7 +83,7 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
     to('Ausflug', 'Raststätte', REST.x0 + 34, REST.z0 + 30, 1990, 280),
     at('Ausflug', 'Wüste', 2700, ROAD_OFFSET + 6, Math.PI / 2),
     ...(arch ? [to('Ausflug', 'Felsbogen', arch.x + Math.sin(arch.ry) * 34, arch.z + Math.cos(arch.ry) * 34, arch.x, arch.z)] : []),
-    at('Ausflug', 'Hügelland', -2400, ROAD_OFFSET + 6, -Math.PI / 2),
+    at('Ausflug', 'Hügelland', -1750, ROAD_OFFSET + 6, -Math.PI / 2),
     at('Ausflug', 'Brücke über den Fluss', (br ? br.xc : riverCenter(zr)) - 60, zr + 6, Math.PI / 2),
     at('Ausflug', 'Tunnel', TUNNEL_X + 6, TUNNEL_Z + 135, Math.PI),
   ];

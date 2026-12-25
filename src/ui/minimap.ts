@@ -9,7 +9,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { segment, ROAD_WIDTH, type SegType } from '../world/network';
 import { RUNWAY, TAXI_Z } from '../world/airport';
 import { BASE_RUNWAY } from '../world/military';
-import { bonnTown, inBonn } from '../bonn/region';
+import { bonnNah, bonnTown, inBonn } from '../bonn/region';
 import { FIELD_PAVED, FIELD_RUNWAY, FIELD_RUNWAY2 } from '../world/airfield';
 
 /** Gebietsnamen des Umlands auf der großen Karte (herausgezoomt); die Lage prüft `minimap.test.ts` gegen das Gelände. */
@@ -175,7 +175,7 @@ export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: 
     ctx.fillRect(i * cell, j * cell, cell + 0.6, cell + 0.6);
   }
   if (cell > 48) {
-    const w = Math.max(14, cell * 0.14), land = (x: number, z: number) => !inBonn(x, z) && !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && terrainHeight(x, z) > SEA_LEVEL;
+    const w = Math.max(14, cell * 0.14), land = (x: number, z: number, hw = false) => !(hw ? inBonn(x, z) : bonnNah(x, z)) && !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) && terrainHeight(x, z) > SEA_LEVEL;
     const S = WILD_ROAD_SPACING;
     ctx.fillStyle = '#6b6e73';
     for (let n = Math.ceil((x0 - ROAD_OFFSET) / S); ROAD_OFFSET + n * S <= x1; n++) {
@@ -187,7 +187,7 @@ export function drawTerrainTiles(ctx: CanvasRenderingContext2D, x0: number, x1: 
       for (let i = i0; i <= i1; i++) if (land((i + 0.5) * cell, rz)) ctx.fillRect(i * cell, rz - w / 2, cell + 0.6, w);
     }
     ctx.fillStyle = '#d9a441';
-    for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * cell; if (highwayDist(x, HW_Z) < 1 && land(x, HW_Z)) ctx.fillRect(i * cell, HW_Z - w * 0.6, cell + 0.6, w * 1.2); }
+    for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * cell; if (highwayDist(x, HW_Z) < 1 && land(x, HW_Z, true)) ctx.fillRect(i * cell, HW_Z - w * 0.6, cell + 0.6, w * 1.2); }
   }
 }
 

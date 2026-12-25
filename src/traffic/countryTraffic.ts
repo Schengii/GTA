@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
-import { inBonn } from '../bonn/region';
+import { bonnNah, inBonn } from '../bonn/region';
 import { HW_Z, hwRest, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -103,7 +103,7 @@ export class CountryTraffic {
       const d = alongZ ? { dx: 0, dz: sign } : { dx: sign, dz: 0 };
       const o = laneOffset(d, LANE);
       const x = (alongZ ? snap(gx) : gx) + o.x, z = (alongZ ? gz : snap(gz)) + o.z;
-      if (inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
+      if (bonnNah(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) continue;
       if (Math.hypot(x - px, z - pz) < 90 || terrainHeight(x, z) < SEA_LEVEL + 0.8) continue;
       if (this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 25) || this.nearShut(x, z)) continue;
       const base = SPECS[Math.floor(Math.random() * SPECS.length)];
@@ -252,7 +252,7 @@ export class CountryTraffic {
     this.px = px; this.pz = pz;
     for (const d of [...this.drivers]) {
       const v = d.vehicle;
-      const off = Math.hypot(v.x - px, v.z - pz) > 300 || inBonn(v.x, v.z) || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
+      const off = Math.hypot(v.x - px, v.z - pz) > 300 || inBonn(v.x, v.z) || (d.line !== HW_Z && bonnNah(v.x, v.z)) || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
       const lane = d.alongZ ? Math.abs(v.x - d.line) : Math.abs(v.z - d.line);
       if (v.wrecked || lane > 12) { this.release(v); continue; } // Wracks und Abgekommene rollen aus
       if (off) { this.remove(d); continue; }
