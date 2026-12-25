@@ -1,6 +1,7 @@
 /** Einzelne Dinge und Linien einer Kachel: Bäume, Laternen, Möbel, Markierungen, Zäune, Gleise, Brücken. */
 import { LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
 import { blick, malForm, malNummer, malRadius } from './denkmale.mjs';
+import { JUNGE_BAEUME } from './korrektur.mjs';
 import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { SIZE } from './boden.mjs';
@@ -66,7 +67,7 @@ export function things(c, cx, cz, drops) {
   const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (kind === T.laterne && !inside(x, z) && x > ox - 14 && x < ox + SIZE + 14 && z > oz - 14 && z < oz + SIZE + 14) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: 0, text: '' }); if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 80) }); };
   const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI);
   /** Höhe der gemessenen Krone über einem Baum der Karte (0 = keine gefunden). */
-  const krone = (x, z) => { let d = 4, h = 0; for (const k of kronen) { const q = Math.hypot(k[0] - x, k[1] - z); if (q < d && k[2] > 3) { d = q; h = k[2]; } } return h; };
+  const krone = (x, z) => { const jung = JUNGE_BAEUME.find(({ um: [a, b, r] }) => Math.hypot(a - x, b - z) < r); if (jung) return jung.h * (0.88 + 0.24 * zufall(x, z, 9)); let d = 4, h = 0; for (const k of kronen) { const q = Math.hypot(k[0] - x, k[1] - z); if (q < d && k[2] > 3) { d = q; h = k[2]; } } return h; };
   const male = []; // schon aufgestellte Denkmäler: [x, z, Form]
   const belegt = (x, z) => R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.bahn);
   const mal = (form, x, z, ry, r = 0) => { const klein = form === 'Stolperstein'; if (male.some(([a, b, f]) => Math.hypot(a - x, b - z) < (klein ? 0.12 : f === form ? 9 : malRadius(form) + malRadius(f)))) return; if (klein ? R.at(x, z) & BIT.haus : belegt(x, z)) { let q = null; if (!klein) for (let r = 1; r <= 4 && !q; r++) for (let k = 0; k < 8 && !q; k++) { const a = x + r * Math.cos(k * 0.785), b = z + r * Math.sin(k * 0.785); if (!belegt(a, b)) q = [a, b]; } if (!q) return; [x, z] = q; } male.push([x, z, form]); put(T.mal, x, z, ry, malNummer(form, r)); };

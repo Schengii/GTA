@@ -113,8 +113,8 @@ def kopf(on, mat, hell, P, k, y=1.68, haar='kurz', bart=False, keim=1):
             d.ellipsoid(P(0.066 * math.sin(a), y - 0.07 - 0.035 * (i // 8), 0.035 + 0.075 * math.cos(a)), (0.024 * k, 0.04 * k, 0.024 * k), 5, 4)
 
 
-def herr(on, mat, hell, x, y0, z, h, dreh=0.0, bart=True):
-    """Bürger des 19. Jahrhunderts im langen Gehrock: eine Hand am Aufschlag, in der anderen eine Schriftrolle."""
+def herr(on, mat, hell, x, y0, z, h, dreh=0.0, bart=True, arme=None):
+    """Bürger des 19. Jahrhunderts im langen Gehrock: eine Hand am Aufschlag, in der anderen eine Schriftrolle; `arme`: je Arm (Ellbogen, Hand), rechts zuerst."""
     k = h / 1.8
     P = steller(x, y0, z, dreh, k)
     R = lambda f: on(mat).moved(f, P)
@@ -133,11 +133,13 @@ def herr(on, mat, hell, x, y0, z, h, dreh=0.0, bart=True):
         R(lambda: on(mat).ellipsoid((e * 0.2, 1.355, 0.0), (0.085, 0.075, 0.085), 8, 6))
     for i in range(5):
         on(hell).moved(lambda: on(hell).ellipsoid((0.0, 1.27 - i * 0.075, 0.158), (0.011, 0.011, 0.008), 5, 3), P)
-    R(lambda: on(mat).tube([(-0.235, 1.35, 0.0), (-0.32, 1.12, 0.0), (-0.12, 1.16, 0.16)], stufen(0.068, 0.058, 0.043), 8))
-    R(lambda: on(mat).tube([(0.235, 1.35, 0.0), (0.3, 1.1, -0.01), (0.29, 0.88, 0.1)], stufen(0.068, 0.056, 0.043), 8))
-    for c in ((-0.09, 1.17, 0.17), (0.29, 0.85, 0.115)):
+    rechts, links = arme or (((-0.32, 1.12, 0.0), (-0.12, 1.16, 0.16)), ((0.3, 1.1, -0.01), (0.29, 0.88, 0.1)))
+    R(lambda: on(mat).tube([(-0.235, 1.35, 0.0), *rechts], stufen(0.068, 0.058, 0.043), 8))
+    R(lambda: on(mat).tube([(0.235, 1.35, 0.0), *links], stufen(0.068, 0.056, 0.043), 8))
+    for c in (tuple(lerp(a, b, 1.12) for a, b in zip(*q)) for q in (rechts, links)) if arme else ((-0.09, 1.17, 0.17), (0.29, 0.85, 0.115)):
         on(hell).moved(lambda: on(hell).ellipsoid(c, (0.045, 0.045, 0.05), 7, 5), P)
-    on(hell).moved(lambda: on(hell).tube([(0.24, 0.79, 0.16), (0.33, 0.9, 0.08)], 0.028, seg=7), P)
+    if not arme:
+        on(hell).moved(lambda: on(hell).tube([(0.24, 0.79, 0.16), (0.33, 0.9, 0.08)], 0.028, seg=7), P)
     on(hell).moved(lambda: on(hell).tube([(0, 1.44, 0.0), (0, 1.58, 0.03)], 0.052, seg=8, caps=False), P)
     on(hell).moved(lambda: on(hell).tube([(-0.06, 1.475, 0.085), (0, 1.462, 0.115), (0.06, 1.475, 0.085)], 0.022, seg=6), P)
     kopf(on, mat, hell, P, k, bart=bart, keim=3)

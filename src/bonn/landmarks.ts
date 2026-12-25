@@ -4,12 +4,13 @@
  * Maß der Modelle: Ursprung unter der Mitte der Schauseite, x von links nach rechts (von außen gesehen), z nach vorn, y = 0 auf `y`.
  */
 import { AUE } from './aue.ts';
+import { ZOLL } from './zoll.ts';
 import { type BonnTile, LineKind, ThingKind } from './format.ts';
 
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -124,6 +125,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { ...artHall(), model: 'Bundeskunsthalle', file: 'bund', open: true, a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977], [-8582.4, 1924.8]], reach: 420, clear: [[0, 15, 3], [-0.5, 2, 3], [-0.9, -6.6, 1.5], [-34.8, -18.6, 3], [-31.3, 30.1, 1], [-11.5, -97, 1.5], [0.6, -96.7, 1.5], [11.5, -97, 1.5]] },
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
   ...AUE,
+  ...ZOLL,
 ];
 
 /** Lage des Modells in der Welt. */

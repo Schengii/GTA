@@ -49,13 +49,15 @@ export function bonnCoarse(x: number, z: number): number {
 
 /** Fläche, auf der man stehen kann, über dem Boden einer Kachel (Brücken, Treppen, Bahnsteige). */
 export type BonnDeckAt = (x: number, z: number, y: number) => number | null;
-/** Einschnitt im Gelände mit senkrechten Seiten: Umriss [x, z, …] und Bodenprofil entlang einer Linie [x, y, z, …], in Metern ab der Kachelecke. */
+/** Einschnitt oder Aufschüttung im Gelände mit senkrechten Seiten: Umriss [x, z, …] und Bodenprofil entlang einer Linie [x, y, z, …], in Metern ab der Kachelecke. Mehrere Linien trennt ein Punkt mit y unter −900. */
 export interface BonnCut { ring: readonly number[]; line: readonly number[] }
-/** Höhe des Profils am nächstgelegenen Punkt seiner Linie. */
+/** Höhe des Profils am nächstgelegenen Punkt seiner Linie; zwischen mehreren Linien gemittelt, je näher desto stärker. */
 export function profile(l: readonly number[], x: number, z: number): number {
-  let best = Infinity, y = l[1];
-  for (let i = 3; i < l.length; i += 3) { const ax = l[i - 3], az = l[i - 1], dx = l[i] - ax, dz = l[i + 2] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * u - x, az + dz * u - z); if (d < best) { best = d; y = l[i - 2] + (l[i + 1] - l[i - 2]) * u; } }
-  return y;
+  let best = Infinity, y = l[1], sum = 0, all = 0;
+  for (let i = 3; i <= l.length; i += 3) {
+    if (i === l.length || l[i + 1] < -900) { const k = 1 / (best * best + 0.01); sum += y * k; all += k; best = Infinity; i += 3; y = l[i + 1]; continue; }
+    const ax = l[i - 3], az = l[i - 1], dx = l[i] - ax, dz = l[i + 2] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * u - x, az + dz * u - z); if (d < best) { best = d; y = l[i - 2] + (l[i + 1] - l[i - 2]) * u; } }
+  return sum / all;
 }
 /** Boden eines Einschnitts an dieser Stelle, sonst null. */
 export function cutFloor(cuts: readonly BonnCut[], x: number, z: number): number | null {

@@ -76,6 +76,12 @@ describe('Bonn: gebaute Kachel', () => {
     for (let s = -10; s <= 10; s++) { const x = -9060 + s * 0.19, z = -772.5 + s * 0.98, h = D(x, z); expect(h, `quer ${s}`).toBeGreaterThan(11); expect(h).toBeLessThan(12.2); expect(solidHit(b.solids, x, h! + 1, z, 0.3)).toBe(false); }
     let y = 4.9; for (let i = 0; i <= 18; i++) { const h = D(-9098.9 - i, -781 + i * 0.21, y); expect(h, `Treppe ${i}`).not.toBeNull(); expect(Math.abs(h! - y)).toBeLessThan(1); y = h!; } expect(y).toBeGreaterThan(11.5);
   });
+  it('der Alte Zoll ist eine Terrasse 14 m über der Straße: Der Hang führt hinauf, Mauer und Brüstung halten auf, es steht kein Haus darauf', () => {
+    const b = tile(-39, -2); setBonnGround(-39, -2, b); const H = (x: number, z: number) => bonnSurface(x, z);
+    expect(H(-9520, -335)).toBeCloseTo(17.5, 1); expect(H(-9525, -353)).toBeCloseTo(17.5, 1); expect(H(-9488, -335)).toBeLessThan(4.5);
+    for (let x = -9580; x < -9543; x += 1) expect(H(x + 1, -329.5) - H(x, -329.5), `Hang bei ${x}`).toBeLessThan(0.5); expect(H(-9543, -330.4)).toBeGreaterThan(16.4);
+    expect(solidHit(b.solids, -9501, 18, -330, 0.4)).toBe(true); expect(solidHit(b.solids, -9499, 5, -338, 0.4)).toBe(true); expect(solidHit(b.solids, -9520, 18.4, -335, 0.4)).toBe(false); setBonnGround(-39, -2, null);
+  });
   it('Denkmäler und Brunnen stehen frei auf dem Boden, jede Zahl im Kachelformat ergibt wieder Form und Maßstab', () => {
     for (const [f, s] of [[0, 1], [18, 0.65], [19, 2.2], [22, 1]]) { const q = malLesen(malZahl(f, s)); expect(q.form).toBe(f); expect(q.s).toBeCloseTo(s, 5); }
     let n = 0; for (const [cx, cz] of [[-41, -2], [-40, -2], [-39, 0]]) for (const m of tile(cx, cz).male) { n++; expect(MALE[m.form], `Form ${m.form}`).toBeDefined(); if (MALE[m.form][1]) expect(solidHit(tile(cx, cz).solids, m.x, m.y + 1, m.z, 0.05), `${MALE[m.form][0]} ${m.x}, ${m.z}`).toBe(false); } expect(n).toBeGreaterThan(3);

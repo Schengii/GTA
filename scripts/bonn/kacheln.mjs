@@ -15,7 +15,7 @@ import { kronen } from './baeume.mjs';
 import { BIT, Raster } from './raster.mjs';
 import * as F from './flaechen.mjs';
 import { SIZE, baseKind, ground } from './boden.mjs';
-import { house, houseInfo } from './haeuser.mjs';
+import { house, houseInfo, keinHaus } from './haeuser.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
 import { deckhoehen, istBruecke, verbinden } from './bruecken.mjs';
 import { buildMap } from './karte.mjs';
@@ -116,7 +116,7 @@ if (isMainThread) {
   const D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(D.box); fs.mkdirSync(out, { recursive: true });
   const bau = fs.readdirSync(dir).filter((f) => /^bau_.*\.v8$/.test(f)), bekannt = [], koerper = [];
   for (const f of bau) for (const h of v8.deserialize(fs.readFileSync(path.join(dir, f)))) {
-    if (istBruecke(h.l[0])) { koerper.push(...h.l); continue; }
+    if (istBruecke(h.l[0])) { koerper.push(...h.l); continue; } if (keinHaus(h.l[0])) continue;
     for (const p of h.l) R.fill(p.umriss, /1610|Überdachung/.test(p.fn + (p.art ?? '')) ? BIT.dach : BIT.haus);
     const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
   }
@@ -157,7 +157,7 @@ if (isMainThread) {
     if (cx === null) { process.exit(0); }
     // Häuser dieser Spalte samt Nachbarn
     const k0 = Math.floor((cx * SIZE - 60) / 1000), k1 = Math.floor(((cx + 1) * SIZE + 60) / 1000); for (const k of [...spalten.keys()]) if (k < k0 || k > k1) spalten.delete(k);
-    const alle = []; for (let k = k0; k <= k1; k++) for (const h of load(k)) if (!istBruecke(h.l[0]) && h.x > cx * SIZE - 60 && h.x < (cx + 1) * SIZE + 60) alle.push(h);
+    const alle = []; for (let k = k0; k <= k1; k++) for (const h of load(k)) if (!istBruecke(h.l[0]) && !keinHaus(h.l[0]) && h.x > cx * SIZE - 60 && h.x < (cx + 1) * SIZE + 60) alle.push(h);
     c.teilI = new Index(alle.flatMap((h) => h.l), (p) => [p.x0, p.z0, p.x1, p.z1]);
     c.hausI = new Index(alle.flatMap((h) => h.l).filter((p) => !/1610|Überdachung/.test(p.fn + (p.art ?? ''))), (p) => [p.x0, p.z0, p.x1, p.z1]);
     const sum = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }; let t = performance.now(); const lap = (k) => { const n = performance.now(); sum[k] += n - t; t = n; };

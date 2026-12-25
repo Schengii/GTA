@@ -4,16 +4,16 @@
  */
 import type { Landmark } from './landmarks.ts';
 
-type Solid = NonNullable<Landmark['solids']>[number];
-const box = (x0: number, x1: number, z0: number, z1: number, top: number, base?: number): Solid => ({ top, base, ring: [x0, z0, x1, z0, x1, z1, x0, z1] });
+export type Solid = NonNullable<Landmark['solids']>[number];
+export const box = (x0: number, x1: number, z0: number, z1: number, top: number, base?: number): Solid => ({ top, base, ring: [x0, z0, x1, z0, x1, z1, x0, z1] });
 /** Runde Hindernisse mit gleichem Halbmesser: [x, z, Oberkante]. */
-const rund = (r: number, ...at: readonly (readonly [number, number, number])[]): Solid[] => at.map(([x, z, top]) => ({ top, ring: Array.from({ length: 7 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 3.5), z + r * Math.sin((i * Math.PI) / 3.5)]).flat() }));
+export const rund = (r: number, ...at: readonly (readonly [number, number, number])[]): Solid[] => at.map(([x, z, top]) => ({ top, ring: Array.from({ length: 7 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 3.5), z + r * Math.sin((i * Math.PI) / 3.5)]).flat() }));
 /** Zaun oder Mauer entlang eines Linienzugs [x, z], `d` = halbe Dicke. */
-const zug = (top: number, d: number, ...p: readonly (readonly [number, number])[]): Solid[] => p.slice(1).map(([bx, bz], i) => { const [ax, az] = p[i], l = Math.hypot(bx - ax, bz - az), nx = (-(bz - az) / l) * d, nz = ((bx - ax) / l) * d; return { top, ring: [ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz] }; });
+export const zug = (top: number, d: number, ...p: readonly (readonly [number, number])[]): Solid[] => p.slice(1).map(([bx, bz], i) => { const [ax, az] = p[i], l = Math.hypot(bx - ax, bz - az), nx = (-(bz - az) / l) * d, nz = ((bx - ax) / l) * d; return { top, ring: [ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz] }; });
 /** Kreise entlang eines Linienzugs, in denen nur Zäune und Mauern der Karte entfallen. */
-const frei = (r: number, ...p: readonly (readonly [number, number])[]) => p.slice(1).flatMap(([bx, bz], i) => { const [ax, az] = p[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / r)); return Array.from({ length: n + 1 }, (_, k) => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, r, 1] as const); });
+export const frei = (r: number, ...p: readonly (readonly [number, number])[]) => p.slice(1).flatMap(([bx, bz], i) => { const [ax, az] = p[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / r)); return Array.from({ length: n + 1 }, (_, k) => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, r, 1] as const); });
 /** Genordetes Modell um den Punkt (x, z). */
-const at = (x: number, z: number, y: number, model: string, reach: number, more: Partial<Landmark> = {}): Landmark => ({ model, file: 'aue', a: [x - 1, z], b: [x + 1, z], y, over: [], reach, ...more });
+export const at = (x: number, z: number, y: number, model: string, reach: number, more: Partial<Landmark> = {}): Landmark => ({ model, file: 'aue', a: [x - 1, z], b: [x + 1, z], y, over: [], reach, ...more });
 
 /** Japanischer Garten: Bambuszaun mit Tor, Hütte, Teepavillon, Pagode, Laternen und Felsen; zwei Stege über den Teich. */
 const garten = (): Partial<Landmark> => {

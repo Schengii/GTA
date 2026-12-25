@@ -26,6 +26,10 @@ const color = (s) => { if (!s) return 0; const k = s.toLowerCase().trim(); if (/
 
 /** Kein Altbau: Flachdächer in der Mitte und das am 18. Oktober 1944 zerstörte Rheinviertel (dort nur einzelne alte Häuser), Mitte des Hauses in Spielmetern. */
 const rebuilt = (h) => { const x = (h.x0 + h.x1) / 2, z = (h.z0 + h.z1) / 2, mitte = x > -10330 && x < -9350 && z > -1050 && z < -120; return mitte && (h.flat ? h.seed % 5 > 0 : x > -9960 && z < -300 ? h.seed % 4 > 0 : h.seed % 5 < 2); };
+/** Baukörper des Katasters, die gar nicht als Haus erscheinen: die Bastion Alter Zoll (eigenes Modell) und Freileitungsmasten (`denkmale.mjs`). */
+export const keinHaus = (teil) => /^(51009_1750|51002_1251)/.test(teil.fn);
+/** Türme, Silos, Schornsteine, Mauern, Tribünen: fensterlos, Farbe nach Baustoff. */
+const BAUWERK = [[/^51002_1290/, 0x8a5a48], [/^51003/, 0xb9bcbc], [/^51001_1001/, 0xa9a294], [/^51007|^51009_17/, 0x8d8472], [/^510(01|02|06)|^51009_9999/, 0xb4b1a9]];
 const RESI = /Wohn|Mischnutzung/, year = (s) => { const m = /(\d{4})/.exec(s ?? ''); return m ? +m[1] : 0; };
 /** Bauweise eines Hauses aus Nutzung, Dachform, Höhe und dem Baujahr bekannter Nachbarn. */
 export function styleOf(h, c) {
@@ -97,7 +101,8 @@ export function house(h, c, cx, cz) {
     const side = (covered > 0.3 && high > 5) || wall === n ? Side.blind : street >= 2 ? Side.strasse : Side.hof;
     facades.push({ q, dx, dz, side, polys, s0, s1, L });
   }
-  h.party = party; h.style = styleOf(h, c);
+  const bau = BAUWERK.find(([re]) => re.test(h.fn)); if (bau) for (const f of facades) f.side = Side.blind;
+  h.party = party; h.style = bau ? Style.schuppen : styleOf(h, c);
   // Läden: Karte nennt die Lage, die Wand zur Straße bekommt das Schaufenster
   const shops = new Map();
   for (const p of h.laeden ?? []) {
@@ -110,7 +115,7 @@ export function house(h, c, cx, cz) {
   const bottom = F.cm(Math.min(low - 0.4, h.base - 0.3)), foot = F.cm(h.base), base = F.cm(Math.min(h.base + Math.max(0, h.eave - 2.4), Math.max(h.base, lowGround - 0.15)));
   const levels = +(h.t['building:levels'] ?? 0) | 0;
   return {
-    style: h.style, color: color(h.t['building:colour']), roofColor: color(h.t['roof:colour']), base, eave: F.cm(h.base + h.eave), levels: levels > 0 && levels < 60 ? levels : 0, seed: h.seed, adr: h.adr.split(';')[0].slice(0, 60), name: h.name.slice(0, 60),
+    style: h.style, color: color(h.t['building:colour']) || (bau?.[1] ?? 0), roofColor: color(h.t['roof:colour']), base, eave: F.cm(h.base + h.eave), levels: levels > 0 && levels < 60 ? levels : 0, seed: h.seed, adr: h.adr.split(';')[0].slice(0, 60), name: h.name.slice(0, 60),
     solids: h.parts.flatMap((p) => p.umriss.map((r) => ({ top: F.cm(p.y1), ring: r.flatMap(([x, z]) => [gx(x), gz(z)]) }))),
     facades: facades.map((f) => { // Ursprung am linken Ende der Wand
       const s = f.s0 / 100, x = f.q.nx * f.q.c + f.dx * s, z = f.q.nz * f.q.c + f.dz * s;

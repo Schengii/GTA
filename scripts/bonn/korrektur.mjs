@@ -36,15 +36,33 @@ const WELLEN = [
 ];
 /** Stützmauer der Kaskade am Auensee (Verlauf aus OpenStreetMap), Maß des Modells: x nach Osten, z nach Süden, Höhen in Spielmetern. */
 const KASKADE = [[36.2, -8.7], [35.3, -8.2], [26.8, -3.8], [26.1, -3.5], [23.9, -5.5], [23.1, -5.2], [21.9, -5.2], [20.8, -5.5], [20.3, -6.2], [16, -4.7], [11.4, -3.9], [6.7, -3.5], [6.2, -2.9], [5.3, -1.9], [4.4, -1.2], [3.5, -0.7], [2.3, -0.2], [1.2, 0], [-0.3, 0], [-1, -0.1], [-2.8, -0.8], [-4.5, -1.8], [-6, -3], [-7.3, -5], [-19.6, -10.1], [-20.2, -9.8], [-21.1, -9.6], [-22, -9.6], [-23.5, -10.1], [-25.2, -8.8], [-33.9, -15.3]];
+/** Alter Zoll (Weltkoordinaten): Das Geländemodell lässt die Bastion und den Hang dahinter weg, die Höhen stammen aus dem Oberflächenmodell. */
+const zoll = (p) => [p[0] + 9530, ...p.slice(1, -1), p.at(-1) + 338], ZOLL_TURM = Array.from({ length: 13 }, (_, i) => [-9525.8 + 7.05 * Math.cos((i * Math.PI) / 12), -351.5 - 7.05 * Math.sin((i * Math.PI) / 12)]);
+const ZOLL_TERRASSE = [[-9541.5, -323.3], [-9500.1, -322.6], [-9505.8, -353.8], [-9518.75, -349.9], ...ZOLL_TURM, [-9532.6, -350.6], [-9533.4, -347.3], [-9541.5, -346.7], [-9541.5, -332.4], [-9539.6, -332.4], [-9539.6, -328.3], [-9541.5, -328.3]].map(zoll);
+const ZOLL_HANG = [[-9541.5, -323.3], [-9552, -323.2], [-9561.8, -323.2], [-9567.8, -322.9], [-9573, -321.8], [-9573.5, -322.8], [-9577.3, -324.4], [-9581.9, -338], [-9580, -340.4], [-9578.5, -346.9], [-9562.3, -351.5], [-9563.4, -356], [-9562.4, -357.4], [-9564, -358.5], [-9565.2, -362.2], [-9557, -363.7], [-9545, -364.1], [-9533.7, -364.4], [-9533.5, -358.6], ...ZOLL_TURM.slice(9).map(([x, z]) => [x - 0.05, z]), [-9532.6, -350.6], [-9533.4, -347.3], [-9541.5, -346.7], [-9541.5, -332.4], [-9539.6, -332.4], [-9539.6, -328.3], [-9541.5, -328.3]].map(zoll);
+/** Höhenlinien des Hangs: Südrand, Weg mit Treppe, Wiese, Weg ohne Stufen, Garten, Nordmauer. */
+const ZOLL_LINIEN = [
+  [[-9577, 13.35, -323.8], [-9573, 13.5, -323.2], [-9564, 14.1, -323.3], [-9555, 14.6, -323.4], [-9549, 15.1, -323.4], [-9541.6, 15.8, -323.4]],
+  [[-9577.3, 13.35, -324.4], [-9571.2, 13.55, -326.2], [-9564.5, 14.2, -328], [-9558.5, 14.85, -329.3], [-9552, 15.5, -330.1], [-9548.9, 15.95, -330.4], [-9545.5, 16.35, -330.4], [-9542.3, 16.6, -330.4], [-9539.6, 16.6, -330.4]],
+  [[-9578.6, 13.35, -336.6], [-9570, 13.7, -337.5], [-9564, 14.2, -338], [-9558, 14.8, -338], [-9552, 15.6, -338], [-9546, 16.8, -338], [-9542, 17.2, -338]],
+  [[-9581.9, 13.35, -338], [-9576, 13.5, -339.5], [-9570.1, 13.8, -341.6], [-9559.8, 14.7, -346.2], [-9551.4, 15.8, -348.6], [-9543.6, 16.6, -349.8], [-9537.7, 17.1, -349.9], [-9533, 17.45, -348.9]],
+  [[-9577, 13.35, -346.5], [-9562.5, 14.4, -351.2], [-9555, 14.9, -355.5], [-9545, 15.1, -356.5], [-9534, 15.6, -355]],
+  [[-9564.4, 13, -358.5], [-9563.5, 12.95, -362.2], [-9557, 13, -363.4], [-9545, 13.2, -363.8], [-9534, 13.3, -364.1], [-9533.8, 14, -361], [-9532.5, 14.8, -358.4]],
+];
 /** Geländeeinschnitte mit senkrechten Seiten, die das Höhenraster (3,9 m) nicht abbilden kann: Umriss, Profil des Bodens [x, y, z] und eigene Beläge. */
 const EINSCHNITTE = [
   { an: 'Kaskade', ring: [...KASKADE, [-35, -19.5], [-26, -17.8], [-19, -17], [-14, -15.8], [-10, -13.2], [-6, -10.9], [-2, -9.3], [2, -9], [5.2, -9.3], [8, -10.4], [12, -12], [20, -14], [28, -13], [37.5, -12.5]],
     line: [[-34, 6.05, -16], [-24, 5.7, -14], [-16, 5.3, -12], [-9, 4.95, -9], [-6, 4.62, -7], [6, 4.62, -7], [9, 5, -7], [14, 5.15, -9], [20, 5.45, -10], [28, 5.9, -9], [36, 6.1, -10]],
     belag: [{ belag: 'kopfstein', ring: [[5.9, -5], [14.5, -6.3], [20.2, -8], [32.6, -13.4], [36, -12.2], [36, -14.6], [31.6, -16], [20.2, -10.4], [14.5, -8.7], [5.9, -8.2]] }, { belag: 'teichgrund', ring: [[-6, -11], [-6, 1], [5.9, 1], [5.9, -11]] }, { belag: 'gebuesch', ring: [[5.9, -9.5], [5.9, 1], [40, -2], [40, -9], [20, -6]] }, { belag: 'gebuesch', ring: [[-6, -3], [-6, -9.2], [-9, -9.6], [-18, -13.6], [-25, -17], [-36, -18], [-36, -8], [-20, -5]] }] },
+  { an: 'Alter-Zoll', ring: ZOLL_TERRASSE, line: [[-9541, 17.5, -338], [-9500, 17.5, -338]].map(zoll), belag: [{ belag: 'kopfstein', ring: [[-9518.9, -349.8], ...ZOLL_TURM, [-9532.4, -350.9]].map(zoll) }, { belag: 'kies', ring: ZOLL_TERRASSE }] },
+  { an: 'Alter-Zoll', ring: ZOLL_HANG, linien: ZOLL_LINIEN.map((l) => l.map(zoll)), belag: [] },
   { an: 'Rosenbrunnen', ring: kreis(0.3, -1, 8.3, 32), line: [[-8, 15.7, -1], [8.6, 15.7, -1]], belag: [{ belag: 'teichgrund', ring: kreis(0.3, -1, 9, 32) }] },
 ];
 /** Geländepunkte auf fester Höhe: Terrasse über der Kaskade bis über die Mauer hinaus, damit das Gelände dahinter nicht schon abfällt. */
-const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] }];
+const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] },
+  { an: 'Alter-Zoll', y: 13.35, ring: [[-9593, -350], [-9593, -314.8], [-9585, -318], [-9578, -320.6], [-9567, -322.9], [-9567, -346], [-9582, -347.5]].map(zoll) }]; // Stadtgarten vor dem Hang
+/** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
+export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
@@ -55,7 +73,7 @@ const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatM
 const an = (model) => { const f = frame(LANDMARKS.find((l) => l.model === model)); return ([x, z]) => toWorld(f, x, z); };
 /** Flächen wie aus der Karte: `t.belag` nennt den Belag aus `Ground`. */
 export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.belag }, r: [k.ring.map(an(k.an))] }));
-export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: e.line.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; }), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; });
+export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; });
 export const hoehen = HOEHEN.map((h) => ({ y: h.y, ring: h.ring.map(an(h.an)) }));
 /** Weiße Pflasterlinien (Mittellinie), 45 cm breit. */
 export const pflasterlinien = WELLEN.map((p) => rund(p).map(an('Kunstmuseum')));

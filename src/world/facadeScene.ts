@@ -17,7 +17,7 @@ export const loadFacade = () => loadModels(url);
 
 type Ring = keyof typeof REACH;
 /** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell; `spiegel…`: Scheiben der Hochhäuser, siehe `KIND`) und Leuchte die Farbe der Aufstellung an. */
-const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13, fels: 14, wasser: 15, laub: 16, bruch: 17 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
+const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13, fels: 14, wasser: 15, laub: 16, bruch: 17, feldziegel: 18 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
 /** Vordächer, Markisen, Balkone und Erker weichen, wenn sie zwischen Kamera und Figur stehen (sonst sieht man darunter nur Stoff); Türen und Fenster bleiben. */
 const VEIL = 0.5;
 /** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`; +2 = Dreieck ragt über `VEIL` m vor die Wand und weicht der Kamera). */
@@ -49,7 +49,16 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
         else if (w < (hr < 22.5 ? 0.62 : 0.2)) gGlow += mix(vec3(1.0, 0.76, 0.44), vec3(0.95, 0.9, 0.78), fract(w * 17.0)) * (0.3 + 0.3 * fract(w * 53.0));
       } else if (vKind.y > 1.5 && vKind.y < 2.5) gGlow += diffuseColor.rgb * 1.5;
       else {
-        if (vKind.y > 16.5) { // Bruchsteinmauer und Kopfsteinpflaster: ungleich lange, rundliche Steine in Lagen, jeder mit eigenem Ton
+        if (vKind.y > 17.5) { // Festungsmauer: Feldsteine zwischen Ziegellagen, je nach Ausbesserung mal mehr Stein, mal mehr Ziegel
+          vec2 q = vec2(dot(P, normalize(vec2(n.z, -n.x) + 1e-4)), vWPos.y); q += 0.01 * vec2(vnoise(q * 7.0), vnoise(q.yx * 7.0));
+          float fleck = smoothstep(0.22, 0.62, 0.62 * vnoise(q * vec2(0.23, 0.6) + 3.0) + 0.38 * vnoise(q * vec2(0.9, 2.1))), nah = 1.0 - smoothstep(26.0, 80.0, d), reihe = floor(q.y / 0.249), sx = q.x / 0.36 + 0.5 * mod(reihe, 2.0) + 0.3 * lattice(ivec2(int(reihe), 5)); ivec2 id = ivec2(int(floor(sx)), int(reihe));
+          float w = lattice(id), w2 = lattice(id + ivec2(71, 13)); vec2 e = abs(vec2(fract(sx) - 0.5 + 0.1 * (w2 - 0.5), fract(q.y / 0.249) - 0.5)) * vec2(0.36, 0.249), halb = vec2(0.18, 0.1245) * (0.7 + 0.24 * w2);
+          vec3 stein = mix(mix(vec3(0.28, 0.285, 0.3), vec3(0.47, 0.42, 0.34), w2), vec3(0.65, 0.58, 0.46), step(0.68, fract(w2 * 29.0))) * (0.8 + 0.4 * vnoise(q * 19.0)), fuge = vec3(0.47, 0.41, 0.33);
+          vec2 g = q / vec2(0.25, 0.083); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = min(fract(g), 1.0 - fract(g)) * vec2(0.25, 0.083); vec3 ziegel = mix(vec3(0.33, 0.185, 0.14), vec3(0.47, 0.32, 0.25), lattice(ivec2(floor(g)) + ivec2(41, 7)));
+          vec3 c = mix(fuge, ziegel, smoothstep(0.004, 0.012, min(f.x, f.y))); float rund = length(max(e - halb * 0.5, 0.0) / (halb * 0.5));
+          if (w < 0.16 + 0.8 * fleck) c = mix(stein, fuge * 0.8, smoothstep(0.86, 1.08, rund));
+          vec3 fern = mix(mix(fuge, vec3(0.4, 0.255, 0.2), 0.76), vec3(0.45, 0.405, 0.335), 0.2 + 0.7 * fleck); diffuseColor.rgb *= mix(fern, c, nah) * (0.86 + 0.26 * vnoise(q * vec2(0.5, 0.16) + 9.0));
+        } else if (vKind.y > 16.5) { // Bruchsteinmauer und Kopfsteinpflaster: ungleich lange, rundliche Steine in Lagen, jeder mit eigenem Ton
           vec3 an = abs(n); vec2 q = an.y > max(an.x, an.z) ? P : vec2(dot(P, normalize(vec2(n.z, -n.x) + 1e-4)), vWPos.y); q += 0.012 * vec2(vnoise(q * 9.0), vnoise(q.yx * 9.0)); float zeile = floor(q.y / 0.155), x = q.x / 0.24 + 7.31 * lattice(ivec2(int(zeile), 3)), i = floor(x), a = 0.32 * lattice(ivec2(int(i), int(zeile))), f = x - i; if (f < a) { i -= 1.0; f += 1.0; } float ende = 1.0 + 0.32 * lattice(ivec2(int(i) + 1, int(zeile))), start = 0.32 * lattice(ivec2(int(i), int(zeile)));
           float ton = lattice(ivec2(int(i) + 91, int(zeile))), rx = min(f - start, ende - f) * 0.24, ry = min(fract(q.y / 0.155), 1.0 - fract(q.y / 0.155)) * 0.155, rand = min(rx, ry), nah = 1.0 - smoothstep(16.0, 55.0, d); vec3 c = diffuseColor.rgb * mix(vec3(0.74, 0.78, 0.84), vec3(1.3, 1.17, 1.0), ton) * (0.82 + 0.36 * fract(ton * 37.0)); c *= 0.86 + 0.28 * vnoise(q * vec2(31.0, 27.0)); c *= mix(0.42, 1.0, smoothstep(0.004, 0.02, rand)) * (0.94 + 0.1 * smoothstep(0.02, 0.06, rand)); diffuseColor.rgb = mix(diffuseColor.rgb * 0.95, c, nah);
         } else if (vKind.y > 15.5) { // geschnittenes Laub: Blättchen in zwei Größen, dazwischen Schatten

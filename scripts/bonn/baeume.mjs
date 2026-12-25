@@ -34,7 +34,7 @@ export function kronen(dir, R) {
       let voll = 0, eben = 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const w = h[k + b * N + a]; if (Math.abs(a) < 2 && Math.abs(b) < 2 && w > v * 0.5) voll++; if (a * a + b * b <= 9 && Math.abs(w - h[k]) < 0.22) eben++; }
       if (voll < 5 || eben > 11) continue; // Mast oder ebenes Dach
       const [x, z] = toGame(e * 1000 + i - M + 0.5, n * 1000 + j - M + 0.5); let haus = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (R.at(x + a * 1.2, z + b * 1.2) & BIT.haus) haus++;
-      if (haus > 1 || R.at(x, z) & BIT.haus) continue;
+      if (haus > 1 || R.at(x, z) & BIT.haus || (x > -9582 && x < -9494 && z > -365 && z < -318)) continue; // zuletzt der Alte Zoll: Dort fehlt die Bastion im Geländemodell
       out.push([x, z, Math.max(v, h[k])]);
     }
     dom.tiles.clear(); if (dgm.tiles.size > 6) dgm.tiles.clear();
