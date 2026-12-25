@@ -19,7 +19,7 @@ import { house, houseInfo, keinHaus } from './haeuser.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
 import { deckhoehen, istBruecke, querschnitt, verbinden } from './bruecken.mjs';
 import { buildMap } from './karte.mjs';
-import { einschnitte, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
+import { einschnitte, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
 import { umland } from './umland.mjs';
@@ -125,7 +125,7 @@ if (isMainThread) {
   const [, , dir, only] = process.argv, t0 = Date.now(), log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${s}`), out = fileURLToPath(new URL('../../public/bonn/', import.meta.url));
   const D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(D.box); vorDemUmbau(D.wege); fs.mkdirSync(out, { recursive: true });
   const bau = fs.readdirSync(dir).filter((f) => /^bau_.*\.v8$/.test(f)), bekannt = [], koerper = [];
-  for (const f of bau) for (const h of v8.deserialize(fs.readFileSync(path.join(dir, f)))) {
+  for (const f of bau) for (const h of v8.deserialize(fs.readFileSync(path.join(dir, f))).map(hausmass)) {
     if (istBruecke(h.l[0])) { koerper.push(...h.l); continue; } if (keinHaus(h.l[0])) continue;
     for (const p of h.l) R.fill(p.umriss, /1610|Überdachung/.test(p.fn + (p.art ?? '')) ? BIT.dach : BIT.haus);
     const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
@@ -161,7 +161,7 @@ if (isMainThread) {
   const alt = new Index(bekannt, (b) => [b[0], b[1], b[0], b[1]]);
   /** Stimmen der Nachbarn mit bekanntem Baujahr: überwiegend vor 1919? */
   c.alt = (h) => { const l = alt.near(h.x - 130, h.z - 130, h.x + 130, h.z + 130).map((b) => [Math.hypot(b[0] - h.x, b[1] - h.z), b[2]]).sort((a, b) => a[0] - b[0]).slice(0, 8); if (l.length < 2) return false; let s = 0, w = 0; for (const [d, v] of l) { const k = 1 / (15 + d); s += v * k; w += k; } return s / w > 0.55; };
-  const load = (k) => { if (!spalten.has(k)) { const f = path.join(dir, `bau_${k}.v8`); spalten.set(k, fs.existsSync(f) ? v8.deserialize(fs.readFileSync(f)) : []); } return spalten.get(k); };
+  const load = (k) => { if (!spalten.has(k)) { const f = path.join(dir, `bau_${k}.v8`); spalten.set(k, fs.existsSync(f) ? v8.deserialize(fs.readFileSync(f)).map(hausmass) : []); } return spalten.get(k); };
   const { jobs } = workerData, zaehler = new Int32Array(workerData.zaehler);
   setImmediate(() => { for (let nr; (nr = Atomics.add(zaehler, 0, 1)) < jobs.length; ) { // erst, wenn das ganze Modul steht
     const cx = jobs[nr];

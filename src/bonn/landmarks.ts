@@ -4,6 +4,7 @@
  * Maß der Modelle: Ursprung unter der Mitte der Schauseite, x von links nach rechts (von außen gesehen), z nach vorn, y = 0 auf `y`.
  */
 import { AUE } from './aue.ts';
+import { AUSSEN } from './aussen.ts';
 import { BRUECKEN } from './bruecken.ts';
 import { ZOLL } from './zoll.ts';
 import { type BonnTile, LineKind, ThingKind } from './format.ts';
@@ -11,7 +12,7 @@ import { type BonnTile, LineKind, ThingKind } from './format.ts';
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -128,6 +129,7 @@ export const LANDMARKS: readonly Landmark[] = [
   ...AUE,
   ...ZOLL,
   ...BRUECKEN,
+  ...AUSSEN,
 ];
 
 /** Lage des Modells in der Welt. */

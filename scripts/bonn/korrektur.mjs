@@ -9,6 +9,8 @@ const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * 
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Museumsplatz: heller Granit neben dem Kies, Platten unter dem Vordach und in den Höfen des Kunstmuseums, Kopfstein an der Rückseite; fünf weiße Wellen im Pflaster. */
 const FLAECHEN = [
+  // Godesburg: Burghof zwischen Palas, Wohnflügel, Südmauer und Terrassenhalle
+  { an: 'Godesburg', belag: 'kies', ring: [[-10.6, -13.6], [12.9, -7.4], [12.9, 2.8], [11.5, 8], [9.6, 20.4], [-1, 19.2], [-4.8, 19.2], [-11, 17.4], [-16, 15], [-21, 12], [-23.8, 9.6], [-20.4, 5.4], [-19, 2.6], [-14.7, -6.4], [-11.5, -9.9], [-14.2, -17]] },
   { an: 'Kunstmuseum', belag: 'platten', ring: [[-43.8, -3.3], [-44, 0.2], [49.6, 0.2], [49.6, -93.2], [44.4, -93.2], [31.7, -80], [31.7, -26], [8, -18], [-8, -18], [-8, -39.4], [-16.4, -39.4], [-31.5, -29]] },
   { an: 'Kunstmuseum', belag: 'granit', ring: rect(19.6, 0.2, 49.6, 46) },
   { an: 'Kunstmuseum', belag: 'kopfstein', ring: [[-47, -100], [22, -100], [24, -105], [58, -105], [58, -93], [49.6, -93], [-47, -93]] },
@@ -73,6 +75,13 @@ export function vorDemUmbau(wege) {
     w.t = { ...w.t, highway: k, ...(/^motorway/.test(k) && { oneway: 'yes', lanes: w.t.lanes ?? (k === 'motorway' ? '2' : '1') }) };
   }
 }
+/** Bauten, die das amtliche Modell zu schmal führt: Mitte [x, z] und Faktor für den Grundriss (Bergfried der Godesburg: 5 m statt 10 m, Maß aus dem Oberflächenmodell). */
+const BREITER = [{ um: [-6634, 5256], k: 1.9 }];
+/** Berichtigt ein Haus aus `bau_*.v8` an Ort und Stelle. */
+export function hausmass(h) {
+  const b = BREITER.find(({ um: [x, z] }) => Math.hypot(h.x - x, h.z - z) < 2); if (!b) return h; const X = (x) => h.x + (x - h.x) * b.k, Z = (z) => h.z + (z - h.z) * b.k;
+  for (const q of h.l) { for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 2 ? Z(v) : v))); q.umriss = q.umriss.map((r) => r.map(([x, z]) => [X(x), Z(z)])); q.foot *= b.k ** 2; [q.x0, q.x1, q.z0, q.z1] = [X(q.x0), X(q.x1), Z(q.z0), Z(q.z1)]; } return h;
+}
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
@@ -89,6 +98,8 @@ export const QUERSCHNITT = [
   { name: 'Südbrücke', um: [-7063.2, 1633.6], achse: [0.427702, -0.90392], mitte: (s) => (s < -126 ? (2 * (-126 - s)) / 214 : 0), von: -350, bis: 240, halb: 22, trag: [-344, 263], quer: [[0, 0], [2.6, 1.95], [9.7, 9.8], [17.8, 17.8], [22, 22]], breit: { bahn: 3.9, strasse: 11.8, weg: 4.2 }, licht: reihe(-344, 262, 6, 35, [-13.9, 13.9], 11) },
   { name: 'Nordbrücke', um: [-10036.83, -2779.56], achse: [0.782028, -0.623243], mitte: (s) => (s < -214 ? -0.00035 * (214 + s) ** 2 : 0), von: -276, bis: 345, halb: 19, trag: [-261.5, 261.5], quer: [[0, 0], [4, 8.2], [11, 8.2], [15.5, 16.65], [17.8, 16.65], [19, 18.4]], breit: { bahn: 3.9, strasse: 12.7, weg: 3.1 }, licht: reihe(-262, 262, 0, 23.6, [-1.2], 11) },
 ];
+/** Leuchten anderer Modelle [x, z, Höhe] im Maß des Wahrzeichens: nur ihr Schein auf dem Boden. */
+const LEUCHTEN = [{ an: 'Godesburg', at: [[-13.5, 9.4, 4], [-6.2, 13.6, 4], [-4.9, -11, 4], [-0.3, -9.8, 4], [4.6, -8.5, 4], [9, -7.4, 4], [15.5, 7, 5], [22, 8, 5], [15, 16, 5]] }];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 
@@ -97,5 +108,6 @@ const an = (model) => { const f = frame(LANDMARKS.find((l) => l.model === model)
 export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.belag }, r: [k.ring.map(an(k.an))] }));
 export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; });
 export const hoehen = HOEHEN.map((h) => ({ y: h.y, ring: h.ring.map(an(h.an)) }));
+export const leuchten = LEUCHTEN.flatMap((l) => l.at.map(([x, z, h]) => [...an(l.an)([x, z]), h]));
 /** Weiße Pflasterlinien (Mittellinie), 45 cm breit. */
 export const pflasterlinien = WELLEN.map((p) => rund(p).map(an('Kunstmuseum')));

@@ -94,6 +94,14 @@ describe('Bonn: gebaute Kachel', () => {
     }
     for (const [cx, cz] of da) setBonnGround(cx, cz, null);
   });
+  it('auf der Godesburg sind Burgtor, Hof, Terrassenhalle und Aufzugsteg begehbar, Bergfried und Mauern halten auf', () => {
+    const X = -6634, Z = 5256, b = tile(-27, 21); setBonnGround(-27, 21, { h: b.h, raise: b.raise, deck: (x, z, y) => deckAt(b.decks, x + 27 * CHUNK_SIZE, z - 21 * CHUNK_SIZE, y) });
+    const weg = [[-12.2, -17], [-11.6, -13.4], [-9.5, -9.8], [-7.6, -7], [-8, 2], [-6, 9], [4, 10], [10, 9], [12.2, 6], [15, 6.4], [22, 7], [24, 6.6]] as const; let y = bonnSurface(X + weg[0][0], Z + weg[0][1], 72.5);
+    for (let i = 1; i < weg.length; i++) for (let k = 0; k <= 10; k++) { const [x, z] = [0, 1].map((c) => [X, Z][c] + weg[i - 1][c] + ((weg[i][c] - weg[i - 1][c]) * k) / 10), h = bonnSurface(x, z, y + 0.5); expect(Math.abs(h - y), `Stufe bei ${x}/${z}`).toBeLessThan(0.75); expect(solidPush(b.solids, x, z, 0.35, h), `${x}/${z}`).toBeNull(); y = h; }
+    expect(y).toBeCloseTo(74.52, 1); expect(bonnSurface(X - 25, Z + 12.1, 74.6)).toBeCloseTo(74.07, 1); expect(solidPush(b.solids, X - 24, Z + 11.1, 0.35, 74.1)).toBeNull();
+    for (const [x, z] of [[4.5, 0], [0, -20], [-22, -6], [30, -8], [4, 19.3], [-13.5, 16.3], [23.5, 13.4]]) expect(solidHit(b.solids, X + x, 75, Z + z, 0.3), `Mauer ${x}/${z}`).toBe(true);
+    expect(solidHit(b.solids, X + 24, 76, Z + 6.6, 0.3)).toBe(false); expect(solidHit(b.solids, X + 24, 78, Z + 6.6, 0.3)).toBe(true); setBonnGround(-27, 21, null);
+  });
   it('Unterführungen sind durchgehend begehbar, darüber liegt das Gelände, die Wände halten auf', () => {
     let n = 0; for (const [cx, cz, x, z] of [[-41, 0, -10102, 28], [-36, 5, -8890, 1429], [-35, 8, -8440, 2059], [-44, 3, -10872, 935], [-43, -1, -10450, -132], [-35, -6, -8480, -1266], [-40, -3, -9751, -539]]) {
       const b = tile(cx, cz), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, c = b.cuts.find((q) => q.art === 2 && cutAt([q], lx, lz, true)); expect(c, `${x}/${z}`).toBeDefined(); setBonnGround(cx, cz, { h: b.h, raise: b.raise, cuts: b.cuts });
