@@ -5,6 +5,7 @@
  */
 import { AUE } from './aue.ts';
 import { PARK } from './park.ts';
+import { RHEINUFER } from './rhein.ts';
 import { AUSSEN } from './aussen.ts';
 import { BRUECKEN } from './bruecken.ts';
 import { ZOLL } from './zoll.ts';
@@ -13,7 +14,7 @@ import { type BonnTile, LineKind, ThingKind } from './format.ts';
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'park';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'park' | 'rhein';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -127,7 +128,7 @@ export const LANDMARKS: readonly Landmark[] = [
     over: [[-8683.4, 1861.3], [-8655.1, 1885.3], [-8618.3, 1883.6], [-8623.0, 1830.5], [-8656.8, 1822.7], [-8652.8, 1805.1], [-8669.0, 1895.2], [-8670.2, 1910.8], [-8641.8, 1831.6], [-8638.8, 1804.9], [-8661.6, 1803.1], [-8667.3, 1807.2]], clear: [[34.2, -51.8, 3], ...[-28.3, -47.5, -54.7, -59.7, -68.3].map((z) => [-51, z, 3] as const)] },
   { ...artHall(), model: 'Bundeskunsthalle', file: 'bund', open: true, a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977], [-8582.4, 1924.8]], reach: 420, clear: [[0, 15, 3], [-0.5, 2, 3], [-0.9, -6.6, 1.5], [-34.8, -18.6, 3], [-31.3, 30.1, 1], [-11.5, -97, 1.5], [0.6, -96.7, 1.5], [11.5, -97, 1.5]] },
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
-  ...AUE, ...PARK,
+  ...AUE, ...PARK, ...RHEINUFER,
   ...ZOLL,
   ...BRUECKEN,
   ...AUSSEN,

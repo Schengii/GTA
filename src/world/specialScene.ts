@@ -58,7 +58,7 @@ export class SpecialScene {
     const want = new Set(near);
     for (const [s, id] of this.ids) if (!want.delete(s)) { this.mesh.deleteInstance(id); this.ids.delete(s); }
     for (const s of want) this.add(s);
-    this.spinning = [...this.ids.keys()].filter((s) => s.spin || s.drift);
+    this.spinning = [...this.ids.keys()].filter((s) => s.spin || s.drift || s.frei);
     this.mesh.visible = this.ids.size > 0;
   }
 

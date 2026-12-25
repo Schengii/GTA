@@ -22,7 +22,7 @@ export interface Human {
   /** Auf beide Knie gehen (0..1): Oberschenkel senkrecht, Schienbeine nach hinten am Boden (Festnahme). */
   kneel(k: number): void;
   /** Sitzen auf einer Bank (0..1): Oberschenkel waagerecht, Schienbeine senkrecht, Hände im Schoß; Sitzfläche etwa 0,46 m über dem Standpunkt. */
-  sit(k: number): void;
+  sit(k: number, boden?: boolean): void;
   /** Beide Arme nach oben (Hände hoch): 0 = unten, 1 = ganz oben. Wirkt bei animate(). */
   handsUp(k: number): void;
   /** Nachladen: Fortschritt 0..1 (0 = aus). Waffe wird vor die Brust genommen, gekippt, Magazin gewechselt. Wirkt bei animate(). */
@@ -251,7 +251,7 @@ export function createHuman(opts: HumanOpts): Human {
   hand.position.set(0, -B.foreArm - 0.04, 0.02);
   hand.name = 'hand';
   elbowR.add(hand);
-  let fallK = 0, kneelSet = 0, kneelK = 0, sitK = 0;
+  let fallK = 0, kneelSet = 0, kneelK = 0, sitK = 0, amBoden = false;
   let swimOn = false, swimK = 0, swimLay = 0, swimPh = 0, wasSwim = false;
   const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
   /** Zusammenbruch: erst knicken die Knie ein (buckle), dann kippt der Körper nach hinten (tip) und liegt flach. */
@@ -371,7 +371,11 @@ export function createHuman(opts: HumanOpts): Human {
         inner.position.y = -B.shin * s * (1 - Math.cos(Math.min(a, Math.PI / 2)));
         wasCrouched = true;
       }
-      if (sitK > 0) { // Sitzen: Beine im rechten Winkel, Hüfte sinkt auf Bankhöhe, Hände ruhen auf den Oberschenkeln
+      if (sitK > 0 && amBoden) { // Auf dem Boden: ein Bein gestreckt, eins angestellt, hinten auf eine Hand gestützt
+        legL.rotation.x = -1.5; kneeL.rotation.x = 0.1; legR.rotation.x = -2.3; kneeR.rotation.x = 1.62;
+        armL.rotation.x = 0.62; elbowL.rotation.x = -0.12; armR.rotation.x = -1.05; elbowR.rotation.x = -0.45; spine.rotation.x -= 0.16;
+        inner.rotation.y = inner.rotation.z = 0; inner.position.y = (-B.thigh - B.shin + 0.02) * s; wasCrouched = true;
+      } else if (sitK > 0) { // Sitzen: Beine im rechten Winkel, Hüfte sinkt auf Bankhöhe, Hände ruhen auf den Oberschenkeln
         const th = (Math.PI / 2) * sitK;
         legL.rotation.x = legL.rotation.x * (1 - sitK) - th; legR.rotation.x = legR.rotation.x * (1 - sitK) - th;
         kneeL.rotation.x = kneeL.rotation.x * (1 - sitK) + th; kneeR.rotation.x = kneeR.rotation.x * (1 - sitK) + th;
@@ -520,7 +524,7 @@ export function createHuman(opts: HumanOpts): Human {
     reload(progress: number) { reloadK = Math.max(0, Math.min(1, progress)); },
     headless(on: boolean) { headJ.scale.setScalar(on ? 0.001 : 1); },
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
-    sit(k: number) { sitK = Math.max(0, Math.min(1, k)); },
+    sit(k: number, boden = false) { sitK = Math.max(0, Math.min(1, k)); amBoden = boden; },
     kneel(k: number) { kneelSet = Math.max(0, Math.min(1, k)); },
     setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
     setFar,

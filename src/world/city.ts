@@ -130,7 +130,7 @@ export type PropShape = 'cyl' | 'round' | 'hydrant' | 'cone' | 'glass' | 'rock' 
 /** Feines Modell aus Blender für ein Möbel: ersetzt im Nahbereich die Teile `br` [von, bis) der Props, in der Ferne bleiben diese. Vorderseite bei `ry` = 0 nach +z. */
 export interface Furniture { model: StreetModel; x: number; y: number; z: number; ry: number; /** Maßstab */ s?: number; /** Neigung (rad) um die eigene z-Achse: +x geht nach oben */ tilt?: number; /** Farbe für weiße Modelle (`-Farbe`) */ tint?: number; /** Reichweite gegenüber der üblichen nach Größe (Standard 1) */ reach?: number; br: [number, number] }
 /** Badegast oder Verkäufer: in der Ferne Quader (`br`), nah eine Spielfigur (`beachLife.ts`). `ry` = Blickrichtung (liegend: Füße). */
-export interface BeachPerson { pose: 'stand' | 'lie' | 'swim' | 'play' | 'fish' | 'sell'; x: number; y: number; z: number; ry: number; skin: number; cloth: number; br: [number, number]; /** Volleyball: Spielfeld */ team?: string }
+export interface BeachPerson { /** Nur am Tag da (Picknick) */ tags?: true; pose: 'stand' | 'lie' | 'sit' | 'swim' | 'play' | 'fish' | 'sell'; x: number; y: number; z: number; ry: number; skin: number; cloth: number; br: [number, number]; /** Volleyball: Spielfeld */ team?: string }
 export interface Prop extends Owned { x: number; y: number; z: number; w: number; h: number; d: number; color: number; shape?: PropShape; /** Drehung um die Hochachse (nur Pflanzen) */ ry?: number }
 
 /** Drehung, mit der die Vorderseite eines Modells von der Blockkante zur Straße zeigt (`inward` = Richtung ins Blockinnere quer zur Kante). */

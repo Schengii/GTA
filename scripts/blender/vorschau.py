@@ -62,7 +62,7 @@ def bild(name, skins, ziel):
         c = (lo + hi) / 2
     boden.from_pydata([(-w, -w, y), (w, -w, y), (w, w, y), (-w, w, y)], [], [(0, 1, 2, 3)])
     ob = bpy.data.objects.new('b', boden)
-    wasser = name.startswith(('Ponton', 'Seerosen', 'Schilf')) or name in ('Graugans', 'Stockente', 'Stockerpel', 'Hoeckerschwan')
+    wasser = name.startswith(('Ponton', 'Seerosen', 'Schilf', 'Tretboot', 'Ruderboot', 'Rhein-')) or name in ('Graugans', 'Stockente', 'Stockerpel', 'Hoeckerschwan')
     boden.materials.append(stoff('wasser#2c3a26' if wasser else 'rasen#6f8a4a'))
     sc.collection.objects.link(ob)
     cam = bpy.data.objects.new('k', bpy.data.cameras.new('k'))

@@ -2,8 +2,10 @@
  * Ausstattung des Freizeitparks Rheinaue (`scripts/blender/bonn_rheinaue.py` → `park.bin`): Pontonbrücken, Spielplätze und Skatepark stehen als
  * Wahrzeichen in `PARK`; Tische, Schilder, Uferbewuchs und Wasservögel (`parkTeile`) entstehen beim Bau der Kachel, ohne die Kacheldateien zu ändern.
  */
+import type { BeachPerson } from '../world/city';
 import type { Landmark } from './landmarks.ts';
 import { at, box, rund, type Solid, zug } from './aue.ts';
+import { hochgras, inAue } from './auwiese.ts';
 import { type BonnTile, Ground, ThingKind } from './format.ts';
 
 /** Wasserspiegel des Auensees (m), y = 0 der Brücken. */
@@ -66,10 +68,13 @@ const balance = (): Partial<Landmark> => ({
   solids: [...rund(0.08, ...([[0, 0, 2.7], [1.6, 0, 2.7], [3.2, 0, 2.3], [4.8, 0, 2.3], [0, 2.6, 2.7], [1.6, 2.6, 2.7], [3.2, 2.6, 2.3], [-1.8, 0, 1.5], [-1.8, 2.6, 1.5]] as const).map(([u, v, h]) => [2.1 + u, -13.1 + v, h - 0.12] as const)), box(7.2, 7.8, -12.2, -10.7, 0.4), box(5.26, 5.34, -13.1, -10.5, 1.9)],
   clear: [[4, -12, 5], [0, 4, 3], [-1, 9, 3], [-2, 14, 3], [-5, 20, 3], [-8, 24, 2.5]], paved: [[4, -12, 4.6]],
 });
+/** Bodenhöhe am Lehrbienenstand neben dem Blindengarten. */
+const HAUS_Y = 11.95;
 export const PARK: readonly Landmark[] = [
   ...BRUECKEN.map((_, i) => bruecke(i)),
   at(-7204, 2566, 17.85, 'Spielplatz-Rheinaue', 200, { file: 'park', ...spielGross() }), at(-7094, 2374, 8.3, 'Spielplatz-Seilpyramide', 180, { file: 'park', ...spielKlein() }),
   at(-7293, 2250, 13.1, 'Balancierpfad', 140, { file: 'park', ...balance() }), at(-6616, 2572, 9, 'Skatepark-Rheinaue', 260, { file: 'park', ...skatepark() }),
+  { ...at(-7713, 2029, HAUS_Y, 'Bienenhaus', 220, { file: 'park', solids: [box(-4.15, 4.15, -2.15, 2.1, 3.7), ...rund(0.1, [-4, 3.15, 2.6], [-1.33, 3.15, 2.6], [1.33, 3.15, 2.6], [4, 3.15, 2.6]), box(4.9, 6.5, 3.35, 3.45, 1.7), ...rund(0.35, [6.4, 0.6, 1.1], [7.6, -0.2, 1.4], [6.5, -1.5, 1.1], [7.8, -2.1, 1.4])], clear: [[1.5, 0.5, 8.5]] }), a: [-7713 - Math.cos(0.6), 2029 - Math.sin(0.6)], b: [-7713 + Math.cos(0.6), 2029 + Math.sin(0.6)] }, // Schauseite nach Südwesten
 ];
 
 /** Kleinteile: Modell, Reichweite (m), Halbmesser und Höhe des Hindernisses (0 = keins), Abstand, ab dem es erst erscheint. */
@@ -77,8 +82,12 @@ export const FORMEN = {
   schach: ['Schachtisch', 110, 0.7, 0.8, 0], muehle: ['Muehletisch', 110, 0.7, 0.8, 0], picknick: ['Picknicktisch-Aue', 110, 0.85, 0.8, 0], grill: ['Grillstelle-Aue', 110, 0.8, 0.6, 0], weiser: ['Wegweiser-Aue', 120, 0.1, 2.8, 0], plan: ['Parkplan-Aue', 130, 0.7, 2.4, 0],
   weide: ['Trauerweide', 65, 0.6, 6, 0], schlank: ['Trauerweide-schlank', 65, 0.6, 6, 0], weideFern: ['Trauerweide-fern', 330, 0, 0, 65], schilf: ['Schilf-hoch', 65, 0, 0, 0], schilfBreit: ['Schilf-breit', 65, 0, 0, 0], rosen: ['Seerosen', 60, 0, 0, 0], steine: ['Ufersteine', 45, 0, 0, 0],
   gans: ['Graugans', 70, 0, 0, 0], steht: ['Graugans-steht', 60, 0, 0, 0], grast: ['Graugans-grast', 60, 0, 0, 0], erpel: ['Stockerpel', 55, 0, 0, 0], ente: ['Stockente', 55, 0, 0, 0], schwan: ['Hoeckerschwan', 130, 0, 0, 0],
+  deckeRot: ['Picknickdecke-rot', 90, 0, 0, 0], deckeBlau: ['Picknickdecke-blau', 90, 0, 0, 0], deckeGelb: ['Picknickdecke-gelb', 90, 0, 0, 0], tret: ['Tretboot-faehrt', 170, 0, 0, 0], tretHell: ['Tretboot-faehrt-hell', 170, 0, 0, 0], ruder: ['Ruderboot-faehrt', 170, 0, 0, 0],
+  salbei: ['Staude-Salbei', 50, 0, 0, 0], phlox: ['Staude-Phlox', 50, 0, 0, 0], hut: ['Staude-Sonnenhut', 50, 0, 0, 0],
 } as const;
 export type ParkForm = keyof typeof FORMEN;
+/** Nachts nicht da. */
+export const TAGS: ReadonlySet<ParkForm> = new Set<ParkForm>(['deckeRot', 'deckeBlau', 'deckeGelb', 'tret', 'tretHell', 'ruder']);
 export interface ParkTeil { form: ParkForm; x: number; y: number; z: number; ry: number; s: number; drift?: { r: number; v: number; a: number } }
 
 /** Feste Plätze nach OpenStreetMap: [x, z, Drehung]. Um jede Mitte der Steintische stehen fünf Gruppen, wie auf den Fotos der Plätze. */
@@ -89,6 +98,7 @@ const FEST: readonly (readonly [ParkForm, number, number, number])[] = [
   ...([[-7105.7, 1937.9], [-7581.1, 1882.6], [-7338.4, 1902], [-7333.2, 1890.9], [-7274.5, 1879.1], [-7059.4, 1961.9], [-7053.1, 1959.4], [-6932.2, 2021.8], [-6846.2, 2061], [-6726.5, 2193.1], [-6861.9, 2223.1], [-6728.1, 2253.1]] as const).map(([x, z], i) => ['grill', x, z, i * 1.3] as const),
   ...([[-7376.3, 2147.8], [-7369.8, 1715.6], [-7370.6, 1957.2], [-7219.6, 2189.1], [-7252.6, 2199.2], [-7387, 2105.3], [-7419, 2099.2], [-7342.5, 1766.1], [-6851.1, 2284.9], [-6867.1, 2308.1], [-7083.5, 2235.3], [-7319.7, 2297.3], [-6656, 2060.7], [-6954.7, 2735.9], [-6901.5, 2748.1]] as const).map(([x, z]) => ['weiser', x, z, 0] as const),
   ...([[-7673.7, 2024.9, 0.6], [-7413.3, 2109.3, 0.4], [-7224.5, 2405.2, 2.4], [-7752.4, 1808.5, 1.2]] as const).map(([x, z, w]) => ['plan', x, z, w] as const),
+  ['steine', -7498.4, 2001.6, 0.4], ['steine', -7500.3, 2001.2, 2.1], ['steine', -7499.3, 2000.6, 4], // Böschung neben der Kaskade
 ];
 
 const hash = (x: number, z: number, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
@@ -99,6 +109,9 @@ const drin = (rings: readonly (readonly number[])[], x: number, z: number) => { 
 const WEG: ReadonlySet<number> = new Set([Ground.kies, Ground.sand, Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.naturstein, Ground.schotter, Ground.spielfeld, Ground.tartan, Ground.asche, Ground.beton, Ground.fahrpflaster, Ground.parkplatz, Ground.granit]);
 /** Hier bleibt das Ufer frei: Bootsverleih, Kaskade, Japanischer Garten [x, z, Halbmesser]. */
 const FREI = [[-7668, 1893, 16], [-7667, 1913, 14], [-7645, 1930, 16], [-7495, 2010, 24], [-7568, 2140, 48]] as const;
+const HAUT = [0xe0b48c, 0xd2a078, 0xc08a62, 0x8a5a3c, 0xf0c8a4], STOFF = [0x2f80c8, 0xd0443a, 0xf0ede2, 0x3f8a52, 0xe2a93a, 0x6b4a8c, 0x26303c, 0xd98aa8];
+/** Plätze der Bauten aus `PARK` (Spielplätze, Bienenhaus): [x, z, Halbmesser]. */
+const amBau = (x: number, z: number) => ([[-7204, 2566, 22], [-7094, 2374, 22], [-7293, 2250, 30], [-7713, 2029, 11]] as const).some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
 /** Abstand (m) zur nächsten Pontonbrücke. */
 const zurBruecke = (x: number, z: number) => { let d = 1e9; for (const [, , , p] of BRUECKEN) for (let i = 3; i < p.length; i += 3) { const ax = p[i - 3], az = p[i - 1], dx = p[i] - ax, dz = p[i + 2] - az, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * k, z - az - dz * k)); } return d; };
 
@@ -106,9 +119,9 @@ const zurBruecke = (x: number, z: number) => { let d = 1e9; for (const [, , , p]
  * Kleinteile einer Kachel (Ecke `ox`, `oz`; `size` m groß; `Y` = Bodenhöhe ab der Ecke). Nimmt Bäume und Büsche, die einer Weide oder einem Tisch
  * im Weg stehen, aus der Kachel und gibt die Hindernisse in cm zurück. Eigene Zufallszahlen aus dem Ort, deshalb bleibt der Rest der Kachel gleich.
  */
-export function parkTeile(t: Pick<BonnTile, 'water' | 'areas' | 'things'>, ox: number, oz: number, size: number, Y: (x: number, z: number) => number): { teile: ParkTeil[]; solids: { base: number; top: number; ring: number[] }[] } {
-  const teile: ParkTeil[] = [], solids: { base: number; top: number; ring: number[] }[] = [], weg: [number, number, number][] = [];
-  if (ox + size < -8000 || ox > -6350 || oz + size < 1600 || oz > 2850) return { teile, solids };
+export function parkTeile(t: Pick<BonnTile, 'water' | 'areas' | 'things'>, ox: number, oz: number, size: number, Y: (x: number, z: number) => number): { teile: ParkTeil[]; solids: { base: number; top: number; ring: number[] }[]; leute: BeachPerson[] } {
+  const teile: ParkTeil[] = [], solids: { base: number; top: number; ring: number[] }[] = [], weg: [number, number, number][] = [], leute: BeachPerson[] = [];
+  if (ox + size < -8000 || ox > -6350 || oz + size < 1600 || oz > 2850) return { teile, solids, leute };
   const stelle = (form: ParkForm, x: number, y: number, z: number, ry: number, s = 1) => {
     teile.push({ form, x, y, z, ry, s }); const [, , r, h] = FORMEN[form];
     if (r) solids.push({ base: Math.round((y - 0.5) * 100), top: Math.round((y + h * s) * 100), ring: Array.from({ length: 8 }, (_, i) => [Math.round((x - ox + r * s * Math.cos(i * 0.7854)) * 100), Math.round((z - oz + r * s * Math.sin(i * 0.7854)) * 100)]).flat() });
@@ -117,7 +130,7 @@ export function parkTeile(t: Pick<BonnTile, 'water' | 'areas' | 'things'>, ox: n
   const wege = t.areas.filter((a) => WEG.has(a.kind)), belag = (x: number, z: number) => wege.some((a) => drin(a.rings, (x - ox) * 100, (z - oz) * 100)), gruen = (x: number, z: number, r: number) => ![[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => belag(x + a, z + b));
   const innen = (x: number, z: number, m = 0) => x >= ox + m && x < ox + size - m && z >= oz + m && z < oz + size - m, frei = (x: number, z: number, r: number) => zurBruecke(x, z) > r && !FREI.some(([a, b, q]) => Math.hypot(x - a, z - b) < q);
   const stamm = (x: number, z: number) => t.things.some((o) => (o.kind === ThingKind.laubbaum || o.kind === ThingKind.nadelbaum || o.kind === ThingKind.busch) && Math.hypot(o.x / 100 + ox - x, o.z / 100 + oz - z) < 1.1);
-  const weiden: [number, number][] = [], herden: [number, number][] = [];
+  const weiden: [number, number][] = [], herden: [number, number][] = [], boote: [number, number, number][] = [];
   for (const { y: cm, rings } of t.water) {
     if (cm < 400 || cm > 640) continue; const y = cm / 100, nass = (x: number, z: number) => drin(rings, (x - ox) * 100, (z - oz) * 100);
     for (const r of rings) for (let i = 0, j = r.length - 2, rest = 0; i < r.length; j = i, i += 2) {
@@ -146,13 +159,40 @@ export function parkTeile(t: Pick<BonnTile, 'water' | 'areas' | 'things'>, ox: n
       }
       rest -= l;
     }
+    // Boote: Kreise auf dem offenen See, der größte, der passt
+    for (let gx = Math.ceil(ox / 62) * 62; gx < ox + size; gx += 62) for (let gz = Math.ceil(oz / 62) * 62; gz < oz + size; gz += 62) {
+      const h = hash(gx, gz, 21), x = gx + 14 * hash(gx, gz, 22), z = gz + 14 * hash(gx, gz, 23); if (h > 0.75) continue;
+      const r = [22, 16, 11].find((q) => frei(x, z, q + 6) && Array.from({ length: 16 }, (_, k) => k * 0.3927).every((w) => [q + 3, q - 3].every((g) => innen(x + g * Math.cos(w), z + g * Math.sin(w)) && nass(x + g * Math.cos(w), z + g * Math.sin(w))))); if (!r) continue;
+      const v = (h < 0.37 ? 1 : -1) * (0.7 + 0.5 * hash(gx, gz, 24)), art: ParkForm = h < 0.3 ? 'tret' : h < 0.55 ? 'tretHell' : 'ruder'; boote.push([x, z, r]); teile.push({ form: art, x, y, z, ry: 0, s: 1, drift: { r, v, a: h * 50 } });
+    }
     // Schwimmende Vögel: Raster über die offene Wasserfläche, jeder Trupp zieht gemeinsam einen Kreis
     for (let gx = Math.ceil(ox / 34) * 34; gx < ox + size; gx += 34) for (let gz = Math.ceil(oz / 34) * 34; gz < oz + size; gz += 34) {
-      const h = hash(gx, gz, 11), x = gx + 8 * hash(gx, gz, 12), z = gz + 8 * hash(gx, gz, 13); if (h > 0.62 || !innen(x, z) || !frei(x, z, 11) || ![0, 1, 2, 3, 4, 5, 6, 7].every((k) => innen(x + 7.5 * Math.cos(k * 0.785), z + 7.5 * Math.sin(k * 0.785)) && nass(x + 7.5 * Math.cos(k * 0.785), z + 7.5 * Math.sin(k * 0.785)))) continue;
+      const h = hash(gx, gz, 11), x = gx + 8 * hash(gx, gz, 12), z = gz + 8 * hash(gx, gz, 13); if (h > 0.62 || !innen(x, z) || !frei(x, z, 11) || boote.some(([a, b, r]) => Math.abs(Math.hypot(a - x, b - z) - r) < 9) || ![0, 1, 2, 3, 4, 5, 6, 7].every((k) => innen(x + 7.5 * Math.cos(k * 0.785), z + 7.5 * Math.sin(k * 0.785)) && nass(x + 7.5 * Math.cos(k * 0.785), z + 7.5 * Math.sin(k * 0.785)))) continue;
       const v = (h < 0.3 ? 1 : -1) * (0.22 + 0.2 * hash(gx, gz, 14)), trupp: readonly ParkForm[] = h < 0.1 ? ['schwan', 'schwan'] : h < 0.34 ? ['gans', 'gans', 'gans', 'gans', 'gans', 'gans', 'gans'] : ['erpel', 'ente', 'ente', 'erpel', 'ente'];
       trupp.forEach((form, k) => { const r = 4 + 1.5 * hash(gx + k, gz, 15), jung = form === 'gans' && k > 0 && k < trupp.length - 1; teile.push({ form, x, y, z, ry: 0, s: jung ? 0.66 + 0.08 * hash(k, gz) : 1, drift: { r, v, a: h * 40 - Math.sign(v) * k * (form === 'schwan' ? 0.5 : 0.2) } }); });
     }
   }
+  // Blumenbeete: Stauden in Tuffs, je Farbe ein paar nebeneinander (das Beet des Bodens bleibt darunter für die Ferne)
+  for (const a of t.areas) if (a.kind === Ground.beet) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < a.rings[0].length; i += 2) { x0 = Math.min(x0, a.rings[0][i]); x1 = Math.max(x1, a.rings[0][i]); z0 = Math.min(z0, a.rings[0][i + 1]); z1 = Math.max(z1, a.rings[0][i + 1]); }
+    const x = ox + (x0 + x1) / 200, z = oz + (z0 + z1) / 200; if (!inAue(x, z)) continue; const im = (p: number, q: number) => drin(a.rings, (p - ox) * 100, (q - oz) * 100);
+    for (let gx = Math.ceil((ox + x0 / 100) / 1.35) * 1.35; gx < ox + x1 / 100; gx += 1.35) for (let gz = Math.ceil((oz + z0 / 100) / 1.35) * 1.35; gz < oz + z1 / 100; gz += 1.35) {
+      const p = gx + 0.7 * (hash(gx, gz, 31) - 0.5), q = gz + 0.7 * (hash(gx, gz, 32) - 0.5); if (!innen(p, q) || ![[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].every(([u, v]) => im(p + u, q + v)) || amBau(p, q)) continue;
+      const w = hash(Math.floor(gx / 3.1), Math.floor(gz / 3.1), 33); stelle(w < 0.36 ? 'salbei' : w < 0.68 ? 'phlox' : 'hut', p, Y(p - ox, q - oz) - 0.03, q, hash(gx, gz, 34) * 6.28, 0.75 + 0.3 * hash(gx, gz, 35));
+    }
+  }
+  // Picknick und Ballspiel auf dem Rasen, abseits von Wegen, Bäumen und hohem Gras
+  const andere = t.areas.filter((a) => a.kind !== Ground.rasen && a.kind !== Ground.wiese), rasen = t.areas.filter((a) => a.kind === Ground.rasen || a.kind === Ground.wiese), platz = (x: number, z: number, r: number) => innen(x, z, r + 0.5) && inAue(x, z) && hochgras(x, z, false) < 0.1 && Math.abs(Y(x - ox + r, z - oz) - Y(x - ox - r, z - oz)) < 0.05 * r && Math.abs(Y(x - ox, z - oz + r) - Y(x - ox, z - oz - r)) < 0.05 * r
+    && [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => { const p = (x + a - ox) * 100, q = (z + b - oz) * 100; return rasen.some((o) => drin(o.rings, p, q)) && !andere.some((o) => drin(o.rings, p, q)) && !t.water.some((o) => drin(o.rings, p, q)); })
+    && !weg.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + r) && !t.things.some((o) => Math.hypot(o.x / 100 + ox - x, o.z / 100 + oz - z) < r + 0.8) && !herden.some(([a, b]) => Math.hypot(a - x, b - z) < r + 5) && !amBau(x, z);
+  const person = (pose: BeachPerson['pose'], x: number, z: number, ry: number, team?: string) => { const h = hash(x, z, 41), g = hash(x, z, 42); leute.push({ tags: true, pose, x, y: Y(x - ox, z - oz) + (team ? 0 : 0.03), z, ry, skin: HAUT[Math.floor(h * HAUT.length)], cloth: STOFF[Math.floor(g * STOFF.length)], br: [0, 0], ...(team && { team }) }); };
+  for (let gx = Math.ceil(ox / 27) * 27; gx < ox + size; gx += 27) for (let gz = Math.ceil(oz / 27) * 27; gz < oz + size; gz += 27) {
+    const h = hash(gx, gz, 51), x = gx + 12 * hash(gx, gz, 52), z = gz + 12 * hash(gx, gz, 53); if (h > 0.42) continue;
+    if (h < 0.05) { if (platz(x, z, 4)) { const n = 3 + Math.floor(hash(gx, gz, 54) * 2); for (let k = 0; k < n; k++) { const w = (k / n) * 6.283 + h * 90; person('play', x + 3.4 * Math.cos(w), z + 3.4 * Math.sin(w), Math.atan2(-Math.cos(w), -Math.sin(w)), `aue:${gx}:${gz}`); } } continue; }
+    if (!platz(x, z, 1.6)) continue; const ry = hash(gx, gz, 55) * 6.28, P = dreh(x, z, ry), n = Math.floor(hash(gx, gz, 56) * 3.4);
+    stelle(h < 0.18 ? 'deckeRot' : h < 0.31 ? 'deckeBlau' : 'deckeGelb', x, Y(x - ox, z - oz) + 0.01, z, ry);
+    for (let k = 0; k < n; k++) { const [a, b, w] = [[-0.35, -0.45, 0.3], [0.62, -0.3, -0.9], [-0.75, 0.1, 1.5]][k], [p, q] = P(a, b); person(k === 1 && hash(gx, gz, 57) < 0.35 ? 'lie' : 'sit', p, q, ry + w); }
+  }
   if (weg.length) t.things = t.things.filter((o) => (o.kind !== ThingKind.laubbaum && o.kind !== ThingKind.nadelbaum && o.kind !== ThingKind.busch) || !weg.some(([x, z, r]) => Math.hypot(o.x / 100 + ox - x, o.z / 100 + oz - z) < r));
-  return { teile, solids };
+  return { teile, solids, leute };
 }

@@ -81,7 +81,10 @@ export const groundMat = bonnMat('bonn-ground', {
       c *= 0.82 + 0.36 * big;
       if (kind == 16) c *= 1.0 + 0.1 * sign(sin(q.x * 0.62)) * (1.0 - smoothstep(120.0, 300.0, d));
       if (kind == 1) c = mix(c, vec3(0.3, 0.28, 0.12), smoothstep(0.55, 0.9, vnoise(p * 1.3)) * 0.35);
-      if (k1 > 0.0) { float h = vnoise(p * vec2(31.0, 17.0)) * 0.6 + vnoise(p.yx * vec2(43.0, 19.0)) * 0.4; c *= 1.0 + (h - 0.5) * 0.75 * k1; vec2 fl = floor(p / 0.16); if (kind < 3 && bhash(fl) > (kind == 1 ? 0.982 : 0.994)) c = mix(c, bhash(fl + 5.0) < 0.6 ? vec3(0.75, 0.74, 0.68) : vec3(0.75, 0.6, 0.06), k1 * (1.0 - smoothstep(0.035, 0.06, length(fract(p / 0.16) - 0.5) * 0.16))); }
+      if (kind == 0 && k2 > 0.0) { // satte Kleeflecken, Büschel und ausgetretene Stellen
+        float tuff = vnoise(p * 2.6), kahl = smoothstep(0.74, 0.9, vnoise(p * 0.17 + 31.0) + (tuff - 0.5) * 0.25); c *= 1.0 + (tuff - 0.5) * 0.3 * k2; c = mix(c, vec3(0.075, 0.16, 0.05), smoothstep(0.6, 0.8, vnoise(p * 0.55 + 3.0)) * 0.45 * k2); c = mix(c, vec3(0.235, 0.18, 0.11), kahl * 0.6 * k2);
+      }
+      if (k1 > 0.0) { float h = vnoise(p * vec2(31.0, 17.0)) * 0.6 + vnoise(p.yx * vec2(43.0, 19.0)) * 0.4; c *= 1.0 + (h - 0.5) * 0.75 * k1; vec2 fl = floor(p / 0.16); if (kind < 3 && bhash(fl) > (kind == 1 ? 0.982 : 0.994)) c = mix(c, bhash(fl + 5.0) < 0.6 ? vec3(0.75, 0.74, 0.68) : vec3(0.75, 0.6, 0.06), k1 * (1.0 - smoothstep(0.016, 0.028, length(fract(p / 0.16) - 0.5) * 0.16))); }
       slick = 0.12;
     } else if (kind == 3) { // Waldboden
       c = mix(vec3(0.115, 0.085, 0.05), vec3(0.09, 0.12, 0.04), smoothstep(0.4, 0.7, mid)) * (0.8 + 0.4 * big); c *= 1.0 + (fine - 0.5) * 0.7 * k1; c = leafLitter(c, mod(p, 220.0), 0.75, k1); slick = 0.1;

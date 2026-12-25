@@ -243,7 +243,7 @@ def weide_fern():
 
 # ---------------------------------------------------------------- Pflanzen am und im Wasser
 
-HALM = [0x6f8240, 0x7d8d48, 0x5f7438, 0x93955a]
+HALM = [0x84984e, 0x93a357, 0x728a44, 0xa9ab6a]
 
 
 def schilf(keim, lang, hoch):
@@ -403,7 +403,7 @@ def vogel(k, rumpf, bauch, ruecken, heck, saum, hals, kopf, schnabel, halslaenge
     return b.t.skins
 
 
-GANS = dict(rumpf=0x8d8070, bauch=0xb3a996, ruecken=0x6f6457, heck=0xe9e6de, saum=0xc9bfae, hals=0x94877a, kopf=0x85786a, schnabel=0xd9793a, halslaenge=0.32)
+GANS = dict(rumpf=0xa29482, bauch=0xc4bba8, ruecken=0x857969, heck=0xe9e6de, saum=0xc9bfae, hals=0xa89a8b, kopf=0x988a7b, schnabel=0xd9793a, halslaenge=0.32)
 VOEGEL = {
     'Graugans': lambda: vogel(1.0, **GANS), 'Graugans-steht': lambda: vogel(1.0, haltung='steht', **GANS), 'Graugans-grast': lambda: vogel(1.0, haltung='grast', **GANS),
     'Stockerpel': lambda: vogel(0.72, 0xb3b1aa, 0xc4c1b8, 0x7d746a, 0x23231f, 0x9a958c, 0x5b3524, 0x1f5a3c, 0xc9b23c, 0.15, fleck=0xf0eee8),

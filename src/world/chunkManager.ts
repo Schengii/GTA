@@ -14,7 +14,7 @@ import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { isCityChunk } from './terrain';
-import { BONN_EAST, bonnFade, bonnReady, bonnTown, isBonnChunk } from '../bonn/region';
+import { BONN_EAST, bonnFade, bonnNah, bonnReady, bonnTown, isBonnChunk } from '../bonn/region';
 import { terrainNet, type TerrainNet } from './terrainNet';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -534,7 +534,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   // Bäume
   if (data.trees.length) {
     // Jeder Baum anders gedreht und etwas anders gewachsen (Hash der Lage, kein Zufallsstrom); Baumart aus `treeLook.ts`
-    const looks = data.trees.map((t) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city', t.cherry));
+    const looks = data.trees.map((t) => treeLook(t.kind, hash01(t.z, t.x), data.kind === 'city', t.cherry, bonnNah(t.x, t.z) ? t.s : 1)); // hohe Formen nur in Bonn und seinem Umland
     for (const form of TREE_FORMS) {
       const list = data.trees.filter((_, i) => looks[i].form === form), looksOf = looks.filter((l) => l.form === form);
       if (!list.length) continue;
@@ -884,7 +884,7 @@ export class ChunkManager {
   /** Menschen am Strand im Umkreis (Spielfiguren stellt `beachLife.ts`). */
   peopleNear(x: number, z: number, r: number): BeachPerson[] {
     const out: BeachPerson[] = [];
-    for (const c of this.chunks.values()) for (const p of c.people) if (Math.hypot(p.x - x, p.z - z) < r) out.push(p);
+    for (const c of this.chunks.values()) for (const p of c.people) if (Math.hypot(p.x - x, p.z - z) < r && !(p.tags && nightUniform.value > 0.5)) out.push(p);
     return out;
   }
 

@@ -69,7 +69,7 @@ def kaskade():
     """Stützmauer aus Basalt mit Balustrade, Bogennische mit Wasserfall, Trittplatten im Wasser, Terrasse mit zwei Achteckbecken."""
     b = Bau()
     on, H, r = b.on, ort('kaskade'), random.Random(7)
-    STEIN, HELL, GEL = lit('bruch', 0x5a5751), 0x8d887d, 0x9c978b
+    STEIN, HELL, GEL = lit('bruch', 0x8f8a7f), 0x8d887d, 0x9c978b
     boden_ = lambda x: -5.65 if abs(x) < 7 else lerp(-5.3, -4.1, min(1, (abs(x) - 7) / 28))
     krone = lambda x: 0.0 if -25 < x < 26.5 else lerp(0.0, -3.3, min(1, (x - 26.5) / 9.5)) if x > 0 else lerp(0.0, -2.9, min(1, (-25 - x) / 9))
     p = dicht(MAUER, 3.0)
@@ -120,7 +120,7 @@ def kaskade():
         if min(b0.y, b1.y) > yo:
             continue
         b0.y, b1.y = min(b0.y, yo), min(b1.y, yo)
-        HQ = lit('stein', (0x6f6c66, 0x7b7871, 0x66635e)[k % 3])
+        HQ = lit('stein', (0xa8a398, 0xb5b0a4, 0x9b968b)[k % 3])
         on(HQ).face([(q.x, q.y, v) for q in (a0, a1, b1, b0)], (0, 0, -1))
         on(HQ).face([(b0.x, b0.y, v), (b1.x, b1.y, v), (b1.x, b1.y, Z), (b0.x, b0.y, Z)], (n0.x, n0.y, 0))
         on(HQ).face([(a0.x, a0.y, v), (a1.x, a1.y, v), (a1.x, a1.y, Z), (a0.x, a0.y, Z)], (-n0.x, -n0.y, 0))
@@ -178,7 +178,7 @@ def kaskade():
         for k in range(15):
             a, q = k * 2.4, 1.5 * math.sqrt((k + 0.5) / 15)
             Q.busch(on, x + q * math.cos(a), y + 0.2, z + q * math.sin(a), 0.36, 0.4, 0.36, keim * 50 + k, ((0x8f3f52, 0xa95568), (0xb9a13f, 0xc7b257), (0x5f7a3f, 0x6d8a4a))[k % 3], 0.7, 0.09)
-    mauer(on, lit('bruch', 0x6e6a62), HELL, SITZ, H, 0.42, 0.4)
+    mauer(on, lit('bruch', 0x969186), HELL, SITZ, H, 0.42, 0.4)
     return b.t.skins
 
 

@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CHUNK_SIZE } from '../world/dims';
 import { deckAt } from './buildParts';
+import { hochgras, inAue } from './auwiese';
 import { type BonnBuilt, buildTile } from './build';
-import { readTile, ThingKind } from './format';
+import { Ground, readTile, ThingKind } from './format';
 import { inRing, LANDMARKS } from './landmarks';
 import { FORMEN, PARK, parkTeile } from './park';
 import { setBonnBase } from './region';
@@ -49,5 +50,22 @@ describe('Rheinaue: Ausstattung', () => {
   it('auf den Rampenturm des großen Spielplatzes und in die Halfpipe kommt man zu Fuß', () => {
     expect(boden(-7213, 2558, 20.6)).toBeCloseTo(20.37, 1); expect(boden(-7203, 2560, 21.6)).toBeCloseTo(21.37, 1);
     const g = boden(-6609, 2584, 9.8); expect(g).toBeCloseTo(9.49, 1); expect(solidPush(tile(-6609, 2584).solids, -6609, 2584, 0.45, 9.5)).toBeNull();
+  });
+  it('Picknick liegt eben auf Rasen, Boote fahren nur auf Wasser, Stauden stehen im Beet', () => {
+    const n = { decke: 0, boot: 0, staude: 0, sitzt: 0 };
+    for (const [cx, cz] of [[-31, 8], [-30, 7], [-31, 7], [-32, 8], [-29, 8]]) {
+      const ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, t = readTile(load(`${cx}_${cz}`)), b = tile(ox + 1, oz + 1), an = (rs: readonly (readonly number[])[], x: number, z: number) => rs.filter((r) => inRing(r, (x - ox) * 100, (z - oz) * 100)).length % 2 === 1;
+      for (const q of b.park) {
+        if (q.form.startsWith('decke')) { n.decke++; expect(t.areas.some((a) => a.kind !== Ground.rasen && a.kind !== Ground.wiese && an(a.rings, q.x, q.z))).toBe(false); expect(t.water.some((w) => an(w.rings, q.x, q.z))).toBe(false); }
+        if (['tret', 'tretHell', 'ruder'].includes(q.form)) { n.boot++; for (let k = 0; k < 24; k++) { const w = k * 0.2618, x = q.x + q.drift!.r * Math.cos(w), z = q.z + q.drift!.r * Math.sin(w); expect(t.water.some((o) => an(o.rings, x, z)), `Boot ${q.x} ${q.z}`).toBe(true); } }
+        if (['salbei', 'phlox', 'hut'].includes(q.form)) { n.staude++; expect(t.areas.some((a) => a.kind === Ground.beet && an(a.rings, q.x, q.z))).toBe(true); }
+      }
+      for (const p of b.things.people ?? []) { n.sitzt++; expect(p.tags).toBe(true); expect(solidPush(b.solids, p.x, p.z, 0.3, p.y)).toBeNull(); }
+    }
+    expect(n.decke).toBeGreaterThan(8); expect(n.boot).toBeGreaterThan(1); expect(n.staude).toBeGreaterThan(20); expect(n.sitzt).toBeGreaterThan(10);
+  });
+  it('hohes Gras wächst nur in der Aue und auf Wiesen, daneben bleibt gemähter Rasen', () => {
+    let hoch = 0, kurz = 0; for (let x = -7600; x < -7100; x += 9) for (let z = 1800; z < 2000; z += 9) hochgras(x, z, false) > 0.5 ? hoch++ : kurz++;
+    expect(hoch).toBeGreaterThan(60); expect(kurz).toBeGreaterThan(hoch); expect(inAue(-7400, 1950)).toBe(true); expect(inAue(-7660, 2350)).toBe(false); expect(hochgras(-9500, 0, false)).toBe(0);
   });
 });

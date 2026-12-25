@@ -121,6 +121,10 @@ export function bonnGrass(x: number, z: number): boolean {
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz));
   return !!g && g.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] > 127;
 }
+/** Bewuchs: 0 = kein Gras, 1 = Garten oder Sportplatz (immer kurz), 2 = Rasen, 3 = Wiese; `buildGround.ts` legt die Art im letzten Zentimeter der Höhe ab. */
+export function bonnGras(x: number, z: number): number {
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), r = fine.get(keyOf(cx, cz))?.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] ?? 0; return r < 128 ? 0 : Math.max(1, Math.min(3, r - 136));
+}
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {
   const t = bonnHeight(x, z), cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, g = fine.get(keyOf(cx, cz)); let best = t;
@@ -130,8 +134,11 @@ export function bonnSurface(x: number, z: number, y = Infinity): number {
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const d = fine.get(keyOf(cx + i, cz + j))?.deck?.(x, z, y); if (d !== undefined && d !== null && d > best && d <= y + 1.5) best = d; }
   return best;
 }
+/** Fährt der Spieler in der Stadtbahn durch einen Tunnel (setzt `bahn.ts`)? */
+export const bahnTunnel = { an: false };
 /** Dach über einer Stelle in Höhe `y`: 2 = Unterführung, 1 = Brücke, 0 = freier Himmel. */
 export function bonnCover(x: number, y: number, z: number): 0 | 1 | 2 {
+  if (bahnTunnel.an) return 2;
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz)); if (!g || !inBonn(x, z)) return 0;
   if (g.cuts) { const c = cutAt(g.cuts, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, true); if (c && y < profile(c.line, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE) + (c.dach ?? 0)) return 2; }
   const d = g.deck?.(x, z, Infinity); return d !== undefined && d !== null && y < d - 0.5 ? 1 : 0;

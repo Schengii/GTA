@@ -16,7 +16,7 @@ from bonn_ufer import an
 PLATZ = {'gross': (-7204.0, 2566.0, 17.85), 'klein': (-7094.0, 2374.0, 8.3), 'balance': (-7293.0, 2250.0, 13.1), 'skate': (-6616.0, 2572.0, 9.0)}
 HOLZ = [lit('holz', c) for c in (0xa58a68, 0x94795a, 0xb39a78, 0x86705a)]
 BRETT, BLAU, ROT, EDEL, ZINK, SEIL = lit('holz', 0xb89c74), 0x2b5fa8, 0xb8322c, lit('blech', 0xb9bdc0), 0x8f969b, 0xa8332d
-BASALT, SCHWARZ = lit('fels', 0x6d6b66), 0x26282b
+BASALT, SCHWARZ = lit('fels', 0x8f8c84), 0x26282b
 
 
 def platz(name):

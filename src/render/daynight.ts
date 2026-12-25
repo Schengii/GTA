@@ -53,6 +53,8 @@ export function sunDirection(t: number) {
 
 /** Gemeinsamer Uniform für Fensterlicht (0 Tag, 1 Nacht). */
 export const nightUniform = { value: 0 };
+/** 1 in Bonn und seinem Umland, 0 in der alten Spielwelt: Nur dort gelten hellere Schatten und durchscheinendes Laub. */
+export const bonnUniform = { value: 0 };
 /** Uhrzeit in Stunden 0..24: Öffnungszeiten der Ladenzeilen, Schlafenszeit hinter den Fenstern. */
 export const hourUniform = { value: 12 };
 /** Stromversorgung 0..1 (1 = Strom da): dimmt nachts die Fensterlichter der Fassaden bei einem Stromausfall (gameplay/blackout.ts). */

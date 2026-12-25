@@ -4,16 +4,20 @@ Aufruf: blender -b --factory-startup -P scripts/blender/baeume.py
 Alle Maße wie im Spiel: Meter, y nach oben (Blender: x, -z, y). Ein Baum mit Maßstab 1 ist rund 5,6 m hoch; Kronenmitte und
 Halbmesser müssen zu `crownOf` (render/cameraClip.ts) passen.
 
-Atlas 2048 × 1024 aus Feldern zu 512: links Laubzweig, Nadelzweig, Birkenzweig, Rinde (oben Borke, unten Birke);
-rechts die Kronen von der Seite für die Fernstufe. Die Zweige sind grau, die Laubfarbe kommt im Spiel je Baum dazu.
+Große Bäume (ab rund 10 m, `treeLook.ts`) haben eigene Formen mit Astgabeln, getrennten Laubballen und kleinen Blättern:
+Vergrößerte Straßenbäume hätten Blätter von einem halben Meter.
+
+Atlas 2048 × 2048 aus Feldern zu 512: Laubzweig, Nadelzweig, Birkenzweig, Rinde (oben Borke, unten Birke), feiner Laubzweig,
+feiner Hängezweig, Platanenrinde; dazu die Kronen von der Seite für die Fernstufe. Die Zweige sind grau, die Laubfarbe kommt im Spiel je Baum dazu.
 """
 import bpy, json, math, os, random, struct, tempfile
 import numpy as np
 from mathutils import Matrix, Vector
 
-CELL, AW, AH = 512, 2048, 1024
+CELL, AW, AH = 512, 2048, 2048
 # Feld (Spalte, Zeile von unten)
-CELLS = {'laub': (0, 1), 'nadel': (1, 1), 'zweig': (0, 0), 'rinde': (1, 0), 'pine': (2, 1), 'round': (3, 1), 'birch': (2, 0), 'column': (3, 0)}
+CELLS = {'laub': (0, 1), 'nadel': (1, 1), 'zweig': (0, 0), 'rinde': (1, 0), 'pine': (2, 1), 'round': (3, 1), 'birch': (2, 0), 'column': (3, 0),
+         'fein': (0, 2), 'haenge': (1, 2), 'platanrinde': (2, 2), 'oak': (3, 2), 'plane': (0, 3), 'poplar': (1, 3), 'birchbig': (2, 3), 'pinebig': (3, 3)}
 SCALE = 4000  # 0,25 mm
 FAR_HALF, FAR_Y0, FAR_Y1 = 2.3, 0.6, 6.4  # Ausschnitt der Fernbilder (m)
 
@@ -278,6 +282,36 @@ def bark(birch):
     add_mesh('platte', [(-0.6, -0.1, 0), (0.6, -0.1, 0), (0.6, 1.1, 0), (-0.6, 1.1, 0)], [(0, 1, 2, 3)], [m])
 
 
+def plane_bark():
+    """Platane: helle, glatte Rinde mit abgeplatzten Schuppen in Creme, Oliv und Grau."""
+    m = bpy.data.materials.new('platane')
+    m.use_nodes = True
+    nt = m.node_tree
+    n, l = nt.nodes, nt.links
+    b = n['Principled BSDF']
+    b.inputs['Roughness'].default_value = 0.9
+    co, mp, warp, mix, vor, ramp = (n.new('ShaderNode' + k) for k in ('TexCoord', 'Mapping', 'TexNoise', 'MixRGB', 'TexVoronoi', 'ValToRGB'))
+    mp.inputs['Scale'].default_value = (7, 4.4, 1)
+    warp.inputs['Scale'].default_value, warp.inputs['Detail'].default_value = 1.6, 5
+    mix.inputs['Fac'].default_value = 0.35
+    l.new(co.outputs['Object'], mp.inputs['Vector'])
+    l.new(mp.outputs['Vector'], warp.inputs['Vector'])
+    l.new(mp.outputs['Vector'], mix.inputs['Color1'])
+    l.new(warp.outputs['Color'], mix.inputs['Color2'])
+    l.new(mix.outputs['Color'], vor.inputs['Vector'])
+    sep = n.new('ShaderNodeSeparateColor')
+    l.new(vor.outputs['Color'], sep.inputs[0])
+    l.new(sep.outputs[0], ramp.inputs['Fac'])
+    e = ramp.color_ramp.elements
+    ramp.color_ramp.interpolation = 'CONSTANT'
+    e[0].position, e[0].color = 0.0, (0.17, 0.16, 0.115, 1)
+    e[1].position, e[1].color = 0.3, (0.27, 0.25, 0.18, 1)
+    for at, c in ((0.55, (0.4, 0.37, 0.27, 1)), (0.8, (0.52, 0.48, 0.36, 1))):
+        ramp.color_ramp.elements.new(at).color = c
+    l.new(ramp.outputs['Color'], b.inputs['Base Color'])
+    add_mesh('platte', [(-0.6, -0.1, 0), (0.6, -0.1, 0), (0.6, 1.1, 0), (-0.6, 1.1, 0)], [(0, 1, 2, 3)], [m])
+
+
 TOP_CAM = ((0, 0.5, 5), (0, 0, 0), 1.0)
 
 
@@ -313,7 +347,7 @@ class Tree:
                 o = a * math.cos(w) + b * math.sin(w)
                 r = radii[i] * (1 + (flare * (0.5 + 0.5 * math.cos(w * 3 + 0.7)) if i == 0 else 0))
                 u = 1 - abs(2 * k / seg - 1)
-                t = uv('rinde', u, 0.02 + v * 0.46 + (0.5 if not birch else 0))
+                t = uv('platanrinde', u, 0.02 + v * 0.96) if birch == 'platane' else uv('rinde', u, 0.02 + v * 0.46 + (0.5 if not birch else 0))
                 ring.append(self.vert(p + o * r, o, t, 0.62 if i == 0 else 1.0, 0))
             rings.append(ring)
         for lo, hi in zip(rings, rings[1:]):
@@ -399,12 +433,68 @@ def broadleaf(seed, center, radii, cards, size, limbs, cell='laub', birch=False,
     return t
 
 
-def fir():
-    rnd = random.Random(11)
+def big_tree(seed, center, radii, trunk, fork, limbs, clumps, lump, cards, size, cell='fein', rinde=False, droop=0.0, up=0.25, ymin=-0.55, lean=0.0):
+    """Großer Laubbaum: Stamm, Hauptäste, Gabeln zu einzelnen Laubballen; dazwischen bleibt Himmel frei."""
+    rnd = random.Random(seed)
+    t = Tree()
+    c, rad = Vector(center), Vector(radii)
+    top = Vector((c.x + lean, c.y + rad.y * 0.62, c.z - lean * 0.6))
+    line = bez(Vector((0, -0.06, 0)), Vector((lean * 0.6 + 0.05, c.y * 0.55, -0.05)), top, 6)
+    t.tube(line, [trunk * k for k in (1.5, 0.98, 0.86, 0.7, 0.5, 0.3, 0.1)], 8, rinde, flare=0.5, tile=0.5)
+
+    def on_trunk(y):
+        k = next((j for j in range(len(line) - 1) if line[j + 1].y >= y), len(line) - 2)
+        return line[k].lerp(line[k + 1], (y - line[k].y) / (line[k + 1].y - line[k].y))
+
+    balls = []
+    for i, d in enumerate(fibonacci(clumps, ymin, 1.0)):
+        d = (d + Vector([rnd.uniform(-0.2, 0.2) for _ in range(3)])).normalized()
+        k = rnd.uniform(0.68, 0.86) if i % 5 else rnd.uniform(0.25, 0.5)
+        balls.append((c + Vector((d.x * rad.x, d.y * rad.y, d.z * rad.z)) * k, lump * rnd.uniform(0.78, 1.22)))
+    arms = []
+    for i in range(limbs):  # Hauptäste bis etwa zur halben Krone
+        a = i * 2.39996 + seed
+        y = fork + (c.y + rad.y * 0.3 - fork) * i / limbs
+        s = on_trunk(y)
+        e = Vector((c.x + math.cos(a) * rad.x * 0.44, max(y + 0.25, c.y - rad.y * 0.2 + rad.y * 0.75 * i / limbs), c.z + math.sin(a) * rad.z * 0.44))
+        path = bez(s, s.lerp(e, 0.5) + Vector((0, up * 0.35, 0)), e, 4)
+        q = trunk * (0.52 - 0.24 * i / limbs)
+        t.tube(path, [q, q * 0.8, q * 0.64, q * 0.5, q * 0.34], 5, rinde, tile=0.5)
+        arms.append((path, q))
+
+    def shade(p, b, br):
+        q = p - c
+        far = min(1.1, math.sqrt((q.x / rad.x) ** 2 + (q.y / rad.y) ** 2 + (q.z / rad.z) ** 2))
+        return 0.34 + 0.36 * far ** 1.5 + 0.17 * (p.y - b.y) / br + 0.15 * q.y / rad.y
+
+    for b, br in balls:
+        path, q = min(arms, key=lambda m: min((v - b).length for v in m[0][1:]))  # Gabel vom nächsten Ast in den Ballen
+        s = min(path[1:], key=lambda v: (v - b).length + max(0, v.y - b.y) * 2)
+        end = b + (b - s).normalized() * br * 0.3
+        t.tube(bez(s, s.lerp(end, 0.5) + Vector((0, up * 0.3, 0)), end, 2), [q * 0.42, q * 0.3, q * 0.1], 3, rinde, tile=0.5)
+        n = max(5, round(cards * (br / lump) ** 1.5))
+        for d in fibonacci(n, -0.7):
+            d = (d + Vector([rnd.uniform(-0.25, 0.25) for _ in range(3)])).normalized()
+            p = b + Vector((d.x, d.y * 0.78, d.z)) * br * rnd.uniform(0.55, 0.95)
+            around = Vector((-d.z, 0, d.x)).normalized() * rnd.choice((-1, 1))
+            along = (d * rnd.uniform(0.5, 1.0) + around * rnd.uniform(0.2, 0.9) + Vector((0, rnd.uniform(-0.1, 0.5) - droop, 0))).normalized()
+            out = (d + Vector([rnd.uniform(-0.6, 0.6) for _ in range(3)])).normalized()
+            if abs(out.dot(along)) > 0.93:
+                out = (out + Vector((0, 1, 0))).normalized()
+            z = size * rnd.uniform(0.82, 1.2)
+            mid = b.lerp(c, 0.35)
+            t.card(cell, p - along * z * 0.6, along, out, z, z * 0.95, mid, lambda v: shade(v, b, br), 0.25, 2 if z > size else 1)
+    for i, l in enumerate(t.leaf):  # Stamm der großen Bäume: Kennung 0,2 statt 0
+        if l[1] == 0:
+            t.leaf[i] = (l[0], 0.2)
+    return t
+
+
+def fir(fronds=66, wide=1.0, trunk=1.0, seed=11):
+    rnd = random.Random(seed)
     t = Tree()
     H = 6.05
-    t.tube([Vector((0, y, 0)) for y in (-0.12, 0.5, 2.6, 5.7)], [0.27, 0.17, 0.115, 0.02], 6, flare=0.4)
-    fronds = 66
+    t.tube([Vector((0, y, 0)) for y in (-0.12, 0.5, 2.6, 5.7)], [0.27 * trunk, 0.17 * trunk, 0.115 * trunk, 0.02], 6, flare=0.4)
 
     def shade(p):
         r = math.hypot(p.x, p.z) / (1.8 * max(0.12, 1 - (p.y - 0.9) / (H - 0.7)))
@@ -413,13 +503,13 @@ def fir():
     for i in range(fronds):  # Zweige in einer Spirale (goldener Winkel), nach oben dichter und kürzer
         k = (i + 0.5) / fronds
         y = 1.42 + (H - 1.85) * k ** 1.18 + rnd.uniform(-0.07, 0.07)
-        k = (y - 1.42) / (H - 1.85)
+        k = min(0.995, max(0.0, (y - 1.42) / (H - 1.85)))
         reach = 1.72 * (1 - k) ** 0.9 + 0.26
         a = i * 2.39996 + rnd.uniform(-0.2, 0.2)
         along = Vector((math.cos(a), -0.22 + 0.85 * k ** 1.4 + rnd.uniform(-0.12, 0.1), math.sin(a))).normalized()
         ln = reach * rnd.uniform(0.84, 1.1)
         out = Vector((0, 1, 0)) - along * along.y
-        t.card('nadel', Vector((0, y, 0)), along, out, ln, ln * 1.0, Vector((0, y - 0.4 * reach, 0)), shade, 0.1 if k < 0.7 else -0.05, 2, 0.62)
+        t.card('nadel', Vector((0, y, 0)), along, out, ln, ln * wide, Vector((0, y - 0.4 * reach, 0)), shade, 0.1 if k < 0.7 else -0.05, 2, 0.62)
     for a in (0.4, 0.4 + math.pi / 2):  # Spitze
         t.card('nadel', Vector((0, H - 0.75, 0)), Vector((0, 1, 0)), Vector((math.cos(a), 0, math.sin(a))), 0.85, 0.5, Vector((0, H - 1.2, 0)), lambda p: 0.95, 0, 1)
     return t
@@ -428,14 +518,16 @@ def fir():
 def far_tree(form, near, birch):
     """Fernstufe: vierkantiger Stamm und drei gekreuzte Flächen mit dem Bild der Krone."""
     t = Tree()
-    r = 0.2 if form == 'pine' else 0.17
+    r = {'pine': 0.2, 'oak': 0.09, 'plane': 0.095, 'poplar': 0.075, 'birchbig': 0.055, 'pinebig': 0.085}.get(form, 0.17)
     pts = [Vector((0, 0, 0)), Vector((0, 2.9, 0))]
     t.tube(pts, [r, r * 0.6], 4, birch)
-    leafy = [p for p, l in zip(near.pos, near.leaf) if l[1]]
+    t.leaf = [(a, 0.2 if r < 0.1 else 0) for a, _ in t.leaf]
+    leafy = [p for p, l in zip(near.pos, near.leaf) if l[1] > 0.5]
     y0, y1 = min(p[1] for p in leafy), max(p[1] for p in leafy)
     half = max(math.hypot(p[0], p[2]) for p in leafy)
     half = min(half, FAR_HALF)
     y0, y1 = max(y0, FAR_Y0), min(y1, FAR_Y1)
+    print('KRONE', form, [round(v, 3) for v in (half, y0, y1)], [round(v, 4) for v in (*uv(form, 0.5 - half / (FAR_Y1 - FAR_Y0), (y0 - FAR_Y0) / (FAR_Y1 - FAR_Y0), 0), *uv(form, 0.5 + half / (FAR_Y1 - FAR_Y0), (y1 - FAR_Y0) / (FAR_Y1 - FAR_Y0), 0))])
     mid = (y0 + y1) / 2
     span = FAR_Y1 - FAR_Y0
     for k in range(3):
@@ -452,7 +544,7 @@ def far_tree(form, near, birch):
 
 def tree_object(tree, atlas_image):
     """Krone als Blender-Objekt mit Atlasbild und Schattierung (nur Emission) für das Fernbild."""
-    faces = [f for f in tree.tri if tree.leaf[f[0]][1]]
+    faces = [f for f in tree.tri if tree.leaf[f[0]][1] > 0.5]
     me = bpy.data.meshes.new('krone')
     me.from_pydata([(x, -z, y) for x, y, z in tree.pos], [], faces)
     layer, col = me.uv_layers.new(name='uv'), me.color_attributes.new('schatten', 'FLOAT_COLOR', 'POINT')
@@ -515,32 +607,53 @@ def pack(t):
     return blob + struct.pack(f'<{len(t.tri) * 3}H', *(i for f in t.tri for i in f))
 
 
+def cached(name, build):
+    """Zweig- und Rindenfelder zwischenspeichern, wenn `BAUM_CACHE` einen Ordner nennt (nur zum Ausprobieren von Baumformen)."""
+    path = os.environ.get('BAUM_CACHE') and os.path.join(os.environ['BAUM_CACHE'], name + '.npy')
+    if path and os.path.exists(path):
+        return np.load(path)
+    px = build()
+    if path:
+        np.save(path, px)
+    return px
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     out = os.path.normpath(os.path.join(here, '..', '..', 'src', 'world'))
     atlas = np.zeros((AH, AW, 4), dtype=np.float32)
     for cell, build in (('laub', lambda: leaf_sprig(3, 0.128, 0.36, 0.72, 10, (0.6, 1.15), 17)),
-                        ('zweig', lambda: leaf_sprig(8, 0.085, 0.4, 0.62, 11, (0.35, 0.85), 21)), ('nadel', fir_sprig)):
+                        ('zweig', lambda: leaf_sprig(8, 0.085, 0.4, 0.62, 11, (0.35, 0.85), 21)), ('nadel', fir_sprig),
+                        ('fein', lambda: leaf_sprig(21, 0.078, 0.38, 0.68, 17, (0.5, 1.2), 26)),
+                        ('haenge', lambda: leaf_sprig(27, 0.058, 0.42, 0.6, 15, (0.25, 0.7), 26))):
+        def sprig():
+            reset()
+            build()
+            lights()
+            camera(*TOP_CAM)
+            return bright(render(), 0.66)
+        put(atlas, cell, cached(cell, sprig))
+
+    def plate(build):
         reset()
         build()
-        lights()
-        camera(*TOP_CAM)
-        put(atlas, cell, bright(render(), 0.66))
-    halves = []
-    for birch in (True, False):  # Birke unten, Borke oben
-        reset()
-        bark(birch)
         lights(2.6, 0.6, (0.3, -0.8, 0))
         camera(*TOP_CAM)
-        halves.append(render(32)[:CELL // 2])
-    px = np.concatenate(halves)
-    px[..., 3] = 1
-    put(atlas, 'rinde', px)
+        px = render(32)
+        px[..., 3] = 1
+        return px
+    put(atlas, 'rinde', cached('rinde', lambda: np.concatenate([plate(lambda: bark(b))[:CELL // 2] for b in (True, False)])))  # Birke unten, Borke oben
+    put(atlas, 'platanrinde', cached('platanrinde', lambda: plate(plane_bark)))
 
     near = {'pine': fir(),
             'round': broadleaf(2, (0, 3.8, 0), (1.72, 1.6, 1.72), 100, 1.3, 6, lumps=0.09),
             'birch': broadleaf(6, (0, 3.9, 0), (1.3, 1.95, 1.3), 84, 1.2, 6, 'zweig', True, 0.6, 0.13, 0.08, 1.7),
-            'column': broadleaf(9, (0, 3.55, 0), (1.0, 2.35, 1.0), 84, 1.05, 5, 'laub', False, -0.35, 0.16, 0.08, 1.2, -0.9)}
+            'column': broadleaf(9, (0, 3.55, 0), (1.0, 2.35, 1.0), 84, 1.05, 5, 'laub', False, -0.35, 0.16, 0.08, 1.2, -0.9),
+            'oak': big_tree(3, (0, 3.8, 0), (1.95, 2.15, 1.95), 0.115, 1.2, 8, 40, 0.66, 8, 0.74, ymin=-0.9),
+            'plane': big_tree(5, (0.05, 3.85, 0), (1.9, 2.2, 1.9), 0.12, 1.5, 7, 32, 0.64, 7, 0.74, 'fein', 'platane', 0.0, 0.5, -0.75, 0.1),
+            'poplar': big_tree(8, (0, 3.45, 0), (0.72, 2.85, 0.72), 0.1, 0.7, 9, 40, 0.46, 6, 0.62, 'fein', False, -0.6, 0.9, -0.97),
+            'birchbig': big_tree(6, (0.05, 3.8, 0), (1.35, 2.35, 1.35), 0.07, 1.4, 9, 38, 0.5, 7, 0.7, 'haenge', True, 0.75, 0.7, -0.85, 0.12),
+            'pinebig': fir(112, 0.72, 0.5, 12)}
     img = atlas_image(atlas)
     for form, tree in near.items():
         reset()
@@ -557,7 +670,9 @@ def main():
 
     head, blobs = {}, []
     for form, tree in near.items():
-        lods = (tree, far_tree(form, tree, form == 'birch'))
+        if form == 'pinebig':
+            tree.leaf = [(a, b or 0.2) for a, b in tree.leaf]
+        lods = (tree, far_tree(form, tree, 'platane' if form == 'plane' else form.startswith('birch')))
         head[form] = [[len(t.pos), len(t.tri) * 3] for t in lods]
         blobs += [pack(t) for t in lods]
     j = json.dumps(head, separators=(',', ':')).encode()

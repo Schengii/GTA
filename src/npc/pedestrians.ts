@@ -9,6 +9,7 @@ import { createHuman, strollLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nearestNode, nodeCoord } from './pedGraph';
+import { inAue } from '../bonn/auwiese';
 import { bonnTown, inBonn } from '../bonn/region';
 import type { Track } from '../bonn/walkers';
 import { EDGE_LEN, boardS, bridgeAt, bridgePlanFor, bridgePlanOn, bridgePos, bridgesNear, type BridgePlan } from './pedBridge';
@@ -584,12 +585,12 @@ export class PedestrianManager {
   private spawnBonn(px: number, pz: number) {
     const walk = bonnTown.walk; if (!walk) return;
     for (let tries = 0; tries < 4; tries++) {
-      const track = walk.start(px, pz, 25, 120, Math.random); if (!track) continue; const human = createHuman(strollLook()), { x, z } = track.pts[0];
+      const track = walk.start(px, pz, 25, 120, Math.random); if (!track) continue; const { x, z } = track.pts[0], lauf = inAue(x, z) && Math.random() < 0.35, human = createHuman(lauf ? { ...strollLook(), shorts: true, shortSleeves: true } : strollLook()); // Jogger in der Rheinaue
       const p: Ped = {
-        human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: 0, nj: 0, ti: 0, tj: 0, pi: 0, pj: 0, t: 0, len: 1, speed: rand(1.15, 1.75) * human.pace, panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
-        lane: rand(-0.2, 0.25), ox: 0, oz: 0, nextPause: rand(8, 50), track,
+        human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: 0, nj: 0, ti: 0, tj: 0, pi: 0, pj: 0, t: 0, len: 1, speed: (lauf ? rand(2.7, 3.4) : rand(1.15, 1.75)) * human.pace, panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
+        lane: rand(-0.2, 0.25), ox: 0, oz: 0, nextPause: lauf ? 1e9 : rand(8, 50), track,
       };
-      if (Math.random() < 0.1) { p.walkPhone = true; human.hold(null); human.phone(true); }
+      if (lauf) human.hold(null); else if (Math.random() < 0.1) { p.walkPhone = true; human.hold(null); human.phone(true); }
       measure(p); human.group.position.set(x, walk.height(track), z); this.place(p); this.scene.add(human.group); this.peds.push(p); return;
     }
   }

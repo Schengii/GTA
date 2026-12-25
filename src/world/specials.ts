@@ -6,7 +6,7 @@ import { filterProps } from './propFilter';
  * (`scripts/blender/sonderbau.py`, gezeichnet in `world/specialScene.ts`). Ursprung in der Mitte des Hauptbaus auf dem Gehweg,
  * Vorderseite bei `ry` = 0 nach +z; `mirror` spiegelt links und rechts (Läden mit `side`, deren Tür nicht in der Mitte liegt).
  */
-export interface Special { /** Reicht über mehrere Chunks (`sharedSpecial`) */ many?: boolean; model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Neigung um die eigene x-Achse (Hang, Gefälle) */ tilt?: number; /** Seitenneigung um die eigene z-Achse */ roll?: number; /** Drehung um die eigene z-Achse in rad/s (Windrad) */ spin?: number; /** Zieht Kreise um seinen Standort (Wasservögel): Halbmesser in m, Tempo in m/s, Startwinkel */ drift?: { r: number; v: number; a: number }; /** Wandfarbe */ color: number }
+export interface Special { /** Lage ändert sich laufend (Schiffe): je Bild neu setzen */ frei?: true; /** Reicht über mehrere Chunks (`sharedSpecial`) */ many?: boolean; model: string; x: number; y: number; z: number; ry: number; mirror?: boolean; sx?: number; sy?: number; sz?: number; /** Neigung um die eigene x-Achse (Hang, Gefälle) */ tilt?: number; /** Seitenneigung um die eigene z-Achse */ roll?: number; /** Drehung um die eigene z-Achse in rad/s (Windrad) */ spin?: number; /** Zieht Kreise um seinen Standort (Wasservögel): Halbmesser in m, Tempo in m/s, Startwinkel */ drift?: { r: number; v: number; a: number }; /** Wandfarbe */ color: number }
 /** Teile mit Verweis auf ihr Sondergebäude verschwinden, solange dessen Modell steht. */
 export interface Owned { sp?: Special }
 /** Anteil der Sichtweite: Kleinbauten kürzer, weithin sichtbare Flughafengebäude viel weiter. */

@@ -1,6 +1,6 @@
 /**
  * Menschen am Strand (nachgeladen): In der Nähe stehen statt der Blockfiguren aus `beach.ts` und `wild.ts` Spielfiguren, die liegen,
- * schwimmen, Volleyball spielen, angeln oder am Kiosk verkaufen. Eigener Zufallsstrom, damit `?seed`-Tests gleich bleiben.
+ * schwimmen, Volleyball spielen, angeln oder am Kiosk verkaufen; in der Rheinaue sitzen sie auf Picknickdecken (`bonn/park.ts`). Eigener Zufallsstrom, damit `?seed`-Tests gleich bleiben.
  */
 import * as THREE from 'three';
 import { createHuman, type HairStyle, type Human } from '../npc/human';
@@ -47,7 +47,7 @@ export class BeachLife {
     const female = u(1) < 0.5;
     const human = createHuman({
       shirt: p.cloth, pants: p.pose === 'sell' ? 0x2a3040 : of(SHORTS, u(2)), skin: p.skin, hair: of(HAIRS, u(3)), hairStyle: of(female ? HAIR_F : HAIR_M, u(4)),
-      shoes: p.pose === 'sell' || p.pose === 'fish' ? 0xdddddd : p.skin, shortSleeves: true, shorts: p.pose !== 'sell', female, seed: u(5), girth: u(6) * 0.8 - 0.3,
+      shoes: p.pose === 'sell' || p.pose === 'fish' || p.pose === 'sit' ? 0xdddddd : p.skin, shortSleeves: true, shorts: p.pose !== 'sell' && (p.pose !== 'sit' || u(12) < 0.6), female, seed: u(5), girth: u(6) * 0.8 - 0.3,
       glasses: p.pose !== 'swim' && u(7) < 0.35, beard: !female && u(8) < 0.3, scale: 0.95 + u(9) * 0.08,
     });
     const feet = p.pose === 'lie' ? 0.85 : 0; // Ursprung der Figur sind die Füße, liegend soll die Mitte auf dem Handtuch sein
@@ -55,6 +55,7 @@ export class BeachLife {
     human.group.rotation.y = p.ry;
     if (p.pose === 'lie') { human.fall(1); human.rest(1); }
     if (p.pose === 'swim') human.swim(true);
+    if (p.pose === 'sit') human.sit(1, true);
     if (p.pose === 'fish') human.grip(1);
     if (p.pose === 'sell') human.grip(0.6);
     for (let k = 0; k < 20; k++) human.animate(p.pose === 'swim' ? 0.9 : 0, 0.1); // gleich in der Haltung
