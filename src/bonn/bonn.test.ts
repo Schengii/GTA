@@ -76,6 +76,17 @@ describe('Bonn: gebaute Kachel', () => {
     for (let s = -10; s <= 10; s++) { const x = -9060 + s * 0.19, z = -772.5 + s * 0.98, h = D(x, z); expect(h, `quer ${s}`).toBeGreaterThan(11); expect(h).toBeLessThan(12.2); expect(solidHit(b.solids, x, h! + 1, z, 0.3)).toBe(false); }
     let y = 4.9; for (let i = 0; i <= 18; i++) { const h = D(-9098.9 - i, -781 + i * 0.21, y); expect(h, `Treppe ${i}`).not.toBeNull(); expect(Math.abs(h! - y)).toBeLessThan(1); y = h!; } expect(y).toBeGreaterThan(11.5);
   });
+  it('beide Rheinbrücken sind von Ufer zu Ufer frei befahrbar, darunter stehen Pfeiler im Rhein und die Uferstraße ist offen', () => {
+    const at = (x: number, z: number) => { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); return { b: tile(cx, cz), deck: () => bonnSurface(x, z, 40) }; }, da: [number, number][] = [];
+    for (const [x0, x1, z0, z1] of [[-39, -37, -4, -3], [-30, -28, 5, 7]]) for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) { const b = tile(cx, cz); da.push([cx, cz]); setBonnGround(cx, cz, { h: b.h, raise: b.raise, deck: (x, z, y) => deckAt(b.decks, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, y) }); }
+    for (const [name, um, a, von, bis, spuren, y0, y1, p] of [['Kennedy', [-9344.2, -718], [0.981896, -0.189419], -250, 315, [-6.2, 6.2], 10, 18.7, 97.9], ['Süd', [-7063.2, 1633.6], [0.427702, -0.90392], -235, 235, [-8, 8], 19, 23, 115]] as const) {
+      const w = (s: number, v: number) => [um[0] + a[0] * s - a[1] * v, um[1] + a[1] * s + a[0] * v] as const;
+      for (const v of spuren) for (let s = von; s <= bis; s += 3) { const [x, z] = w(s, v), q = at(x, z), h = q.deck(); expect(h, `${name} ${s}/${v}`).toBeGreaterThan(y0); expect(h).toBeLessThan(y1); expect(solidPush(q.b.solids, x, z, 1.1, h), `${name} ${s}/${v}`).toBeNull(); }
+      for (const s of [-p, p]) { const [x, z] = w(s, 0); expect(solidHit(at(x, z).b.solids, x, 0, z, 0.4), `${name} Pfeiler ${s}`).toBe(true); } const [x, z] = w(0, 0); expect(solidHit(at(x, z).b.solids, x, 0, z, 3)).toBe(false);
+      if (name === 'Kennedy') for (const v of [-12, 0, 12]) { const [x, z] = w(-223, v); expect(solidHit(at(x, z).b.solids, x, 7, z, 2), `Brassertufer ${v}`).toBe(false); }
+    }
+    for (const [cx, cz] of da) setBonnGround(cx, cz, null);
+  });
   it('der Alte Zoll ist eine Terrasse 14 m über der Straße: Der Hang führt hinauf, Mauer und Brüstung halten auf, es steht kein Haus darauf', () => {
     const b = tile(-39, -2); setBonnGround(-39, -2, b); const H = (x: number, z: number) => bonnSurface(x, z);
     expect(H(-9520, -335)).toBeCloseTo(17.5, 1); expect(H(-9525, -353)).toBeCloseTo(17.5, 1); expect(H(-9488, -335)).toBeLessThan(4.5);

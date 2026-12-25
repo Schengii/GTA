@@ -17,7 +17,7 @@ import * as F from './flaechen.mjs';
 import { SIZE, baseKind, ground } from './boden.mjs';
 import { house, houseInfo, keinHaus } from './haeuser.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
-import { deckhoehen, istBruecke, verbinden } from './bruecken.mjs';
+import { deckhoehen, istBruecke, querschnitt, verbinden } from './bruecken.mjs';
 import { buildMap } from './karte.mjs';
 import { einschnitte, hoehen, korrektur, pflasterlinien } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth } from './strassen.mjs';
@@ -47,6 +47,7 @@ function prepare(D, R) {
   const strassen = D.wege.filter((w) => isRoad(w.t) && !(w.t.access === 'private' && w.t.service === 'driveway' && length(w.p) < 8)), wege = D.wege.filter((w) => isPath(w.t));
   for (const w of strassen) w.w = roadWidth(w.t, RANK[w.t.highway] >= 4 ? landWidth(w, R) : 0);
   // Knoten: wie viele Fahrbahnäste treffen sich, und von welcher Klasse sind sie?
+  querschnitt([...strassen, ...wege, ...D.wege.filter((w) => w.t.railway)].filter((w) => isBridge(w.t) && !isTunnel(w.t)));
   const knoten = new Map();
   for (const w of strassen) if (!isTunnel(w.t) && RANK[w.t.highway] < 7) w.p.forEach((p, i) => { const k = pk(p); if (!knoten.has(k)) knoten.set(k, []); knoten.get(k).push({ w, n: i === 0 || i === w.p.length - 1 ? 1 : 2, i }); });
   const kreuz = (p) => { const l = knoten.get(pk(p)); return l && l.reduce((s, q) => s + q.n, 0) >= 3 ? l : null; };
@@ -186,6 +187,10 @@ function tileHeight(c, x, z) {
   if (x > ANSCHLUSS.x0 && Math.abs(z - ANSCHLUSS.z) < 80) { const t = Math.max(0, Math.min(1, (Math.abs(z - ANSCHLUSS.z) - 18) / 62)), k = t * t * (3 - 2 * t); h = ANSCHLUSS.y * (1 - k) + h * k; }
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
+    if (h < 5 && fluss(c, x, z)) { // Rhein: Die Böschung bleibt, wie sie vermessen ist; wo das Geländemodell den Wasserspiegel zeigt, fällt das Bett stetig ab
+      const flut = flutlinie(x, z); if (h > flut) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else if (c.hoehe(x + r * Math.sin(i * 0.785), z + r * Math.cos(i * 0.785)) > flut) { w = r; break; }
+      return flut - Math.min(5.4, w * 0.3);
+    }
     const y = h < 0.5 ? null : teich(c, x, z); // Teichgrund auch dort unter dem Spiegel, wo das Geländemodell am Ufer schon ansteigt
     h = h < 0.5 ? WATER - 0.4 - Math.min(5.5, d * 0.16) : y === null ? h - Math.min(1.4, 0.3 + d * 0.12) : Math.min(h, y) - Math.min(1.4, 0.25 + d * 0.14);
   }
@@ -211,6 +216,10 @@ function einschneiden(b, cx, cz) {
 /** Spiegel eines Teichs aus den Höhen seines Ufers. */
 function spiegel(c, n, p) { const hs = p[0].filter((_, i) => i % Math.ceil(p[0].length / 40) === 0).map(([x, z]) => c.hoehe(x, z)).sort((a, b) => a - b); return n.bez === 'Fluss' && hs[hs.length >> 1] < 3 ? WATER : hs[Math.floor(hs.length * 0.1)] - 0.15; }
 function imRing(r, x, z) { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; }
+/** Höhe (m), bis zu der das Geländemodell die Wasserfläche des Rheins zeigt: Der Spiegel steigt flussaufwärts von −2,4 auf −1,1 (gemessen je 250 m). */
+const flutlinie = (x, z) => -2.05 + 0.000225 * ((x + 9350) * 0.749 + (z + 700) * 0.663);
+/** Liegt die Stelle im Rhein oder in der Siegmündung? */
+function fluss(c, x, z) { if (c.nutzI) for (const n of c.nutzI.near(x, z, x, z)) if (n.bez === 'Fluss') for (const p of n.p) if (imRing(p[0], x, z)) return spiegel(c, n, p) === WATER; return false; }
 /** Spiegel des stehenden Gewässers an dieser Stelle, sonst null. */
 function teich(c, x, z) { if (c.nutzI) for (const n of c.nutzI.near(x, z, x, z)) if (n.art === 'Stehendes Gewässer') for (const p of n.p) if (imRing(p[0], x, z)) return spiegel(c, n, p); return null; }
 /** Teiche und Bäche über dem Rhein: eigene Wasserfläche in Höhe des Geländes. */
@@ -227,7 +236,7 @@ function deckTiles(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, out = [];
   for (const w of c.deckI.near(ox - 20, oz - 20, ox + SIZE + 20, oz + SIZE + 20)) {
     const fine = w.d, drin = (a, b) => { const x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2; return x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE; }, pt = (a) => [F.cm(a[0] - ox), F.cm(a[1]), F.cm(a[2] - oz)];
-    for (const f of w.fuell) if (drin(...f.pts)) out.push({ kind: 6, w: F.cm(f.w), pts: f.pts.flatMap(pt) });
+    for (const f of w.fuell) if (drin(...f.pts)) out.push({ kind: 6 | (f.trag << 4), w: F.cm(f.w), pts: f.pts.flatMap(pt) });
     let cur = null, frei = 0; const flush = () => { if (cur) out.push({ kind: w.art | (frei << 4), w: F.cm(w.halb * 2), pts: gerade(cur) }); cur = null; };
     for (let i = 1; i < fine.length; i++) { const a = fine[i - 1], b = fine[i]; if (cur && frei !== w.frei[i - 1]) flush(); if (!drin(a, b)) { flush(); continue; } frei = w.frei[i - 1]; cur ??= pt(a); cur.push(...pt(b)); }
     flush();

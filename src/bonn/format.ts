@@ -11,7 +11,7 @@ export const HN = 67;
 /** Bodenbeläge; die Nummern stehen in den Dateien. Fahrbahnen (`LOW`) liegen eine Bordsteinhöhe tiefer als alles andere. */
 export const Ground = {
   rasen: 0, wiese: 1, garten: 2, wald: 3, acker: 4, beet: 5, kies: 6, erde: 7, sand: 8, asphalt: 9, gehasphalt: 10, platten: 11, pflaster: 12, kopfstein: 13,
-  naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23, granit: 24, teichgrund: 25, wildpflaster: 26,
+  naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23, granit: 24, teichgrund: 25, wildpflaster: 26, steinwurf: 27,
 } as const;
 export type GroundKind = (typeof Ground)[keyof typeof Ground];
 export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.granit]);
@@ -41,7 +41,7 @@ export interface Thing { kind: number; x: number; z: number; ry: number; n: numb
 
 /** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse). */
 export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10 } as const;
-/** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer. */
+/** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer; + 64: Tragwerk und Pfeiler stehen als Modell darunter (`bruecken.ts`). */
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {
   laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11,

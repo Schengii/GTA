@@ -148,7 +148,7 @@ export function lines(c, cx, cz) {
     if (b === 'fence' || b === 'guard_rail' || b === 'railing') add(L.zaun, w.p, height(w.t, b === 'fence' ? 1.5 : 1), /metal|chain|railing|wire/.test(w.t.fence_type ?? '') ? 1 : 0);
     else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') add(L.mauer, w.p, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);
     else if (b === 'hedge') add(L.hecke, w.p, height(w.t, 1.5), Math.max(40, num(w.t.width) * 100 || 80));
-    else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !(isBridge(w.t) && w.deck)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
+    else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
   }
   for (const w of near(c.wegI)) if (w.t.highway === 'steps' && !isTunnel(w.t)) add(L.treppe, w.p, Math.max(120, num(w.t.width) * 100 || 250), 0);
   for (const w of near(c.strasseI)) if (!isTunnel(w.t)) { add(L.achse, w.p, w.w * 100, RANK[w.t.highway], w.t.name ?? w.t.ref ?? ''); }

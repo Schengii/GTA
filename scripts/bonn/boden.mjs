@@ -33,7 +33,8 @@ export function osmKind(t) {
   if (t.leisure === 'track') return [G.tartan, 2];
   if (t.leisure === 'playground') return [G.sand, 3];
   if (t.landuse === 'flowerbed') return [G.beet, 2];
-  if (t.natural === 'beach' || t.natural === 'shingle') return [G.kies, 3]; // Kiesbänke am Rhein
+  if (t.natural === 'shingle') return [G.steinwurf, 3]; // Böschungen am Rhein
+  if (t.natural === 'beach') return [G.kies, 3];
   if (t.natural === 'sand') return [G.sand, 3];
   if (t.natural === 'scrub' || t.natural === 'shrubbery' || t.natural === 'heath') return [G.gebuesch, 3];
   if (t.natural === 'wood' || t.landuse === 'forest') return [G.wald, 5];
@@ -88,6 +89,9 @@ export function ground(c, cx, cz) {
   for (const l of low) { const q = order.at(-1); if (q && q[0] === l.kind && LOW.has(l.kind)) q[1].push(...l.area); else order.push([l.kind, [...l.area]]); }
   if (fillet.length) order.push([G.asphalt, fillet]);
   if (parks.length) order.push([G.parkplatz, F.minus(F.union(parks), houses)]);
+  // Rheinufer: Steinschüttung auf der Böschung bis unter den Wasserspiegel
+  let schuettung = null; const fluss = near(c.nutzI, 40).filter((n) => n.bez === 'Fluss').flatMap((n) => n.p.flatMap((rings) => F.evenOdd(rings.map(P))));
+  if (fluss.length) { const u = F.union(fluss); schuettung = F.offset(u, 5); order.push([G.steinwurf, F.minus(u, F.offset(u, -16))]); }
   if (base.has(G.teichgrund)) order.push([G.teichgrund, F.union(base.get(G.teichgrund))]); // vor Parks und Wiesen, die über Gewässer hinweg gezeichnet sind
   // Wege: im Straßenland liegt schon der Gehweg
   const paths = new Map();
@@ -103,9 +107,7 @@ export function ground(c, cx, cz) {
   const zone = [...(base.get(G.naturstein) ?? [])], town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
   if (zone.length) order.push([G.naturstein, F.union(zone)]);
   if (town.length) order.push([G.platten, F.minus(F.cut(strasse, F.offset(F.union(town), 7)), F.union(base.get(G.rasen) ?? []))]);
-  // Rheinufer: Böschung aus Basaltsteinen
-  const fluss = near(c.nutzI).filter((n) => n.bez === 'Fluss').flatMap((n) => n.p.flatMap((rings) => F.evenOdd(rings.map(P))));
-  if (fluss.length) order.push([G.schotter, F.minus(F.offset(F.union(fluss), 4), F.union(fluss))]);
+  if (schuettung) order.push([G.steinwurf, schuettung]);
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const k of [G.schotter, G.platten, G.gehasphalt, G.pflaster, G.beton, G.wald, G.gebuesch, G.acker, G.wiese, G.rasen, G.garten]) if (base.has(k)) order.push([k, F.union(base.get(k))]);
   if (base.has(-1)) order.push([G.rasen, F.union(base.get(-1))]);

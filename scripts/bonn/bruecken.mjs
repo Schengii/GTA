@@ -5,7 +5,7 @@
  * meisten Punkte der Brücke liegen. An den Enden läuft das Deck auf der anschließenden Straße weiter, bis es das Gelände erreicht.
  */
 import { H0, toUtm } from './geo.mjs';
-import { BRUECKENHOEHE, ROTE_GELAENDER } from './korrektur.mjs';
+import { BRUECKENHOEHE, QUERSCHNITT, ROTE_GELAENDER } from './korrektur.mjs';
 import { BIT } from './raster.mjs';
 import { isPath, isRoad, isTunnel, pathWidth } from './strassen.mjs';
 
@@ -33,6 +33,25 @@ function parabel(q, y0, y1) {
   }
   return best && best.s > n * 0.42 ? best.f : null;
 }
+
+const achsmass = (q, [x, z]) => { const a = x - q.um[0], b = z - q.um[1]; return [a * q.achse[0] + b * q.achse[1], -a * q.achse[1] + b * q.achse[0]]; };
+/** Rückt die Wege der Rheinbrücken an ihren gemessenen Platz im Querschnitt (`QUERSCHNITT`); an den Enden laufen sie über 14 m auf die Lage der Karte zurück. */
+export function querschnitt(wege) {
+  for (const q of QUERSCHNITT) {
+    const mitte = q.mitte ?? (() => 0), marken = [q.von, q.von + 14, q.bis - 14, q.bis]; for (let s = q.von + 40; s < q.bis - 20 && q.mitte; s += 30) marken.push(s);
+    const soll = (v) => { const a = Math.abs(v); for (let i = 1; i < q.quer.length; i++) if (a <= q.quer[i][0]) { const [x0, y0] = q.quer[i - 1], [x1, y1] = q.quer[i]; return Math.sign(v) * (y0 + ((y1 - y0) * (a - x0)) / (x1 - x0)); } return v; };
+    for (const w of wege) {
+      const sv = w.p.map((p) => achsmass(q, p)), in_ = ([s, v]) => s > q.von - 1 && s < q.bis + 1 && Math.abs(v - mitte(s)) < q.halb; let laengs = 0;
+      for (let i = 1; i < sv.length; i++) { const [a, b] = [sv[i - 1], sv[i]], f = (k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; if (Math.abs(b[1] - a[1]) < 0.4 * Math.abs(b[0] - a[0])) for (let k = 0.05; k < 1; k += 0.1) if (in_(f(k))) laengs += Math.abs(b[0] - a[0]) / 10; }
+      if (!laengs && !sv.some(in_)) continue; const out = [];
+      sv.forEach((b, i) => { if (i && laengs) { const a = sv[i - 1]; for (const m of marken.filter((m) => (m - a[0]) * (m - b[0]) < -0.5).sort((x, y) => (x - y) * (b[0] - a[0]))) out.push([m, a[1] + ((b[1] - a[1]) * (m - a[0])) / (b[0] - a[0])]); } out.push(b); });
+      w.p = out.map(([s, v]) => { if (in_([s, v])) { const k = Math.max(0, Math.min(1, (s - q.von) / 14, (q.bis - s) / 14)), m = mitte(s); v += (soll(v - m) + m - v) * k; } return [q.um[0] + q.achse[0] * s - q.achse[1] * v, q.um[1] + q.achse[1] * s + q.achse[0] * v]; });
+      if (laengs > 20) { const b = w.t.railway ? q.breit.bahn : isRoad(w.t) ? q.breit.strasse : q.breit.weg; w.breit = b; if (isRoad(w.t)) w.w = b; }
+    }
+  }
+}
+/** Liegt die Stelle auf einem Tragwerk, das ein Modell mitbringt? */
+const getragen = (x, z) => QUERSCHNITT.some((q) => { const [s, v] = achsmass(q, [x, z]); return s > q.trag[0] && s < q.trag[1] && Math.abs(v - (q.mitte?.(s) ?? 0)) < q.halb; });
 
 /** Trägt in jedes Brückenstück `w.d` ein: Punkte `[x, y, z]` des Decks samt Auslauf auf das Gelände. */
 export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
@@ -124,16 +143,16 @@ function netz(deckWege, hoehe) {
 
 /** Art und Breite eines Decks: 0 Straße, 1 Weg, 2 Bahn, 3 Holz oder Metallrost, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn. */
 export function deckart(w) {
-  const t = w.t; if (t.railway) return [t.railway === 'tram' || t.embedded === 'yes' || t.embedded_rails ? 5 : 2, 4.4]; if (isRoad(t)) return [0, w.w];
+  const t = w.t; if (t.railway) return [t.railway === 'tram' || t.embedded === 'yes' || t.embedded_rails ? 5 : 2, w.breit ?? 4.4]; if (isRoad(t)) return [0, w.w];
   return [ROTE_GELAENDER.includes(w.id) ? 4 : /^(wood|metal_grid)$/.test(t.surface ?? '') || t['bridge:structure'] === 'floating' ? 3 : 1, w.breit ?? pathWidth(t)];
 }
-/** Nebeneinander liegende Decks derselben Brücke: ohne Geländer dazwischen (`w.frei`: Bit 0 rechts, Bit 1 links je Abschnitt), Lücken bis 4,5 m bekommen einen Streifen (`w.fuell`). */
+/** Nebeneinander liegende Decks derselben Brücke: ohne Geländer dazwischen (`w.frei`: Bit 0 rechts, Bit 1 links je Abschnitt, Bit 2 Tragwerk aus einem Modell), Lücken bis 4,5 m bekommen einen Streifen (`w.fuell`). */
 export function verbinden(deckWege) {
   const feld = new Map(), G = 40;
   for (const w of deckWege) {
     const [art, breit] = deckart(w), d = w.d, f = [d[0]]; w.art = art; w.halb = breit / 2;
     for (let i = 1; i < d.length; i++) { const a = d[i - 1], c = d[i], n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[2] - a[2]) / 6)); for (let k = 1; k <= n; k++) f.push(a.map((v, j) => v + ((c[j] - v) * k) / n)); }
-    w.d = f; w.frei = f.slice(1).map(() => 0); w.fuell = [];
+    w.d = f; w.frei = f.slice(1).map((b, i) => (getragen((b[0] + f[i][0]) / 2, (b[2] + f[i][2]) / 2) ? 4 : 0)); /* Bit 2: Tragwerk aus einem Modell */ w.fuell = [];
     for (let i = 1; i < f.length; i++) { const k = `${Math.floor((f[i][0] + f[i - 1][0]) / 2 / G)},${Math.floor((f[i][2] + f[i - 1][2]) / 2 / G)}`; if (!feld.has(k)) feld.set(k, []); feld.get(k).push([w, f[i - 1], f[i]]); }
   }
   deckWege.forEach((w, nr) => { w.nr = nr; });
@@ -147,7 +166,7 @@ export function verbinden(deckWege) {
         const luecke = quer - w.halb - v.halb; if (luecke < 4.5 && (!best || luecke < best.luecke)) best = { luecke, h, v };
       }
       if (!best) continue; w.frei[i - 1] |= bit; if (best.v.art === 0 || best.v.art === 5) w.neben = true;
-      if (best.luecke > 0.04 && w.nr < best.v.nr) { const o = seite * (w.halb + best.luecke / 2), dy = (best.h - y) / 2; w.fuell.push({ w: best.luecke + 0.1, pts: [p, q].map((e) => [e[0] - uz * o, e[1] + dy, e[2] + ux * o]) }); }
+      if (best.luecke > 0.04 && w.nr < best.v.nr) { const o = seite * (w.halb + best.luecke / 2), dy = (best.h - y) / 2; w.fuell.push({ w: best.luecke + 0.1, trag: w.frei[i - 1] & 4, pts: [p, q].map((e) => [e[0] - uz * o, e[1] + dy, e[2] + ux * o]) }); }
     }
   });
   for (const w of deckWege) if (w.art === 1 && w.neben) for (const q of w.d) q[1] += 0.12; // Gehweg neben der Fahrbahn

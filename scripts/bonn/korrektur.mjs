@@ -67,6 +67,15 @@ export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
 export const BRUECKENHOEHE = { 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
+/**
+ * Rheinbrücken: Die Karte kennt nur Achsen, die echte Aufteilung der Fahrbahn stammt aus dem Luftbild. `um` ist die Brückenmitte, `achse` die Richtung, s = Meter
+ * längs, v = Meter quer. `quer` verschiebt die Lage der Wege (v der Karte → v im Luftbild), `breit` ist ihre Breite. Zwischen `trag` bringt das Modell aus
+ * `scripts/blender/bonn_bruecken.py` das Tragwerk mit (Deck ohne Platte und Pfeiler).
+ */
+export const QUERSCHNITT = [
+  { name: 'Kennedybrücke', um: [-9344.2, -718], achse: [0.981896, -0.189419], von: -257, bis: 322, halb: 13.6, trag: [-271, 323], quer: [[0, 0], [1.45, 1.63], [1.9, 1.67], [4.2, 5.92], [5.7, 5.98], [8.9, 10.97], [10.95, 11.03], [13.6, 13.6]], breit: { bahn: 3.3, strasse: 5.3, weg: 4.8 } },
+  { name: 'Südbrücke', um: [-7063.2, 1633.6], achse: [0.427702, -0.90392], mitte: (s) => (s < -126 ? (2 * (-126 - s)) / 214 : 0), von: -350, bis: 240, halb: 22, trag: [-344, 263], quer: [[0, 0], [2.6, 1.95], [9.7, 9.8], [17.8, 17.8], [22, 22]], breit: { bahn: 3.9, strasse: 11.8, weg: 4.2 } },
+];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 

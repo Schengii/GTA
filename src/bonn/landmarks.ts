@@ -4,13 +4,14 @@
  * Maß der Modelle: Ursprung unter der Mitte der Schauseite, x von links nach rechts (von außen gesehen), z nach vorn, y = 0 auf `y`.
  */
 import { AUE } from './aue.ts';
+import { BRUECKEN } from './bruecken.ts';
 import { ZOLL } from './zoll.ts';
 import { type BonnTile, LineKind, ThingKind } from './format.ts';
 
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -126,6 +127,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
   ...AUE,
   ...ZOLL,
+  ...BRUECKEN,
 ];
 
 /** Lage des Modells in der Welt. */

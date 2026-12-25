@@ -90,6 +90,11 @@ export function bonnGrass(x: number, z: number): boolean {
 }
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {
-  const t = bonnHeight(x, z), g = fine.get(keyOf(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))), d = g?.deck?.(x, z, y);
-  return d !== undefined && d !== null && d > t && d <= y + 1.5 ? d : t;
+  const t = bonnHeight(x, z), cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE; let best = t;
+  // Decks gehören zu der Kachel, in der ihre Mitte liegt, und ragen über deren Rand hinaus: am Rand auch die Nachbarn fragen, sonst klafft dort ein Loch in der Brücke.
+  const i0 = lx < SAUM ? -1 : 0, i1 = lx > CHUNK_SIZE - SAUM ? 1 : 0, j0 = lz < SAUM ? -1 : 0, j1 = lz > CHUNK_SIZE - SAUM ? 1 : 0;
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const d = fine.get(keyOf(cx + i, cz + j))?.deck?.(x, z, y); if (d !== undefined && d !== null && d > best && d <= y + 1.5) best = d; }
+  return best;
 }
+/** So weit (m) ragt ein Deck höchstens über den Rand seiner Kachel. */
+const SAUM = 14;
