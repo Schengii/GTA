@@ -2,9 +2,9 @@
 import { CHUNK_SIZE } from '../world/dims';
 import type { ChunkData } from '../world/city';
 import { type Deck, readTile } from './format';
-import { Drops, buildGround, heightField } from './buildGround';
+import { Drops, RN, buildGround, heightField } from './buildGround';
 import { type FarHouse, buildHouses } from './buildHouses';
-import { sightParts } from './landmarks';
+import { clearCourts, sightParts } from './landmarks';
 import { buildLight } from './buildLight';
 import { buildParts } from './buildParts';
 import { buildThings, groundAt } from './buildThings';
@@ -16,7 +16,7 @@ export interface BonnBuilt {
   decks: Deck[]; solids: SolidData; things: ChunkData;
 }
 export function buildTile(bytes: Uint8Array, cx: number, cz: number): BonnBuilt {
-  const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), hs = buildHouses(t, ox, oz), Y = groundAt(f.h, g.raise), sights = sightParts(ox, oz, CHUNK_SIZE);
+  const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), hs = buildHouses(t, ox, oz), Y = groundAt(f.h, g.raise), sights = sightParts(ox, oz, CHUNK_SIZE); clearCourts(g.raise, RN, ox, oz);
   return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks], solids: buildSolids(t, ox, oz, sights.solids), things: buildThings(t, f.h, g.raise, cx, cz) };
 }
 /** Speicherblöcke, die beim Versand ans Hauptprogramm übergehen statt kopiert zu werden. */

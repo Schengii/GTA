@@ -10,7 +10,7 @@ import os
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
-from autos import TAU, clamp, lerp
+from autos import TAU, clamp, export, lerp, make, scene
 from bauwerk import DARK, G, GOLD, IRON, L, WHITE, ZINC, Bau, Loch, Wand, lit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -439,3 +439,19 @@ def vereint(*teile):
                 mat += '@' + str(len(out))
             out[mat] = s
     return out
+
+
+def schreibe(bauten, datei):
+    """Baut alle Modelle und schreibt sie nach src/bonn/<datei>. Probe: NUR=<Name,…> wählt aus, BONN_OUT=<Pfad> leitet um."""
+    sc, models, nur = scene(), {}, os.environ.get('NUR')
+    for name, build in bauten.items():
+        if nur and name not in nur.split(','):
+            continue
+        skins = build()
+        co = max(abs(c) for s in skins.values() for v in s.verts for c in v)
+        models[name] = ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': int(min(2000, 32000 / co))}, {mat: make(sc, f'{name}_{mat}', s) for mat, s in skins.items() if s.faces})
+    print('BONN', export(models, os.environ.get('BONN_OUT') or os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'bonn', datei))))
+    for n, (_, objs) in models.items():
+        co = [v.co for o in objs.values() for v in o.data.vertices]
+        g = [(min(c[i] for c in co), max(c[i] for c in co)) for i in (0, 2, 1)]
+        print('MASS', n, sum(len(p.vertices) - 2 for o in objs.values() for p in o.data.polygons), ' '.join(f'{a:.2f}..{c:.2f}' for a, c in g))

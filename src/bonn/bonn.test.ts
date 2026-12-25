@@ -6,7 +6,7 @@ import { type BonnBuilt, buildTile, transfers } from './build';
 import { HN, SHOPS, ThingKind, readTile, writeTile } from './format';
 import { readMap, writeMap } from './mapFormat';
 import { PER_KIND, SHOP_SIGNS } from './names';
-import { BONN, BONN_BOX, bonnCoarse, bonnSurface, bonnTown, inBonn, setBonnBase, setBonnGround } from './region';
+import { BONN, BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, setBonnBase, setBonnGround } from './region';
 import { SIGHTS, bonnSpots } from './sights';
 import { deckAt } from './buildParts';
 import { LANDMARKS, frame, toWorld } from './landmarks';
@@ -51,6 +51,9 @@ describe('Bonn: gebaute Kachel', () => {
       const p = g.attrs.position.array; for (let i = 0; i < p.length; i += 3) { if (p[i] < cx * CHUNK_SIZE - 160 || p[i] > (cx + 1) * CHUNK_SIZE + 160 || p[i + 1] < -20 || p[i + 1] > 200) throw new Error(`${name}: Punkt ${p[i]}, ${p[i + 1]}, ${p[i + 2]}`); }
     }
   });
+  it('jeder Punkt hat eine Normale (sonst wird das Bild schwarz)', () => {
+    for (const [name, g] of Object.entries(tile(-39, -2).geos)) { const n = g.attrs.normal; if (!n) continue; let bad = 0; for (let i = 0; i < n.array.length; i += n.size) if (!n.array[i] && !n.array[i + 1] && !n.array[i + 2]) bad++; expect(bad, name).toBe(0); }
+  });
   it('verschickt jeden Speicherblock nur einmal', () => { const t = transfers(tile(-41, -2)); expect(new Set(t).size).toBe(t.length); });
   it('Häuser halten auf: Schieben, Treffer und Strahl', () => {
     const s = tile(-41, -2).solids, t = readTile(load('-41_-2')), h = t.houses.filter((q) => q.solids[0]?.ring.length >= 8 && q.solids[0].top - q.base > 800).sort((a, b) => b.solids[0].top - a.solids[0].top)[0], r = h.solids[0].ring;
@@ -71,6 +74,19 @@ describe('Bonn: gebaute Kachel', () => {
 describe('Bonn: Wahrzeichen', () => {
   it('jedes Modell ersetzt mindestens ein Haus der Karte und steht mit der Front davor', () => {
     for (const l of LANDMARKS) for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([-1, 0, 1].some((i) => [-1, 0, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
+  });
+  it('durch das Koblenzer Tor kommt man auf beiden Fahrbahnen und beiden Fußwegen, daneben steht Mauer', () => {
+    const l = LANDMARKS.find((q) => q.model === 'Koblenzer-Tor')!, f = frame(l), stuck = (x: number, z: number, r: number) => { const [wx, wz] = toWorld(f, x, z), cx = Math.floor(wx / CHUNK_SIZE), cz = Math.floor(wz / CHUNK_SIZE); return solidPush(tile(cx, cz).solids, wx, wz, r, l.y + 0.2) !== null; };
+    for (const [x, r] of [[0.15, 1.1], [-13.95, 1.1], [-6.08, 0.4], [6.4, 0.4]]) for (let z = 3; z > -22; z -= 0.5) expect(stuck(x, z, r), `${x} / ${z}`).toBe(false);
+    for (const x of [-20, -9, -3.5, 4, 12]) expect(stuck(x, -8, 0.4), String(x)).toBe(true);
+  });
+  it('durch das Poppelsdorfer Schloss kommt man in den Rundhof und unter die Arkaden, ringsum steht Mauer', () => {
+    const l = LANDMARKS.find((q) => q.model === 'Poppelsdorfer-Schloss')!, f = frame(l), stuck = (x: number, z: number, r: number) => { const [wx, wz] = toWorld(f, x, z), cx = Math.floor(wx / CHUNK_SIZE), cz = Math.floor(wz / CHUNK_SIZE); return solidPush(tile(cx, cz).solids, wx, wz, r, l.y + 1.6) !== null; };
+    for (let z = 4; z > -50; z -= 0.5) expect(stuck(0.1, z, 1.1), String(z)).toBe(false); const at = (g: number, r: number): [number, number] => [0.2 + r * Math.sin(g), -35.2 + r * Math.cos(g)];
+    for (let g = 0; g < Math.PI * 2; g += 0.05) { expect(stuck(...at(g, 15), 0.4), `Hof ${g}`).toBe(false); expect(stuck(...at(g, 19.6), 0.4), `Arkade ${g}`).toBe(false); if (g > 0.15 && g < 6.13) expect(stuck(...at(g, 21.6), 0.4), `Rückwand ${g}`).toBe(true); }
+    for (let k = 0; k < 4; k++) for (let i = 0; i < 5; i++) { const g = (k * 90 + 9.75 + 14.1 * (i + 0.5)) * (Math.PI / 180); for (let r = 15; r < 20; r += 0.4) expect(stuck(...at(g, r), 0.4), `Bogen ${k}/${i}`).toBe(false); }
+    const [mx, mz] = toWorld(f, 0.2, -35.2), bx = Math.floor(mx / CHUNK_SIZE), bz = Math.floor(mz / CHUNK_SIZE), b = tile(bx, bz); setBonnGround(bx, bz, { h: b.h, raise: b.raise }); expect(bonnGrass(mx, mz)).toBe(false); setBonnGround(bx, bz, null);
+    for (const [x, z] of [[-10, -6], [12, -6], [-28, -35], [28, -20], [0, -63], [-19, -16], [20, -54]]) expect(stuck(x, z, 0.4), `${x}/${z}`).toBe(true);
   });
   it('die Freitreppe des Rathauses ist begehbar, durch ihr Mauerwerk kommt man nicht', () => {
     const l = LANDMARKS[0], f = frame(l), [cx, cz] = [Math.floor(f.x / CHUNK_SIZE), Math.floor(f.z / CHUNK_SIZE)], b = tile(cx, cz); setBonnGround(cx, cz, { h: b.h, raise: b.raise, deck: (x, z, y) => deckAt(b.decks, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, y) });

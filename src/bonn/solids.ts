@@ -1,6 +1,7 @@
 /** Häuser als Hindernis: Grundriss-Vielecke einer Kachel mit einem Raster (8 m) dazu. Reine Rechnung; gebaut im Hintergrund, abgefragt im Spiel. */
 import { CHUNK_SIZE } from '../world/dims';
 import { type BonnTile, Style } from './format';
+import { landmarkOf } from './landmarks';
 
 const G = 8, GN = CHUNK_SIZE / G;
 /** `ring`: Ecken aller Körper [x, z, …] in Weltkoordinaten, `at`: Anfang je Körper, `y`: [Fuß, Oberkante] je Körper; `cell`/`list`: Körper je Rasterfeld. */
@@ -9,7 +10,7 @@ export interface SolidData { ox: number; oz: number; ring: Float32Array; at: Uin
 /** `extra`: weitere Körper in Zentimetern ab der Kachelecke (Treppen und Sockel der Wahrzeichen). */
 export function buildSolids(t: BonnTile, ox: number, oz: number, extra: readonly { base: number; top: number; ring: number[] }[] = []): SolidData {
   const ring: number[] = [], at = [0], y: number[] = [], cells: number[][] = Array.from({ length: GN * GN }, () => []);
-  for (const h of [...t.houses.filter((q) => q.style !== Style.dach), ...extra.map((e) => ({ base: e.base, solids: [e] }))]) for (const s of h.solids) {
+  for (const h of [...t.houses.filter((q) => q.style !== Style.dach && !landmarkOf(q.solids, ox, oz)?.open), ...extra.map((e) => ({ base: e.base, solids: [e] }))]) for (const s of h.solids) {
     if (s.top - h.base < 20 || s.ring.length < 6) continue; const id = y.length / 2; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < s.ring.length; i += 2) { const x = s.ring[i] / 100, z = s.ring[i + 1] / 100; ring.push(ox + x, oz + z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     at.push(ring.length / 2); y.push(h.base / 100 - 1.5, s.top / 100);

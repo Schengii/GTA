@@ -5,6 +5,8 @@
  */
 export interface Landmark {
   model: string;
+  /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
+  file?: 'schloss';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -13,18 +15,40 @@ export interface Landmark {
   over: readonly (readonly [number, number])[];
   /** Ab diesem Abstand (m) steht das einfache Haus. */
   reach: number;
-  /** Zusätzliche Hindernisse im Maß des Modells: Oberkante und Umriss [x, z, …]. */
-  solids?: readonly { top: number; ring: readonly number[] }[];
+  /** Zusätzliche Hindernisse im Maß des Modells: Oberkante und Umriss [x, z, …], auf Wunsch erst ab `base` (über Durchfahrten). */
+  solids?: readonly { top: number; ring: readonly number[]; base?: number }[];
+  /** Die Häuser selbst sind kein Hindernis, nur `solids` (für Bauten mit offenen Durchfahrten und Höfen). */
+  open?: true;
+  /** Gepflasterte Höfe und Durchfahrten auf einer Wiese der Karte: Mitte und Halbmesser im Maß des Modells, dort wächst kein Gras und steht kein Fahrradbügel. */
+  paved?: readonly (readonly [number, number, number])[];
   /** Begehbare Rampen und Podeste im Maß des Modells: Breite und Mittellinie [x, y, z, …]. */
   decks?: readonly { w: number; pts: readonly number[] }[];
 }
 
 type Parts = Required<Pick<Landmark, 'solids' | 'decks'>>;
-const box = (x0: number, x1: number, z0: number, z1: number, top: number) => ({ top, ring: [x0, z0, x1, z0, x1, z1, x0, z1] });
+const box = (x0: number, x1: number, z0: number, z1: number, top: number, base?: number) => ({ top, base, ring: [x0, z0, x1, z0, x1, z1, x0, z1] });
 /** Lauf einer Treppe entlang x: begehbare Rampe, darunter Mauerwerk in Scheiben knapp unter den Stufen; `rail`: Geländer an diesen z. */
 function flight(p: Parts, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, rail: readonly number[]) {
   (p.decks as object[]).push({ w: z1 - z0, pts: [x0, y0, (z0 + z1) / 2, x1, y1, (z0 + z1) / 2] }); const n = Math.ceil(Math.abs(x1 - x0) / 0.4), out = p.solids as { top: number; ring: number[] }[];
   for (let i = 0; i < n; i++) { const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n, y = Math.min(y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n); if (y > 0.35) out.push(box(Math.min(a, b), Math.max(a, b), z0, z1, y - 0.3)); for (const z of rail) out.push(box(Math.min(a, b), Math.max(a, b), z - 0.05, z + 0.05, y + 0.95)); }
+}
+/** Koblenzer Tor: Mauern zwischen den vier Durchgängen, Säulenpaare davor, darüber alles ab 9 m. */
+const gateSolids = () => [box(-121.4, -61.3, -17.4, -6.1, 17.8), box(-61.4, -16.3, -18.3, -1, 17.8), box(-11.6, -6.88, -19.4, -0.2, 16.4), box(-5.28, -2.27, -19.4, -0.2, 16.4), box(2.57, 5.6, -19.4, -0.2, 16.4), box(7.2, 61.7, -18.3, -1, 17.8), box(7.2, 10.35, -19.4, -0.2, 16.4),
+  ...[-8.65, -3.25, 3.55, 8.98].map((x) => box(x - 1, x + 1, -0.3, 1.25, 12.3)), box(-16.4, -10, -18.3, -1, 17.8, 9), box(-10, 10.35, -19.4, -0.2, 17.5, 9)];
+/** Poppelsdorfer Schloss: vier Flügel um den Rundhof mit Arkaden, vorn die Durchfahrt; links die Gartenterrasse mit zwei Treppenläufen. */
+function roundCourt(): Parts {
+  const X = 0.2, Z = -35.2, on = (g: number, r: number) => [X + r * Math.sin(g), Z + r * Math.cos(g)], q = Math.PI / 2, rad = Math.PI / 180;
+  const p: Parts = { solids: [box(-35, -1.62, -13.2, -0.1, 16), box(1.78, 35.2, -13.2, 0, 16), box(-1.7, 1.9, -13.2, -0.1, 21, 8), box(-35, 35.3, -70.4, -57.1, 16), box(-34.9, -21.8, -57.2, -13.1, 16), box(22.1, 35, -57.1, -12.9, 16), box(-6.9, -1.62, -0.2, 0.95, 15), box(1.78, 7, -0.2, 0.95, 15)], decks: [{ w: 3.7, pts: [-36.75, 1.92, -42.6, -36.75, 1.92, -27.9] }] };
+  const s = p.solids as { top: number; ring: number[] }[], gap = Math.asin(1.7 / 21);
+  for (let k = 0; k < 4; k++) { // Ecken zwischen Hofrund und Flügeln
+    const a = k * q + (k ? 0 : gap), b = (k + 1) * q - (k === 3 ? gap : 0), ring: number[] = []; for (let i = 0; i <= 8; i++) ring.push(...on(a + ((b - a) * i) / 8, 21));
+    if (k === 3) ring.push(X - 1.7, -13); if (k === 0) { ring.push(22.2, Z, 22.2, -13, X + 1.7, -13); } else if (k === 1) ring.push(X, -57.2, 22.2, -57.2, 22.2, Z); else if (k === 2) ring.push(-21.8, Z, -21.8, -57.2, X, -57.2); else ring.push(-21.8, -13, -21.8, Z); s.push({ top: 13, ring });
+  }
+  const open: [number, number][] = []; for (let k = 0; k < 4; k++) { open.push([k * q, k ? 1.5 : 1.7]); for (let i = 0; i < 5; i++) open.push([k * q + (9.75 + 14.1 * (i + 0.5)) * rad, 1.4]); }
+  open.forEach(([g, r], i) => { const [h, e] = open[(i + 1) % open.length], a = g + r / 17.45, b = h + (h < g ? 4 * q : 0) - e / 17.45, inner = i % 6 === 0 || i % 6 === 5 ? 16.7 : 17.4; s.push({ top: 8.7, ring: [...on(a, inner), ...on(b, inner), ...on(b, 18.2), ...on(a, 18.2)] }); });
+  s.push(box(-38.6, -34.9, -42.6, -27.9, 1.6));
+  for (const [z, d] of [[-27.9, 1], [-42.6, -1]]) { (p.decks as object[]).push({ w: 2.3, pts: [-37.3, 1.92, z, -37.3, -0.25, z + d * 4.7] }); for (let i = 0; i < 9; i++) s.push(box(-38.5, -36.2, Math.min(z + d * 0.4 * i, z + d * 0.4 * (i + 1)), Math.max(z + d * 0.4 * i, z + d * 0.4 * (i + 1)), 1.92 - 0.185 * (i + 1) - 0.3)); }
+  return p;
 }
 /** Freitreppe des Alten Rathauses: von der Mitte nach außen auf die Podeste, zurück zum Balkon. */
 function townHallStairs(): Parts {
@@ -44,6 +68,9 @@ export const LANDMARKS: readonly Landmark[] = [
   { model: 'Sterntor', a: [-10188.31, -426.51], b: [-10177.79, -409.49], y: 12, over: [[-10186, -423], [-10182.7, -411], [-10183, -420]], reach: 240 },
   { model: 'Postpalais', a: [-10169.3, -316.7], b: [-10151.7, -336.1], y: 12.5, over: [[-10166, -329]], reach: 260 },
   { model: 'Hauptbahnhof', a: [-10261.85, -74.59], b: [-10323.95, -106.91], y: 9.2, over: [[-10278, -69]], reach: 320, decks: [{ w: 11.3, pts: [0, 0, 2.5, 0, 0.9, 0.4] }, { w: 9.5, pts: [0, 0.9, 0.45, 0, 0.9, 0] }] },
+  { model: 'Kurfuerstliches-Schloss', file: 'schloss', a: [-9934.5, -163.5], b: [-9844.5, -271], y: 13.6, over: [[-9936, -258], [-9983, -206], [-9937, -176], [-9949.6, -220.2], [-9940.9, -212.5]], reach: 420 },
+  { model: 'Koblenzer-Tor', file: 'schloss', open: true, solids: gateSolids(), a: [-9689.05, -308.72], b: [-9662.15, -316.48], y: 13.4, over: [[-9678.2, -322.2], [-9681, -320], [-9640, -331], [-9760, -297]], reach: 380 },
+  { ...roundCourt(), model: 'Poppelsdorfer-Schloss', file: 'schloss', open: true, paved: [[0.2, -35.2, 21], ...[-1.5, -4.5, -7.5, -10.5, -13.5].map((z) => [0.1, z, 2.3] as const)], a: [-10611.3, 707.2], b: [-10664.6, 662.1], y: 14.6, over: [[-10682, 693]], reach: 420 },
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
 ];
 
@@ -62,11 +89,22 @@ export function sightParts(ox: number, oz: number, size: number) {
   const hits = (p: number[], step: number, r: number) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += step) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + step - 1]); z1 = Math.max(z1, p[i + step - 1]); } return x1 > -r && z1 > -r && x0 < cm(size) + r && z0 < cm(size) + r; };
   for (const l of LANDMARKS) {
     const f = frame(l); if (Math.abs(f.x - ox - size / 2) > size * 1.5 || Math.abs(f.z - oz - size / 2) > size * 1.5) continue;
-    for (const s of l.solids ?? []) { const ring: number[] = []; for (let i = 0; i < s.ring.length; i += 2) { const [x, z] = toWorld(f, s.ring[i], s.ring[i + 1]); ring.push(cm(x - ox), cm(z - oz)); } if (hits(ring, 2, 0)) solids.push({ base: cm(l.y - 0.5), top: cm(l.y + s.top), ring }); }
+    for (const s of l.solids ?? []) { const ring: number[] = []; for (let i = 0; i < s.ring.length; i += 2) { const [x, z] = toWorld(f, s.ring[i], s.ring[i + 1]); ring.push(cm(x - ox), cm(z - oz)); } if (hits(ring, 2, 0)) solids.push({ base: cm(l.y + (s.base ?? -0.5)), top: cm(l.y + s.top), ring }); }
     for (const d of l.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [x, z] = toWorld(f, d.pts[i], d.pts[i + 2]); pts.push(cm(x - ox), cm(l.y + d.pts[i + 1]), cm(z - oz)); } if (hits(pts, 3, cm(d.w))) decks.push({ kind: 0, w: cm(d.w), pts }); }
   }
   return { solids, decks };
 }
+
+/** Nimmt das Gras (Bit 7 von `raise`, `n` × `n` Felder zu 0,5 m) aus gepflasterten Höfen. */
+export function clearCourts(raise: Uint8Array, n: number, ox: number, oz: number) {
+  for (const l of LANDMARKS) for (const [px, pz, r] of l.paved ?? []) {
+    const [x, z] = toWorld(frame(l), px, pz), i0 = Math.max(0, Math.floor((x - ox - r) * 2)), i1 = Math.min(n - 1, Math.ceil((x - ox + r) * 2));
+    for (let j = Math.max(0, Math.floor((z - oz - r) * 2)); j <= Math.min(n - 1, Math.ceil((z - oz + r) * 2)); j++) for (let i = i0; i <= i1; i++) if (Math.hypot(ox + (i + 0.5) / 2 - x, oz + (j + 0.5) / 2 - z) < r) raise[j * n + i] &= 127;
+  }
+}
+
+/** Liegt (x, z) in einem gepflasterten Hof, einer Durchfahrt oder dem Mauerwerk daneben? Dort stehen keine Fahrradbügel. */
+export const inCourt = (x: number, z: number) => LANDMARKS.some((l) => { if (!l.paved) return false; const [a, b] = toLocal(frame(l), x, z); return l.paved.some(([px, pz, r]) => Math.hypot(a - px, b - pz) < r) || !!l.solids?.some((s) => inRing(s.ring, a, b)); });
 
 /** Denkmäler ohne Haus, die in dieser Kachel stehen. */
 export const freeSights = (ox: number, oz: number, size: number) => LANDMARKS.filter((l) => { const f = frame(l); return !l.over.length && f.x >= ox && f.x < ox + size && f.z >= oz && f.z < oz + size; });

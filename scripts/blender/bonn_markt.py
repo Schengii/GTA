@@ -11,7 +11,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from autos import TAU, export, lerp, make, scene  # noqa: E402
+from autos import TAU, lerp  # noqa: E402
 from bauwerk import DARK, G, GOLD, IRON, L, STEEL, WHITE, ZINC, Bau, Loch, Wand, lit, schrift  # noqa: E402
 import bonn_werk as W  # noqa: E402
 from bonn_werk import EISEN, GOLDEN  # noqa: E402
@@ -291,22 +291,5 @@ def vorplatz(b):
 MODELS = {'Altes-Rathaus': rathaus, 'Muenster': muenster, 'Beethoven-Haus': beethovenhaus, 'Beethoven-Denkmal': denkmal, 'Postpalais': postpalais, 'Sterntor': sterntor, 'Hauptbahnhof': hauptbahnhof}
 
 
-def main():
-    sc = scene()
-    models, nur = {}, os.environ.get('NUR')
-    for name, build in MODELS.items():
-        if nur and name not in nur.split(','):
-            continue
-        skins = build()
-        co = max(abs(c) for s in skins.values() for v in s.verts for c in v)
-        models[name] = ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': int(min(2000, 32000 / co))}, {mat: make(sc, f'{name}_{mat}', s) for mat, s in skins.items() if s.faces})
-    path = os.environ.get('BONN_OUT') or os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'bonn', 'markt.bin'))
-    print('BONN', export(models, path))
-    for n, (_, objs) in models.items():
-        co = [v.co for o in objs.values() for v in o.data.vertices]
-        g = [(min(c[i] for c in co), max(c[i] for c in co)) for i in (0, 2, 1)]
-        print('MASS', n, sum(len(p.vertices) - 2 for o in objs.values() for p in o.data.polygons), ' '.join(f'{a:.2f}..{c:.2f}' for a, c in g))
-
-
 if __name__ == '__main__':
-    main()
+    W.schreibe(MODELS, 'markt.bin')
