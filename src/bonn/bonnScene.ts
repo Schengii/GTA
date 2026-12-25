@@ -9,10 +9,11 @@ import type { Ray } from '../combat/hitbox';
 import type { BonnBuilt } from './build';
 import { deckAt } from './buildParts';
 import { bonnMaterials, groundMat, markMat, partMat, roofMat, setLight, wallMat } from './materials';
+import { BonnFern, fernMuster } from './fern';
 import { LANDMARKS, frame } from './landmarks';
 import { MALE } from './mal';
 import type { Geo } from './mesh';
-import { bonnDist, isBonnChunk, setBonnGround } from './region';
+import { bonnBase, bonnDist, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
 import { carModel, loadModels } from '../vehicles/carData';
 import type { Special } from '../world/specials';
@@ -47,7 +48,7 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
 export function sampleMeshes(): THREE.Group {
   const g = new THREE.Group(), sizes: Record<string, number> = { position: 3, normal: 3, color: 3, aKind: 4, aMark: 2, aWall: 4, aLook: 4, aMore: 4, aRoof: 2, aSort: 4, aPart: 4, aUv: 2 };
   const b = new THREE.BufferGeometry(); for (const [n, s] of Object.entries(sizes)) b.setAttribute(n, new THREE.Float32BufferAttribute(new Array(3 * s).fill(0), s));
-  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; g.add(q); } return g;
+  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; g.add(q); } g.add(...fernMuster()); return g;
 }
 
 export class BonnScene {
@@ -59,7 +60,9 @@ export class BonnScene {
   private worker: TileWorker;
   /** Modelle der Wahrzeichen: gemeinsame Szene, bestellte Dateien, gerade gezeigte. */
   private models: SpecialScene | null = null; private files = new Set<string>(); private shown: Special[] = [];
-  constructor(scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
+  /** Fernsicht (`fern.ts`), ab dem ersten Bedarf. */
+  fern: BonnFern | null = null;
+  constructor(private scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
     scene.add(this.group); this.worker = make();
     this.worker.onmessage = (e: MessageEvent<[number, number, BonnBuilt | null, string?]>) => {
       const [cx, cz, d, err] = e.data, k = keyOf(cx, cz); this.asked.delete(k);
@@ -100,6 +103,12 @@ export class BonnScene {
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }
   private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); }
+
+  /** Fernsicht fortführen; `has` = Chunk steht mit allen Dingen. */
+  far(x: number, z: number, weite: number, has: (key: string) => boolean, url: (name: string) => string): BonnFern {
+    if (!this.fern) this.fern = new BonnFern(this.scene, url, bonnBase()!, (cx, cz) => (has(keyOf(cx, cz)) ? 2 : this.tiles.has(keyOf(cx, cz)) ? 1 : 0));
+    this.fern.update(x, z, weite); return this.fern;
+  }
 
   /** Dinge einer fertigen Kachel für den `ChunkManager`, null solange sie fehlt. */
   take(cx: number, cz: number): ChunkData | null { return this.tiles.get(keyOf(cx, cz))?.built.things ?? null; }

@@ -13,6 +13,9 @@ export const hazeAt = (dist: number, rain: number, far = 1100, cap = 0.6) => THR
 /** Verkleinerung, damit das Bauwerk innerhalb von `reach` liegt. */
 export const pullIn = (dist: number, reach: number) => (dist > reach ? reach / dist : 1);
 
+/** Weiter weg sieht man auch bei klarster Sicht nichts mehr davon (in der Hauptstadt reicht der Blick 14 km). */
+const GONE = 7000;
+
 export class FarObjects {
   readonly parts: FarPart[] = [];
   private fogColor = { value: new THREE.Color() };
@@ -30,7 +33,7 @@ export class FarObjects {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHaze;\nuniform vec3 uHazeColor;')
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeColor, uHaze);');
     };
-    mat.customProgramCacheKey = () => 'gta-landmark';
+    mat.customProgramCacheKey = () => 'gta-landmark'; mat.userData.weit = true;
     return mat;
   }
 
@@ -42,7 +45,7 @@ export class FarObjects {
       const dx = p.x - cam.x, dy = p.y - cam.y, dz = p.z - cam.z;
       p.dist = Math.hypot(dx, dz);
       p.haze.value = hazeAt(p.dist, sky.rain, p.far, p.cap);
-      p.root.visible = visible && p.haze.value < 0.985;
+      p.root.visible = visible && p.haze.value < 0.985 && p.dist < GONE;
       const k = pullIn(p.dist, reach);
       p.root.position.set(cam.x + dx * k, cam.y + dy * k, cam.z + dz * k);
       p.root.scale.setScalar(k);

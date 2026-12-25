@@ -55,6 +55,31 @@ export interface AtmosphereEnv {
   clock(text: string): void;
   /** Blick aus der Höhe 0..1: die Nebelgrenze rückt weit hinaus (`airLift`). */
   lift?(): number;
+  /** Fernsicht der Hauptstadt 0..1 (`bonn/gate.ts`). */
+  weit?(): number;
+}
+
+/** Nebelgrenze bei voller Fernsicht (m) und die Fernebene dazu als Vielfaches der gewöhnlichen. */
+const WEIT_NEBEL = 9000, WEIT_SICHT = 31;
+export const farView = (weit: number) => 1 + (WEIT_SICHT - 1) * weit;
+// Bei weiter Sicht nimmt der Dunst stetig zu, statt an einer Grenze zuzumachen, und lässt ferne Berge als Umriss stehen.
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );', /* glsl */ `float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+    if (fogFar > 1300.0) { float weit = smoothstep(1300.0, 5000.0, fogFar); fogFactor = mix(fogFactor, mix(1.0, 0.86, weit) * (1.0 - exp(-vFogDepth / (fogFar * 0.5))), weit); }`);
+
+/**
+ * Bei weiter Sicht reicht die Fernebene über alles hinweg, was sie sonst abschneidet (Züge, geparkte Wagen und Schiffe der alten
+ * Stadt, 10 km entfernt). Dann zeichnet Three.js nur bis `dist` Meter um `cam`, außer das Material ist mit `userData.weit` für
+ * die Ferne gemacht. 0 = keine Grenze.
+ */
+export const nahGrenze = { cam: new THREE.Vector3(), dist: 0 };
+{
+  const imBild = THREE.Frustum.prototype.intersectsObject, ball = new THREE.Sphere();
+  THREE.Frustum.prototype.intersectsObject = function (o) {
+    if (!imBild.call(this, o)) return false;
+    if (!nahGrenze.dist || !o.parent) return true; // ohne Szene: das Vollbildrechteck der Nachbearbeitung
+    const m = o as THREE.InstancedMesh, s = m.boundingSphere ?? m.geometry?.boundingSphere; if (!s || (m.material as THREE.Material | undefined)?.userData?.weit) return true;
+    ball.copy(s).applyMatrix4(o.matrixWorld); return ball.center.distanceTo(nahGrenze.cam) - ball.radius < nahGrenze.dist;
+  };
 }
 
 /** Höhe über Grund, ab der die Sicht wächst, und ab der sie voll ist (m). */
@@ -97,6 +122,7 @@ export function createAtmosphere(env: AtmosphereEnv) {
     fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
     const lift = env.lift?.() ?? 0;
     if (lift > 0) { fog.near *= 1 + 0.9 * lift; fog.far *= airView(lift); }
+    const weit = env.weit?.() ?? 0; if (weit > 0) fog.far += (WEIT_NEBEL * viewScale - fog.far) * weit;
     const mist = Math.max(0, 1 - Math.abs(timeOfDay - 0.28) / 0.06) * (1 - r); // Morgendunst kurz nach Sonnenaufgang
     fog.near *= 1 - 0.65 * mist; fog.far *= 1 - 0.45 * mist;
     if (f > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 5, f); fog.far = THREE.MathUtils.lerp(fog.far, 105, Math.sqrt(f)); }

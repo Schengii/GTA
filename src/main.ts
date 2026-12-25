@@ -17,7 +17,7 @@ import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
 import { createStoryRun } from './gameplay/storyRun';
 import { createMissionRun } from './gameplay/missionRun';
-import { airLift, airView, createAtmosphere } from './render/atmosphere';
+import { airLift, airView, createAtmosphere, farView, nahGrenze } from './render/atmosphere';
 import { TaxiJob } from './gameplay/taxi';
 import { Bullets } from './combat/bullets';
 import { Grenades } from './combat/grenades';
@@ -518,21 +518,23 @@ let farCity = null as import('./world/farCity').FarCity | null, farCityLoading =
 /** Stadtteile aus dem Hintergrund (`world/chunkFeed.ts`), ab dem ersten Bild. Mit `?manual` rechnet das Hauptprogramm selbst, damit Tests Schritt für Schritt gleich ablaufen. */
 let chunkFeed: ChunkFeed | null = null;
 /** Blick aus der Höhe 0..1 und die daraus folgende Sichtweite als Faktor. */
-let viewLift = 0, viewDist = 1;
+let viewLift = 0, viewDist = 1, viewFar = 0;
 /** Je Bild mit der endgültigen Kameralage: Fernebene, Himmel und Fernstadt der Höhe anpassen. */
 function updateAirView(builds = 1) {
   viewLift = interior ? 0 : airLift(camera.position.y - terrainHeight(camera.position.x, camera.position.z), murk());
-  const dist = viewScale * airView(viewLift), near = flying ? 0.1 + 0.7 * viewLift : 0.1;
+  viewFar = bonnGate.sight(camera.position.x, camera.position.z, interior ? 1 : murk(), viewScale);
+  const dist = viewScale * Math.max(airView(viewLift), farView(viewFar)), near = flying ? 0.1 + 0.7 * viewLift : 0.1;
+  nahGrenze.dist = viewFar > 0 ? 450 * viewScale * airView(1) : 0; nahGrenze.cam.copy(camera.position);
   if (Math.abs(dist - viewDist) > 0.004 || Math.abs(near - camera.near) > 0.01 || (dist === viewScale && viewDist !== dist)) {
     viewDist = dist;
     camera.far = 450 * dist; camera.near = near; camera.updateProjectionMatrix();
-    sky.scale.setScalar(dist); stars.scale.setScalar(dist);
+    sky.scale.setScalar(dist); stars.scale.setScalar(dist); water.scale.setScalar(viewFar > 0 ? 6 : 1);
   }
   if (viewLift > 0 && !farCity && !farCityLoading) {
     farCityLoading = true;
-    void retryLoad(() => import('./world/farCity')).then((m) => { farCity = new m.FarCity(scene, (key) => city.has(key), m.feedSource(chunkFeed ??= new ChunkFeed())); }).catch(() => { farCityLoading = false; });
+    void retryLoad(() => import('./world/farCity')).then((m) => { farCity = new m.FarCity(scene, (key) => city.has(key) || bonnGate.covers(key), m.feedSource(chunkFeed ??= new ChunkFeed())); }).catch(() => { farCityLoading = false; });
   }
-  farCity?.update(camera.position.x, camera.position.z, viewLift > 0 ? fog.far : 0, builds);
+  farCity?.update(camera.position.x, camera.position.z, viewLift > 0 ? Math.min(fog.far, 340 * airView(1)) : 0, builds);
 }
 function updateLandmarks() {
   const now = performance.now(), dt = Math.min((now - landmarkT) / 1000, 0.1);
@@ -2608,7 +2610,7 @@ const placeEl = document.getElementById('place')!;
 const updatePlace = createPlaceLabel(placeEl);
 const atmosphere = createAtmosphere({
   timeOfDay: () => timeOfDay, dust: () => dustNow, interior: () => !!interior, indoorLight: () => (burglary?.inside ? 0.3 : 1), tunnelLight: () => tunnelLight, driving: () => driving,
-  viewScale: () => viewScale, lift: () => viewLift, look: () => ownLook, carDetail: () => carDetail, postFx: () => postFx,
+  viewScale: () => viewScale, lift: () => viewLift, weit: () => viewFar, look: () => ownLook, carDetail: () => carDetail, postFx: () => postFx,
   camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights,
   aimHeadlight: (car, night, rain) => aimHeadlight(car, night, rain, interior?.data.lamps),
   place: updatePlace, clock: (t) => hud.clock(t),

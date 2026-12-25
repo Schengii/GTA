@@ -18,9 +18,17 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, warm: (o:
   /** Karte, Straßennamen und Navi. */
   const loadMap = () => (mapping ??= Promise.all([retryLoad(() => import('./town')), retryLoad(() => fetchBin(bonnUrl('karte')))]).then(([m, b]) => { const t = new m.BonnTown(new Uint8Array(b)); t.houses = (cx, cz) => town?.solids(cx, cz) ?? null; bonnTown.drive = m.bonnDrive; bonnTown.spawn = m.bonnSpawn; bonnTown.spot = m.bonnSpot; bonnTown.map = t; }).catch((e) => { mapping = null; if (import.meta.env.DEV) console.warn('Bonn-Karte:', e); }));
   const load = () => (void loadMap(), loading ??= Promise.all([retryLoad(() => import('./bonnScene')), bonnReady() ? null : loadBase()]).then(([m]) => {
-    warm(m.sampleMeshes()); town = new m.BonnScene(scene, (cx, cz) => new URL(bonnUrl(`${cx}_${cz}`), document.baseURI).href); city.bonn = town;
+    warm(m.sampleMeshes()); town = new m.BonnScene(scene, (cx, cz) => abs(`${cx}_${cz}`)); city.bonn = town;
   }).catch((e) => { loading = null; if (import.meta.env.DEV) console.warn('Bonn:', e); }));
+  let weit = 0; const abs = (name: string) => new URL(bonnUrl(name), document.baseURI).href;
   return {
+    /** Fernsicht je Bild: 0 = Dunst wie überall, 1 = klar bis zum Siebengebirge. `trueb` = schlechte Sicht 0..1, `weite` = Faktor der Grafikstufe. */
+    sight(x: number, z: number, trueb: number, weite: number): number {
+      const nah = town && weite > 0 && x < BONN_EAST ? Math.min(1, Math.max(0, (1100 - bonnDist(x, z)) / 700)) : 0; if (!nah && !weit) return 0;
+      const f = nah ? town!.far(x, z, weite, (k) => city.has(k), (name) => abs(`fern/${name}`)) : town!.fern!, ziel = f.ready ? nah * Math.max(0, 1 - trueb * 1.5) : 0; weit += (ziel - weit) * 0.05; if (Math.abs(ziel - weit) < 0.003) weit = ziel; f.group.visible = weit > 0; return weit;
+    },
+    /** Zeigt die Fernfassung diesen Chunk (`x,z`)? Dann lässt ihn die Fernstadt aus. */
+    covers(key: string) { const [cx, cz] = key.split(',').map(Number); return !!town?.fern?.covers(cx, cz); },
     load, loadMap, get town() { return town; },
     update(x: number, z: number, builds = 1) { if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds); town.near(x, z); },
     /** Wartet, bis die Umgebung einer Stelle steht (Schnellreise), höchstens `ms`. */

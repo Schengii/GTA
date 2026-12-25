@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { airLift, airView, createAtmosphere, type AtmosphereEnv } from './atmosphere';
+import { airLift, airView, createAtmosphere, farView, nahGrenze, type AtmosphereEnv } from './atmosphere';
 import { Lightning, Weather } from './weather';
 import { nightUniform } from './daynight';
 import { roadConditions } from '../vehicles/vehicle';
@@ -34,6 +34,16 @@ describe('Atmosphäre', () => {
     ground.atm.apply(); air.atm.apply();
     expect(air.env.fog.far).toBeCloseTo(ground.env.fog.far * airView(1), 3);
     expect(air.env.fog.far).toBeLessThan(450 * airView(1)); // Nebel endet vor der Fernebene
+  });
+  it('in der Hauptstadt reicht die Sicht bis zu den Bergen, Nebel schließt sie wieder', () => {
+    const klar = setup({ weit: () => 1 }), zu = setup({ weit: () => 0 }); klar.atm.apply(); zu.atm.apply(); expect(klar.env.fog.far).toBeGreaterThan(8000); expect(klar.env.fog.far).toBeLessThan(450 * farView(1)); expect(zu.env.fog.far).toBeLessThan(450);
+    expect(THREE.ShaderChunk.fog_fragment).toContain('fogFar > 1300.0'); // der Baustein von Three.js heißt noch wie erwartet
+  });
+  it('bei weiter Sicht zeichnet Three.js Fernes nur, wenn das Material dafür gemacht ist', () => {
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 14000); cam.updateMatrixWorld(); const f = new THREE.Frustum().setFromProjectionMatrix(cam.projectionMatrix), s = new THREE.Scene();
+    const bei = (z: number, mat: THREE.Material) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mat); m.position.z = z; s.add(m); m.updateMatrixWorld(); return m; }, weit = new THREE.MeshBasicMaterial(); weit.userData.weit = true;
+    const nah = bei(-100, new THREE.MeshBasicMaterial()), fern = bei(-9000, new THREE.MeshBasicMaterial()), berg = bei(-9000, weit), frei = new THREE.Mesh(fern.geometry, fern.material); frei.position.z = -9000; frei.updateMatrixWorld();
+    expect(f.intersectsObject(fern)).toBe(true); nahGrenze.dist = 1400; expect([nah, fern, berg, frei].map((m) => f.intersectsObject(m))).toEqual([true, false, true, true]); nahGrenze.dist = 0;
   });
   it('Mittag ist hell, Nacht dunkel, Verkehr und Polizei bekommen die Nacht', () => {
     const day = setup({ time: 0.5 });

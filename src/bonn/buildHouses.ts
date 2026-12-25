@@ -5,26 +5,16 @@
 import { CHUNK_SIZE } from '../world/dims';
 import { freeSights, landmarkOf } from './landmarks';
 import { type BonnTile, type Facade, type House, Side, Style } from './format';
+import { Roofing, dachart, dachfarbe, wandfarbe } from './hausfarben';
 import { MeshOut, triangulate, type Geo } from './mesh';
+
+export { Roofing };
 
 /** Regelgeschoss und Achsmaß der Fenster je Bauweise (m); gleiche Zahlen im Shader (`materials.ts` baut sie ein). */
 export const STOREY = [2.6, 3.75, 3.3, 2.8, 3, 3.5, 6, 9, 4.6, 3.6, 2.75, 3, 3] as const;
 export const BAY = [2.6, 2.15, 2.3, 2.9, 3.3, 1.5, 5, 5.2, 3.1, 1.5, 3.1, 3, 1.5] as const;
 
-/** Dacharten: Kies, Tonziegel, Schiefer, Blech, Glas. */
-export const Roofing = { flach: 0, ziegel: 1, schiefer: 2, blech: 3, glas: 4 } as const;
-
 const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
-const pick = <T>(l: readonly T[], seed: number, k = 1) => l[Math.floor(((seed * 0.6180339 * k + k * 0.37) % 1) * l.length) % l.length];
-/** Putz- und Steinfarben: Bonner Gründerzeit pastell und kräftig, Nachkrieg hell, Büros hell bis grau. */
-const WALLS: Record<number, readonly number[]> = {
-  [Style.schuppen]: [0xcfcac0, 0xb9b2a4, 0xd8d3c6, 0xa9a59b], [Style.gruenderzeit]: [0xf0e6cf, 0xe9d3a6, 0xd9a98c, 0xc7d3c0, 0xb7c6d2, 0xf3efe6, 0xe3b9a2, 0xdcc9d0, 0xeadfb8, 0x9c5a47, 0xcfa06a, 0xa8bda9, 0xf5ead0, 0xc58f7f],
-  [Style.altbau]: [0xeadfc6, 0xe2cfa4, 0xd6b295, 0xf1ece0, 0xcdd3c4, 0x96594a, 0xe8e3d6, 0xd9c6a0], [Style.nachkrieg]: [0xf0ece2, 0xe6e0d0, 0xeadfb9, 0xdcd6ca, 0xe9d9c4, 0xf4f2ec, 0xd8dcd8, 0xe3c9ad, 0xcfd6dc],
-  [Style.modern]: [0xf3f2ee, 0xe4e3de, 0xc9c6be, 0xd9cbb4, 0x9b6a52, 0xf6f5f2, 0xb8b4ac], [Style.buero]: [0xd9d6cd, 0xc4c2bb, 0xe6e4de, 0xb1a998, 0xcfc8b6, 0x9d9a92, 0xb98d6b], [Style.halle]: [0xc8ccce, 0xb3b8ba, 0xd6d3ca, 0x9fa9b0],
-  [Style.kirche]: [0xc9b48d, 0xb8a27c, 0xd4c5a4, 0x8c5645], [Style.prunk]: [0xf2dfa6, 0xf5efe0, 0xead9b4, 0xe9c9a4], [Style.glas]: [0xc6cdd0, 0xaab4ba, 0xd5d5cf], [Style.einfamilien]: [0xf3f0e8, 0xebe3d0, 0xe5d2ad, 0xf6f4ee, 0xdccbb8, 0x935d4c, 0xd3d9d6],
-  [Style.dach]: [0xb9bdbf], [Style.treibhaus]: [0xd8e2e0],
-};
-const TILES = [0x6e4133, 0x7c4a3b, 0x5f3a31, 0x82523f, 0x4d4a49, 0x3f4145, 0x574039], SLATE = [0x3a3f46, 0x33383e, 0x454a52, 0x3d3b40];
 
 /** Einfache Fassung eines Wahrzeichens (`landmarks.ts`): eigene Netze, weil in der Nähe das Modell an ihre Stelle tritt. */
 export interface FarHouse { model: string; walls: Geo; roofs: Geo }
@@ -36,7 +26,7 @@ export function buildHouses(t: BonnTile, ox: number, oz: number): HousesOut {
   for (const h of t.houses) {
     const sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
     if (h.style === Style.dach) { openRoof(h, r, sight ? [] : posts, ox, oz); continue; } // Pfosten ersetzter Dächer entfallen: Sie stünden auch neben dem Modell
-    const wall = rgb(h.color || pick(WALLS[h.style], h.seed)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
+    const wall = rgb(wandfarbe(h)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
     // Haustür an der längsten Wand zur Straße, sonst zum Hof
     let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side !== Side.blind) { const L = Math.max(...f.polys.map((p) => width(p))) * (f.side === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz);
@@ -105,15 +95,14 @@ function ledge(r: MeshOut, h: House, wall: [number, number, number], X: number, 
 }
 
 function roofs(r: MeshOut, h: House, ox: number, oz: number) {
-  const dark = h.style === Style.gruenderzeit || h.style === Style.prunk || h.style === Style.kirche || h.style === Style.altbau;
   let top: { y: number; x: number; z: number } | null = null, steep = 0;
   for (const f of h.roofs) {
     const p = f.rings[0], n = p.length / 3; let nx = 0, ny = 0, nz = 0;
     for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[j * 3], ay = p[j * 3 + 1], az = p[j * 3 + 2], bx = p[i * 3], by = p[i * 3 + 1], bz = p[i * 3 + 2]; nx += (ay - by) * (az + bz); ny += (az - bz) * (ax + bx); nz += (ax - bx) * (ay + by); }
     const l = Math.hypot(nx, ny, nz); if (l < 1) continue; nx /= l; ny /= l; nz /= l; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; } if (ny < 0.02) continue;
-    const slope = Math.hypot(nx, nz), flat = slope < 0.12, sort = h.style === Style.treibhaus ? Roofing.glas : flat ? Roofing.flach : h.style === Style.halle || (slope < 0.2 && !dark) ? Roofing.blech : dark && h.seed % 5 !== 0 ? Roofing.schiefer : Roofing.ziegel;
+    const slope = Math.hypot(nx, nz), flat = slope < 0.12, sort = dachart(h, slope);
     if (!flat) steep += l;
-    const col = rgb(h.roofColor && !flat ? h.roofColor : sort === Roofing.schiefer ? pick(SLATE, h.seed, 3) : sort === Roofing.ziegel ? pick(TILES, h.seed, 3) : sort === Roofing.blech ? pick([0x8d9296, 0x7a7f83, 0x9aa09f], h.seed, 3) : sort === Roofing.glas ? 0xbfd4d6 : pick([0x8a8781, 0x77746f, 0x9b978f, 0x66645f], h.seed, 3));
+    const col = rgb(dachfarbe(h, slope));
     const hx = flat ? 0 : nx / slope, hz = flat ? 1 : nz / slope; let v1 = -Infinity;
     for (let i = 0; i < n; i++) v1 = Math.max(v1, (p[i * 3] * hx + p[i * 3 + 2] * hz) / 100 / (flat ? 1 : ny));
     const { pts, tris } = triangulate(f.rings.map((q) => { const o: number[] = []; for (let i = 0; i < q.length; i += 3) o.push(q[i], q[i + 2], q[i + 1]); return o; }), 3), id: number[] = [];
