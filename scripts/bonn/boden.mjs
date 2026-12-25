@@ -86,6 +86,8 @@ export function ground(c, cx, cz) {
   const order = []; // [Belag, Fläche], oben zuerst
   if (islands.length) order.push([G.platten, F.union(islands)]);
   for (const f of near(c.flaecheI)) if (f.t.belag) order.push([G[f.t.belag], F.evenOdd(f.r.map(P))]); // Berichtigungen, siehe korrektur.mjs
+  const rot = (bahn) => F.union(near(c.rotI, 1).filter((q) => q.bahn === bahn).flatMap((q) => F.offset([P(q.p)], q.b / 2, 'miter', 'butt'))); // aus dem Luftbild: eingefärbte Furten auf der Fahrbahn, gepflasterte Radwege daneben
+  order.push([G.radrot, F.cut(rot(true), F.minus(roads, F.union(islands)))]);
   low.sort((a, b) => a.k - b.k || a.kind - b.kind);
   for (const l of low) { const q = order.at(-1); if (q && q[0] === l.kind && LOW.has(l.kind)) q[1].push(...l.area); else order.push([l.kind, [...l.area]]); }
   if (fillet.length) order.push([G.asphalt, fillet]);
@@ -110,6 +112,7 @@ export function ground(c, cx, cz) {
   // Gehwege: Straßenland neben Fahrbahnen, der Rest des Straßenlands ist Grünstreifen
   const zone = [...ZONE].map((k) => [k, base.get(k) ?? []]), town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
   for (const [k, a] of zone) if (a.length) order.push([k, F.union(a)]);
+  order.push([G.radpflaster, F.cut(rot(false), strasse)]);
   if (town.length) order.push([G.klinker, F.cut(F.cut(strasse, F.offset(F.union(town), 1.7)), beuel(P))]); // Klinkerband am Bordstein
   if (town.length) order.push([G.platten, F.minus(F.cut(strasse, F.offset(F.union(town), 7)), F.union(base.get(G.rasen) ?? []))]);
   if (schuettung) order.push([G.steinwurf, schuettung]);

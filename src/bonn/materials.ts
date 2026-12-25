@@ -96,8 +96,8 @@ export const groundMat = bonnMat('bonn-ground', {
     } else if (kind == 6 || kind == 7 || kind == 8 || kind == 18) { // Kies, Erde, Sand, Asche
       c = kind == 6 ? vec3(0.4, 0.34, 0.25) : kind == 7 ? vec3(0.22, 0.165, 0.11) : kind == 8 ? vec3(0.55, 0.45, 0.31) : vec3(0.33, 0.145, 0.085);
       c *= (0.84 + 0.2 * big + 0.14 * mid); if (k1 > 0.0 && kind != 8) { vec3 v = cells(p / (kind == 6 ? 0.045 : 0.07)); c *= 1.0 + ((0.72 + 0.5 * v.z) * (0.75 + 0.35 * smoothstep(0.0, 0.25, v.y)) - 1.0) * k1; } else c *= 1.0 + (fine - 0.5) * 0.3 * k1; slick = 0.25;
-    } else if (kind == 9 || kind == 10 || kind == 17) { // Asphalt, Gehweg-Asphalt, Tartan
-      c = kind == 9 ? vec3(0.098, 0.102, 0.11) : kind == 10 ? vec3(0.135, 0.134, 0.134) : vec3(0.34, 0.085, 0.05);
+    } else if (kind == 9 || kind == 10 || kind == 17 || kind == 34) { // Asphalt, Gehweg-Asphalt, Tartan, rot beschichteter Radstreifen
+      c = kind == 9 ? vec3(0.098, 0.102, 0.11) : kind == 10 ? vec3(0.135, 0.134, 0.134) : kind == 34 ? mix(vec3(0.225, 0.105, 0.088), vec3(0.15, 0.115, 0.108), smoothstep(0.45, 0.8, vnoise(p * vec2(1.9, 1.3) + 23.0)) * 0.7) : vec3(0.34, 0.085, 0.05);
       c *= 0.86 + 0.18 * big + 0.12 * mid; c *= 1.0 + (fine - 0.5) * 0.45 * k1;
       if (kind != 17) {
         c = mix(c, c * vec3(1.07, 1.02, 0.94), smoothstep(0.5, 0.8, mid));
@@ -110,6 +110,8 @@ export const groundMat = bonnMat('bonn-ground', {
       vec3 v = kind == 11 ? laid(q, vec2(0.3, 0.3), 0.5) : laid(q, vec2(0.62 + 0.0, 0.4), 0.37); float h = bhash(v.yz);
       c = kind == 11 ? vec3(0.31, 0.3, 0.28) : mix(vec3(0.27, 0.255, 0.23), vec3(0.35, 0.31, 0.25), h); c *= mix(1.0, 0.8 + 0.4 * h, k2) * (0.86 + 0.18 * big + 0.1 * mid);
       c *= 1.0 - (1.0 - smoothstep(0.003, 0.009, v.x)) * 0.5 * k1; c *= 1.0 + (fine - 0.5) * 0.22 * k1; c *= 1.0 - 0.22 * smoothstep(0.62, 0.8, vnoise(p * 1.7 + 9.0)) * k2; slick = 0.8;
+    } else if (kind == 35) { // Radweg aus rotem Betonpflaster, quer verlegt
+      vec3 v = laid(q.yx, vec2(0.2, 0.1), 0.5); float h = bhash(v.yz); c = mix(vec3(0.2, 0.115, 0.095), mix(vec3(0.165, 0.1, 0.086), vec3(0.25, 0.145, 0.118), h), 0.3 + 0.7 * k2) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.45 * k1; c *= 1.0 + (fine - 0.5) * 0.25 * k1; slick = 0.8;
     } else if (kind == 12 || kind == 22 || kind == 23 || kind == 19) { // Betonpflaster im Fischgrät oder Läufer; Höfe gemischt
       float z = kind == 19 ? bhash(floor(p / 26.0)) : kind == 23 ? 0.3 : 0.6;
       if (kind == 19 && z < 0.35) { c = vec3(0.15, 0.148, 0.146) * (0.84 + 0.3 * mid) * (1.0 + (fine - 0.5) * 0.4 * k1); slick = 0.9; }

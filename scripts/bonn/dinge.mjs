@@ -181,6 +181,13 @@ export function things(c, cx, cz, drops, areas) {
   for (const q of near(c.querI, 25)) put(T.senke, q.x, q.z, 0, F.cm(q.w / 2 + 1.5));
   // Ampeln: Mast am rechten Rand vor der Kreuzung
   for (const a of near(c.ampelI, 25)) put(T.ampel, a.x, a.z, turn(-a.dx, -a.dz), a.arm ? 1 : 0);
+  // Bäume weichen Masten und Möbeln aus: weg von ihnen, sonst fallen sie weg
+  const stamm = (o) => o.kind === T.laubbaum || o.kind === T.nadelbaum || o.kind === T.busch, moebel = out.filter((o) => NEBEN[o.kind] && !stamm(o) && o.kind !== T.lichtrand && o.kind !== T.senke);
+  for (let i = out.length - 1; i >= 0; i--) {
+    const o = out[i]; if (!stamm(o)) continue; const m = moebel.find((q) => Math.abs(q.x - o.x) < 100 && Math.hypot(q.x - o.x, q.z - o.z) < 100); if (!m) continue; const d = Math.hypot(o.x - m.x, o.z - m.z), a0 = d > 3 ? Math.atan2(o.x - m.x, o.z - m.z) : 0; let da = false;
+    for (let k = 0; k < 8 && !da; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 4), px = Math.round(m.x + Math.sin(a) * 150), pz = Math.round(m.z + Math.cos(a) * 150), x = ox + px / 100, z = oz + pz / 100, g = boden(x, z); if (px < 0 || pz < 0 || px > SIZE * 100 || pz > SIZE * 100 || g === null || LOW.has(g) || R.at(x, z) & (BIT.haus | BIT.fahrbahn) || moebel.some((q) => Math.hypot(q.x - px, q.z - pz) < 100)) continue; o.x = px; o.z = pz; da = true; }
+    if (!da) out.splice(i, 1);
+  }
   // Stellplätze, auf denen nichts anderes steht
   const fest = out.filter((o) => (NEBEN[o.kind] || o.kind === T.poller || o.kind === T.mal) && o.kind !== T.lichtrand).map((o) => [o.x / 100 + ox, o.z / 100 + oz, NEBEN[o.kind] ?? 0.25]);
   for (const [x, z, ry, art] of near(c.platzI, 0)) { const a = (ry / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a); if (!fest.some(([px, pz, r]) => { const u = Math.abs((px - x) * dx + (pz - z) * dz), v = Math.abs((pz - z) * dx - (px - x) * dz); return u < 2.4 + Math.min(r, 0.5) && v < 0.95 + Math.min(r, 0.5); })) put(T.stellplatz, x, z, ry, art); }

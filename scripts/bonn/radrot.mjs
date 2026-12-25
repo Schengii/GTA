@@ -1,6 +1,7 @@
 /**
- * Misst im amtlichen Luftbild (Geobasis NRW, dl-de/zero-2-0), wo Bonner Fahrbahnen rot eingefärbt sind: Radfurten an Einmündungen, Radfahr- und Busstreifen.
- * Die Karte kennt die Farbe nicht. Ergebnis `radrot.json`: je Streifen [Breite, x, z, x, z, …] in Dezimetern, `boden.mjs` legt ihn als Belag auf die Fahrbahn.
+ * Misst im amtlichen Luftbild (Geobasis NRW, dl-de/zero-2-0), wo Bonner Fahrbahnen rot eingefärbt sind: Radfurten an Einmündungen, Radfahr- und Busstreifen,
+ * dazu rot gepflasterte Radwege daneben. Die Karte kennt die Farbe nicht. Ergebnis `radrot.json`: je Streifen [Breite, x, z, x, z, …] in Dezimetern; Dächer und Äcker, die
+ * mit hineingeraten, sortiert `kacheln.mjs` nach Fahrbahn und Straßenland aus, `boden.mjs` legt den Rest als Belag in die Straße.
  * Aufruf: node scripts/bonn/radrot.mjs <Datenordner>. Bilder landen in <Datenordner>/dop/ und nie im Projekt; ein zweiter Lauf lädt nur, was fehlt.
  */
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ const rot = (x, z) => { const m = maske.get(zelle(x, z)); if (!m) return 0; cons
 const Q = 0.25, N = Math.round((2 * R) / Q) + 1, streifen = [];
 for (const w of wege) {
   const s = schritte(w.p, 1), offeneS = [];
-  const fertig = (q) => { if (q.l.length < 4 || q.l.length / (q.bis - q.von + 1) < 0.7) return; const m = (k) => { const v = q.l.map((a) => a[k]).sort((a, b) => a - b); return v[v.length >> 1]; }, breit = m(2), quer = m(1), pts = []; for (let i = q.von; i <= q.bis; i += Math.max(1, Math.min(6, q.bis - i || 1))) pts.push(s[i]); if (breit < 0.9 || breit > 4.2) return; streifen.push([breit, ...pts.flatMap(([x, z, dx, dz]) => [x - dz * quer, z + dx * quer])].map((v) => Math.round(v * 10))); };
+  const fertig = (q) => { if (q.l.length < 6 /* kürzer sind rote Autos */ || q.l.length / (q.bis - q.von + 1) < 0.7) return; const m = (k) => { const v = q.l.map((a) => a[k]).sort((a, b) => a - b); return v[v.length >> 1]; }, breit = m(2), quer = m(1), pts = []; for (let i = q.von; i <= q.bis; i += Math.max(1, Math.min(6, q.bis - i || 1))) pts.push(s[i]); if (breit < 0.9 || breit > 4.2) return; streifen.push([breit, ...pts.flatMap(([x, z, dx, dz]) => [x - dz * quer, z + dx * quer])].map((v) => Math.round(v * 10))); };
   for (let i = 0; i < s.length; i++) {
     const [x, z, dx, dz] = s[i], l = []; let a = -1, leer = 0;
     for (let k = 0; k <= N; k++) { const v = -R + k * Q, an = k < N && rot(x - dz * v, z + dx * v); if (an) { if (a < 0) a = k; leer = 0; } else if (a >= 0 && (++leer > 1 || k === N)) { const e = k - leer, br = (e - a + 1) * Q; if (br >= 0.9 && br <= 4.6) l.push([i, -R + ((a + e) / 2) * Q, br]); a = -1; leer = 0; } }
