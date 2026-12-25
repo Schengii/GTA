@@ -191,6 +191,13 @@ describe('driveRoute: Startkreuzung liegt vor dem Wagen', () => {
 
 import { planRoute } from './autodrive';
 describe('planRoute', () => {
+  it('fährt aus der Querlage direkt in Richtung des Ziels los, ohne an der falschen Kreuzung zu wenden', () => {
+    const a = intersectionCenter(0, 0), m = { x: a.x + CELL / 2, z: a.z - 6 };
+    for (const heading of [0.25, -0.3, Math.PI, 2.9]) {
+      expect(planRoute({ ...m, heading }, a.x - 5 * CELL, a.z, false)[0]).toEqual({ x: a.x, z: a.z });
+      expect(planRoute({ ...m, heading }, a.x + 5 * CELL, a.z, false)[0]).toEqual({ x: a.x + CELL, z: a.z });
+    }
+  });
   const a = intersectionCenter(0, 0);
   it('steht der Wagen mit dem Heck zum Ziel (frei), gewinnt der kürzere Start: der hinter ihm', () => {
     // 22 m hinter der Kreuzung bei a mit Blick nach -x, Ziel weit in +x: zurück über a ist kürzer als voraus und wenden
