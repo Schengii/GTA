@@ -50,7 +50,7 @@ export function bonnCoarse(x: number, z: number): number {
 /** Fläche, auf der man stehen kann, über dem Boden einer Kachel (Brücken, Treppen, Bahnsteige). */
 export type BonnDeckAt = (x: number, z: number, y: number) => number | null;
 /** Einschnitt oder Aufschüttung im Gelände mit senkrechten Seiten: Umriss [x, z, …] und Bodenprofil entlang einer Linie [x, y, z, …], in Metern ab der Kachelecke. Mehrere Linien trennt ein Punkt mit y unter −900. */
-export interface BonnCut { ring: readonly number[]; line: readonly number[] }
+export interface BonnCut { ring: readonly number[]; line: readonly number[]; /** Unterführung: 1 offener Trog, 2 überdeckt (siehe `Cut` in format.ts), Maße in Metern */ art?: number; dach?: number; halb?: number }
 /** Höhe des Profils am nächstgelegenen Punkt seiner Linie; zwischen mehreren Linien gemittelt, je näher desto stärker. */
 export function profile(l: readonly number[], x: number, z: number): number {
   let best = Infinity, y = l[1], sum = 0, all = 0;
@@ -59,10 +59,18 @@ export function profile(l: readonly number[], x: number, z: number): number {
     const ax = l[i - 3], az = l[i - 1], dx = l[i] - ax, dz = l[i + 2] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * u - x, az + dz * u - z); if (d < best) { best = d; y = l[i - 2] + (l[i + 1] - l[i - 2]) * u; } }
   return sum / all;
 }
-/** Boden eines Einschnitts an dieser Stelle, sonst null. */
-export function cutFloor(cuts: readonly BonnCut[], x: number, z: number): number | null {
-  for (const c of cuts) { const r = c.ring; let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; if (on) return profile(c.line, x, z); }
+/** Offener Einschnitt an dieser Stelle (oder mit `unter` der überdeckte), sonst null. */
+export function cutAt(cuts: readonly BonnCut[], x: number, z: number, unter = false): BonnCut | null {
+  x = Math.max(0.02, Math.min(CHUNK_SIZE - 0.02, x)); z = Math.max(0.02, Math.min(CHUNK_SIZE - 0.02, z)); // Umrisse enden an der Kachelgrenze
+  for (const c of cuts) { if ((c.art === 2) !== unter) continue; const r = c.ring; let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; if (on) return c; }
   return null;
+}
+/** Boden eines offenen Einschnitts an dieser Stelle, sonst null. */
+export function cutFloor(cuts: readonly BonnCut[], x: number, z: number): number | null { const c = cutAt(cuts, x, z); return c && profile(c.line, x, z); }
+/** Boden unter der Decke einer Unterführung, neben der Fahrbahn um den Bordstein höher. */
+function tunnelFloor(c: BonnCut, x: number, z: number): number {
+  const l = c.line; let d = Infinity; for (let i = 3; i < l.length; i += 3) { const ax = l[i - 3], az = l[i - 1], dx = l[i] - ax, dz = l[i + 2] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(ax + dx * u - x, az + dz * u - z)); }
+  return profile(l, x, z) + (d > (c.halb ?? 99) ? KERB : 0);
 }
 export interface BonnGround { cuts?: readonly BonnCut[]; /** 65 × 65 Höhen (m) */ h: Float32Array; /** Aufhöhung der Gehwege in cm, 0,5 m je Feld (496 × 496); Bit 7: Gras */ raise: Uint8Array; deck?: BonnDeckAt }
 const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
@@ -80,8 +88,8 @@ export function meshHeight(h: Float32Array, fx: number, fz: number): number {
 export function bonnHeight(x: number, z: number): number {
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz));
   if (!g) return bonnCoarse(x, z);
-  const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, cut = g.cuts ? cutFloor(g.cuts, lx, lz) : null; if (cut !== null) return cut;
-  return meshHeight(g.h, lx / CELL, lz / CELL) + g.raise[Math.min(RN - 1, Math.floor(lz * 2)) * RN + Math.min(RN - 1, Math.floor(lx * 2))] % 128 / 100;
+  const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, cut = g.cuts ? cutAt(g.cuts, lx, lz) : null; if (cut && !cut.art) return profile(cut.line, lx, lz);
+  return (cut ? profile(cut.line, lx, lz) : meshHeight(g.h, lx / CELL, lz / CELL)) + g.raise[Math.min(RN - 1, Math.floor(lz * 2)) * RN + Math.min(RN - 1, Math.floor(lx * 2))] % 128 / 100;
 }
 /** Wächst hier Gras (Rasen, Wiese, Garten)? */
 export function bonnGrass(x: number, z: number): boolean {
@@ -90,11 +98,18 @@ export function bonnGrass(x: number, z: number): boolean {
 }
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {
-  const t = bonnHeight(x, z), cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE; let best = t;
+  const t = bonnHeight(x, z), cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, g = fine.get(keyOf(cx, cz)); let best = t;
+  if (g?.cuts && y < t) { const c = cutAt(g.cuts, lx, lz, true); if (c) { const f = tunnelFloor(c, lx, lz); if (y < f + (c.dach ?? 0)) best = f; } } // unter der Decke einer Unterführung
   // Decks gehören zu der Kachel, in der ihre Mitte liegt, und ragen über deren Rand hinaus: am Rand auch die Nachbarn fragen, sonst klafft dort ein Loch in der Brücke.
   const i0 = lx < SAUM ? -1 : 0, i1 = lx > CHUNK_SIZE - SAUM ? 1 : 0, j0 = lz < SAUM ? -1 : 0, j1 = lz > CHUNK_SIZE - SAUM ? 1 : 0;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const d = fine.get(keyOf(cx + i, cz + j))?.deck?.(x, z, y); if (d !== undefined && d !== null && d > best && d <= y + 1.5) best = d; }
   return best;
+}
+/** Dach über einer Stelle in Höhe `y`: 2 = Unterführung, 1 = Brücke, 0 = freier Himmel. */
+export function bonnCover(x: number, y: number, z: number): 0 | 1 | 2 {
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz)); if (!g || !inBonn(x, z)) return 0;
+  if (g.cuts) { const c = cutAt(g.cuts, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, true); if (c && y < profile(c.line, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE) + (c.dach ?? 0)) return 2; }
+  const d = g.deck?.(x, z, Infinity); return d !== undefined && d !== null && y < d - 0.5 ? 1 : 0;
 }
 /** So weit (m) ragt ein Deck höchstens über den Rand seiner Kachel. */
 const SAUM = 14;

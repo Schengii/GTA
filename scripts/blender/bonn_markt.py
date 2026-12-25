@@ -288,7 +288,7 @@ def vorplatz(b):
 
 # ----------------------------------------------------------------
 
-MODELS = {'Altes-Rathaus': rathaus, 'Muenster': muenster, 'Beethoven-Haus': beethovenhaus, 'Beethoven-Denkmal': denkmal, 'Postpalais': postpalais, 'Sterntor': sterntor, 'Hauptbahnhof': hauptbahnhof}
+MODELS = {'Altes-Rathaus': rathaus, 'Muenster': muenster, 'Beethoven-Haus': beethovenhaus, 'Beethoven-Denkmal': denkmal, 'Postpalais': postpalais, 'Sterntor': sterntor, 'Bonn-Hauptbahnhof': hauptbahnhof}
 
 
 if __name__ == '__main__':

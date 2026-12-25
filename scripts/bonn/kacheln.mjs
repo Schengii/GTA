@@ -8,7 +8,7 @@ import v8 from 'node:v8';
 import zlib from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { HN, LineKind as L, Writer, writeTile } from '../../src/bonn/format.ts';
+import { Ground, HN, LineKind as L, ThingKind as T, Writer, writeTile } from '../../src/bonn/format.ts';
 import { H0, toUtm } from './geo.mjs';
 import { dgmReader } from './quellen.mjs';
 import { kronen } from './baeume.mjs';
@@ -20,7 +20,8 @@ import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
 import { deckhoehen, istBruecke, querschnitt, verbinden } from './bruecken.mjs';
 import { buildMap } from './karte.mjs';
 import { einschnitte, hoehen, korrektur, pflasterlinien } from './korrektur.mjs';
-import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth } from './strassen.mjs';
+import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
+import { deckel, unterfuehrungen } from './tunnel.mjs';
 
 /** Kacheln, die es gibt (Nummern wie die Chunks des Spiels, ganz im geladenen Datengebiet). */
 export const REGION = { cx0: -48, cz0: -9, cx1: -26, cz1: 17 };
@@ -38,7 +39,7 @@ const pk = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 const save = (file, bytes) => { const z = zlib.gzipSync(bytes, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(file, z); return z.length; };
 
 /** Kleine Datenmengen, die alle Rechenprozesse brauchen: Straßen mit Breite, Kreuzungen, Brücken, Markierungen, Ampeln. */
-function prepare(D, R) {
+function prepare(D, R, H) {
   D.wege.push({ id: 1, t: { highway: 'trunk', lanes: '4', width: '22', name: 'A 1' }, p: [[REGION.cx1 * SIZE + SIZE + 40, ANSCHLUSS.z], [ANSCHLUSS.x0 - 4, ANSCHLUSS.z]], kn: [], zu: false });
   for (const n of D.nutz) {
     const k = baseKind(n), b = k === -1 || n.art === 'Platz' || n.bez === 'Fußgängerzone' ? BIT.strasse : n.art === 'Wald' || n.art === 'Gehölz' ? BIT.wald : /Gewässer/.test(n.art) || n.art === 'Fließgewässer' ? BIT.wasser : n.art === 'Bahnverkehr' ? BIT.bahn : n.art === 'Wohnbaufläche' || n.art === 'Fläche gemischter Nutzung' ? BIT.gruen : 0;
@@ -60,22 +61,23 @@ function prepare(D, R) {
   const umrisse = [...D.wege.filter((w) => w.t.man_made === 'bridge' && w.p.length > 3).map((w) => w.p), ...D.flaechen.filter((f) => f.t.man_made === 'bridge').flatMap((f) => f.aussen)], mitte = (w) => { let s = length(w.p) / 2; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], [bx, bz] = w.p[i], l = Math.hypot(bx - ax, bz - az); if (s <= l) return [ax + ((bx - ax) * s) / (l || 1), az + ((bz - az) * s) / (l || 1)]; s -= l; } return w.p.at(-1); };
   for (const r of umrisse) { const drauf = deckWege.filter((w) => imRing(r, ...mitte(w))); if (drauf.length !== 1 || !isPath(drauf[0].t)) continue; let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } const b = Math.abs(a) / 2 / length(drauf[0].p); if (b > 1.2 && b < 9) drauf[0].breit = b; }
   // Markierungen
-  const mark = [], quer = [], ampeln = [];
+  const mark = [], quer = [], ampeln = [], unter = unterfuehrungen(strassen, D.wege, H);
   const cut = (w, line, a, b, keep = 0) => { // Linie nahe Kreuzungen auslassen, an denen eine gleich wichtige oder wichtigere Straße quert
     const total = length(w.p); let gaps = [], s = 0;
     w.p.forEach((p, i) => { if (i) s += Math.hypot(p[0] - w.p[i - 1][0], p[1] - w.p[i - 1][1]); const l = kreuz(p); if (!l) return; const o = l.filter((q) => q.w !== w && q.w.t.name !== w.t.name); const top = o.filter((q) => RANK[q.w.t.highway] <= RANK[w.t.highway]); if (top.length) { const r = Math.max(...top.map((q) => q.w.w)) / 2 + 3 + keep; gaps.push([s - r, s + r]); } });
     let at = 0; gaps = gaps.sort((p, q) => p[0] - q[0]); const ll = length(line), f = ll / total;
     for (const [g0, g1] of [...gaps, [total, total]]) { if (g0 - at > 2) mark.push({ kind: L.weiss, a, b, p: part(line, at * f, Math.min(g0, total) * f) }); at = Math.max(at, g1); }
   };
-  for (const w of strassen) {
-    const k = RANK[w.t.highway]; if (isTunnel(w.t) || k > 5 || w.t.junction === 'roundabout') continue;
+  const spuren = (w) => {
+    const k = RANK[w.t.highway]; if (k > 5 || w.t.junction === 'roundabout') return;
     const one = w.t.oneway === 'yes', lanes = Math.max(1, Math.round(parseFloat(w.t.lanes) || (k === 0 ? 2 : one ? 1 : w.w > 5.6 ? 2 : 1)));
-    if (k === 5 && !(w.t.lanes > 1 && w.w > 6 && w.t.maxspeed !== '30')) continue; // Wohnstraßen haben keine Mittellinie
-    if (k <= 1) { const e = w.w / 2 - (k === 0 ? 0.6 : 0.3), lw = 3.6; cut(w, shift(w.p, -e), 15, 0); cut(w, shift(w.p, k === 0 ? e - 2.2 : e), 15, 0); for (let i = 1; i < lanes; i++) cut(w, shift(w.p, -e + i * lw), 15, 600); continue; }
-    if (lanes < 2) continue;
+    if (k === 5 && !(w.t.lanes > 1 && w.w > 6 && w.t.maxspeed !== '30')) return; // Wohnstraßen haben keine Mittellinie
+    if (k <= 1) { const e = w.w / 2 - (k === 0 ? 0.6 : 0.3), lw = 3.6; cut(w, shift(w.p, -e), 15, 0); cut(w, shift(w.p, k === 0 ? e - 2.2 : e), 15, 0); for (let i = 1; i < lanes; i++) cut(w, shift(w.p, -e + i * lw), 15, 600); return; }
+    if (lanes < 2) return;
     const back = one ? 0 : Math.floor(lanes / 2), step = Math.min(3.5, w.w / lanes), x0 = -(lanes * step) / 2;
     for (let i = 1; i < lanes; i++) cut(w, shift(w.p, x0 + i * step), 12, !one && i === back && lanes > 2 ? 0 : 300);
-  }
+  };
+  for (const w of strassen) if (unter.ids.has(w.id)) spuren(w); unter.mark = mark.splice(0); for (const w of strassen) if (!isTunnel(w.t)) spuren(w);
   // Halte- und Wartelinien: untergeordnete Straße vor der wichtigeren
   for (const w of strassen) {
     const k = RANK[w.t.highway]; if (isTunnel(w.t) || k > 5 || k < 2 || !w.kreuz) continue; let s = 0; const at = w.p.map((p, i) => (s += i ? Math.hypot(p[0] - w.p[i - 1][0], p[1] - w.p[i - 1][1]) : 0));
@@ -109,7 +111,7 @@ function prepare(D, R) {
     const dir = ({ w, i }) => { const p = w.p[Math.max(0, i - 1)], q = w.p[Math.min(w.p.length - 1, i + 1)]; return turn(q[0] - p[0], q[1] - p[1]); }; schilder.push({ x, z, pair, na: a.w.t.name, nb: b.w.t.name, a: dir(a), b: dir(b) });
   }
   for (const p of pflasterlinien) mark.push({ kind: L.weiss, a: 45, b: 0, p });
-  return { strassen, wege, deckWege, mark, quer, ampeln: amp, schilder };
+  return { strassen, wege, deckWege, mark, quer, ampeln: amp, schilder, unter };
 }
 
 if (isMainThread) {
@@ -122,31 +124,31 @@ if (isMainThread) {
     const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
   }
   log('Raster'); if (only !== 'karte') log(`${kronen(dir, R).length} Baumkronen`);
-  const V = prepare(D, R), g = dgmReader(path.join(dir, 'dgm')), b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom')), R); verbinden(V.deckWege);
+  const g = dgmReader(path.join(dir, 'dgm')), V = prepare(D, R, heightFn(g, R)), b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom')), R); verbinden(V.deckWege);
   log(`Brückenhöhen: ${b.amtlich} amtlich, ${b.luft} aus dem Oberflächenmodell, ${b.geschaetzt} geschätzt; Enden ohne Anschluss: ${b.haengend.join('; ')}`);
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
-  if (!only || only === 'karte') { const q = buildMap(D, V.strassen, V.wege, [REGION.cx0 * SIZE, REGION.cz0 * SIZE, (REGION.cx1 + 1) * SIZE, (REGION.cz1 + 1) * SIZE], dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); if (only) process.exit(0); }
+  const karte = () => { const q = buildMap(D, V.strassen, V.wege, [REGION.cx0 * SIZE, REGION.cz0 * SIZE, (REGION.cx1 + 1) * SIZE, (REGION.cz1 + 1) * SIZE], dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); }; if (only === 'karte') { karte(); process.exit(0); }
   const r = only ? (([cx0, cz0, cx1, cz1]) => ({ cx0, cz0, cx1, cz1 }))(only.split(',').map(Number)) : REGION, jobs = [];
   for (let cx = r.cx0; cx <= r.cx1; cx++) jobs.push(cx);
   if (!only) for (const f of fs.readdirSync(out)) if (/^-?\d+_-?\d+\.bin$/.test(f)) fs.rmSync(path.join(out, f));
   const total = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }, rest = jobs.slice(), n = Math.min(6, jobs.length);
-  await Promise.all(Array.from({ length: n }, () => new Promise((ok, bad) => {
+  const fertig = Promise.all(Array.from({ length: n }, () => new Promise((ok, bad) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { dir, out, shared: R.shared, box: D.box, V, bekannt, r }, resourceLimits: { maxOldGenerationSizeMb: 3000 } });
-    const next = () => { const cx = rest.shift(); if (cx === undefined) { w.postMessage(null); return; } w.postMessage(cx); };
-    w.on('message', (m) => { if (m === 'bereit') { next(); return; } for (const k in total) total[k] += m[k] ?? 0; next(); }); w.on('error', bad); w.on('exit', ok);
-  })));
+    const next = () => { const cx = rest.shift(); if (cx === undefined) { w.postMessage(null); return; } w.postMessage(cx); }; next(); // erste Spalte gleich mitgeben: Solange die Karte entsteht, antwortet dieser Prozess nicht
+    w.on('message', (m) => { for (const k in total) total[k] += m[k] ?? 0; next(); }); w.on('error', bad); w.on('exit', ok);
+  }))); if (!only) karte(); await fertig;
   log(JSON.stringify(total));
   if (!only) { // grobes Höhenraster: jede 8. Höhe der Kacheln (31 m)
-    const w = new Writer(), nx = (REGION.cx1 - REGION.cx0 + 1) * 8 + 1, nz = (REGION.cz1 - REGION.cz0 + 1) * 8 + 1, c = { R, hoehe: heightFn(g, R) }; let last = 0;
+    const w = new Writer(), nx = (REGION.cx1 - REGION.cx0 + 1) * 8 + 1, nz = (REGION.cz1 - REGION.cz0 + 1) * 8 + 1, c = { R, hoehe: heightFn(g, R), unter: V.unter }; let last = 0;
     w.u8(1); w.i(REGION.cx0); w.i(REGION.cz0); w.i(REGION.cx1); w.i(REGION.cz1);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const h = Math.round(tileHeight(c, REGION.cx0 * SIZE + i * 31, REGION.cz0 * SIZE + j * 31) * 100); w.i(h - last); last = h; }
     log(`basis.bin ${save(path.join(out, 'basis.bin'), w.done())} Bytes`);
   }
 } else {
   const { dir, out, shared, box, V, bekannt } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmReader(path.join(dir, 'dgm'));
-  const c = { R, hoehe: heightFn(g, R) }, spalten = new Map();
+  const c = { R, hoehe: heightFn(g, R), unter: V.unter }, spalten = new Map();
   const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t, r: [...f.aussen, ...f.innen] })), ...korrektur];
-  c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
+  c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.tramUnten = D.wege.filter((w) => w.t.railway === 'tram' && isTunnel(w.t)); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   c.kroneI = new Index(kronen(dir, R), (k) => [k[0], k[1], k[0], k[1]]);
   c.punktI = new Index(D.punkte, (p) => [p.x, p.z, p.x, p.z]); c.strasseI = new Index(V.strassen, (w) => boxOf(w.p, w.w / 2)); c.wegI = new Index(V.wege, (w) => boxOf(w.p, 3));
   c.markI = new Index(V.mark, (m) => boxOf(m.p, 1)); c.querI = new Index(V.quer, (p) => [p.x, p.z, p.x, p.z]); c.schildI = new Index(V.schilder, (p) => [p.x, p.z, p.x, p.z]); c.ampelI = new Index(V.ampeln, (p) => [p.x, p.z, p.x, p.z]); c.deckI = new Index(V.deckWege, (w) => boxOf(w.d.map((q) => [q[0], q[2]]), 8));
@@ -163,18 +165,17 @@ if (isMainThread) {
     c.hausI = new Index(alle.flatMap((h) => h.l).filter((p) => !/1610|Überdachung/.test(p.fn + (p.art ?? ''))), (p) => [p.x0, p.z0, p.x1, p.z1]);
     const sum = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }; let t = performance.now(); const lap = (k) => { const n = performance.now(); sum[k] += n - t; t = n; };
     for (let cz = workerData.r.cz0; cz <= workerData.r.cz1; cz++) {
-      t = performance.now(); const b = ground(c, cx, cz), cuts = einschneiden(b, cx, cz); lap('tBoden'); const heights = new Int16Array(HN * HN), ox = cx * SIZE, oz = cz * SIZE;
+      t = performance.now(); const b = ground(c, cx, cz), cuts = einschneiden(b, cx, cz, c); lap('tBoden'); const heights = new Int16Array(HN * HN), ox = cx * SIZE, oz = cz * SIZE;
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = Math.round(tileHeight(c, ox + ((i - 1) * SIZE) / 64, oz + ((j - 1) * SIZE) / 64) * 100);
       lap('tHoehe'); const houses = alle.filter((h) => h.x >= ox && h.x < ox + SIZE && h.z >= oz && h.z < oz + SIZE).map((h) => {
         const i = houseInfo(h.l, h.t); Object.assign(i, { x: h.x, z: h.z, laeden: h.laeden, seed: Math.floor(zufall(h.x, h.z) * 256), x0: Math.min(...h.l.map((p) => p.x0)), x1: Math.max(...h.l.map((p) => p.x1)), z0: Math.min(...h.l.map((p) => p.z0)), z1: Math.max(...h.l.map((p) => p.z1)) });
-        return house(i, c, cx, cz);
+        return ueberDemTunnel(house(i, c, cx, cz), c.unter.cuts, ox, oz);
       });
-      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: [...b.lines, ...lines(c, cx, cz)], decks: deckTiles(c, cx, cz), cuts, things: things(c, cx, cz, b.drops), houses };
+      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: ohneTrograender([...b.lines, ...lines(c, cx, cz)], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops), cuts), houses };
       lap('tDinge'); sum.n++; sum.areas += b.areas.length; sum.houses += houses.length; sum.things += tile.things.length; sum.facades += houses.reduce((s, h) => s + h.facades.length, 0); sum.bytes += save(path.join(out, `${cx}_${cz}.bin`), writeTile(tile));
     }
     parentPort.postMessage(sum);
   });
-  parentPort.postMessage('bereit');
 }
 
 /** Geländehöhe in Spielmetern; Rhein und Bäche haben ein Bett. */
@@ -182,7 +183,7 @@ function heightFn(g, R) {
   return (x, z) => { const [e, n] = toUtm(x, z), h = g.at(e, n); return (h === h ? h : 60) - H0; };
 }
 function tileHeight(c, x, z) {
-  let h = c.hoehe(x, z);
+  let h = deckel(c.unter.hoehen, c.hoehe, x, z) ?? c.hoehe(x, z);
   for (const q of hoehen) if (imRing(q.ring, x, z)) h = q.y;
   if (x > ANSCHLUSS.x0 && Math.abs(z - ANSCHLUSS.z) < 80) { const t = Math.max(0, Math.min(1, (Math.abs(z - ANSCHLUSS.z) - 18) / 62)), k = t * t * (3 - 2 * t); h = ANSCHLUSS.y * (1 - k) + h * k; }
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
@@ -200,18 +201,50 @@ function tileHeight(c, x, z) {
   return h;
 }
 /** Nimmt die Beläge unter den Einschnitten dieser Kachel aus dem Gelände heraus und gibt die Einschnitte mit ihnen zurück. */
-function einschneiden(b, cx, cz) {
+const GRUEN = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.erde]);
+function einschneiden(b, cx, cz, c) {
   const ox = cx * SIZE, oz = cz * SIZE, kachel = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [], flach = (r) => r.flatMap((q) => [q.X, q.Y]), area = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push({ X: r[i], Y: r[i + 1] }); return p; };
-  for (const e of einschnitte) {
+  for (const e of [...einschnitte, ...c.unter.cuts]) {
     const x = e.ring.map((q) => q[0]), z = e.ring.map((q) => q[1]); if (Math.max(...x) < ox || Math.min(...x) > ox + SIZE || Math.max(...z) < oz || Math.min(...z) > oz + SIZE) continue;
     for (const [rand] of F.groups(F.cut(F.evenOdd([F.path(e.ring, ox, oz)]), kachel))) {
+      const kopf = { ring: flach(rand), line: e.line.flatMap(([px, y, pz]) => [F.cm(px - ox), F.cm(y), F.cm(pz - oz)]), art: e.art ?? 0, dach: F.cm(e.dach ?? 0), halb: F.cm(e.halb ?? 0), tore: (e.tore ?? []).map((t) => t.map((v, i) => F.cm(v - (i % 2 ? oz : ox)))), lines: [] };
+      if (e.art === 2) { // eigener Boden unter dem Gelände: Fahrbahnen, daneben Gehweg, Bordsteine, Markierungen, Gleise
+        const bahn = F.cut(F.union(e.streifen.flatMap((s) => F.offset([F.path(s.p, ox, oz)], s.w / 2, 'round', 'butt'))), [rand]), rest = F.minus([rand], bahn), linie = (kind, a, b, p) => { for (const q of p) if (q.length > 1) kopf.lines.push({ kind, a, b, pts: flach(q), name: '' }); };
+        for (const [kind, a] of [[surface(e.weg, Ground), e.streifen.length ? bahn : rest], [Ground.platten, e.streifen.length ? rest : []]]) for (const g of F.groups(a)) if (Math.abs(F.area(g[0])) > 0.08) (kopf.areas ??= []).push({ kind, rings: g.map(flach) });
+        if (e.streifen.length) linie(L.bord, 0, 0, F.cutLines(F.union(bahn).map((r) => [...r, r[0]]), F.offset([rand], -0.06, 'miter')));
+        for (const m of c.unter.mark) linie(m.kind, m.a, m.b, F.cutLines([F.path(m.p, ox, oz)], [rand]));
+        for (const w of c.tramUnten) linie(L.gleis, 0, 1, F.cutLines([F.path(w.p, ox, oz)], [rand])); out.push({ areas: [], ...kopf }); continue;
+      }
       const clip = [rand], drin = new Map(), rest = [], put = (k, a) => { if (a.length) drin.set(k, [...(drin.get(k) ?? []), ...a]); };
-      for (const a of b.areas) { const p = F.evenOdd(a.rings.map(area)); let i = F.cut(p, clip); if (!i.length) { rest.push(a); continue; } for (const g of F.groups(F.minus(p, clip))) if (Math.abs(F.area(g[0])) > 0.08) rest.push({ kind: a.kind, rings: g.map(flach) }); for (const q of e.belag) { const r = F.evenOdd([F.path(q.ring, ox, oz)]); put(q.kind, F.cut(i, r)); i = F.minus(i, r); } put(a.kind, i); }
-      b.areas = rest; b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
-      out.push({ ring: flach(rand), line: e.line.flatMap(([px, y, pz]) => [F.cm(px - ox), F.cm(y), F.cm(pz - oz)]), areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
+      for (const a of b.areas) { const p = F.evenOdd(a.rings.map(area)); let i = F.cut(p, clip); if (!i.length) { rest.push(a); continue; } for (const g of F.groups(F.minus(p, clip))) if (Math.abs(F.area(g[0])) > 0.08) rest.push({ kind: a.kind, rings: g.map(flach) }); for (const q of e.belag) { const r = F.evenOdd([F.path(q.ring, ox, oz)]); put(q.kind, F.cut(i, r)); i = F.minus(i, r); } put(e.art && GRUEN.has(a.kind) ? Ground.platten : a.kind, i); }
+      b.areas = rest; if (!e.art) b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
+      out.push({ ...kopf, areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
     }
   }
   return out;
+}
+/** Zäune und Mauern der Karte weglassen, wo der Trog einer Unterführung schon Wand und Geländer hat; alles andere am Rand trennen, sonst liefe es die Wand hinauf. */
+function ohneTrograender(lines, cuts) {
+  const p = (r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push({ X: r[i], Y: r[i + 1] }); return o; }, band = F.union(cuts.filter((c) => c.art === 1).flatMap((c) => F.minus(F.offset([p(c.ring)], 1.6), F.offset([p(c.ring)], -1.2)))); if (!band.length) return lines; const troege = F.union(cuts.filter((c) => c.art === 1).map((c) => p(c.ring))), rand = F.union(cuts.filter((c) => c.art === 1).flatMap((c) => F.minus(F.offset([p(c.ring)], 0.4), F.offset([p(c.ring)], -0.08))));
+  // Ein Zaun, der quer über den Trog führt, gehört auf das Portal: im Trog weg damit; Mittelmauern zwischen den Fahrbahnen bleiben
+  const quer = (q) => cuts.some((c) => { if (c.art !== 1 || q.length < 2) return false; const a = q[0], b = q.at(-1), mx = (a.X + b.X) / 2, mz = (a.Y + b.Y) / 2; if (!imRing(p(c.ring).map((v) => [v.X, v.Y]), mx, mz)) return false; let d = Infinity, cos = 1; const m = c.line; for (let i = 3; i < m.length; i += 3) { const ex = m[i] - m[i - 3], ez = m[i + 2] - m[i - 1], e = Math.hypot((m[i] + m[i - 3]) / 2 - mx, (m[i + 2] + m[i - 1]) / 2 - mz); if (e < d) { d = e; cos = Math.abs(ex * (b.X - a.X) + ez * (b.Y - a.Y)) / ((Math.hypot(ex, ez) || 1) * (Math.hypot(b.X - a.X, b.Y - a.Y) || 1)); } } return cos < 0.6; });
+  return lines.flatMap((l) => (l.kind === L.zaun || l.kind === L.mauer ? F.minusLines([p(l.pts)], F.union(band, troege)).concat(F.cutLines([p(l.pts)], F.minus(troege, band)).filter((q) => !quer(q))).filter((q) => q.length > 1).map((q) => ({ ...l, pts: q.flatMap((v) => [v.X, v.Y]) })) : l.kind === L.achse ? [l] : F.minusLines([p(l.pts)], rand).filter((q) => q.length > 1).map((q) => ({ ...l, pts: q.flatMap((v) => [v.X, v.Y]) }))));
+}
+/** Häuser über einer Unterführung enden auf der Decke, statt mit ihren Mauern in den Tunnel zu reichen. */
+function ueberDemTunnel(h, cuts, ox, oz) {
+  let y = -Infinity; for (const e of cuts) { if (e.art !== 2 || !e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) continue; const r = [F.path(e.ring, ox, oz)]; if (h.solids.some((s) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); return F.cut(F.evenOdd([p]), F.evenOdd(r)).reduce((a, q) => a + Math.abs(F.area(q)), 0) > 1; })) y = Math.max(y, F.cm(Math.max(...e.line.map((q) => q[1])) + e.dach + 0.45)); }
+  if (y <= h.base) return h; const auf = (v) => Math.max(v, y);
+  return { ...h, base: auf(h.base), eave: auf(h.eave), facades: h.facades.map((f) => ({ ...f, polys: f.polys.map((p) => p.map((v, i) => (i % 2 ? auf(v) : v))).filter((p) => p.some((v, i) => i % 2 && v > y)) })).filter((f) => f.polys.length) };
+}
+/** Bäume, Büsche und Laternen stehen oben neben dem Trog, nicht auf der Fahrbahn darin; Straßenschilder dort entfallen. */
+function ausDemTrog(things, cuts) {
+  const troege = cuts.filter((c) => c.art === 1); if (!troege.length) return things;
+  return things.flatMap((o) => {
+    if (o.kind === T.senke) return [o]; for (const { ring: r, tore } of troege) {
+      let d = Infinity, x = 0, z = 0, on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const dx = r[i] - r[j], dz = r[i + 1] - r[j + 1], l = dx * dx + dz * dz || 1, quer = tore.some((t) => { const L = Math.hypot(t[2] - t[0], t[3] - t[1]) || 1; return [j, i].every((e) => Math.abs((r[e] - t[0]) * (t[3] - t[1]) - (r[e + 1] - t[1]) * (t[2] - t[0])) / L < 12); }), /* Portal oder Ende: nicht dorthin schieben */ k = Math.max(0, Math.min(1, ((o.x - r[j]) * dx + (o.z - r[j + 1]) * dz) / l)), q = Math.hypot(r[j] + dx * k - o.x, r[j + 1] + dz * k - o.z); if (q < d && !quer) { d = q; x = r[j] + dx * k; z = r[j + 1] + dz * k; } if (r[i + 1] > o.z !== r[j + 1] > o.z && o.x < (dx * (o.z - r[j + 1])) / dz + r[j]) on = !on; }
+      if (!on && d > 90) continue; if (o.kind === T.schild || o.kind === T.ampel) return []; const l = (on ? -1 : 1) / (d || 1); return [{ ...o, x: Math.round(x + (o.x - x) * l * 110), z: Math.round(z + (o.z - z) * l * 110) }];
+    } return [o];
+  });
 }
 /** Spiegel eines Teichs aus den Höhen seines Ufers. */
 function spiegel(c, n, p) { const hs = p[0].filter((_, i) => i % Math.ceil(p[0].length / 40) === 0).map(([x, z]) => c.hoehe(x, z)).sort((a, b) => a - b); return n.bez === 'Fluss' && hs[hs.length >> 1] < 3 ? WATER : hs[Math.floor(hs.length * 0.1)] - 0.15; }

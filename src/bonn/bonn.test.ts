@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CHUNK_SIZE } from '../world/dims';
 import { terrainHeight } from '../world/terrain';
+import { TUNNEL_COVER_R, rainCover } from '../render/rainCover';
 import { navPath, pathLength } from '../ui/navRoute';
 import { type BonnBuilt, buildTile, transfers } from './build';
 import { HN, SHOPS, ThingKind, readTile, writeTile } from './format';
 import { readMap, writeMap } from './mapFormat';
 import { PER_KIND, SHOP_SIGNS } from './names';
-import { BONN, BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, setBonnBase, setBonnGround } from './region';
+import { BONN, BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, cutAt, profile, setBonnBase, setBonnGround } from './region';
 import { SIGHTS, bonnSpots } from './sights';
 import { deckAt } from './buildParts';
 import { LANDMARKS, frame, toWorld } from './landmarks';
@@ -87,6 +88,15 @@ describe('Bonn: gebaute Kachel', () => {
     }
     for (const [cx, cz] of da) setBonnGround(cx, cz, null);
   });
+  it('Unterführungen sind durchgehend begehbar, darüber liegt das Gelände, die Wände halten auf', () => {
+    let n = 0; for (const [cx, cz, x, z] of [[-41, 0, -10102, 28], [-36, 5, -8890, 1429], [-35, 8, -8440, 2059], [-44, 3, -10872, 935], [-43, -1, -10450, -132], [-35, -6, -8480, -1266], [-40, -3, -9751, -539]]) {
+      const b = tile(cx, cz), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, c = b.cuts.find((q) => q.art === 2 && cutAt([q], lx, lz, true)); expect(c, `${x}/${z}`).toBeDefined(); setBonnGround(cx, cz, { h: b.h, raise: b.raise, cuts: b.cuts });
+      const oben = bonnSurface(x, z), boden = profile(c!.line, lx, lz); expect(oben - boden).toBeGreaterThan(c!.dach!); expect(bonnSurface(x, z, oben)).toBe(oben); expect(bonnSurface(x, z, boden + 0.4)).toBeCloseTo(boden, 0); expect(rainCover(x, boden + 1.7, z)).toBe(TUNNEL_COVER_R); expect(rainCover(x, oben + 1.7, z)).toBe(0);
+      expect(solidPush(b.solids, x, z, 0.5, boden + 0.2), `frei ${x}/${z}`).toBeNull(); expect(solidPush(b.solids, x, z, 0.5, oben + 0.05), `oben ${x}/${z}`).toBeNull();
+      const wand = c!.ring.reduce<[number, number, number]>((q, _, i, r) => { if (i % 2) return q; const mx = (r[i] + r[(i + 2) % r.length]) / 2, mz = (r[i + 1] + r[(i + 3) % r.length]) / 2, d = Math.hypot(mx - lx, mz - lz); return d < q[0] ? [d, mx, mz] : q; }, [99, 0, 0]); expect(wand[0]).toBeLessThan(14); n++; setBonnGround(cx, cz, null);
+    }
+    expect(n).toBe(7);
+  });
   it('der Alte Zoll ist eine Terrasse 14 m über der Straße: Der Hang führt hinauf, Mauer und Brüstung halten auf, es steht kein Haus darauf', () => {
     const b = tile(-39, -2); setBonnGround(-39, -2, b); const H = (x: number, z: number) => bonnSurface(x, z);
     expect(H(-9520, -335)).toBeCloseTo(17.5, 1); expect(H(-9525, -353)).toBeCloseTo(17.5, 1); expect(H(-9488, -335)).toBeLessThan(4.5);
@@ -104,7 +114,7 @@ describe('Bonn: gebaute Kachel', () => {
 
 describe('Bonn: Wahrzeichen', () => {
   it('jedes Modell ersetzt mindestens ein Haus der Karte und steht mit der Front davor', () => {
-    for (const l of LANDMARKS) for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([-1, 0, 1].some((i) => [-1, 0, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
+    for (const l of LANDMARKS) for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
   });
   it('durch das Koblenzer Tor kommt man auf beiden Fahrbahnen und beiden Fußwegen, daneben steht Mauer', () => {
     const l = LANDMARKS.find((q) => q.model === 'Koblenzer-Tor')!, f = frame(l), stuck = (x: number, z: number, r: number) => { const [wx, wz] = toWorld(f, x, z), cx = Math.floor(wx / CHUNK_SIZE), cz = Math.floor(wz / CHUNK_SIZE); return solidPush(tile(cx, cz).solids, wx, wz, r, l.y + 0.2) !== null; };

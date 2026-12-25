@@ -5,17 +5,20 @@
 import { type BonnTile, type Deck, Ground, LineKind } from './format';
 import { scan, split } from './buildGround';
 import { MeshOut, triangulate, type Geo } from './mesh';
+import { profile } from './region';
+import { buildTunnel } from './tunnel';
 
-export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15 } as const;
+export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15, /** Unterführungen: Betonwand mit Fugen (Zahl = Höhe · 20), Wand und Decke unter der Decke, Leuchte */ trogwand: 16, tunnel: 17, leuchte: 18 } as const;
 type C3 = [number, number, number];
 type V3 = [number, number, number];
 
+const OHNE = [0, 0, 0, 0];
 /** Sammler mit den üblichen Formen. */
-class Kit {
+export class Kit {
   readonly m = new MeshOut({ color: ['u8n', 3], aPart: ['u8', 4], aUv: ['f', 2] });
-  quad(a: V3, b: V3, c: V3, d: V3, n: V3, col: C3, kind: number, uv: [number, number, number, number], k = 0) {
-    const v = (p: V3, u: number, w: number) => this.m.vert(...p, ...n, ...col, kind, k, 0, 0, u, w);
-    this.m.quad(v(a, uv[0], uv[1]), v(b, uv[2], uv[1]), v(c, uv[2], uv[3]), v(d, uv[0], uv[3]));
+  quad(a: V3, b: V3, c: V3, d: V3, n: V3, col: C3, kind: number, uv: [number, number, number, number], k = 0, tief = OHNE) {
+    const v = (p: V3, u: number, w: number, i: number) => this.m.vert(...p, ...n, ...col, kind, k, 0, tief[i], u, w);
+    this.m.quad(v(a, uv[0], uv[1], 0), v(b, uv[2], uv[1], 1), v(c, uv[2], uv[3], 2), v(d, uv[0], uv[3], 3));
   }
   box(x: number, y: number, z: number, hx: number, h: number, hz: number, ax: number, az: number, col: C3, kind: number) { // (ax, az) = Richtung der x-Achse
     const P = (u: number, v: number, w: number): V3 => [x + ax * u * hx - az * w * hz, y + v * h, z + az * u * hx + ax * w * hz];
@@ -44,6 +47,8 @@ const hash = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78
 
 export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, posts: readonly number[], ox: number, oz: number): Geo {
   const k = new Kit(), world = (p: readonly number[]) => p.map((v, i) => v + (i % 2 ? oz : ox)), H = (p: readonly number[]) => { const o: number[] = []; for (let i = 0; i < p.length; i += 2) o.push(Y(p[i], p[i + 1])); return o; };
+  buildTunnel(k, t, Y, ox, oz);
+  for (const c of t.cuts) for (const l of c.lines) if (l.kind === LineKind.gleis) tracks(k, l.pts.map((v) => v / 100), l.b === 1, (x, z) => profile(c.line.map((v) => v / 100), x, z), ox, oz);
   for (const l of t.lines) {
     const raw = l.pts.map((v) => v / 100); if (raw.length < 4) continue; const seed = hash(raw[0], raw[1]);
     switch (l.kind) {

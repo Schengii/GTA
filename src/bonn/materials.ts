@@ -19,7 +19,7 @@ export function setLight(cx: number, cz: number, d: Uint8Array) { const l = ligh
 const HASH = /* glsl */ `
   float bhash(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }`;
 const HELP = /* glsl */ `
-  uniform sampler2DArray uLight;
+  uniform sampler2DArray uLight; float gOben = 1.0;
   // Schein der Laternen (0 bis 2) und Schattierung am Hausfuß (0 bis 1)
   vec2 bonnLight(vec2 p) { vec2 c = floor(p / ${CHUNK_SIZE}.0), m = mod(c, 6.0); return texture(uLight, vec3(p / ${CHUNK_SIZE}.0 - c, m.x * 6.0 + m.y)).rg * vec2(2.0, 1.0); }
   // Rechtecke im Verband: Abstand zur Fuge (m) und Kennung
@@ -50,8 +50,11 @@ function bonnMat(key: string, extra: Extra, code: string, opt: THREE.MeshLambert
 }
 
 /** Laternenschein und Nässe auf Böden: `b` = Helligkeit des Belags. */
+/** Unter der Decke einer Unterführung (`gLampe` = 1 + 8 je Meter ab dem Portal): Tageslicht nimmt nach innen ab, dafür brennen Leuchten. */
+const UNTEN = /* glsl */ `
+  if (gLampe > 0.5) { gOben = 0.0; float tag = exp(-(gLampe - 1.0) / 52.0); gRefl += c * vec3(1.0, 0.93, 0.8) * mix(0.5, 0.12, tag * (1.0 - uNight)) * (0.92 + 0.16 * vnoise(vWPos.xz * 0.35)); c *= mix(0.06, 0.8, tag); }`;
 const LIT = /* glsl */ `
-  vec2 lm = bonnLight(vWPos.xz);
+  vec2 lm = bonnLight(vWPos.xz) * gOben; slick *= gOben;
   c *= 1.0 - 0.45 * lm.y * lm.y;
   float pud = smoothstep(0.6, 0.72, vnoise(p * 0.21)) * slick;
   c *= mix(1.0, 0.7, uWet); c = mix(c, vec3(0.2, 0.25, 0.31), uWet * pud * 0.5);
@@ -62,7 +65,7 @@ const LIT = /* glsl */ `
   }`;
 
 export const groundMat = bonnMat('bonn-ground', {
-  vert: 'attribute vec4 aKind;\nflat varying vec2 vKind;\nvarying vec2 vEdge;', assign: 'vKind = aKind.xy;\nvEdge = aKind.yz;', frag: 'flat varying vec2 vKind;\nvarying vec2 vEdge;',
+  vert: 'attribute vec4 aKind;\nflat varying vec2 vKind;\nvarying vec3 vEdge;', assign: 'vKind = aKind.xy;\nvEdge = aKind.yzw;', frag: 'flat varying vec2 vKind;\nvarying vec3 vEdge;',
 }, /* glsl */ `
   {
     vec2 p = vWPos.xz + vec2(10000.0, 0.0);
@@ -129,6 +132,7 @@ export const groundMat = bonnMat('bonn-ground', {
     } else if (kind == 41) { // Rinne: zwei Reihen Kleinpflaster
       float u = vEdge.x / 80.0, w = vEdge.y / 255.0; float a = abs(fract(w * 2.0) - 0.5), b = abs(fract(u / 0.16 + floor(w * 2.0) * 0.5) - 0.5); c = vec3(0.17, 0.165, 0.16) * (0.75 + 0.5 * bhash(vec2(floor(u / 0.16 + floor(w * 2.0) * 0.5), floor(w * 2.0) + floor(p.x * 0.3)))); c *= 1.0 - 0.5 * max(smoothstep(0.4, 0.47, a), smoothstep(0.42, 0.48, b)) * k1; c = mix(c, vec3(0.07, 0.06, 0.05), 0.3 * mid); slick = 0.9;
     } else c = vec3(0.13, 0.115, 0.095);
+    float gLampe = vEdge.z; ${UNTEN}
     ${LIT}
     diffuseColor.rgb = c;
   }`);
@@ -332,7 +336,7 @@ export const roofMat = bonnMat('bonn-roofs', { vert: 'attribute vec2 aRoof;\natt
     diffuseColor.rgb = c;
   }`, { vertexColors: true });
 
-export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\nattribute vec2 aUv;\nflat varying vec2 vPart;\nvarying vec2 vPv;', assign: 'vColor.rgb = pow(vColor.rgb, vec3(2.2));\nvPart = aPart.xy;\nvPv = aUv;', frag: 'flat varying vec2 vPart;\nvarying vec2 vPv;' }, /* glsl */ `
+export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\nattribute vec2 aUv;\nflat varying vec2 vPart;\nvarying vec3 vPv;', assign: 'vColor.rgb = pow(vColor.rgb, vec3(2.2));\nvPart = aPart.xy;\nvPv = vec3(aUv, aPart.w);', frag: 'flat varying vec2 vPart;\nvarying vec3 vPv;' }, /* glsl */ `
   {
     int kd = int(vPart.x + 0.5); float d = length(cameraPosition - vWPos), k1 = 1.0 - smoothstep(14.0, 40.0, d), k2 = 1.0 - smoothstep(50.0, 150.0, d), slick = 0.5, u = vPv.x, v = vPv.y;
     vec2 p = vWPos.xz + vec2(10000.0, 0.0); vec3 c = diffuseColor.rgb; float blot = vnoise(vec2(u, v) * 0.6 + p.x * 0.01), fine = k1 > 0.0 ? vnoise(vec2(u, v) * 29.0) : 0.5, aa = length(vec2(dFdx(u), dFdy(u)));
@@ -354,6 +358,15 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
     else if (kd == 13) { vec3 b = laid(p, vec2(0.3, 0.3), 0.5); c *= mix(1.0, 0.85 + 0.3 * bhash(b.yz), k2) * (1.0 - (1.0 - smoothstep(0.003, 0.009, b.x)) * 0.4 * k1); slick = 0.8; }
     else if (kd == 15) { float b = u / 0.145, i = floor(b), e = min(fract(b), 1.0 - fract(b)) * 0.145; c *= mix(1.0, 0.78 + 0.42 * bhash(vec2(i, 5.0)), k2) * (0.9 + 0.2 * vnoise(vec2(b * 6.0, v * 1.7 + i * 7.0))) * (1.0 - (1.0 - smoothstep(0.004, 0.011, e)) * 0.7 * k1); slick = 0.7; }
     else if (kd == 14) { vec3 b = cells(p / 0.09); c *= mix(0.9, (0.6 + 0.75 * b.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, b.y)), k1); }
+    else if (kd == 16) { // Trogwand: Betonfelder mit Fugen, Regenfahnen unter der Kante, unten dunkler vom Spritzwasser
+      float hh = max(vPart.y / 20.0, 0.3), f = abs(fract(u / 4.8) - 0.5) * 4.8, st = vnoise(vec2(u * 2.3, v * 0.16)) * 0.6 + vnoise(vec2(u * 7.0, v * 0.25)) * 0.4; c *= mix(1.0, 0.9 + 0.16 * bhash(vec2(floor(u / 4.8), 9.0)), k2) * (0.86 + 0.18 * blot) * (1.0 + (fine - 0.5) * 0.18 * k1);
+      c *= 1.0 - 0.3 * smoothstep(0.42, 0.75, st) * smoothstep(hh - 2.6, hh, v); c *= 0.7 + 0.3 * smoothstep(0.0, 0.9, v); c *= 1.0 - (1.0 - smoothstep(0.012, 0.03, 2.4 - f)) * 0.55 * k2; vec2 an = abs(fract(vec2(u / 1.2, v / 1.2)) - 0.5) * 1.2; c *= 1.0 - (1.0 - smoothstep(0.02, 0.035, length(an))) * 0.35 * k1;
+    }
+    else if (kd == 17) { // Tunnel: unten heller Anstrich, darüber Ruß
+      float f = abs(fract(u / 2.5) - 0.5) * 2.5; c *= (0.84 + 0.2 * blot) * (1.0 + (fine - 0.5) * 0.12 * k1); if (v < 8.0) { c *= v < 1.1 ? 0.62 : 1.0; c *= mix(1.0, 0.7, smoothstep(1.6, 4.4, v)) * (0.72 + 0.28 * smoothstep(0.0, 0.5, v)); c *= 1.0 - (1.0 - smoothstep(0.01, 0.025, 1.25 - f)) * 0.4 * k2; }
+    }
+    float gLampe = vPv.z; if (kd == 18) { gRefl += c * 1.6; c *= 0.4; }
+    ${UNTEN}
     ${LIT}
     diffuseColor.rgb = c;
   }`, { vertexColors: true, side: THREE.DoubleSide });

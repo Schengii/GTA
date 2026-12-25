@@ -6,6 +6,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind } from './format';
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
+import { tiefe } from './tunnel';
 
 export const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
 /** Zusätzliche Beläge, die nur im Netz vorkommen. */
@@ -68,22 +69,23 @@ export function scan(rings: readonly (readonly number[])[], s: number, n: number
 }
 
 function inside(r: readonly number[], x: number, z: number) { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }
+const OBEN: [number, number, number] = [0, 1, 0];
 export interface GroundOut { ground: Geo; marks: Geo; raise: Uint8Array }
 
 export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz: number): GroundOut {
   const g = new MeshOut({ aKind: ['u8', 4] }), m = new MeshOut({ aMark: ['f', 2] }), { h, nor } = f, raise = new Uint8Array(RN * RN).fill(Math.round(KERB * 100));
   const Y = (x: number, z: number) => meshHeight(h, x / CELL, z / CELL);
   const NOR = (x: number, z: number): [number, number, number] => { const i = Math.max(0, Math.min(N, Math.round(x / CELL))), j = Math.max(0, Math.min(N, Math.round(z / CELL))), k = (j * (N + 1) + i) * 2, l = Math.hypot(nor[k], 1, nor[k + 1]); return [nor[k] / l, 1 / l, nor[k + 1] / l]; };
-  const vert = (x: number, z: number, y: number, kind: number, a = 0, b = 0) => { const q = NOR(x, z); if (kind === Ground.steinwurf) a = Math.min(255, Math.round((1 - q[1]) * 1700)); /* Steigung: steil = Steinschüttung, flach = Kiesstrand */ return g.vert(ox + x, y, oz + z, q[0], q[1], q[2], kind, a, b, 0); };
+  const vert = (x: number, z: number, y: number, kind: number, a = 0, b = 0, eben = false, tief = 0) => { const q = eben ? OBEN : NOR(x, z); if (kind === Ground.steinwurf) a = Math.min(255, Math.round((1 - q[1]) * 1700)); /* Steigung: steil = Steinschüttung, flach = Kiesstrand */ return g.vert(ox + x, y, oz + z, q[0], q[1], q[2], kind, a, b, tief); };
   // Teiche: Ihr Grund bleibt unter dem Spiegel, auch wo das 4-m-Raster des Geländes am Ufer schon ansteigt; eine senkrechte Kante schließt die Lücke
   const pools = t.water.filter((w) => w.y > 0).map((w) => ({ y: w.y / 100, rings: w.rings.map((r) => r.map((v) => v / 100)) })), dry = (rings: readonly number[][], x: number, z: number) => !rings.reduce((o, r) => o !== inside(r, x, z), false);
   const bedOf = (rings: readonly number[][]) => { let best: (typeof pools)[number] | undefined, bd = 1; for (const w of pools) for (const r of w.rings) for (let i = 0; i < r.length; i += 2) { const d = Math.hypot(r[i] - rings[0][0], r[i + 1] - rings[0][1]); if (d < bd) { bd = d; best = w; } } return best ? best.y - 0.14 : Infinity; };
   const lay = layAngles(t), state = new Uint8Array(N * N); // 1 = Rand des Vielecks in diesem Feld, 2 = ganz innen
-  const cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), areas: c.areas }));
+  const cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), areas: c.areas, art: c.art, halb: c.halb / 100, lines: c.lines, tief: c.art === 2 ? tiefe(c.tore.map((q) => q.map((v) => v / 100))) : (_x: number, _z: number) => 0 }));
   for (const [a, cut] of [...t.areas.map((q) => [q, null] as const), ...cuts.flatMap((c) => c.areas.map((q) => [q, c] as const))]) {
     const rings = a.rings.map((r) => r.map((v) => v / 100)), low = LOW.has(a.kind) || a.kind === Ground.steinwurf, pond = a.kind === Ground.teichgrund, bed = pond ? bedOf(rings) : Infinity, up = (x: number, z: number) => (low || pond ? 0 : drops.raise(x, z));
-    const high = (x: number, z: number) => (cut ? profile(cut.line, x, z) : Math.min(bed, Y(x, z) + up(x, z)));
-    if (low || pond || cut || GRASS.has(a.kind)) scan(rings, 0.5, RN, (i0, i1, j) => raise.fill(low || pond ? 0 : (GRASS.has(a.kind) ? 128 : 0) + Math.round(KERB * 100), j * RN + i0, j * RN + i1 + 1));
+    const unter = cut?.art === 2, tf = (x: number, z: number) => (cut ? cut.tief(x, z) : 0), high = (x: number, z: number) => (cut ? profile(cut.line, x, z) + (!cut.art || low ? 0 : unter ? (cut.halb < 90 ? KERB : 0) : up(x, z)) : Math.min(bed, Y(x, z) + up(x, z)));
+    if (!unter && (low || pond || cut || GRASS.has(a.kind))) scan(rings, 0.5, RN, (i0, i1, j) => raise.fill(low || pond ? 0 : (GRASS.has(a.kind) ? 128 : 0) + Math.round(KERB * 100), j * RN + i0, j * RN + i1 + 1));
     let x0 = N, x1 = -1, z0 = N, z1 = -1; state.fill(0);
     for (const r of rings) for (let i = 0, k = r.length - 2; i < r.length; k = i, i += 2) {
       const ax = r[k] / CELL, az = r[k + 1] / CELL, bx = r[i] / CELL, bz = r[i + 1] / CELL, i0 = Math.max(0, Math.floor(Math.min(ax, bx) - 1e-4)), i1 = Math.min(N - 1, Math.floor(Math.max(ax, bx) + 1e-4)), j0 = Math.max(0, Math.floor(Math.min(az, bz) - 1e-4)), j1 = Math.min(N - 1, Math.floor(Math.max(az, bz) + 1e-4));
@@ -97,7 +99,7 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
     if (x1 < 0) continue;
     scan(rings, CELL, N, (i0, i1, j) => { for (let i = i0; i <= i1; i++) if (!state[j * N + i]) state[j * N + i] = 2; });
     const laid = LAID.has(a.kind), turn = (i: number, j: number) => (laid ? lay[j * N + i] : 0);
-    const nodes = new Map<number, number>(), node = (i: number, j: number, w: number) => { const k = j * (N + 1) + i, key = k * 32 + w; let v = nodes.get(key); if (v === undefined) { const x = i * CELL, z = j * CELL; v = vert(x, z, cut ? high(x, z) : Math.min(bed, h[k] + up(x, z)), a.kind, w); nodes.set(key, v); } return v; };
+    const nodes = new Map<number, number>(), node = (i: number, j: number, w: number) => { const k = j * (N + 1) + i, key = k * 32 + w; let v = nodes.get(key); if (v === undefined) { const x = i * CELL, z = j * CELL; v = vert(x, z, cut ? high(x, z) : Math.min(bed, h[k] + up(x, z)), a.kind, w, 0, !!cut?.art, tf(x, z)); nodes.set(key, v); } return v; };
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (state[j * N + i] === 2) { const w = turn(i, j), p = node(i, j, w), q = node(i + 1, j, w), r = node(i, j + 1, w), s = node(i + 1, j + 1, w); g.tri(p, r, q); g.tri(q, r, s); }
     const { pts, tris } = triangulate(rings);
     for (let n = 0; n < tris.length; n += 3) {
@@ -109,14 +111,14 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
         const row = clipHalf(clipHalf(tri, 1, j * CELL, 1), 1, (j + 1) * CELL, -1); if (row.length < 6) continue;
         for (let i = i0; i <= i1; i++) {
           if (state[j * N + i] !== 1) continue; const p = clipHalf(clipHalf(row, 0, i * CELL, 1), 0, (i + 1) * CELL, -1); if (p.length < 6 || Math.abs(area2(p)) < 2e-5) continue;
-          const w = turn(i, j), v0 = vert(p[0], p[1], high(p[0], p[1]), a.kind, w); let last = vert(p[2], p[3], high(p[2], p[3]), a.kind, w);
-          for (let k = 4; k < p.length; k += 2) { const v = vert(p[k], p[k + 1], high(p[k], p[k + 1]), a.kind, w); if (flip) g.tri(v0, v, last); else g.tri(v0, last, v); last = v; }
+          const w = turn(i, j), V = (x: number, z: number) => vert(x, z, high(x, z), a.kind, w, 0, !!cut?.art, tf(x, z)), v0 = V(p[0], p[1]); let last = V(p[2], p[3]);
+          for (let k = 4; k < p.length; k += 2) { const v = V(p[k], p[k + 1]); if (flip) g.tri(v0, v, last); else g.tri(v0, last, v); last = v; }
         }
       }
     }
   }
   // Senkrechte Kanten: Ufer der Teiche und Seiten der Einschnitte (niedrige aus Erde, hohe aus Beton)
-  const steps = [...pools.flatMap((w) => w.rings.map((r) => ({ r, rings: w.rings, floor: (_x: number, _z: number) => w.y - 0.4 }))), ...cuts.map((c) => ({ r: c.ring, rings: [c.ring], floor: (x: number, z: number) => profile(c.line, x, z) - 0.05 }))];
+  const steps = [...pools.flatMap((w) => w.rings.map((r) => ({ r, rings: w.rings, floor: (_x: number, _z: number) => w.y - 0.4 }))), ...cuts.filter((c) => !c.art).map((c) => ({ r: c.ring, rings: [c.ring], floor: (x: number, z: number) => profile(c.line, x, z) - 0.05 }))];
   for (const { r, rings, floor } of steps) {
     const p = split([...r, r[0], r[1]], 2), e = CHUNK_SIZE - 0.02;
     for (let i = 2; i < p.length; i += 2) {
@@ -137,6 +139,7 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   const Yc = cuts.length ? (x: number, z: number) => cutFloor(cuts, x, z) ?? Y(x, z) : Y;
   kerbs(t, g, Yc, drops, ox, oz);
   marks(t, m, Yc, ox, oz);
+  for (const c of cuts) if (c.art === 2) { const u = { ...t, lines: c.lines, decks: [], things: [] }, F = (x: number, z: number) => profile(c.line, x, z); kerbs(u, g, F, new Drops(u), ox, oz, c.tief); marks(u, m, F, ox, oz); }
   return { ground: g.done(), marks: m.done(), raise };
 }
 
@@ -148,7 +151,7 @@ export function split(p: readonly number[], max: number): number[] {
 }
 
 /** Bordsteine: senkrechte Kante, 14 cm breite Oberseite, davor die Rinne aus zwei Reihen Kleinpflaster. Die Fahrbahn liegt links der Laufrichtung. */
-function kerbs(t: BonnTile, g: MeshOut, Y: (x: number, z: number) => number, drops: Drops, ox: number, oz: number) {
+function kerbs(t: BonnTile, g: MeshOut, Y: (x: number, z: number) => number, drops: Drops, ox: number, oz: number, tief: (x: number, z: number) => number = () => 0) {
   const TOP = 0.14, RIN = 0.28;
   for (const l of t.lines) {
     if (l.kind !== LineKind.bord) continue; const p = split(l.pts.map((v) => v / 100), 3), n = p.length / 2; if (n < 2) continue;
@@ -163,7 +166,7 @@ function kerbs(t: BonnTile, g: MeshOut, Y: (x: number, z: number) => number, dro
     }
     for (let i = 1; i < n; i++) { // `u` = Lage im Stück (1/80 m, höchstens 3 m), daraus die Stoßfuge je Meter
       const a = at[i - 1], b = at[i], U = Math.min(255, Math.hypot(b[3] - a[3], b[5] - a[5]) * 80);
-      const row = (q: number[], u: number) => { const v = (px: number, py: number, pz: number, nx: number, ny: number, nz: number, kind: number, w: number) => g.vert(px, py, pz, nx, ny, nz, kind, u, w, 0); return [v(q[0], q[1], q[2], 0, 1, 0, RINNE, 0), v(q[3], q[4], q[5], 0, 1, 0, RINNE, 255), v(q[3], q[6], q[5], q[10], 0, q[11], BORD, 0), v(q[3], q[7], q[5], q[10], 0.2, q[11], BORD, 128), v(q[3], q[7], q[5], 0, 1, 0, BORD, 140), v(q[8], q[7], q[9], 0, 1, 0, BORD, 255)]; };
+      const row = (q: number[], u: number) => { const v = (px: number, py: number, pz: number, nx: number, ny: number, nz: number, kind: number, w: number) => g.vert(px, py, pz, nx, ny, nz, kind, u, w, tief(px - ox, pz - oz)); return [v(q[0], q[1], q[2], 0, 1, 0, RINNE, 0), v(q[3], q[4], q[5], 0, 1, 0, RINNE, 255), v(q[3], q[6], q[5], q[10], 0, q[11], BORD, 0), v(q[3], q[7], q[5], q[10], 0.2, q[11], BORD, 128), v(q[3], q[7], q[5], 0, 1, 0, BORD, 140), v(q[8], q[7], q[9], 0, 1, 0, BORD, 255)]; };
       const p0 = row(a, 0), p1 = row(b, U); for (const k of [0, 2, 4]) g.quad(p0[k], p1[k], p1[k + 1], p0[k + 1]);
     }
   }
