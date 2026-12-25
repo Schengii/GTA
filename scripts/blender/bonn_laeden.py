@@ -135,7 +135,7 @@ def nische():
 # ---------------------------------------------------------------- Pfeiler, Schilder, Gesims
 
 def pfeiler():
-    """Ladenpfeiler im Altbau, 0,44 breit, 2,75 hoch: Sockel, Spiegel, Kapitell."""
+    """Frontpfeiler im Altbau, 0,44 breit, 2,75 hoch: Sockel, Spiegel, Kapitell."""
     b, w = neu()
     h = 0.22
     w.bar('stein#7d766c', -h - 0.012, h + 0.012, -0.3, 0.42, 0, 0.13)
@@ -690,12 +690,12 @@ def speisekarte():
 
 BAUTEN = {
     'Ladenfenster-Metall': fenster_metall, 'Ladenfenster-Holz': fenster_holz, 'Ladenfenster-Stein': fenster_stein, 'Ladentuer-Metall': tuer_metall, 'Ladentuer-Holz': tuer_holz, 'Ladennische': nische,
-    'Ladenpfeiler': pfeiler, 'Ladenpfeiler-Platten': pfeiler_platten, 'Schildkasten': schildkasten, 'Schildtafel': schildtafel, 'Ladengesims': ladengesims, 'Schwanenhals': schwanenhals,
+    'Frontpfeiler': pfeiler, 'Frontpfeiler-Platten': pfeiler_platten, 'Schildkasten': schildkasten, 'Schildtafel': schildtafel, 'Frontgesims': ladengesims, 'Schwanenhals': schwanenhals,
     'Ladenvordach': vordach, 'Ladenmarkise-Weit': markise, 'Markisenkasten': lambda: markise(False),
     'Ausleger-Kasten': a_kasten, 'Ausleger-Rund': a_rund, 'Ausleger-Brezel': a_brezel, 'Ausleger-Schere': a_schere, 'Ausleger-Brille': a_brille, 'Ausleger-Buch': a_buch, 'Ausleger-Tasse': a_tasse, 'Ausleger-Krug': a_krug,
     'Ausleger-Kreuz': a_kreuz, 'Ausleger-Uhr': a_uhr, 'Ausleger-Blume': a_blume, 'Ausleger-Rad': a_rad, 'Ausleger-Fahne': a_fahne,
     'Kundenstopper': kundenstopper, 'Kleiderstaender': kleiderstaender, 'Postkartenstaender': postkarten, 'Blumentreppe': blumentreppe, 'Obstauslage': obstauslage, 'Strassencafe': strassencafe, 'Cafeschirm': cafeschirm,
-    'Stehtisch-Imbiss': stehtisch, 'Buecherwagen': buecherwagen, 'Zeitungsstaender': zeitungen, 'Buchskuebel': buchskuebel, 'Geldautomat-Wand': geldautomat, 'Speisekarte': speisekarte,
+    'Stehtisch-Imbiss': stehtisch, 'Buecherwagen': buecherwagen, 'Pressestaender': zeitungen, 'Buchskuebel': buchskuebel, 'Geldautomat-Wand': geldautomat, 'Speisekarte': speisekarte,
 }
 
 if __name__ == '__main__':

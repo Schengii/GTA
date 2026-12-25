@@ -15,7 +15,7 @@ const ZEICHEN: Partial<Record<Art, Teil>> = { baeckerei: 'Ausleger-Brezel', fris
 const DRAUSSEN: Partial<Record<Art, readonly (readonly [Teil, number, number, number])[]>> = {
   laden: [['Postkartenstaender', 0.4, 0.3, 0.7], ['Kundenstopper', 0.35, 0.35, 0.7]], baeckerei: [['Stehtisch-Imbiss', 0.5, 0.4, 0.8], ['Kundenstopper', 0.5, 0.35, 0.7]], kleidung: [['Kleiderstaender', 0.55, 0.7, 0.75], ['Kundenstopper', 0.2, 0.35, 0.7]],
   gaststaette: [['Strassencafe', 0.75, 0.95, 0.85], ['Buchskuebel', 0.5, 0.3, 0.6], ['Kundenstopper', 0.3, 0.35, 0.7]], cafe: [['Strassencafe', 0.9, 0.95, 0.85], ['Strassencafe', 0.6, 0.95, 0.85], ['Kundenstopper', 0.5, 0.35, 0.7]], imbiss: [['Stehtisch-Imbiss', 0.75, 0.4, 0.8], ['Stehtisch-Imbiss', 0.4, 0.4, 0.8]],
-  friseur: [['Kundenstopper', 0.4, 0.35, 0.7]], kiosk: [['Zeitungsstaender', 0.85, 0.6, 0.55], ['Kundenstopper', 0.4, 0.35, 0.7]], supermarkt: [['Obstauslage', 0.75, 0.9, 0.95], ['Obstauslage', 0.4, 0.9, 0.95]], buch: [['Buecherwagen', 0.8, 0.7, 0.8], ['Postkartenstaender', 0.4, 0.3, 0.7]],
+  friseur: [['Kundenstopper', 0.4, 0.35, 0.7]], kiosk: [['Pressestaender', 0.85, 0.6, 0.55], ['Kundenstopper', 0.4, 0.35, 0.7]], supermarkt: [['Obstauslage', 0.75, 0.9, 0.95], ['Obstauslage', 0.4, 0.9, 0.95]], buch: [['Buecherwagen', 0.8, 0.7, 0.8], ['Postkartenstaender', 0.4, 0.3, 0.7]],
   blumen: [['Blumentreppe', 0.95, 0.8, 0.95], ['Blumentreppe', 0.6, 0.8, 0.95]], schuhe: [['Kundenstopper', 0.3, 0.35, 0.7]], hotel: [['Buchskuebel', 0.9, 0.3, 0.6], ['Buchskuebel', 0.9, 0.3, 0.6]], technik: [['Kundenstopper', 0.3, 0.35, 0.7]], apotheke: [['Kundenstopper', 0.35, 0.35, 0.7]],
 };
 /** Beläge, auf denen etwas vor dem Laden stehen darf (keine Fahrbahn). */
@@ -58,12 +58,12 @@ export function ladenfront(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: W
   const geh = (u: number, o: number) => GEHWEG.has(um.boden((px(u, o) - s.ox) * 100, (pz(u, o) - s.oz) * 100));
   const band = gh - LADEN.band, hoch = Math.min(band - 0.12, LADEN.hoch), sy = hoch / NENN_LADEN.scheibe[1], w = (k: number) => zufall(h, k);
   // Pfeiler an den Grenzen der Läden und am Rand
-  const pf: Teil = nachkrieg ? 'Ladenpfeiler-Platten' : 'Ladenpfeiler', pfosten = (a: number, b: number) => { const u = (a + b) / 2; if (b - a > 0.12 && frei(u, 0.2, band, (b - a) / 2 - 0.02)) put(pf, u, 0, (b - a) / NENN_LADEN.pfeiler[0], (band - 0.01) / NENN_LADEN.pfeiler[1]); };
+  const pf: Teil = nachkrieg ? 'Frontpfeiler-Platten' : 'Frontpfeiler', pfosten = (a: number, b: number) => { const u = (a + b) / 2; if (b - a > 0.12 && frei(u, 0.2, band, (b - a) / 2 - 0.02)) put(pf, u, 0, (b - a) / NENN_LADEN.pfeiler[0], (band - 0.01) / NENN_LADEN.pfeiler[1]); };
   const P = LADEN.pfeiler; pfosten(side < 0 ? la - 0.02 : 0.02, la + P); pfosten(lb - P, side > 0 ? lb + 0.02 : L - 0.02); for (let i = 1; i < list.length; i++) pfosten(list[i].a - P, list[i].a + P);
   // Eingang zu den Wohnungen
   if (side) { const u = side < 0 ? LADEN.rand + LADEN.eingang / 2 : L - LADEN.rand - LADEN.eingang / 2, ho = Math.min(2.3, gh - 0.5); if (frei(u, 0.1, ho, 0.5)) farbig([0x5b3820, 0x3a3e42, 0xe9e7e0, 0x2f4a3a][v.seed / 255 < 0.3 ? 0 : v.seed / 255 < 0.55 ? 1 : v.seed / 255 < 0.8 ? 2 : 3], () => put(alt ? 'Haustuer-Kassette' : 'Haustuer-Holz', u, 0, 0.94, ho / 2.25, 0.4)); }
   // Gesims über dem Laden, wo kein Stuckgurt sitzt
-  if (H > gh + 1 && st !== Style.gruenderzeit && st !== Style.prunk && w(100) < (alt ? 0.8 : 0.45) && frei(L / 2, gh - 0.25, gh, L / 2 - 0.15)) put('Ladengesims', L / 2, gh, L - 0.04);
+  if (H > gh + 1 && st !== Style.gruenderzeit && st !== Style.prunk && w(100) < (alt ? 0.8 : 0.45) && frei(L / 2, gh - 0.25, gh, L / 2 - 0.15)) put('Frontgesims', L / 2, gh, L - 0.04);
   const dachweit = nachkrieg && w(101) < 0.42 && !(v.low > 0.1), marke = w(102); // Kragdach läuft über alle Läden des Hauses
   for (const q of list) {
     const m = scheiben(q, gh), g = gestalt(q.art, q.va), art = SHOPS[q.art - 1], uw = q.b - q.a, mitte = (q.a + q.b) / 2, z = (k: number) => zufall(h, 110 + q.i * 17 + k), kf = kennfarbe(q.art, q.va), rahmen = hex(RAHMEN[g.rahmen]), sx = m.w / NENN_LADEN.scheibe[0], uPane = (c: number) => q.a + P + (c + 0.5) * m.w, ganz = frei(mitte, 0.3, band, uw / 2 - 0.3);
