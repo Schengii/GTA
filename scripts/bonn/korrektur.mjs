@@ -12,6 +12,7 @@ const FLAECHEN = [
   // Godesburg: Burghof zwischen Palas, Wohnflügel, Südmauer und Terrassenhalle
   { an: 'Godesburg', belag: 'kies', ring: [[-10.6, -13.6], [12.9, -7.4], [12.9, 2.8], [11.5, 8], [9.6, 20.4], [-1, 19.2], [-4.8, 19.2], [-11, 17.4], [-16, 15], [-21, 12], [-23.8, 9.6], [-20.4, 5.4], [-19, 2.6], [-14.7, -6.4], [-11.5, -9.9], [-14.2, -17]] },
   { an: 'Doppelkirche', belag: 'kopfstein', ring: [[-18.4, 7.9], [-16.3, 7.9], [-16.3, 12.1], [-12.8, 12.1], [-12.8, 5.4], [-10.8, 5.4], [-10.6, 15], [-11, 24.2], [-18.4, 24.2]] }, // Kirchhof bis an den Flügel
+  { an: 'Kreuzbergkirche', belag: 'kopfstein', ring: [[33, -7.6], [42.6, -8.6], [42.6, 11.8], [22, 12.6], [3, 13.2], [3, 9.6], [31, 8.4], [33, 6.6]] }, // Vorplatz bis an die Poller und Weg an der Südseite
   { an: 'Kunstmuseum', belag: 'platten', ring: [[-43.8, -3.3], [-44, 0.2], [49.6, 0.2], [49.6, -93.2], [44.4, -93.2], [31.7, -80], [31.7, -26], [8, -18], [-8, -18], [-8, -39.4], [-16.4, -39.4], [-31.5, -29]] },
   { an: 'Kunstmuseum', belag: 'granit', ring: rect(19.6, 0.2, 49.6, 46) },
   { an: 'Kunstmuseum', belag: 'kopfstein', ring: [[-47, -100], [22, -100], [24, -105], [58, -105], [58, -93], [49.6, -93], [-47, -93]] },

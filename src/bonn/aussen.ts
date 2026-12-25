@@ -1,6 +1,7 @@
 /**
  * Wahrzeichen der äußeren Stadtteile (`scripts/blender/bonn_aussen.py` → `aussen.bin`), alle genordet: x nach Osten, z nach Süden.
  * Doppelkirche: Ursprung unter der Turmmitte, x läuft entlang der Kirchenachse (3,6° gegen die Karte gedreht).
+ * Kreuzbergkirche: x läuft entlang der Kirchenachse nach Osten zur Heiligen Stiege (4,9° gedreht), y = 0 am Fuß der Freitreppe.
  * Godesburg: Ursprung in der Achse des Bergfrieds, y = 0 ist der Burghof; Hof, Terrassenhalle und Aufzugsteg sind begehbar.
  */
 import type { Landmark } from './landmarks.ts';
@@ -31,4 +32,11 @@ export const AUSSEN: readonly Landmark[] = [
     file: 'aussen', ...schraeg(-8972.7, -2095, 3.6), over: [[-8975, -2095], [-8990, -2100], [-8983, -2099.5], [-8986, -2103], [-8987.5, -2103.5], [-8990, -2088], [-8991, -2078]],
     solids: rund(1.25, [-7.83, 14.5, 1.45]), clear: [[-7.83, 14.5, 2.2]],
   }),
+  at(-11532, 1884.6, 109.1, 'Kreuzbergkirche', 900, {
+    file: 'aussen', ...schraeg(-11532, 1884.6, 4.9), over: [[-11530, 1885], [-11510, 1882], [-11552, 1885.5], [-11524, 1876]],
+    solids: rund(0.3, [34.72, -1.78, 5], [34.72, 1.78, 5]).concat(rund(0.16, ...Array.from({ length: 7 }, (_, k) => [42.5, -7 + 2.6 * k, 0.9] as const))),
+    decks: [{ w: 7.6, pts: [36.7, 0, 0, 35.35, 0.75, 0, 33.2, 0.75, 0] }], clear: [[35, 0, 5]],
+  }),
+  { model: 'Kuppelkapelle', file: 'aussen', a: [-11496.1, 1856.1], b: [-11496.2, 1852.2], y: 109, over: [[-11498, 1854], [-11501, 1854.5]], reach: 500 },
+  { model: 'Marienkapelle', file: 'aussen', a: [-11524.7, 1927.4], b: [-11530.5, 1928], y: 109.85, over: [[-11527, 1932]], reach: 500 },
 ];
