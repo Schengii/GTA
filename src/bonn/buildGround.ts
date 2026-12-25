@@ -7,6 +7,7 @@ import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKi
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
+import { BODEN } from './bodenzeichen';
 
 export const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
 /** Zusätzliche Beläge, die nur im Netz vorkommen. */
@@ -199,6 +200,11 @@ function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox:
   };
   const at = (p: readonly number[], s: number): [number, number] => { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], l = Math.hypot(dx, dz); if (s <= l || i === p.length - 2) { const k = l ? Math.min(1, s / l) : 0; return [p[i - 2] + dx * k, p[i - 1] + dz * k]; } s -= l; } return [p[0], p[1]]; };
   const sub = (p: readonly number[], s0: number, s1: number) => { const o = [...at(p, s0)]; let s = 0; for (let i = 2; i < p.length; i += 2) { s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (s > s0 + 0.02 && s < s1 - 0.02) o.push(p[i], p[i + 1]); } o.push(...at(p, s1)); return o; };
+  for (const o of t.things) { // Pfeile, Räder und Schrift: Bauraum x nach rechts, y in Fahrtrichtung
+    if (o.kind !== ThingKind.bodenzeichen) continue; const f = BODEN[o.n]?.[1]; if (!f) continue; const a = (o.ry / 128) * Math.PI, s = Math.sin(a), c = Math.cos(a), x0 = o.x / 100, z0 = o.z / 100, leg = (p: readonly number[]) => p.map((_, i) => (i % 2 ? z0 + p[i] * c + p[i - 1] * s : x0 + p[i + 1] * s - p[i] * c));
+    for (const q of f.striche) band(split(leg(q.p), 1.5), q.w, 0);
+    for (const q of f.flaechen) { const p = leg(q), v: number[] = []; for (let i = 0; i < p.length; i += 2) v.push(m.vert(ox + p[i], Y(p[i], p[i + 1]) + 0.015, oz + p[i + 1], 0, 1, 0, 0.5, 0)); const auf = (p[2] - p[0]) * (p[5] - p[1]) - (p[3] - p[1]) * (p[4] - p[0]) < 0; for (let i = 2; i < v.length; i++) if (auf) m.tri(v[0], v[i - 1], v[i]); else m.tri(v[0], v[i], v[i - 1]); }
+  }
   for (const l of t.lines) {
     if (l.kind !== LineKind.weiss && l.kind !== LineKind.gelb && l.kind !== LineKind.zebra) continue;
     const p = l.pts.map((v) => v / 100); let len = 0; for (let i = 2; i < p.length; i += 2) len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
@@ -207,7 +213,7 @@ function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox:
       for (let s = 0.25; s < len; s += 1) { const x = p[0] + dx * s, z = p[1] + dz * s; band(split([x - dz * w, z + dx * w, x + dz * w, z - dx * w], 2), 0.5, 0); }
       continue;
     }
-    const w = l.a / 100, dash = l.b / 100, gap = dash >= 6 ? 12 : dash >= 3 ? 6 : dash * 0.5;
+    const w = l.a / 100, dash = l.b / 100, gap = dash >= 6 ? 12 : dash >= 3 ? 6 : dash === 1 ? 1 : dash * 0.5;
     if (!dash) band(split(p, 3), w, l.kind === LineKind.gelb ? 1 : 0); else for (let s = gap / 2; s + dash * 0.6 < len; s += dash + gap) band(split(sub(p, s, Math.min(len, s + dash)), 3), w, l.kind === LineKind.gelb ? 1 : 0);
   }
 }

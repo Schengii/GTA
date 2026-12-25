@@ -55,7 +55,8 @@ export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {
   laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11,
-  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, /** Stellplatz am Straßenrand oder auf einem Parkplatz (Nase nach `ry`), `n`: 0 längs, 1 quer, 2 schräg */ stellplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Nur Licht: Laterne der Nachbarkachel, mit `n` (Höhe in dm) Leuchte einer Rheinbrücke */ lichtrand: 24,
+  /** Verkehrszeichen: Vorderseite nach `ry`, Tafeln im Text (`zeichen.ts`) */ zeichen: 12, /** Aufgemaltes Zeichen in Fahrtrichtung `ry`, `n` = Stelle in `BODEN` (`bodenzeichen.ts`) */ bodenzeichen: 13,
+  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, /** Stellplatz am Straßenrand oder auf einem Parkplatz (Nase nach `ry`), `n`: 0 längs, 1 quer, 2 schräg */ stellplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Nur Licht: Laterne der Nachbarkachel, mit `n` (Höhe in dm) Leuchte einer Rheinbrücke */ lichtrand: 24, /** Wegweiser mit Tafeln nach `wegweiser.mjs` */ wegweiser: 25, stadtplan: 26,
 } as const;
 
 /** Geländeeinschnitt mit senkrechten Seiten: Umriss [x, z, …], Bodenprofil [x, y, z, …] (cm, darf über die Kachel hinausreichen) und die Beläge darin. */

@@ -9,7 +9,7 @@ import { rampPush } from './rampSolid';
 import type { ChunkFeed } from './chunkFeed';
 import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, adoptChunk, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
-import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
+import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, LAMP_HEAD, LAMP_KITS, type LampKit, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
@@ -517,19 +517,23 @@ function buildChunk(data: ChunkData): LoadedChunk {
 
   // Laternen
   const quarter = data.lamps.length > 0 && data.kind === 'city' ? districtAt(data.lamps[0].x, data.lamps[0].z) : null, old = quarter === 'Altstadt';
-  const pl = poles(streetGeometry(old ? 'Laterne-alt' : quarter === 'Zentrum' ? 'Laterne-zentrum' : 'Laterne'), old ? oldLampPostGeo : lampPostGeo, poleMat, 'lamp', data.lamps.length);
-  const lh = instanced(lampGlowGeo, lampMat, data.lamps.length), lc = instanced(lampConeGeo, coneMat, data.lamps.length);
   const one = new THREE.Vector3(1, 1, 1), ql = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  data.lamps.forEach((l, i) => {
-    // Ausleger zeigt zur nächsten Fahrbahn (Stadt: Blockkante in x), in der Wildnis entlang +x
-    const lx = ((l.x % CELL) + CELL) % CELL;
-    ql.setFromAxisAngle(up, l.ry ?? (data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0));
-    mtx.compose(new THREE.Vector3(l.x, l.y ?? SIDEWALK_H, l.z), ql, one);
-    for (const m of pl) m.setMatrixAt(i, mtx);
-    lh.setMatrixAt(i, mtx); lc.setMatrixAt(i, mtx);
-  });
-  lh.userData.pole = 'lamp'; lc.userData.pole = 'lamp';
-  [...pl, lh, lc].forEach(addDetail);
+  const forms = new Map<LampKit | undefined, number[]>(); // je Bauform eigene Meshes; `ids` nennt zu jeder Instanz ihre Laterne (smashProps)
+  data.lamps.forEach((l, i) => { const k = l.form ? LAMP_KITS.get(l.form) : undefined, e = forms.get(k); if (e) e.push(i); else forms.set(k, [i]); });
+  for (const [kit, ids] of forms) {
+    const pl = kit ? poles(kit.near, kit.far, housingMat, 'lamp', ids.length) : poles(streetGeometry(old ? 'Laterne-alt' : quarter === 'Zentrum' ? 'Laterne-zentrum' : 'Laterne'), old ? oldLampPostGeo : lampPostGeo, poleMat, 'lamp', ids.length);
+    const at = kit?.cones ?? [[LAMP_HEAD.x, LAMP_HEAD.y]], lh = instanced(kit?.glow ?? lampGlowGeo, lampMat, ids.length), lc = instanced(lampConeGeo, coneMat, ids.length * at.length), cone = new THREE.Matrix4();
+    ids.forEach((i, k) => {
+      // Ausleger zeigt zur nächsten Fahrbahn (Stadt: Blockkante in x), in der Wildnis entlang +x
+      const l = data.lamps[i], lx = ((l.x % CELL) + CELL) % CELL;
+      ql.setFromAxisAngle(up, l.ry ?? (data.kind === 'city' && lx < BLOCK / 2 ? Math.PI : 0));
+      mtx.compose(new THREE.Vector3(l.x, l.y ?? SIDEWALK_H, l.z), ql, one);
+      for (const m of pl) m.setMatrixAt(k, mtx);
+      lh.setMatrixAt(k, mtx);
+      at.forEach(([x, y], c) => lc.setMatrixAt(k * at.length + c, cone.makeScale(1, y / LAMP_HEAD.y, 1).setPosition(x - LAMP_HEAD.x, 0, 0).premultiply(mtx))); // der Kegel reicht vom Lichtpunkt bis zum Boden
+    });
+    for (const m of [...pl, lh, lc]) { m.userData.pole = 'lamp'; m.userData.ids = m === lc ? ids.flatMap((i) => at.map(() => i)) : ids; addDetail(m); }
+  }
 
   // Bäume
   if (data.trees.length) {
@@ -1222,9 +1226,10 @@ export class ChunkManager {
           const model: Smashed['model'] = [];
           for (const m of c.meshes) {
             if (m.userData.pole !== o.pole.kind) continue;
-            if (m.userData.lod === 0) { m.getMatrixAt(o.pole.i, mtx); if (Math.abs(mtx.determinant()) > 0.5) model.push({ geo: m.geometry, mat: m.material as THREE.Material, ry: Math.atan2(mtx.elements[8], mtx.elements[10]) }); }
-            const stride = (m.userData.stride as number | undefined) ?? 1;
-            for (let k = 0; k < stride; k++) { const idx = o.pole.i * stride + k; m.getMatrixAt(idx, mtx); saved.push({ m, idx, mat: mtx.clone() }); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
+            const ids = m.userData.ids as number[] | undefined, first = ids ? ids.indexOf(o.pole.i) : o.pole.i; if (first < 0) continue; // Laterne anderer Bauform
+            if (m.userData.lod === 0) { m.getMatrixAt(first, mtx); if (Math.abs(mtx.determinant()) > 0.5) model.push({ geo: m.geometry, mat: m.material as THREE.Material, ry: Math.atan2(mtx.elements[8], mtx.elements[10]) }); }
+            const stride = (m.userData.stride as number | undefined) ?? 1, mine = ids ? ids.flatMap((v, k) => (v === o.pole!.i ? [k] : [])) : Array.from({ length: stride }, (_, k) => first * stride + k);
+            for (const idx of mine) { m.getMatrixAt(idx, mtx); saved.push({ m, idx, mat: mtx.clone() }); p.setFromMatrixPosition(mtx); m.setMatrixAt(idx, zero.clone().setPosition(p)); }
             m.instanceMatrix.needsUpdate = true;
           }
           o.r = -1e3;

@@ -59,7 +59,8 @@ export interface ChunkData {
   towers: (Box & { y: number } & Owned)[];
   blocks: BlockInfo[];
   /** `y` und `ry` nur außerhalb des Stadtrasters (Bonn): Fußhöhe und Richtung des Auslegers. */
-  lamps: { x: number; z: number; y?: number; ry?: number }[];
+  /** `form`: Bauform aus `LAMP_KITS` (`propShapes.ts`), sonst die Laterne der Stadt. */
+  lamps: { x: number; z: number; y?: number; ry?: number; form?: string }[];
   /** kind 0 = Nadelbaum, 1 = Laubbaum */
   trees: { x: number; z: number; s: number; kind: 0 | 1; y?: number; /** Zierkirsche */ cherry?: true }[];
   dashes: { x: number; z: number; alongX: boolean }[];

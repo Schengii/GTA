@@ -12,6 +12,8 @@ import { RN } from './buildGround';
 import { type BonnCut, cutFloor, meshHeight } from './region';
 import { split } from './buildGround';
 import { inCourt } from './landmarks';
+import { LEUCHTEN } from './leuchten';
+import { tafeln } from './zeichen';
 
 /** Höhe (m) der Baumform mit Maßstab 1 (`treeData.ts`). */
 const TREE_H = 5.6;
@@ -36,6 +38,17 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
   const beside = (lines: typeof ways, x: number, z: number, r: number) => lines.some((l) => { for (let i = 2; i < l.pts.length; i += 2) { const ax = l.pts[i - 2], az = l.pts[i - 1], dx = l.pts[i] - ax, dz = l.pts[i + 1] - az, q = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / q)); if (Math.hypot(ax + dx * k - x, az + dz * k - z) < r) return true; } return false; });
   /** Möbel mit Modell; `parts` relativ zum Fuß, ungedreht (nur in der Ferne zu sehen). */
   const kit = (model: StreetModel, x: number, y: number, z: number, ry: number, r: number, hgt: number, parts: (b: PartBox) => void, s?: number) => { const n0 = d.props.length; withModel(d, model, x, y, z, ry, parts, s); if (r) col(x, z, r, hgt, y, { br: [n0, d.props.length] }); };
+  /** Ort im Bauraum eines gedrehten Dings (`a` nach rechts, `b` nach vorn) in der Welt. */
+  const ort = (x: number, z: number, ry: number, a: number, b: number): [number, number] => [x + Math.cos(ry) * a + Math.sin(ry) * b, z - Math.sin(ry) * a + Math.cos(ry) * b];
+  /** Haltestelle: Mast mit Tafel (Name und Linien, von beiden Fahrtrichtungen lesbar), mit `n` = 1 daneben eine Wartehalle mit Glaswänden und Bank. */
+  const halt = (x: number, y: number, z: number, ry: number, n: number, text: string) => {
+    if (n) {
+      kit('Wartehalle', x, y, z, ry, 0, 0, (b) => b(0, 2.4, 0, 4.1, 0.14, 1.75, 0x2b2f34)); const glas = (a: number, b: number, w: number, q: number) => { const [gx, gz] = ort(x, z, ry, a, b); d.props.push({ x: gx, y: y + 0.16, z: gz, w, h: 2.1, d: q, color: 0x9fb2ba, shape: 'glass', ry }); }; glas(0, -0.65, 3.82, 0.02); for (const s of [-1, 1]) glas(s * 1.95, -0.15, 0.02, 0.9);
+      for (const a of [-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8]) col(...ort(x, z, ry, a, -0.62), 0.2, 2.4, y); for (const s of [-1, 1]) for (const b of [-0.25, 0.1]) col(...ort(x, z, ry, s * 1.95, b), 0.16, 2.4, y); for (const a of [-1.2, -0.55, 0.1]) d.seats!.push({ x: ort(x, z, ry, a, -0.35)[0], z: ort(x, z, ry, a, -0.35)[1], ry });
+    }
+    const [mx, mz] = n ? ort(x, z, ry, 2.75, 0.45) : [x, z], my = n ? Y(mx - ox, mz - oz) : y, sign = d.colliders.length, n0 = d.props.length; withModel(d, 'Haltestellenmast', mx, my, mz, ry, (b) => b(0, 0, 0, 0.08, 3.1, 0.08, 0x6e7478, 'cyl')); col(mx, mz, 0.1, 3.1, my, { br: [n0, d.props.length], sign });
+    if (text) for (const s of [-1, 1]) { const [tx, tz] = ort(mx, mz, ry, s * 0.016, 0.32); d.labels.push({ x: tx, y: my + 2.7, z: tz, ry: ry + (s * Math.PI) / 2, w: 0.52, h: 0.72, text: `halt:${text}`, style: 'tafel', sign }); }
+  };
   for (const o of t.things) {
     const lx = o.x / 100, lz = o.z / 100, x = ox + lx, z = oz + lz, ry = (o.ry / 256) * Math.PI * 2, y = Y(lx, lz), v = hash(x, z);
     switch (o.kind) {
@@ -44,10 +57,15 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
         d.trees.push({ x, z, s, kind: o.kind === T.laubbaum ? 1 : 0, y: y - 0.03, ...(blossom && { cherry: true as const }) }); col(x, z, 0.16 + s * 0.06, 2 * s, y); break;
       }
       case T.busch: { const s = o.n / 10; d.props.push({ x, y: y - 0.05, z, w: s * 1.3, h: s, d: s * 1.2, color: v < 0.5 ? 0x4d6b38 : 0x5d7a42, shape: 'bush', ry: v * 6.28 }); break; }
-      case T.laterne: col(x, z, 0.14, 6.2, y, { pole: { kind: 'lamp', i: d.lamps.length } }); d.lamps.push({ x, z, y, ry: ry - Math.PI / 2 }); break;
+      case T.laterne: { const l = LEUCHTEN[o.n] ?? LEUCHTEN[0]; if (l.r) col(x, z, l.r, l.h, y, { pole: { kind: 'lamp', i: d.lamps.length } }); d.lamps.push({ x, z, y, ry: ry - Math.PI / 2, form: l.name }); break; }
       case T.schild: { // Mast mit zwei Straßennamen, jeder längs seiner Straße; `ry` und `n` sind die Richtungen der Straßen
         const [a, b] = (o.text ?? '').split('|'), sign = d.colliders.length; d.props.push({ x, y, z, w: 0.07, h: 2.95, d: 0.07, color: 0x8c9299, shape: 'cyl' }); col(x, z, 0.08, 2.9, y, { br: [d.props.length - 1, d.props.length], soft: 'sign', sign, plate: [0x123c7c, 1.6, 0.27] });
         [[a, ry, 2.78], [b, (o.n / 256) * Math.PI * 2, 2.48]].forEach(([text, dir, h]) => { if (!text) return; const w = Math.min(2.1, Math.max(1.05, 0.3 + String(text).length * 0.085)), r = dir as number; d.labels.push({ x: x + Math.sin(r) * (w / 2 + 0.03), y: y + (h as number), z: z + Math.cos(r) * (w / 2 + 0.03), ry: r + Math.PI / 2, w, h: 0.27, text: String(text), style: 'street', sign }); }); break;
+      }
+      case T.zeichen: { // Verkehrszeichen: Vorderseite nach `ry`; die Einbahntafel liegt längs der Straße und zeigt von beiden Seiten in ihre Richtung
+        const q = tafeln(o.text ?? ''), sign = d.colliders.length, t0 = q.tafeln[0]; d.props.push({ x, y, z, w: 0.065, h: q.mast, d: 0.065, color: 0x8c9299, shape: 'cyl' }); col(x, z, 0.08, q.mast, y, { br: [d.props.length - 1, d.props.length], soft: 'sign', sign, plate: [t0.art === 'town' ? 0xf5bd0a : 0xe8e8e2, t0.w, t0.h] });
+        const tafel = (r: number, p: (typeof q.tafeln)[number], text: string) => d.labels.push({ x: x + Math.sin(r) * 0.05, y: y + p.y, z: z + Math.cos(r) * 0.05, ry: r, w: p.w, h: p.h, text, style: 'tafel', sign });
+        for (const p of q.tafeln) if (p.art === 'oneway') { tafel(ry + Math.PI / 2, p, 'oneway:l'); tafel(ry - Math.PI / 2, p, 'oneway:r'); } else tafel(ry, p, p.text); break;
       }
       case T.ampel: col(x, z, 0.14, 4.6, y, { pole: { kind: 'signal', i: d.signals.length } }); d.signals.push({ x, z, y, dx: -Math.sin(ry), dz: -Math.cos(ry), ...(o.n && { arm: true }) }); break;
       case T.bank: {
@@ -56,11 +74,15 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
       }
       case T.papierkorb: kit('Muelleimer', x, y, z, ry, 0.25, 0.95, (b) => b(0, 0, 0, 0.45, 0.95, 0.45, 0x5b6266, 'cyl')); break;
       case T.hydrant: kit('Hydrant', x, y, z, ry, 0.2, 0.8, (b) => b(0, 0, 0, 0.3, 0.8, 0.3, 0xb8301c, 'hydrant')); break;
-      case T.poller: col(x, z, 0.12, 0.95, y, { br: [d.props.length, d.props.length + 1] }); d.props.push({ x, y, z, w: 0.14, h: 0.95, d: 0.14, color: 0x3b4044, shape: 'cyl' }); break;
+      case T.poller: kit('Poller-Bonn', x, y, z, ry, 0.12, 0.95, (b) => b(0, 0, 0, 0.1, 0.95, 0.1, 0x2c3a36, 'cyl')); break;
       case T.fahrradstaender: { const n = Math.min(12, Math.max(2, Math.round(o.n / 2))); for (let k = 0; k < n; k++) { const a = (k - (n - 1) / 2) * 0.9, px = x + Math.cos(ry) * a, pz = z - Math.sin(ry) * a, py = Y(px - ox, pz - oz); if (beside(ways, (px - ox) * 100, (pz - oz) * 100, 130) || inCourt(px, pz)) continue; /* nie mitten auf dem Weg */ kit('Radbuegel', px, py, pz, ry, 0.12, 0.85, (b) => b(0, 0, 0, 0.06, 0.85, 0.6, 0x8b9196)); d.furniture![d.furniture!.length - 1].reach = 2.4; if (hash(px, pz) < 0.45) d.furniture!.push({ model: hash(pz, px) < 0.5 ? 'Stadtrad' : 'Stadtrad-blau', x: px + Math.cos(ry) * 0.25, y: py, z: pz - Math.sin(ry) * 0.25, ry, br: [d.props.length - 1, d.props.length] }); } break; }
       case T.haltestelle:
-        if (o.n) { kit('Wartehaus', x, y, z, ry, 0, 0, (b) => { b(0, 2.3, 0, 3.2, 0.12, 1.5, 0x5a6470); b(0, 0, -0.6, 3, 2.3, 0.06, 0x8a9ba4, 'glass'); }); for (const a of [-1.2, -0.4, 0.4, 1.2]) col(x + Math.cos(ry) * a - Math.sin(ry) * 0.6, z - Math.sin(ry) * a - Math.cos(ry) * 0.6, 0.35, 2.4, y); }
-        else kit('Haltestelle', x, y, z, ry, 0.1, 2.6, (b) => b(0, 0, 0, 0.1, 2.6, 0.1, 0x8c9299, 'cyl')); break;
+        halt(x, y, z, ry, o.n, o.text ?? ''); break;
+      case T.wegweiser: { // je Tafel eine Peilung: Sie ragt vom Mast in diese Richtung und ist von beiden Seiten zu lesen
+        const [art, ...l] = (o.text ?? '').split('|'), sign = d.colliders.length; kit('Zeigermast', x, y, z, 0, 0.09, 3.3, (b) => b(0, 0, 0, 0.11, 3.3, 0.11, 0x3a3032, 'cyl')); d.colliders[sign].sign = sign;
+        l.slice(0, 4).forEach((t, i) => { const [p, ziel, weit] = t.split(':'), a = (+p / 128) * Math.PI, bx = Math.sin(a), bz = Math.cos(a), r = Math.atan2(-bz, bx); for (const s of [0, 1]) { const q = r + s * Math.PI; d.labels.push({ x: x + bx * 0.64 + Math.sin(q) * 0.012, y: y + 3.15 - i * 0.25, z: z + bz * 0.64 + Math.cos(q) * 0.012, ry: q, w: 1.16, h: 0.18, text: `${s ? 'l' : 'r'}:${ziel}:${weit}${art === 'rad' ? ':rad' : ''}`, style: 'zeiger', sign }); } }); break;
+      }
+      case T.stadtplan: kit('Stadtplan', x, y, z, ry, 0.5, 2.1, (b) => b(0, 0.4, 0, 1.1, 1.6, 0.1, 0x3a4048)); break;
       case T.briefkasten: kit('Briefkasten', x, y, z, ry, 0.3, 1.3, (b) => b(0, 0, 0, 0.5, 1.3, 0.4, 0xe8b400)); break;
       case T.litfass: kit('Litfass', x, y, z, ry, 0.75, 3.4, (b) => b(0, 0, 0, 1.4, 3.4, 1.4, 0xb8b2a4, 'cyl')); break;
       case T.container: kit('Altglas', x, y, z, ry, 1.1, 1.5, (b) => { b(-0.62, 0, 0, 1.04, 1.5, 1.04, 0x2d5835, 'cyl'); b(0.62, 0, 0, 1.04, 1.5, 1.04, 0x9d9b96, 'cyl'); }); break;

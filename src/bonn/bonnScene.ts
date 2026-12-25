@@ -14,6 +14,7 @@ import { LANDMARKS, frame } from './landmarks';
 import { MALE } from './mal';
 import type { Geo } from './mesh';
 import { BonnFassaden, loadFassaden } from './fassadenScene';
+import { loadStrasse } from './strassenteile';
 import { bonnBase, bonnDist, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
 import { carModel, loadModels } from '../vehicles/carData';
@@ -64,10 +65,13 @@ export class BonnScene {
   private models: SpecialScene | null = null; private files = new Set<string>(); private shown: Special[] = [];
   /** Stuck, Balkone, Erker und Gauben, sobald die Modelle geladen sind. */
   private fassaden: BonnFassaden | null = null;
+  /** Leuchten und Haltestellen sind geladen: Vorher steht keine Kachel, ihre Dinge kämen sonst ohne Modell. */
+  private bereit = false;
   /** Fernsicht (`fern.ts`), ab dem ersten Bedarf. */
   fern: BonnFern | null = null;
   constructor(private scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
     scene.add(this.group); this.worker = make();
+    void loadStrasse().then(() => { this.bereit = true; });
     loadFassaden().then(() => { this.fassaden = new BonnFassaden(this.group); for (const [k, t] of this.tiles) this.fassaden.add(k, t.built.fassaden); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Fassadenteile:', e); });
     this.worker.onmessage = (e: MessageEvent<[number, number, BonnBuilt | null, string?]>) => {
       const [cx, cz, d, err] = e.data, k = keyOf(cx, cz); this.asked.delete(k);
@@ -87,7 +91,7 @@ export class BonnScene {
     for (const [k, t] of this.tiles) if (Math.abs(t.cx + 0.5 - px / CHUNK_SIZE) > RING + 1 || Math.abs(t.cz + 0.5 - pz / CHUNK_SIZE) > RING + 1) this.drop(k); // etwas später als nötig, damit Hin- und Herfahren nichts neu baut
     this.waiting = this.waiting.filter((d) => wanted.has(keyOf(d.cx, d.cz)));
     this.waiting.sort((a, b) => list.findIndex((l) => l[0] === a.cx && l[1] === a.cz) - list.findIndex((l) => l[0] === b.cx && l[1] === b.cz));
-    for (let n = 0; n < builds && this.waiting.length; n++) this.place(this.waiting.shift()!);
+    for (let n = 0; this.bereit && n < builds && this.waiting.length; n++) this.place(this.waiting.shift()!);
     this.swap(px, pz);
     for (const [cx, cz] of list) { const k = keyOf(cx, cz); if (this.asked.size >= OPEN) break; if (this.tiles.has(k) || this.asked.has(k) || (this.failed.get(k) ?? 0) > 2 || this.waiting.some((d) => d.cx === cx && d.cz === cz)) continue; this.asked.add(k); this.worker.postMessage([this.url(cx, cz), cx, cz]); }
   }

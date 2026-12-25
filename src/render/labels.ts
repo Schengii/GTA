@@ -11,23 +11,25 @@ import { retryLoad } from '../faultGuard';
 export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer' | 'shopbarber';
 /**
  * Text 'l', 'r', 's' = links, rechts, geradeaus bei `detour` (Umleitung), `turn` (vorgeschriebene Fahrtrichtung, auch kombiniert), `oneway` und `bake`;
+ * `tafel`: Verkehrszeichen nach `src/bonn/zeichen.ts` („art:Aufschrift“), `zeiger`: roter Wegweiser für Fußgänger („l|r:Ziel:Entfernung“);
  * `guide`: Wegweiserzeile „Richtung:Ziel“; `motorway`: blaue Zeile der Schilderbrücke; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.
  */
-export type LabelStyle = 'nostop' | 'noparking' | 'children' | 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | 'motorway' | ShopStyle;
+export type LabelStyle = 'nostop' | 'noparking' | 'children' | 'street' | 'number' | 'poster' | 'speed' | 'work' | 'closed' | 'police' | 'warn' | 'andreas' | 'parking' | 'track' | 'ground' | 'detour' | 'accident' | 'yield' | 'priority' | 'roundabout' | 'crossing' | 'nocars' | 'turn' | 'keepright' | 'oneway' | 'dead' | 'zone' | 'living' | 'rightfirst' | 'narrow' | 'plate' | 'barrier' | 'bake' | 'guide' | 'motorway' | 'tafel' | 'zeiger' | ShopStyle;
 export interface Label { x: number; y: number; z: number; /** Blickrichtung der Vorderseite (Normale = sin, cos) */ ry: number; w: number; h: number; text: string; style: LabelStyle; /** Kennung des Schildermasts (`Collider.sign`): verschwindet, wenn er umgefahren wird */ sign?: number }
 
-export type AtlasName = 'wide' | 'sq' | 'shop' | 'guide';
+export type AtlasName = 'wide' | 'sq' | 'shop' | 'guide' | 'tafel';
 interface Atlas { cw: number; ch: number; cols: number; rows: number; /** Zeichenfläche eines Felds */ ctx: CanvasRenderingContext2D | null; tex: THREE.DataTexture | null; pool: CellPool }
 const ATLAS: Record<AtlasName, Atlas> = {
   wide: { cw: 256, ch: 32, cols: 8, rows: 32, ctx: null, tex: null, pool: newPool(8 * 32) },
   sq: { cw: 256, ch: 256, cols: 8, rows: 8, ctx: null, tex: null, pool: newPool(8 * 8) },
   shop: { cw: 256, ch: 64, cols: 4, rows: 16, ctx: null, tex: null, pool: newPool(4 * 16) },
   guide: { cw: 512, ch: 80, cols: 2, rows: 24, ctx: null, tex: null, pool: newPool(2 * 24) },
+  tafel: { cw: 192, ch: 192, cols: 8, rows: 12, ctx: null, tex: null, pool: newPool(8 * 12) }, // Verkehrszeichen und Haltestellen in Bonn, erst dort angelegt
 };
 
-const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' || s === 'motorway' ? 'guide' : 'sq');
+const atlasOf = (s: LabelStyle): AtlasName => (s === 'street' || s === 'number' || s === 'poster' ? 'wide' : s.startsWith('shop') ? 'shop' : s === 'guide' || s === 'motorway' || s === 'zeiger' ? 'guide' : s === 'tafel' ? 'tafel' : 'sq');
 /** Schilder mit grauer Rückseite (einseitig bedruckt); die übrigen liest man von beiden Seiten. */
-const ONE_SIDED = new Set<LabelStyle>(['nostop', 'noparking', 'children', 'speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide', 'motorway']);
+const ONE_SIDED = new Set<LabelStyle>(['nostop', 'noparking', 'children', 'speed', 'work', 'closed', 'police', 'warn', 'parking', 'detour', 'accident', 'yield', 'priority', 'roundabout', 'crossing', 'nocars', 'turn', 'keepright', 'oneway', 'dead', 'zone', 'living', 'rightfirst', 'narrow', 'plate', 'guide', 'motorway', 'tafel', 'zeiger']);
 /** Leuchtet nachts (Plakate, Geschäftsschilder). */
 const glows = (s: LabelStyle) => s === 'poster' || s === 'motorway' || s.startsWith('shop');
 
@@ -120,7 +122,7 @@ export function labelRotation(l: Pick<Label, 'ry' | 'style'>, q = new THREE.Quat
 export function buildLabelMeshes(labels: Label[]): THREE.InstancedMesh[] {
   const out: THREE.InstancedMesh[] = [];
   if (typeof document === 'undefined') return out;
-  for (const an of ['wide', 'sq', 'shop', 'guide'] as AtlasName[]) {
+  for (const an of ['wide', 'sq', 'shop', 'guide', 'tafel'] as AtlasName[]) {
     for (const glow of [false, true]) {
       const list = labels.filter((l) => atlasOf(l.style) === an && glows(l.style) === glow);
       if (!list.length) continue;

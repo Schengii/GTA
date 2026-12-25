@@ -7,6 +7,8 @@ import { BIT } from './raster.mjs';
 import { BRUECKENLICHT, getragen } from './bruecken.mjs';
 import { SIZE } from './boden.mjs';
 import { spurfrei } from './spurfrei.mjs';
+import { leuchtenform } from './leuchtenwahl.mjs';
+import { LEUCHTEN } from '../../src/bonn/leuchten.ts';
 import { RANK, isBridge, isRail, isTunnel, pathWidth } from './strassen.mjs';
 
 const num = (s) => { const v = parseFloat(String(s ?? '').replace(',', '.')); return v === v ? v : 0; };
@@ -46,11 +48,11 @@ function tree(t, x, z, krone) {
   return { kind: needle ? T.nadelbaum : T.laubbaum, n: Math.round(h * 10) };
 }
 /** Halbmesser (m) der Dinge, die nicht auf der Fahrbahn stehen dürfen. */
-const NEBEN = { [T.laterne]: 0.4, [T.laubbaum]: 0.6, [T.nadelbaum]: 0.6, [T.papierkorb]: 0.4, [T.hydrant]: 0.4, [T.bank]: 0.8, [T.haltestelle]: 0.35, [T.briefkasten]: 0.5, [T.litfass]: 1, [T.schaltkasten]: 0.7, [T.automat]: 0.4, [T.container]: 1.4, [T.schild]: 0.3, [T.fahne]: 0.3, [T.ampel]: 0.3, [T.fahrradstaender]: 0.5 }, WARTEHAUS = 1.1;
+const NEBEN = { [T.laterne]: 0.4, [T.laubbaum]: 0.6, [T.nadelbaum]: 0.6, [T.papierkorb]: 0.4, [T.hydrant]: 0.4, [T.bank]: 0.8, [T.haltestelle]: 0.35, [T.briefkasten]: 0.5, [T.litfass]: 1, [T.schaltkasten]: 0.7, [T.automat]: 0.4, [T.container]: 1.4, [T.schild]: 0.3, [T.zeichen]: 0.12, [T.wegweiser]: 0.2, [T.stadtplan]: 0.7, [T.fahne]: 0.3, [T.ampel]: 0.3, [T.fahrradstaender]: 0.5 }, WARTEHAUS = 1.1;
 const MAL = /memorial|monument|wayside|artwork|fountain/;
 const POINT = [
   [(t) => t.natural === 'tree', (t, x, z, krone) => tree(t, x, z, krone(x, z))],
-  [(t) => t.highway === 'street_lamp', () => ({ kind: T.laterne })],
+  [(t) => t.highway === 'street_lamp', (t) => ({ kind: T.laterne, n: t })],
   [(t) => t.amenity === 'bench', () => ({ kind: T.bank })],
   [(t) => t.amenity === 'waste_basket', () => ({ kind: T.papierkorb })],
   [(t) => t.emergency === 'fire_hydrant' && /pillar/.test(t['fire_hydrant:type'] ?? ''), () => ({ kind: T.hydrant })],
@@ -58,6 +60,7 @@ const POINT = [
   [(t) => t.amenity === 'bicycle_parking', (t) => ({ kind: T.fahrradstaender, n: Math.min(40, num(t.capacity) || 6) })],
   [(t) => t.highway === 'bus_stop' || t.railway === 'tram_stop', (t) => ({ kind: T.haltestelle, text: t.name ?? '', n: t.shelter === 'yes' ? 1 : 0 })],
   [(t) => t.amenity === 'post_box', () => ({ kind: T.briefkasten })],
+  [(t) => t.tourism === 'information' && /map|board/.test(t.information ?? ''), () => ({ kind: T.stadtplan })],
   [(t) => MAL.test(`${t.historic};${t.tourism};${t.amenity}`), (t, x, z) => { const f = malForm(t, 0, zufall(x, z, 3)); return f && { kind: T.mal, form: f }; }],
   [(t) => t.advertising === 'column', () => ({ kind: T.litfass })],
   [(t) => t.amenity === 'recycling', () => ({ kind: T.container })],
@@ -68,6 +71,11 @@ const POINT = [
 
 /** Böden, auf denen Bäume von selbst wachsen; überall sonst stehen nur Straßenbäume. */
 const WEICH = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.beet, Ground.erde]);
+/** Aufschrift einer Haltestelle: „Name;Linie,Linie“ aus den Linienwegen der Karte, höchstens 15 Linien. */
+function haltText(c, p, name) {
+  const nah = c.halteI.near(p.x - 60, p.z - 60, p.x + 60, p.z + 60).filter((h) => !name || !h.name || h.name === name).map((h) => [Math.hypot(h.x - p.x, h.z - p.z), h]).sort((a, b) => a[0] - b[0]); if (!nah.length) return name;
+  const eng = nah.filter((h) => h[0] < Math.max(14, nah[0][0] + 3)), nr = [...new Set(eng.flatMap(([, h]) => h.linien.map((l) => l[0])))].filter((l) => l.length < 5).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })); return `${name || nah[0][1].name};${nr.slice(0, 15).join(',')}`;
+}
 /** `areas`: gezeichnete Beläge der Kachel (cm). */
 export function things(c, cx, cz, drops, areas) {
   const ox = cx * SIZE, oz = cz * SIZE, R = c.R, out = [], inside = (x, z) => x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE;
@@ -75,7 +83,10 @@ export function things(c, cx, cz, drops, areas) {
   /** Lage, an der ein Ding mit Halbmesser `r` keiner Bahn im Weg steht: daneben gerückt; null = dort ist kein Platz oder es ist ein Baum (Dächer und Fahrleitung der Bahnsteige sehen aus der Luft wie Kronen aus). */
   const gleise = c.linieI.near(ox - 20, oz - 20, ox + SIZE + 20, oz + SIZE + 20).filter((w) => isRail(w.t) && !isTunnel(w.t));
   const amGleis = (x, z, r, baum) => { for (let i = 0; i < 3; i++) { let d = 9, nx = 0, nz = 0; for (const { p } of gleise) for (let k = 1; k < p.length; k++) { const [ax, az] = p[k - 1], dx = p[k][0] - ax, dz = p[k][1] - az, l = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), qx = x - ax - dx * u, qz = z - az - dz * u, e = Math.hypot(qx, qz); if (e < d) { const L = Math.sqrt(l); d = e; [nx, nz] = e > 0.05 ? [qx / e, qz / e] : [-dz / L, dx / L]; } } const fehlt = (baum ? 3.2 : 1.4 + r) - d; if (fehlt <= 0) return [x, z]; if (baum) return null; x += nx * (fehlt + 0.03); z += nz * (fehlt + 0.03); } return null; };
-  const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (gleise.length && (NEBEN[kind] || kind === T.busch || kind === T.ampel)) { const q = amGleis(x, z, NEBEN[kind] ?? 0.2, kind === T.laubbaum || kind === T.nadelbaum || kind === T.busch); if (!q) return; if (q[0] !== x && R.at(q[0], q[1]) & (BIT.haus | BIT.fahrbahn)) { if (kind !== T.ampel) return; } else [x, z] = q; } if (NEBEN[kind]) { const haus = kind === T.haltestelle && n && spur.punkt(x, z, WARTEHAUS); if (kind === T.haltestelle && n && !haus) n = 0; const q = haus || spur.punkt(x, z, NEBEN[kind]); if (!q || (q[0] !== x && R.at(q[0], q[1]) & BIT.haus)) return; [x, z] = q; if (kind === T.laterne && unterDeck(x, z, 0.4)) return; /* ragte durch die Fahrbahn der Brücke */ } if (kind === T.fahrradstaender) { const a = (ry / 128) * Math.PI, frei = (m) => [-1, 1].every((v) => !spur.tief(x + Math.cos(a) * v * m, z - Math.sin(a) * v * m, 0.35)); while (n > 4 && !frei((Math.min(12, Math.round(n / 2)) - 1) * 0.45)) n -= 2; if (!frei((Math.max(2, Math.round(n / 2)) - 1) * 0.45)) return; } if (kind === T.laterne && !inside(x, z) && x > ox - 14 && x < ox + SIZE + 14 && z > oz - 14 && z < oz + SIZE + 14) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: 0, text: '' }); if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 80) }); };
+  /** Laterne dieser Kachel, oder der Schein einer Laterne kurz hinter der Grenze. */
+  const laterne = (x, z, ry, n) => { if (inside(x, z)) out.push({ kind: T.laterne, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: '' }); else if (x > ox - 16 && x < ox + SIZE + 16 && z > oz - 16 && z < oz + SIZE + 16) for (const [arm] of LEUCHTEN[n].licht) out.push({ kind: T.lichtrand, x: F.cm(x + Math.sin((ry / 128) * Math.PI) * arm - ox), z: F.cm(z + Math.cos((ry / 128) * Math.PI) * arm - oz), ry: 0, n: Math.round(LEUCHTEN[n].weit * 60), text: '' }); };
+  /** `n` ist bei Laternen, was die Karte über sie weiß. */
+  const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (kind === T.laterne) { const f = leuchtenform(c, x, z, n || undefined); n = f.n; if (f.x !== undefined) { if (!unterDeck(f.x, f.z)) laterne(f.x, f.z, turn(f.dx, f.dz), n); return; } } if (gleise.length && (NEBEN[kind] || kind === T.busch || kind === T.ampel)) { const q = amGleis(x, z, NEBEN[kind] ?? 0.2, kind === T.laubbaum || kind === T.nadelbaum || kind === T.busch); if (!q) return; if (q[0] !== x && R.at(q[0], q[1]) & (BIT.haus | BIT.fahrbahn)) { if (kind !== T.ampel) return; } else [x, z] = q; } if (NEBEN[kind]) { const haus = kind === T.haltestelle && n && spur.punkt(x, z, WARTEHAUS); if (kind === T.haltestelle && n && !haus) n = 0; const q = haus || spur.punkt(x, z, NEBEN[kind]); if (!q || (q[0] !== x && R.at(q[0], q[1]) & BIT.haus)) return; [x, z] = q; if (kind === T.laterne && unterDeck(x, z, 0.4)) return; /* ragte durch die Fahrbahn der Brücke */ } if (kind === T.fahrradstaender) { const a = (ry / 128) * Math.PI, frei = (m) => [-1, 1].every((v) => !spur.tief(x + Math.cos(a) * v * m, z - Math.sin(a) * v * m, 0.35)); while (n > 4 && !frei((Math.min(12, Math.round(n / 2)) - 1) * 0.45)) n -= 2; if (!frei((Math.max(2, Math.round(n / 2)) - 1) * 0.45)) return; } if (kind === T.laterne) laterne(x, z, ry, n); else if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 160) }); };
   for (const [x, z, h] of [...BRUECKENLICHT, ...leuchten]) { const m = (22 * h) / 6; if (x > ox - m && x < ox + SIZE + m && z > oz - m && z < oz + SIZE + m) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: Math.round(h * 10), text: '' }); }
   const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI), decks = near(c.deckI), unterDeck = (x, z, rand = 2) => decks.some((w) => w.p.some((p, i) => i && abstand(x, z, w.p[i - 1], p) < (w.w ?? 4) / 2 + rand));
   const flaechen = (areas ?? []).map((a) => { const b = [Infinity, Infinity, -Infinity, -Infinity], r = a.rings[0]; for (let i = 0; i < r.length; i += 2) { b[0] = Math.min(b[0], r[i]); b[1] = Math.min(b[1], r[i + 1]); b[2] = Math.max(b[2], r[i]); b[3] = Math.max(b[3], r[i + 1]); } return { kind: a.kind, rings: a.rings, b }; });
@@ -118,7 +129,7 @@ export function things(c, cx, cz, drops, areas) {
       else { const d = towardRoad(R, x, z, 7) ?? towardRoad(R, x, z, 6, BIT.dach); if (d) ry = turn(d[0], d[1]); }
       if (o.kind === T.mal) { mal(o.form, x, z, ry); break; }
       if (o.kind !== T.laterne && (R.at(x, z) & BIT.fahrbahn) && o.kind !== T.poller) { const d = towardRoad(R, x, z, 0.1); if (d) break; }
-      put(o.kind, x, z, ry, o.n ?? 0, o.text ?? ''); break;
+      put(o.kind, x, z, ry, o.n ?? 0, o.kind === T.haltestelle ? haltText(c, p, o.text) : o.text ?? ''); break;
     }
   }
   // Baumreihen, in denen die Karte keine einzelnen Bäume nennt
@@ -161,6 +172,10 @@ export function things(c, cx, cz, drops, areas) {
     let best = null; for (let i = 0; i < 16; i++) for (const r of [5, 6.5, 8, 10]) { const a = (i * Math.PI) / 8 + 0.2, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; if (R.at(x, z) & (BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn) || !(R.at(x, z) & BIT.strasse)) continue; let s = r; for (const k of [0, 1, 2, 3, 4, 5]) if (R.at(x + 0.9 * Math.cos(k), z + 0.9 * Math.sin(k)) & (BIT.fahrbahn | BIT.haus)) s += 2; if (!best || s < best[0]) best = [s, x, z]; }
     if (best && free(lamps, best[1], best[2], 0.8)) put(T.schild, best[1], best[2], q.a, q.b, `${q.na}|${q.nb}`);
   }
+  // Verkehrszeichen (`zeichen.mjs`): Sie stehen zuerst fest, Laternen und Masten daneben stören sie nicht
+  for (const q of near(c.zeichenI, 1)) if (!q.insel) put(T.zeichen, q.x, q.z, turn(-q.dx, -q.dz), 0, q.t); else if (inside(q.x, q.z)) out.push({ kind: T.zeichen, x: F.cm(q.x - ox), z: F.cm(q.z - oz), ry: turn(-q.dx, -q.dz), n: 0, text: q.t }); // auf der Insel, mitten auf der Straße
+  for (const q of near(c.weiserI, 1)) put(T.wegweiser, q.x, q.z, 0, 0, q.t);
+  for (const q of near(c.bodenI, 1)) if (!unterDeck(q.x, q.z)) put(T.bodenzeichen, q.x, q.z, turn(q.dx, q.dz), q.n);
   // Abgesenkte Bordsteine: Überwege und Einfahrten
   for (const [x, z, r] of drops) if (free(out.filter((o) => o.kind === T.senke).map((o) => [o.x / 100 + ox, o.z / 100 + oz]), x, z, 0.5)) put(T.senke, x, z, 0, F.cm(r));
   for (const q of near(c.querI, 25)) put(T.senke, q.x, q.z, 0, F.cm(q.w / 2 + 1.5));

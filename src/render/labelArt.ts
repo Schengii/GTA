@@ -1,5 +1,6 @@
 import type { AtlasName, LabelStyle } from './labels';
 import { posterLook } from './posterLook';
+import { drawTafel, drawZeiger } from './tafelArt';
 import { SIGNS, SIGN_FONT, bicycle, drawGuide, drawMotorway, plate } from './trafficSigns';
 
 /** Zeichner für die Felder der Schilder-Atlanten; von `labels.ts` nachgeladen, sobald das erste Schild ein Feld braucht. */
@@ -106,7 +107,8 @@ export function paint(c: Ctx, an: AtlasName, style: LabelStyle, text: string, x:
   c.beginPath(); c.rect(x, y, CW, CH); c.clip();
   c.clearRect(x, y, CW, CH);
   if (an === 'sq') { c.translate(x, y); c.scale(CW / 128, CH / 128); drawSquare(c, style, text, 0, 0); }
-  else if (an === 'guide') { c.translate(x, y); (style === 'motorway' ? drawMotorway : drawGuide)(c, text, CW, CH); }
+  else if (an === 'tafel') { c.translate(x, y); c.scale(CW / 128, CH / 128); drawTafel(c, text); }
+  else if (an === 'guide') { c.translate(x, y); (style === 'motorway' ? drawMotorway : style === 'zeiger' ? drawZeiger : drawGuide)(c, text, CW, CH); }
   else if (an === 'shop') drawShop(c, style, text, x, y);
   else {
     c.textAlign = 'center'; c.textBaseline = 'middle';

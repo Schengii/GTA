@@ -1,0 +1,81 @@
+/**
+ * Weitere Verkehrszeichen und Tafeln (Atlas `tafel`, Bonn): Halt, Enden von Zonen, Fußgängerzone, Geh- und Radwege, Fahrradstraße, Höhe, Gewicht, Zusatzzeichen,
+ * Ortstafeln und Haltestellen. Gezeichnet wird in ein Feld von 128 × 128 Einheiten, das die Maße des Schilds strecken (`src/bonn/zeichen.ts`).
+ */
+import { bicycle, plate, SIGN_BLACK, SIGN_BLUE, SIGN_FONT, SIGN_RED, SIGN_WHITE, SIGN_YELLOW, SIGNS } from './trafficSigns';
+import { tafelMass } from '../bonn/zeichen';
+
+type Ctx = CanvasRenderingContext2D;
+const disc = (c: Ctx, r: number, col: string) => { c.beginPath(); c.arc(64, 64, r, 0, Math.PI * 2); c.fillStyle = col; c.fill(); };
+const poly = (c: Ctx, pts: readonly (readonly [number, number])[], col: string) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fillStyle = col; c.fill(); };
+const font = (c: Ctx, px: number, col = SIGN_BLACK, w = 700) => { c.fillStyle = col; c.font = `${w} ${px}px ${SIGN_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; };
+const redRing = (c: Ctx) => { disc(c, 63, SIGN_WHITE); disc(c, 61, SIGN_RED); disc(c, 46, SIGN_WHITE); };
+const blueDisc = (c: Ctx) => { disc(c, 63, SIGN_WHITE); disc(c, 59, SIGN_BLUE); };
+const whiteBoard = (c: Ctx) => { plate(c, 1, 1, 126, 126, 9, SIGN_BLACK); plate(c, 3, 3, 122, 122, 8, SIGN_WHITE); };
+/** Schräge schwarze Striche der Zeichen „Ende“. */
+const ende = (c: Ctx, breit = 3.2, n = 5) => { c.strokeStyle = SIGN_BLACK; c.lineWidth = breit; c.lineCap = 'butt'; for (let k = 0; k < n; k++) { const d = (k - (n - 1) / 2) * 7; c.beginPath(); c.moveTo(12 + d, 116 + d * 0.2); c.lineTo(116 + d, 12 + d * 0.2); c.stroke(); } };
+/** Erwachsener mit Kind an der Hand (Gehweg, Fußgängerzone), Füße bei y. */
+function paar(c: Ctx, x: number, y: number, s: number, col: string) {
+  c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.arc(-9, -62, 6.5, 0, 7); c.fill(); c.beginPath(); c.moveTo(-15, -53); c.lineTo(-3, -53); c.lineTo(3, -20); c.lineTo(-21, -20); c.closePath(); c.fill(); // Frau mit Rock
+  c.lineWidth = 6; c.beginPath(); c.moveTo(-13, -21); c.lineTo(-17, -2); c.moveTo(-5, -21); c.lineTo(-3, -2); c.stroke(); c.lineWidth = 4.5; c.beginPath(); c.moveTo(-15, -50); c.lineTo(-23, -34); c.moveTo(-3, -50); c.lineTo(7, -34); c.lineTo(15, -30); c.stroke();
+  c.beginPath(); c.arc(20, -42, 5, 0, 7); c.fill(); c.lineWidth = 8; c.beginPath(); c.moveTo(20, -32); c.lineTo(20, -20); c.stroke(); c.lineWidth = 4.5; c.beginPath(); c.moveTo(18, -19); c.lineTo(15, -2); c.moveTo(22, -19); c.lineTo(27, -3); c.moveTo(18, -33); c.lineTo(13, -27); c.moveTo(22, -33); c.lineTo(28, -24); c.stroke(); // Kind
+  c.restore();
+}
+const rad = (c: Ctx, x: number, y: number, s: number, col: string, w = 4.5) => { c.strokeStyle = c.fillStyle = col; bicycle(c, x, y, s, w); };
+const auto = (c: Ctx, x: number, y: number, s: number, col: string) => { c.save(); c.translate(x, y); c.scale(s, s); poly(c, [[-30, 6], [-29, -4], [-18, -6], [-9, -16], [12, -16], [21, -6], [30, -3], [30, 6]], col); c.beginPath(); c.arc(-17, 7, 6.5, 0, 7); c.arc(17, 7, 6.5, 0, 7); c.fill(); c.restore(); };
+const pfeilInnen = (c: Ctx, x0: number, y0: number, x1: number, y1: number) => { const l = Math.hypot(x1 - x0, y1 - y0), a = (x1 - x0) / l, b = (y1 - y0) / l; poly(c, [[x1, y1], [x1 - a * 13 - b * 7, y1 - b * 13 + a * 7], [x1 - a * 13 + b * 7, y1 - b * 13 - a * 7]], SIGN_BLACK); };
+
+/** Schrift in Zeilen, die in die Breite passen; Trennung an Leerzeichen und nach Bindestrichen. */
+function zeilen(c: Ctx, text: string, breit: number, max: number): string[] {
+  const teile = text.split(/(?<=[ -])/), out: string[] = []; let z = '';
+  for (const t of teile) { if (z && c.measureText((z + t).trimEnd()).width > breit) { out.push(z.trimEnd()); z = t; } else z += t; } out.push(z.trimEnd());
+  return out.length > max ? [...out.slice(0, max - 1), out.slice(max - 1).join(' ')] : out;
+}
+
+const TAFELN: Record<string, (c: Ctx, text: string, b: number) => void> = {
+  stop(c) { const oct = (r: number, col: string) => poly(c, Array.from({ length: 8 }, (_, k) => [64 + Math.cos(Math.PI / 8 + (k * Math.PI) / 4) * r, 64 + Math.sin(Math.PI / 8 + (k * Math.PI) / 4) * r] as const), col); oct(68, SIGN_WHITE); oct(63.5, SIGN_RED); font(c, 50, SIGN_WHITE); c.fillText('STOP', 64, 67, 104); },
+  zoneend(c, text) { // Ende der Tempo-30-Zone: alles grau, schräg durchgestrichen
+    whiteBoard(c); c.save(); c.translate(64, 49); c.scale(0.68, 0.68); c.translate(-64, -64); disc(c, 62, '#8b8d8a'); disc(c, 47, SIGN_WHITE); font(c, 62, '#8b8d8a'); c.fillText(text, 64, 67, 80); c.restore(); font(c, 30, '#8b8d8a'); c.fillText('ZONE', 64, 109); ende(c);
+  },
+  livingend(c) { SIGNS.living(c, ''); c.strokeStyle = SIGN_RED; c.lineWidth = 8; c.beginPath(); c.moveTo(6, 120); c.lineTo(122, 8); c.stroke(); },
+  bikeroad(c) { plate(c, 1, 1, 126, 126, 9, SIGN_WHITE); plate(c, 4, 4, 120, 120, 7, SIGN_WHITE); disc(c, 50, SIGN_BLUE); c.save(); c.translate(0, -2); rad(c, 64, 62, 1.18, SIGN_WHITE); c.restore(); plate(c, 1, 100, 126, 27, 6, SIGN_WHITE); font(c, 19); c.fillText('Fahrradstraße', 64, 115, 118); },
+  bikeroadend(c, _t, b) { TAFELN.bikeroad(c, '', b); ende(c); },
+  pedzone(c) { whiteBoard(c); c.save(); c.translate(64, 50); c.scale(0.72, 0.72); c.translate(-64, -64); blueDisc(c); paar(c, 60, 104, 1.25, SIGN_WHITE); c.restore(); font(c, 28); c.fillText('ZONE', 64, 112); },
+  pedzoneend(c) { whiteBoard(c); c.save(); c.translate(64, 50); c.scale(0.72, 0.72); c.translate(-64, -64); disc(c, 61, '#8b8d8a'); paar(c, 60, 104, 1.25, SIGN_WHITE); c.restore(); font(c, 28, '#8b8d8a'); c.fillText('ZONE', 64, 112); ende(c); },
+  footpath(c) { blueDisc(c); paar(c, 60, 108, 1.3, SIGN_WHITE); },
+  bikepath(c) { blueDisc(c); rad(c, 64, 66, 1.35, SIGN_WHITE); },
+  shared(c) { blueDisc(c); c.fillStyle = SIGN_WHITE; c.fillRect(9, 62, 110, 4); paar(c, 60, 57, 0.62, SIGN_WHITE); rad(c, 64, 88, 0.95, SIGN_WHITE); }, // gemeinsamer Geh- und Radweg
+  separate(c) { blueDisc(c); c.fillStyle = SIGN_WHITE; c.fillRect(62, 9, 4, 110); rad(c, 37, 68, 0.62, SIGN_WHITE, 5); paar(c, 88, 88, 0.72, SIGN_WHITE); }, // getrennter Rad- und Gehweg
+  height(c, text) { redRing(c); font(c, 35); c.fillText(text.replace(/ ?m$/, ' m'), 64, 66, 74); pfeilInnen(c, 64, 60, 64, 45); pfeilInnen(c, 64, 70, 64, 85); poly(c, [[52, 20], [76, 20], [64, 41]], SIGN_BLACK); poly(c, [[52, 108], [76, 108], [64, 87]], SIGN_BLACK); },
+  weight(c, text) { redRing(c); font(c, 38); c.fillText(text, 64, 66, 82); },
+  notruck(c) { redRing(c); poly(c, [[25, 47], [72, 47], [72, 78], [25, 78]], SIGN_BLACK); poly(c, [[75, 55], [91, 55], [101, 67], [101, 78], [75, 78]], SIGN_BLACK); c.fillStyle = SIGN_BLACK; c.beginPath(); c.arc(38, 82, 7.5, 0, 7); c.fill(); c.beginPath(); c.arc(89, 82, 7.5, 0, 7); c.fill(); },
+  plus(c, text, b) { // Zusatzzeichen: weiße Tafel, schwarzer Rand; „Rad frei“ mit Sinnbild
+    c.scale(1, b); const H = 128 / b; plate(c, 1, 1, 126, H - 2, 6, SIGN_BLACK); plate(c, 3.2, 3.2, 121.6, H - 6.4, 4.5, SIGN_WHITE);
+    if (text === 'Rad frei') { rad(c, 34, H / 2 - 1, 0.68, SIGN_BLACK, 4.5); font(c, 25); c.fillText('frei', 91, H / 2 + 1); } else if (text === 'Kfz frei') { auto(c, 36, H / 2 + 2, 0.8, SIGN_BLACK); font(c, 25); c.fillText('frei', 91, H / 2 + 1); }
+    else { font(c, 25); const l = zeilen(c, text, 112, 2), px = l.length > 1 ? 21 : 27; font(c, px); l.forEach((t, i) => c.fillText(t, 64, H / 2 + 1 + (i - (l.length - 1) / 2) * (px + 2), 114)); }
+  },
+  town(c, text, b) { // Ortstafel: gelb mit schwarzem Rand, Stadt oder Kreis in kleiner Schrift
+    c.scale(1, b); const H = 128 / b, stadt = text === 'Bonn'; plate(c, 0.5, 0.5, 127, H - 1, 6, SIGN_YELLOW); plate(c, 1.5, 1.5, 125, H - 3, 5.5, SIGN_BLACK); plate(c, 3.5, 3.5, 121, H - 7, 4.5, SIGN_YELLOW); font(c, stadt ? 34 : 24, SIGN_BLACK, 600); const l = zeilen(c, text, 112, 2);
+    l.forEach((t, i) => c.fillText(t, 64, (stadt ? 51 : 34) + (i - (l.length - 1) / 2) * 23, 114)); font(c, 14, SIGN_BLACK, 600); c.fillText(stadt ? 'Bundesstadt' : 'Rhein-Sieg-Kreis', 64, stadt ? 23 : l.length > 1 ? 70 : 62, 114);
+  },
+  townend(c, text, b) { TAFELN.town(c, text, b); c.strokeStyle = SIGN_RED; c.lineWidth = 6; const H = 128 / b; c.beginPath(); c.moveTo(5, H - 6); c.lineTo(123, 6); c.stroke(); },
+  halt(c, text, b) { // Haltestelle: weiße Tafel, grünes H auf Gelb, Name, darunter die Linien; `text` = Name;Linie,Linie…
+    c.scale(1, b); const H = 128 / b, [name, linien = ''] = text.split(';'), nr = linien.split(',').filter(Boolean), GRUEN = '#0b7a3e'; plate(c, 0.5, 0.5, 127, H - 1, 5, '#c9ccc8'); plate(c, 1.5, 1.5, 125, H - 3, 4.5, SIGN_WHITE);
+    c.save(); c.translate(64, 38); c.scale(0.5, 0.5); c.translate(-64, -64); disc(c, 63, GRUEN); disc(c, 52, SIGN_YELLOW); font(c, 84, GRUEN); c.fillText('H', 64, 69); c.restore();
+    font(c, 17, SIGN_BLACK, 600); const l = zeilen(c, name, 118, 2); l.forEach((t, i) => c.fillText(t, 64, 83 + i * 17, 119)); const y0 = 88 + l.length * 17;
+    const je = nr.length > 8 ? 5 : 4, g = Math.min(28, 118 / je); font(c, 15, SIGN_WHITE); nr.slice(0, je * 3).forEach((t, i) => { const z = Math.floor(i / je), n = Math.min(je, Math.min(nr.length, je * 3) - z * je), x = 64 + ((i % je) - (n - 1) / 2) * g, y = y0 + z * 19, bahn = /^(1[68]|6\d)$/.test(t); plate(c, x - g / 2 + 1, y - 8, g - 2, 16, bahn ? 2 : 7, bahn ? '#1d4f9b' : /^N/.test(t) ? '#20242c' : '#b3201c'); c.fillStyle = SIGN_WHITE; c.fillText(t, x, y + 1, g - 5); });
+  },
+};
+/** Zeichnet die Tafel `art[:Aufschrift]` in das Feld 128 × 128. */
+export function drawTafel(c: Ctx, text: string) {
+  const k = text.indexOf(':'), art = k < 0 ? text : text.slice(0, k), rest = k < 0 ? '' : text.slice(k + 1), [w, h] = tafelMass(art);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; const f = TAFELN[art]; if (f) f(c, rest, w / h); else SIGNS[art]?.(c, rest);
+}
+
+/** Wegweiser in ein Feld W × H: „l|r:Ziel:Entfernung[:rad]“, die Spitze zeigt in die Richtung; rot für Fußgänger, mit `rad` weiß mit roter Schrift (Radverkehrsnetz NRW). */
+export function drawZeiger(c: Ctx, text: string, W: number, H: number) {
+  const [dir, ziel, weit, rad] = text.split(':'), ROT = rad ? '#b8141c' : '#a3161f', links = dir === 'l', s = 34; c.beginPath();
+  if (links) { c.moveTo(s, 1); c.lineTo(W - 1, 1); c.lineTo(W - 1, H - 1); c.lineTo(s, H - 1); c.lineTo(1, H / 2); } else { c.moveTo(W - s, 1); c.lineTo(1, 1); c.lineTo(1, H - 1); c.lineTo(W - s, H - 1); c.lineTo(W - 1, H / 2); } c.closePath(); c.fillStyle = rad ? SIGN_WHITE : ROT; c.fill(); if (rad) { c.lineWidth = 3; c.strokeStyle = ROT; c.stroke(); }
+  c.fillStyle = rad ? ROT : SIGN_WHITE; c.textBaseline = 'middle'; c.font = `600 46px ${SIGN_FONT}`; c.textAlign = 'left'; c.fillText(ziel, links ? 50 : 16, H / 2 + 3, W - 176); c.font = `500 30px ${SIGN_FONT}`; c.textAlign = 'right'; c.fillText(weit, links ? W - 14 : W - 44, H / 2 + 4, 92);
+}

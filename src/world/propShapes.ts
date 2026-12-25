@@ -69,7 +69,9 @@ export type BeachModel = 'Strandschirm' | 'Strandschirm-Farbe' | 'Handtuch-Farbe
 export type TechModel = 'Muelleimer' | 'Muelleimer-alt' | 'Trennstation' | 'Muelltonnen' | 'Schildmast' | 'Strassenmast' | 'Strassenmast-alt' | 'Bremsschwelle';
 /** Weitere Teile aus derselben Datei, die eigene Meshes bekommen (`chunkManager.ts`, `cameraMesh.ts`, `tramTrack.ts`, `refuse.ts`). */
 export type FixtureModel = 'Laterne' | 'Laterne-zentrum' | 'Laterne-alt' | 'Ampelmast' | 'Ampelkopf' | 'Ampelarm' | 'Kameramast' | 'Kamerawand' | 'Kamerakopf' | 'Fahrleitung' | 'Tonne-Rumpf' | 'Tonne-Deckel' | 'Stunt-Rampe';
-export type StreetModel = MarketModel | WalkModel | TechModel | 'Bank' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel | HighwayModel | BeachModel;
+/** Bonner Straßenraum (`scripts/blender/bonn_strasse.py`, geladen über `src/bonn/strassenteile.ts`). */
+export type BonnModel = 'Haltestellenmast' | 'Wartehalle' | 'Poller-Bonn' | 'Zeigermast';
+export type StreetModel = BonnModel | MarketModel | WalkModel | TechModel | 'Bank' | 'Briefkasten' | 'Hydrant' | 'Litfass' | 'Verteiler' | 'Parkautomat' | 'Radbuegel' | 'Kuebel' | 'Haltestelle' | 'Wartehaus' | 'Vitrine' | 'Leitkegel' | ParkModel | RestModel | HighwayModel | BeachModel;
 const street = new Map<string, THREE.BufferGeometry>();
 export function streetGeometry(model: StreetModel | FixtureModel) {
   let g = street.get(model);
@@ -134,6 +136,10 @@ export const oldLampPostGeo = (() => {
 })();
 /** Leuchtfläche unter dem Laternenkopf. */
 export const lampGlowGeo = flat(new THREE.BoxGeometry(0.6, 0.05, 0.26).translate(LAMP_HEAD.x, LAMP_HEAD.y + 0.05, 0));
+
+/** Weitere Bauformen von Laternen (`ChunkData.lamps[].form`), eingetragen vom nachgeladenen Gebiet, das sie aufstellt: Mast nah und fern, leuchtendes Glas, Lichtpunkte [x, y] mit Kegel. */
+export interface LampKit { near: THREE.BufferGeometry; far: THREE.BufferGeometry; glow: THREE.BufferGeometry; cones: readonly (readonly [number, number])[] }
+export const LAMP_KITS = new Map<string, LampKit>();
 
 /** Lichtkegel unter dem Laternenkopf (offener Kegelstumpf bis zum Boden, Material `makeLampConeMaterial`). */
 export const lampConeGeo = flat(new THREE.CylinderGeometry(0.2, 2.5, LAMP_HEAD.y, 14, 1, true).translate(LAMP_HEAD.x, LAMP_HEAD.y / 2, 0));
