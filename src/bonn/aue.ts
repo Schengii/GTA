@@ -58,6 +58,26 @@ const buehne = (): Partial<Landmark> => {
   return { decks, clear: [[15, 18.2, 4], [-20, 13.3, 4]], solids: zug(6, 0.4, ...versetzt(dicht(innen, 2.3), 8.88).filter(([x]) => x > -17 && x < 14.5)) };
 };
 
+/** Tische der Terrasse und Schirme mit Tisch, wie in `bonn_gast.py`. */
+const TISCHE: readonly Punkt[] = [[14.2, 10.9], [12.8, 13.6], [17, 12.7], [20.1, 14.1], [21.9, 19.6], [2.1, 18.9], [2.4, 21.6], [7.6, 17.2], [17.7, 23.2], [9, 23.4], [16, 8.5], [21.5, 11.6], [14.4, 21.1], [15.7, 15.9], [18.9, 16.8], [17.3, 19], [20, 22.2], [24, 17], [10.4, 20.6], [5.5, 18.6], [12.1, 23.4], [15, 25.2], [4.6, 24.2]];
+/** Ecke k eines Achtecks mit Eckradius r (Parkrestaurant, um 10,4° gedreht). */
+const eck = (r: number, k: number): Punkt => { const w = 0.1815 + (k * Math.PI) / 4; return [r * Math.cos(w), r * Math.sin(w)]; };
+/** Parkrestaurant: Glaswand im Achteck, davor die Stützen; unter dem weiten Dach kann man rundum gehen. */
+const gasthaus = (): Partial<Landmark> => ({
+  over: [[-7265.4, 2385.6]], open: true, clear: [[0, 0, 16], [27.8, 15, 3]],
+  solids: [{ top: 6.5, ring: Array.from({ length: 8 }, (_, k) => eck(12.65, k)).flat() }, { top: 10, ring: Array.from({ length: 8 }, (_, k) => eck(7, k)).flat() },
+    ...rund(0.16, ...Array.from({ length: 32 }, (_, i) => { const k = i >> 2, u = [-3.45, -1.15, 1.15, 3.45][i & 3], w = 0.1815 + ((k + 0.5) * Math.PI) / 4, a = 12.07; return [a * Math.cos(w) - u * Math.sin(w), a * Math.sin(w) + u * Math.cos(w), 4] as const; })),
+    ...rund(1.6, [12.6, 18.1, 1.1]), ...rund(0.5, ...TISCHE.map(([x, z]) => [x, z, 0.75] as const)), ...rund(0.3, [13.9, 6.6, 1.9], [6.6, 13.6, 1.9], [-1.2, 14.6, 1.9], [14.4, -5.6, 1.9], [15, -1.4, 1.9], [10.2, -10.4, 1.9]), ...rund(0.09, [22.8, 13.2, 2.9], [10.4, 25.6, 2.9], [6.6, 20.9, 2.9], [19, 20.4, 2.9]),
+    ...zug(0.9, 0.05, [25.4, 17.4], [21.6, 22.2], [16.2, 27]), ...zug(0.75, 0.05, [28, -11.2], [25.9, -9], [25, -5.6], [25.3, -1.2], [27.6, 2.3], [31, 4.7]), ...rund(1.4, [27.6, 15.6, 1.4], [29.4, 14.4, 1.2], [3.6, 27.6, 1.8], [5.4, 29.4, 1.6], [6.6, 27.6, 1.4])],
+});
+/** Biergarten: Hütten, Schirmfüße mit je zwei Garnituren, Zelte. Standorte wie in `bonn_gast.py` (Maß des Restaurants, um den Abstand der beiden Modelle versetzt). */
+const biergarten = (): Partial<Landmark> => {
+  const hier = ([x, z]: Punkt): Punkt => [x - 11.4, z - 46.4], garnitur = (x: number, z: number, w: number, l = 1.1): Solid => ({ top: 0.76, ring: [[-l, -0.7], [l, -0.7], [l, 0.7], [-l, 0.7]].flatMap(([u, v]) => [x + u * Math.cos(w) + v * Math.sin(w), z - u * Math.sin(w) + v * Math.cos(w)]) });
+  return { clear: [[10.4, -6.4, 2.6], [-1.6, -11.7, 2]], solids: [
+    ...([[5.2, 43.9], [10.9, 42.9], [16.8, 43.8], [8, 47.9], [18.6, 48.6], [9, 52.6], [14, 51], [13, 59], [18, 57.6]] as const).map(hier).flatMap(([x, z]) => [garnitur(x + 0.273, z + 1.22, 0.22), garnitur(x - 0.273, z - 1.22, 0.22), ...rund(0.3, [x, z, 2.5])]),
+    box(-14, -10, -10, -6, 2.9), box(-15, -9.8, -3.3, 4.5, 3), garnitur(10.5, -6.4, 0.75), garnitur(-1.6, -11.7, 0.1), ...rund(0.36, [-8.1, -12, 1], [13.1, -3.9, 1], [14.1, 5.1, 1])] };
+};
+
 export const AUE: readonly Landmark[] = [
   at(-7575, 2140, 11, 'Japanischer-Garten', 190, garten()),
   at(-7735, 1994, 11.42, 'Wappenpfahl', 200, { solids: rund(0.95, [0, 0, 9]), clear: [[0, 0, 3]] }),
@@ -79,4 +99,6 @@ export const AUE: readonly Landmark[] = [
   at(-7496.2, 2039, 10.69, 'Loeffelwald', 190, { solids: rund(0.12, ...([[-4.8, 25], [-2.9, 26], [-0.8, 25.3], [-4.9, 27.1], [-3.2, 28.1], [-5.1, 28.8], [-1.4, 29.1], [-3.4, 30], [-5.4, 30.9], [-1.5, 31.1]] as const).map(([x, z]) => [x + 3.2, z - 28, 3.2] as const)), paved: [[0, 0, 4.2]], clear: [[0, 0, 4]] }),
   at(-7528, 2062, 10.9, 'Graeberstrasse', 130, { solids: rund(0.42, [-0.6, 11.9, 2.2], [6.1, 11.8, 2], [-0.6, 6, 2.6], [-0.9, -0.7, 2.5], [3, -4.3, 2.6], [-1.3, -6, 1.5], [1.9, -8.2, 2.5], [-1.8, -10.2, 2.5], [1.7, -11.7, 1.5], [-2.4, -14.3, 2.6], [2.7, 18.2, 2.7]), clear: [[-0.6, 11.9, 1.2], [6.1, 11.8, 1.2], [-0.6, 6, 1.2], [-0.9, -0.7, 1.2], [3, -4.3, 1.2], [-1.3, -6, 1.2], [1.9, -8.2, 1.2], [-1.8, -10.2, 1.2], [1.7, -11.7, 1.4], [-2.4, -14.3, 1.2], [2.7, 18.2, 1.4], [-0.4, -11.8, 1]] }),
   at(-7581.3, 2073.7, 6.9, 'Freilichtbuehne', 200, buehne()),
+  at(-7265.4, 2385.6, 18.9, 'Parkrestaurant', 420, gasthaus()),
+  at(-7254, 2432, 18.2, 'Biergarten', 170, biergarten()),
 ];
