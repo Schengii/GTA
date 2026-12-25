@@ -13,6 +13,11 @@ const FLAECHEN = [
   { an: 'Godesburg', belag: 'kies', ring: [[-10.6, -13.6], [12.9, -7.4], [12.9, 2.8], [11.5, 8], [9.6, 20.4], [-1, 19.2], [-4.8, 19.2], [-11, 17.4], [-16, 15], [-21, 12], [-23.8, 9.6], [-20.4, 5.4], [-19, 2.6], [-14.7, -6.4], [-11.5, -9.9], [-14.2, -17]] },
   { an: 'Doppelkirche', belag: 'kopfstein', ring: [[-18.4, 7.9], [-16.3, 7.9], [-16.3, 12.1], [-12.8, 12.1], [-12.8, 5.4], [-10.8, 5.4], [-10.6, 15], [-11, 24.2], [-18.4, 24.2]] }, // Kirchhof bis an den Flügel
   { an: 'Kreuzbergkirche', belag: 'kopfstein', ring: [[33, -7.6], [42.6, -8.6], [42.6, 11.8], [22, 12.6], [3, 13.2], [3, 9.6], [31, 8.4], [33, 6.6]] }, // Vorplatz bis an die Poller und Weg an der Südseite
+  // Redoute: Kiesplatz vor dem Portikus, Vorfahrt am Gartensaal, Hof an der Nordwestseite, Pflaster vor dem Redüttchen
+  { an: 'Redoute', belag: 'kies', ring: [[-17.5, 0.4], [17.5, 0.4], [18.6, -1], [24, 1.5], [22, 5.2], [16.5, 6], [11.6, 10], [10.6, 16.5], [8.9, 17.8], [5.2, 14.7], [1.6, 13.5], [-1.3, 13.5], [-4.8, 14.4], [-8.4, 17.3], [-11, 16.8], [-12.6, 13.5], [-17.5, 6.5]] },
+  { an: 'Redoute', belag: 'kopfstein', ring: [[-7.5, -28.8], [7.5, -28.8], [5.8, -31.5], [5, -34], [5.2, -38.5], [6.4, -42], [6.5, -45.5], [-6.5, -45.5], [-5.4, -42], [-4.6, -38], [-4.6, -34], [-5.8, -31.5]] },
+  { an: 'Redoute', belag: 'kopfstein', ring: [[17.6, -20], [19, -24.5], [25, -24.8], [26, -15], [33, -15.5], [38, -13], [37, -7], [33, -3], [27, -4], [24.5, 0.5], [18.6, -1.2], [17.6, -1.2]] },
+  { an: 'Reduettchen', belag: 'kopfstein', ring: [[-1.6, 0.6], [1.4, 0.6], [2.6, 3], [2.4, 6.5], [-1, 8.5], [-6, 7.5], [-9, 4], [-9, 0], [-6, 0.2], [-4.8, 1.3], [-1.9, 1.3]] },
   { an: 'Kunstmuseum', belag: 'platten', ring: [[-43.8, -3.3], [-44, 0.2], [49.6, 0.2], [49.6, -93.2], [44.4, -93.2], [31.7, -80], [31.7, -26], [8, -18], [-8, -18], [-8, -39.4], [-16.4, -39.4], [-31.5, -29]] },
   { an: 'Kunstmuseum', belag: 'granit', ring: rect(19.6, 0.2, 49.6, 46) },
   { an: 'Kunstmuseum', belag: 'kopfstein', ring: [[-47, -100], [22, -100], [24, -105], [58, -105], [58, -93], [49.6, -93], [-47, -93]] },
@@ -64,7 +69,9 @@ const EINSCHNITTE = [
 ];
 /** Geländepunkte auf fester Höhe: Terrasse über der Kaskade bis über die Mauer hinaus, damit das Gelände dahinter nicht schon abfällt. */
 const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] },
-  { an: 'Alter-Zoll', y: 13.35, ring: [[-9593, -350], [-9593, -314.8], [-9585, -318], [-9578, -320.6], [-9567, -322.9], [-9567, -346], [-9582, -347.5]].map(zoll) }]; // Stadtgarten vor dem Hang
+  { an: 'Alter-Zoll', y: 13.35, ring: [[-9593, -350], [-9593, -314.8], [-9585, -318], [-9578, -320.6], [-9567, -322.9], [-9567, -346], [-9582, -347.5]].map(zoll) }, // Stadtgarten vor dem Hang
+  { an: 'Redoute', y: 22.62, ring: [[-9.5, -26], [-7, -33.5], [7, -33.5], [9.5, -26]] }, // Vorfahrt unter der Terrasse des Gartensaals
+  { an: 'Redoute', y: 20.9, ring: [[-6, 27.7], [-3.6, 23.6], [1.6, 21.9], [6.8, 23.6], [9.2, 27.7], [6.8, 31.8], [1.6, 33.5], [-3.6, 31.8]] }]; // ebenes Beet um das Becken
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 /**
@@ -101,7 +108,8 @@ export const QUERSCHNITT = [
   { name: 'Nordbrücke', um: [-10036.83, -2779.56], achse: [0.782028, -0.623243], mitte: (s) => (s < -214 ? -0.00035 * (214 + s) ** 2 : 0), von: -276, bis: 345, halb: 19, trag: [-261.5, 261.5], quer: [[0, 0], [4, 8.2], [11, 8.2], [15.5, 16.65], [17.8, 16.65], [19, 18.4]], breit: { bahn: 3.9, strasse: 12.7, weg: 3.1 }, licht: reihe(-262, 262, 0, 23.6, [-1.2], 11) },
 ];
 /** Leuchten anderer Modelle [x, z, Höhe] im Maß des Wahrzeichens: nur ihr Schein auf dem Boden. */
-const LEUCHTEN = [{ an: 'Godesburg', at: [[-13.5, 9.4, 4], [-6.2, 13.6, 4], [-4.9, -11, 4], [-0.3, -9.8, 4], [4.6, -8.5, 4], [9, -7.4, 4], [15.5, 7, 5], [22, 8, 5], [15, 16, 5]] }];
+const LEUCHTEN = [{ an: 'Godesburg', at: [[-13.5, 9.4, 4], [-6.2, 13.6, 4], [-4.9, -11, 4], [-0.3, -9.8, 4], [4.6, -8.5, 4], [9, -7.4, 4], [15.5, 7, 5], [22, 8, 5], [15, 16, 5]] },
+  { an: 'Redoute', at: [[-12.9, 3.4, 3.2], [12.9, 3.4, 3.2], [-4.9, 3, 2.6], [4.9, 3, 2.6], [-6.5, -26, 2.5], [0, -28.6, 2.5], [6.5, -26, 2.5]] }];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 

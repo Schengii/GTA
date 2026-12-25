@@ -2,6 +2,7 @@
  * Wahrzeichen der äußeren Stadtteile (`scripts/blender/bonn_aussen.py` → `aussen.bin`), alle genordet: x nach Osten, z nach Süden.
  * Doppelkirche: Ursprung unter der Turmmitte, x läuft entlang der Kirchenachse (3,6° gegen die Karte gedreht).
  * Kreuzbergkirche: x läuft entlang der Kirchenachse nach Osten zur Heiligen Stiege (4,9° gedreht), y = 0 am Fuß der Freitreppe.
+ * Redoute: Schauseite mit dem Portikus zum Park (Nordosten), y = 0 ist der Kiesplatz davor; der Garten hat dasselbe Maß und folgt dem Gelände.
  * Godesburg: Ursprung in der Achse des Bergfrieds, y = 0 ist der Burghof; Hof, Terrassenhalle und Aufzugsteg sind begehbar.
  */
 import type { Landmark } from './landmarks.ts';
@@ -12,6 +13,17 @@ const ring = (top: number, ...p: readonly number[]): Solid => ({ top, ring: p })
 const schraeg = (x: number, z: number, grad: number) => { const c = Math.cos((grad * Math.PI) / 180), s = Math.sin((grad * Math.PI) / 180); return { a: [x - c, z + s], b: [x + c, z - s] } as const; };
 /** Terrassenhalle: Streifen von der Hofkante bis zur Mauer im Osten. */
 const halle = Array.from({ length: 9 }, (_, i) => { const z = 4.4 + 2 * i, x1 = z < 6.2 ? 29.6 : 29.1 - ((z - 6.2) * 11.5) / 15.1, x0 = z < 8 ? 12.9 - ((z - 2.8) * 1.4) / 5.2 : 11.5 - ((z - 8) * 1.9) / 12.8; return { w: 2.04, pts: [x0 - 0.1, 0.32, z, x1 - 0.4, 0.32, z] }; });
+
+/** Redoute: gemeinsame Lage von Haus und Garten. */
+const REDOUTE = { file: 'aussen', a: [-6462.7, 5670.3], b: [-6480.5, 5641.6], y: 22.4 } as const;
+/** Terrasse um den halbrunden Gartensaal. */
+const saal = (r: number, y: number) => Array.from({ length: 13 }, (_, i) => { const f = ((i - 6) * 72 * Math.PI) / 1080; return [r * Math.sin(f), y, -18 - r * Math.cos(f)]; }).flat();
+/** Pfeiler und Gitter des Gartenzauns (zwei Lücken für die Parkwege), Beckenrand, Figuren und Kugelbäume; das Gelände fällt zum Zaun um gut einen Meter. */
+function zaunteile(): Solid[] {
+  const p = [-24.6, 35.8, -21.9, 37.1, -19, 37.8, -14.7, 35.8, -10.8, 35.9, -6.95, 37.7, -3.95, 35.9, 0.05, 37.3, 4.25, 37.3, 8.25, 35.9, 11.25, 37.7, 15.1, 35.9, 19, 35.8, 23.3, 37.8, 26.2, 37.1, 28.9, 35.8], out: Solid[] = [];
+  for (let i = 0; i < 16; i++) { out.push(...rund(0.36, [p[2 * i], p[2 * i + 1], 0.9])); if (i < 15 && i !== 1 && i !== 13) out.push(...zug(0.4, 0.13, [p[2 * i], p[2 * i + 1]], [p[2 * i + 2], p[2 * i + 3]])); }
+  return [...out, ...rund(0.55, [4.35, 31.2, 0.2], [-9.6, 24.8, 0.6]), ...rund(0.25, ...[[0.35, 24.75], [4.15, 24.8], [7, 27.4], [-3.55, 27.6], [-0.2, 30.75], [3, 30.85]].map(([x, z]) => [x, z, 0] as const)), { ...ring(-0.6, ...Array.from({ length: 16 }, (_, i) => [1.55 + 3.6 * Math.cos((i * Math.PI) / 8), 27.7 + 2.2 * Math.sin((i * Math.PI) / 8)]).flat()), base: -2 }];
+}
 
 export const AUSSEN: readonly Landmark[] = [
   at(-6634, 5256, 74.2, 'Godesburg', 900, {
@@ -39,4 +51,8 @@ export const AUSSEN: readonly Landmark[] = [
   }),
   { model: 'Kuppelkapelle', file: 'aussen', a: [-11496.1, 1856.1], b: [-11496.2, 1852.2], y: 109, over: [[-11498, 1854], [-11501, 1854.5]], reach: 500 },
   { model: 'Marienkapelle', file: 'aussen', a: [-11524.7, 1927.4], b: [-11530.5, 1928], y: 109.85, over: [[-11527, 1932]], reach: 500 },
+  { ...REDOUTE, model: 'Redoute', over: [[-6480, 5660], [-6487, 5664]], reach: 700, solids: [box(-9.2, 9.2, -0.2, 0.55, 13), box(-0.6, 0.6, -0.2, 0, 1)],
+    decks: [{ w: 14.7, pts: [0, 0.7, 0.4, 0, 0.7, 3.55, 0, -0.05, 4.95] }, { w: 3.1, pts: [7.3, 0.7, 2, 9.4, -0.05, 2] }, { w: 3.1, pts: [-7.3, 0.7, 2, -9.4, -0.05, 2] }, { w: 3.3, pts: saal(10.2, 0.55) }, { w: 9.4, pts: [0, 0.55, -29.4, 0, 0, -31.6] }] },
+  { ...REDOUTE, model: 'Redoutengarten', over: [], reach: 260, solids: zaunteile(), clear: [[1.6, 27.7, 5]], paved: [[1.6, 27.7, 3.4], [-1.2, 27.7, 2], [4.4, 27.7, 2]] },
+  { model: 'Reduettchen', file: 'aussen', a: [-6511.3, 5648.6], b: [-6516.2, 5640.5], y: 22.35, over: [[-6518, 5647], [-6521, 5639]], reach: 360 },
 ];
