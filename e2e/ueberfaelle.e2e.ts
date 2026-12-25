@@ -191,9 +191,15 @@ test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweit
     if (!st) return { found: false };
     g.tp(st.x, st.z - st.back * 2.0, 0); step(120); // Passanten nachrücken lassen
     g.police.clear(); g.wanted.clear();
-    const ped = g.pedestrians.peds.find((p: any) => p.state === 'walk' && !p.bridge);
-    ped.x = st.x + 17; ped.z = st.z - 2;
+    // Abbrüche mitschreiben: Fällt der Test in der CI, steht der Grund in der Meldung
+    const why: string[] = [], pm = g.pedestrians, drop = pm.dropHelp.bind(pm);
+    pm.dropHelp = (p: any) => { if (p.help?.mode === 'report') why.push(`Rest ${p.help.t.toFixed(2)} s, Panik ${p.panic.toFixed(1)}, HP ${p.hp}, ${p.state}, ${Math.hypot(p.x - st.x, p.z - st.z).toFixed(1)} m vom Stand, ${Math.hypot(p.x - g.player.position.x, p.z - g.player.position.z).toFixed(1)} m vom Spieler, ${(new Error().stack ?? '').split('\n').slice(2, 6).map((l) => l.trim().split(' ')[1]).join(' < ')}`); drop(p); };
     kd('KeyG', true); step(3);
+    // Der nächste Passant ab 16 m vom Stand ruft an, legt aber auf, wenn unter 14 m von ihm geschossen wird (`CALL_SCARE`); der Spieler steht 2 m neben
+    // dem Stand. Wer dazwischen steht, geht deshalb vorher weg, und es muss jemand in sicherem Abstand da sein.
+    const dist = (p: any) => Math.hypot(p.x - st.x, p.z - st.z), safe = () => pm.peds.some((p: any) => p.state === 'walk' && !p.bridge && !p.help && !p.dodge && dist(p) > 20 && dist(p) < 38);
+    for (let i = 0; i < 400 && !safe(); i++) g.step(0.05);
+    for (const p of [...pm.peds]) if (dist(p) > 5 && dist(p) < 20) { g.scene.remove(p.human.group); pm.peds.splice(pm.peds.indexOf(p), 1); }
     kd('KeyE', true); g.step(0.05); kd('KeyE', false);
     const callers = g.pedestrians.peds.filter((p: any) => p.help?.mode === 'report').length;
     const reports: number[] = [];
@@ -201,11 +207,12 @@ test('Marktstand-Überfall: ein Zeuge ruft die Polizei, ein Beamter in Sichtweit
     // Verkehr am Stand anhalten (Zeuge steht 16 bis 40 m entfernt): ein vorbeirasendes Auto erschreckt den Zeugen (Anruf bricht ab) oder fährt ihn um
     const calm = () => { for (const v of g.vehicles) if (Math.hypot(v.x - st.x, v.z - st.z) < 60) { v.vx = 0; v.vz = 0; } };
     for (let i = 0; i < 140; i++) { calm(); g.player.position.set(st.x, g.player.position.y, st.z - st.back * 2.0); g.step(0.05); }
-    return { found: true, callers, reports: reports.length };
+    why.push(`am Ende: ${pm.peds.filter((p: any) => p.help).map((p: any) => `${p.help.mode} ${p.help.t.toFixed(1)}`).join(', ')}; Spieler HP ${g.stats.hp}, Fahndung ${g.wanted.heat}, ${pm.peds.length} Passanten`);
+    return { found: true, callers, reports: reports.length, why };
   });
   expect(r.found).toBe(true);
   expect(r.callers).toBe(1);
-  expect(r.reports).toBe(1);
+  expect(r.reports, r.why?.join('\n')).toBe(1);
   expect(errors).toEqual([]);
 });
 
