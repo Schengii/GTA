@@ -9,14 +9,14 @@ import { RANK, isBridge, isTunnel } from './strassen.mjs';
 
 const N = Object.fromEntries(['Ansatzleuchte', 'Bogenleuchte', 'Doppelleuchte', 'Suedstadtlaterne', 'Stadtlaterne', 'Marktkandelaber', 'Kugelkandelaber', 'Rheinleuchte', 'Seilleuchte', 'Pilzleuchte'].map((n) => [n, leuchte(n)]));
 /** Viertel (Spielmeter): die Innenstadt im Cityring und die Südstadt beidseits der Bahn bis zur Reuterstraße. */
-const INNENSTADT = [[-10450, -150], [-10395, -620], [-10010, -680], [-9640, -720], [-9560, -250], [-9790, -60], [-10060, 20], [-10250, -80]];
+export const INNENSTADT = [[-10450, -150], [-10395, -620], [-10010, -680], [-9640, -720], [-9560, -250], [-9790, -60], [-10060, 20], [-10250, -80]];
 const SUEDSTADT = [[-10060, 30], [-9790, -40], [-9560, 180], [-9010, 1290], [-9145, 1385], [-9500, 1370], [-10660, 915], [-10560, 560], [-10110, 60]];
 /** Ortskerne mit dunklen Laternen: Duisdorf, Beuel, Bad Godesberg [x, z, Halbmesser]. */
 const ORTSKERNE = [[-13880, 1810, 300], [-8640, -830, 330], [-6440, 5340, 330]];
 const MARKT = [-9928, -402, 62];
 /** Enge Straßen mit Leuchten am Seil zwischen den Häusern. */
 const SEIL = /^(Heerstraße|Breite Straße|Hausdorffstraße|Maxstraße|Wolfstraße|Dorotheenstraße|Vorgebirgsstraße|Franzstraße)$/;
-const drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+export const drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
 
 /** Nächste Straße: Weg, Abstand vom Fahrbahnrand (m), Fußpunkt und Richtung. */
 function strasse(c, x, z, max = 16) {

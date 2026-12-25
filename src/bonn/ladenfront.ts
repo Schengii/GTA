@@ -3,7 +3,7 @@
  * was vor den Läden steht. Einteilung aus `laden.ts`, damit alles auf den Scheiben sitzt, die der Wand-Shader zeichnet. Reine Rechnung wie `fassaden.ts`.
  */
 import { type Sammler, type Stelle, type Teil, type Umgebung, type Wand, raster, stuckfarbe, werk, zufall } from './fassaden';
-import { type BonnTile, type Facade, Ground, type House, SHOPS, Side, Style } from './format';
+import { type BonnTile, type Facade, Ground, type House, SHOPS, Side, Style, ZONE } from './format';
 import { LADEN, type Laden, RAHMEN, eingangSeite, gestalt, kennfarbe, ladenzeile, scheiben } from './laden';
 
 /** Nennmaße der Teile (m): Scheibe (Breite, Höhe), Pfeiler, Schildkasten, Tafel, Vordach und Markise. */
@@ -19,19 +19,19 @@ const DRAUSSEN: Partial<Record<Art, readonly (readonly [Teil, number, number, nu
   blumen: [['Blumentreppe', 0.95, 0.8, 0.95], ['Blumentreppe', 0.6, 0.8, 0.95]], schuhe: [['Kundenstopper', 0.3, 0.35, 0.7]], hotel: [['Buchskuebel', 0.9, 0.3, 0.6], ['Buchskuebel', 0.9, 0.3, 0.6]], technik: [['Kundenstopper', 0.3, 0.35, 0.7]], apotheke: [['Kundenstopper', 0.35, 0.35, 0.7]],
 };
 /** Beläge, auf denen etwas vor dem Laden stehen darf (keine Fahrbahn). */
-const GEHWEG: ReadonlySet<number> = new Set([Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.naturstein, Ground.beton, Ground.grund]);
+const GEHWEG: ReadonlySet<number> = new Set([...ZONE, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.beton, Ground.grund]);
 const hex = (c: readonly number[], hell = 0) => c.reduce((a, v) => (a << 8) | Math.round(Math.min(1, v + hell) ** (1 / 2.2) * 255), 0) || 1;
 
 const HAUS: ReadonlySet<number> = new Set([Style.gruenderzeit, Style.altbau, Style.nachkrieg, Style.modern, Style.buero, Style.prunk, Style.fachwerk]);
 /** Läden, wo die Karte keinen kennt: Waren einer Einkaufsstraße, häufige zuerst. */
-const ZONE: readonly Art[] = ['kleidung', 'laden', 'schuhe', 'kleidung', 'cafe', 'laden', 'gaststaette', 'technik', 'optiker', 'kleidung', 'baeckerei', 'buch', 'laden', 'juwelier', 'friseur', 'imbiss'];
+const WAREN: readonly Art[] = ['kleidung', 'laden', 'schuhe', 'kleidung', 'cafe', 'laden', 'gaststaette', 'technik', 'optiker', 'kleidung', 'baeckerei', 'buch', 'laden', 'juwelier', 'friseur', 'imbiss'];
 /**
  * In der Fußgängerzone hat fast jedes Haus unten einen Laden, OpenStreetMap kennt aber nicht alle. Häuser ohne Namen und ohne Laden bekommen einen an ihrer
  * längsten Wand vor dem Pflaster der Zone, wenn es in der Nähe schon zwei Läden gibt.
  */
 export function zonenLaeden(t: BonnTile, um: Umgebung): Map<Facade, [number, number][]> {
   const neu = new Map<Facade, [number, number][]>(), da: [number, number][] = []; for (const h of t.houses) for (const f of h.facades) for (const [s] of f.shops) da.push([f.x + (f.dx * s) / 10000, f.z + (f.dz * s) / 10000]); if (da.length < 2) return neu;
-  const nah = (x: number, z: number) => da.filter(([a, b]) => Math.hypot(a - x, b - z) < 4500).length >= 2, art = (h: House, k: number) => SHOPS.indexOf(ZONE[(h.seed * 5 + (h.seed >> 3) + k) % ZONE.length]);
+  const nah = (x: number, z: number) => da.filter(([a, b]) => Math.hypot(a - x, b - z) < 4500).length >= 2, art = (h: House, k: number) => SHOPS.indexOf(WAREN[(h.seed * 5 + (h.seed >> 3) + k) % WAREN.length]);
   for (const h of t.houses) {
     if (!HAUS.has(h.style) || h.name || h.eave - h.base < 550) continue; let k = 0;
     for (const f of h.facades) { // Rückwände der Arkaden
@@ -41,7 +41,7 @@ export function zonenLaeden(t: BonnTile, um: Umgebung): Map<Facade, [number, num
     if (h.facades.some((f) => f.shops.length)) continue; let best: Facade | null = null, lang = 360, von = 0;
     for (const f of h.facades) for (const p of f.polys) {
       if ((f.side & 3) !== Side.strasse || f.side & Side.innen) continue; let a = Infinity, b = -Infinity, y = Infinity; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); y = Math.min(y, p[i + 1]); } if (b - a <= lang || y > h.base + 120) continue;
-      const vor = (k: number, o: number) => { const s = a + (b - a) * k; return um.boden(f.x + (f.dx * s - f.dz * o) / 10000, f.z + (f.dz * s + f.dx * o) / 10000) === Ground.naturstein; }; if ([0.2, 0.5, 0.8].some((k) => !vor(k, 120) || !vor(k, 280))) continue; best = f; lang = b - a; von = a;
+      const vor = (k: number, o: number) => { const s = a + (b - a) * k; return ZONE.has(um.boden(f.x + (f.dx * s - f.dz * o) / 10000, f.z + (f.dz * s + f.dx * o) / 10000)); }; if ([0.2, 0.5, 0.8].some((k) => !vor(k, 120) || !vor(k, 280))) continue; best = f; lang = b - a; von = a;
     }
     if (!best) continue; const mx = best.x + (best.dx * (von + lang / 2)) / 10000, mz = best.z + (best.dz * (von + lang / 2)) / 10000; if (!nah(mx, mz)) continue;
     const n = lang > 1500 ? 2 : 1; neu.set(best, Array.from({ length: n }, (_, i): [number, number] => [Math.round((lang * (i + 0.5)) / n), art(h, i * 7 + Math.round(lang / 40))]));

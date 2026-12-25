@@ -12,9 +12,13 @@ export const HN = 67;
 export const Ground = {
   rasen: 0, wiese: 1, garten: 2, wald: 3, acker: 4, beet: 5, kies: 6, erde: 7, sand: 8, asphalt: 9, gehasphalt: 10, platten: 11, pflaster: 12, kopfstein: 13,
   naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23, granit: 24, teichgrund: 25, wildpflaster: 26, steinwurf: 27,
+  /** Fußgängerzonen (`scripts/bonn/belag.mjs`): Kleinpflaster in Reihen und in Segmentbögen, mit rötlichen Bogenreihen, roter Klinker, rote und dunkelgraue Betonplatten */ kleinpflaster: 28, bogen: 29, bogenrot: 30, klinker: 31, rotplatten: 32, grauplatten: 33,
 } as const;
 export type GroundKind = (typeof Ground)[keyof typeof Ground];
 export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.granit]);
+
+/** Pflaster der Fußgängerzonen; dort steht in fast jedem Haus unten ein Laden. */
+export const ZONE: ReadonlySet<number> = new Set([Ground.naturstein, Ground.kleinpflaster, Ground.bogen, Ground.bogenrot, Ground.klinker, Ground.rotplatten, Ground.grauplatten]);
 
 /** Bauweise eines Hauses (bestimmt Fenster, Farben und Schmuck). */
 export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, modern: 4, buero: 5, halle: 6, kirche: 7, prunk: 8, glas: 9, einfamilien: 10, dach: 11, treibhaus: 12, fachwerk: 13 } as const;
@@ -49,8 +53,8 @@ export interface Line { kind: number; a: number; b: number; pts: number[]; name?
 /** Einzelnes Ding: Art, Lage, Drehung (0–255 = volle Umdrehung), Zahl, Text. */
 export interface Thing { kind: number; x: number; z: number; ry: number; n: number; text?: string }
 
-/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse), Fahrdraht über einem Gleis und Fahrleitungsmast (Mast, Gleis) (a: 0 Straßen- und Stadtbahn, 1 Eisenbahn). */
-export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10, draht: 11, fahrmast: 12 } as const;
+/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse), Fahrdraht über einem Gleis und Fahrleitungsmast (Mast, Gleis) (a: 0 Straßen- und Stadtbahn, 1 Eisenbahn), Achse einer Fußgängerstraße (nur für die Richtung ihres Pflasters). */
+export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10, draht: 11, fahrmast: 12, gasse: 13 } as const;
 /** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer; + 64: Tragwerk und Pfeiler stehen als Modell darunter (`bruecken.ts`). */
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {

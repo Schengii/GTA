@@ -1,6 +1,7 @@
 /** Bodenbeläge einer Kachel: teilt sie lückenlos in Flächen (Fahrbahn, Gehweg, Platz, Rasen …) auf und liefert dazu die Bordsteine. */
-import { Ground as G, LineKind, LOW } from '../../src/bonn/format.ts';
+import { Ground as G, LineKind, LOW, ZONE } from '../../src/bonn/format.ts';
 import * as F from './flaechen.mjs';
+import { bahnen, beuel, zonenBelag } from './belag.mjs';
 import { RANK, isBridge, isPassage, isPath, isRoad, isTunnel, pathWidth, surface } from './strassen.mjs';
 
 export const SIZE = 248;
@@ -55,7 +56,7 @@ export function ground(c, cx, cz) {
   // Straßenland und Grundnutzung
   const land = [], base = new Map();
   for (const n of near(c.nutzI)) {
-    const k = baseKind(n), a = n.p.flatMap((rings) => F.evenOdd(rings.map(P)));
+    const k = zonenBelag(baseKind(n), ...n.p[0][0][0]), a = n.p.flatMap((rings) => F.evenOdd(rings.map(P)));
     if (k === -1 || n.art === 'Platz' || n.bez === 'Fußgängerzone') land.push(...a);
     if (!base.has(k)) base.set(k, []); base.get(k).push(...a);
   }
@@ -94,19 +95,22 @@ export function ground(c, cx, cz) {
   if (fluss.length) { const u = F.union(fluss); schuettung = F.offset(u, 5); order.push([G.steinwurf, F.minus(u, F.offset(u, -16))]); }
   if (base.has(G.teichgrund)) order.push([G.teichgrund, F.union(base.get(G.teichgrund))]); // vor Parks und Wiesen, die über Gewässer hinweg gezeichnet sind
   // Wege: im Straßenland liegt schon der Gehweg
-  const paths = new Map();
+  const paths = new Map(), gassen = [];
   for (const w of near(c.wegI)) {
     if (isTunnel(w.t) || (isBridge(w.t) && w.deck) || w.t.footway === 'sidewalk' || w.t.footway === 'crossing' || w.t.path === 'crossing') continue;
-    const k = surface(w.t, G); if (!paths.has(k)) paths.set(k, []); paths.get(k).push(...F.offset([P(w.p)], pathWidth(w.t) / 2, 'round', 'round'));
+    bahnen(w.t).forEach(([k, b], i) => gassen.push([i, k, F.offset([P(w.p)], b / 2, 'round', 'round')]));
+    const k = zonenBelag(surface(w.t, G), ...w.p[w.p.length >> 1], w.t); if (!paths.has(k)) paths.set(k, []); paths.get(k).push(...F.offset([P(w.p)], pathWidth(w.t) / 2, 'round', 'round'));
   }
-  const over = near(c.flaecheI).map((f) => [f, osmKind(f.t)]).filter((q) => q[1]).sort((a, b) => a[1][1] - b[1][1] || a[0].id - b[0].id);
+  const over = near(c.flaecheI).map((f) => [f, osmKind(f.t)]).filter((q) => q[1]).map(([f, [k, rank]]) => [f, [rank === 1 || rank === 3 ? zonenBelag(k, ...(f.r[0]?.[0] ?? [0, 0]), f.t) : k, rank]]).sort((a, b) => a[1][1] - b[1][1] || a[0].id - b[0].id);
+  for (const [, k, a] of gassen.sort((a, b) => a[0] - b[0] || a[1] - b[1])) order.push([k, a]); // Bahnen in der Mitte der Gassen, innere zuerst
   for (const [f, [k, rank]] of over) if (rank === 1) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const [k, a] of [...paths].sort((a, b) => a[0] - b[0])) order.push([k, F.union(a)]);
   if (offen.length) order.push([G.pflaster, offen]); // Durchfahrten und Arkaden unter den Häusern
   for (const [f, [k, rank]] of over) if (rank > 1 && rank < 4) order.push([k, F.evenOdd(f.r.map(P))]);
   // Gehwege: Straßenland neben Fahrbahnen, der Rest des Straßenlands ist Grünstreifen
-  const zone = [...(base.get(G.naturstein) ?? [])], town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
-  if (zone.length) order.push([G.naturstein, F.union(zone)]);
+  const zone = [...ZONE].map((k) => [k, base.get(k) ?? []]), town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
+  for (const [k, a] of zone) if (a.length) order.push([k, F.union(a)]);
+  if (town.length) order.push([G.klinker, F.cut(F.cut(strasse, F.offset(F.union(town), 1.7)), beuel(P))]); // Klinkerband am Bordstein
   if (town.length) order.push([G.platten, F.minus(F.cut(strasse, F.offset(F.union(town), 7)), F.union(base.get(G.rasen) ?? []))]);
   if (schuettung) order.push([G.steinwurf, schuettung]);
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);

@@ -3,7 +3,7 @@
  * liegt eine Bordsteinhöhe tiefer. Dazu Bordsteine, Rinne, Fahrbahnmarkierungen und eine Karte der Aufhöhung (`raise`) für Füße und Räder.
  */
 import { CHUNK_SIZE } from '../world/dims';
-import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind } from './format';
+import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind, ZONE } from './format';
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
@@ -39,18 +39,18 @@ export class Drops {
 }
 
 const GRASS: ReadonlySet<number> = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.gebuesch]);
-/** Beläge mit Fugen: Sie richten sich nach der nächsten Straße. */
 /** Bahnsteig: Aufschüttung nur aus Platten, ihre Seiten sind aus Beton. */
 const steig = (a: readonly Area[]) => a.length > 0 && a.every((q) => q.kind === Ground.platten);
-const LAID: ReadonlySet<number> = new Set([Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.granit, Ground.naturstein, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
-/** Richtung der nächsten Straße je Feld (3°-Schritte in 0–90°, 0–29): Darin liegen Platten und Pflaster. */
+/** Beläge mit Fugen: Sie richten sich nach der nächsten Straße; die Bögen großer Plätze laufen durch. */
+const LAID: ReadonlySet<number> = new Set([...[...ZONE].filter((k) => k !== Ground.bogenrot), Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.granit, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
+/** Richtung der nächsten Straße je Feld (3°-Schritte in 0–180°, 0–59): Darin liegen Platten und Pflaster. */
 export function layAngles(t: BonnTile): Uint8Array {
   const out = new Uint8Array(N * N), best = new Float32Array(N * N).fill(1e9), REACH = 9;
   for (const l of t.lines) {
-    if (l.kind !== LineKind.achse) continue;
+    if (l.kind !== LineKind.achse && l.kind !== LineKind.gasse) continue;
     for (let i = 2; i < l.pts.length; i += 2) {
       const ax = l.pts[i - 2] / 100 / CELL, az = l.pts[i - 1] / 100 / CELL, dx = l.pts[i] / 100 / CELL - ax, dz = l.pts[i + 1] / 100 / CELL - az, q = dx * dx + dz * dz; if (q < 1e-3) continue;
-      const ang = Math.round((((Math.atan2(dz, dx) / Math.PI) * 180 + 720) % 90) / 3) % 30, len = Math.sqrt(q);
+      const ang = Math.round((((Math.atan2(dz, dx) / Math.PI) * 180 + 720) % 180) / 3) % 60, len = Math.sqrt(q);
       for (let j = Math.max(0, Math.floor(Math.min(az, az + dz) - REACH)); j <= Math.min(N - 1, Math.max(az, az + dz) + REACH); j++) for (let c = Math.max(0, Math.floor(Math.min(ax, ax + dx) - REACH)); c <= Math.min(N - 1, Math.max(ax, ax + dx) + REACH); c++) {
         const px = c + 0.5 - ax, pz = j + 0.5 - az, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / q)), d = Math.hypot(px - dx * k, pz - dz * k) - Math.min(1, len * 0.2); if (d < best[j * N + c]) { best[j * N + c] = d; out[j * N + c] = ang; }
       }
@@ -102,7 +102,7 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
     if (x1 < 0) continue;
     scan(rings, CELL, N, (i0, i1, j) => { for (let i = i0; i <= i1; i++) if (!state[j * N + i]) state[j * N + i] = 2; });
     const laid = LAID.has(a.kind), turn = (i: number, j: number) => (laid ? lay[j * N + i] : 0);
-    const nodes = new Map<number, number>(), node = (i: number, j: number, w: number) => { const k = j * (N + 1) + i, key = k * 32 + w; let v = nodes.get(key); if (v === undefined) { const x = i * CELL, z = j * CELL; v = vert(x, z, cut ? high(x, z) : Math.min(bed, h[k] + up(x, z)), a.kind, w, 0, !!cut?.art, tf(x, z)); nodes.set(key, v); } return v; };
+    const nodes = new Map<number, number>(), node = (i: number, j: number, w: number) => { const k = j * (N + 1) + i, key = k * 64 + w; let v = nodes.get(key); if (v === undefined) { const x = i * CELL, z = j * CELL; v = vert(x, z, cut ? high(x, z) : Math.min(bed, h[k] + up(x, z)), a.kind, w, 0, !!cut?.art, tf(x, z)); nodes.set(key, v); } return v; };
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (state[j * N + i] === 2) { const w = turn(i, j), p = node(i, j, w), q = node(i + 1, j, w), r = node(i, j + 1, w), s = node(i + 1, j + 1, w); g.tri(p, r, q); g.tri(q, r, s); }
     const { pts, tris } = triangulate(rings);
     for (let n = 0; n < tris.length; n += 3) {

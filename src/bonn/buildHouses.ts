@@ -35,7 +35,7 @@ export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: numb
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts, fassaden: teile.done(), garten };
 }
-const ZUFAHRT: ReadonlySet<number> = new Set([Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.beton, Ground.schotter, Ground.kies]);
+const ZUFAHRT: ReadonlySet<number> = new Set([Ground.kleinpflaster, Ground.klinker, Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.beton, Ground.schotter, Ground.kies]);
 /** Haustür an der längsten Wand zur Straße, sonst zum Hof. Garagentore nur, wo eine Zufahrt davorliegt: an der schmalen Seite, bei Garagenreihen an der langen. */
 function tuerwand(h: House, um: Umgebung): Facade | null {
   if (h.style === Style.schuppen) {

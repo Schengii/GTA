@@ -204,6 +204,7 @@ export function lines(c, cx, cz) {
   for (const m of c.mastI.near(ox, oz, ox + SIZE, oz + SIZE)) if (m[0] < ox + SIZE && m[1] < oz + SIZE) out.push({ kind: L.fahrmast, a: m[4], b: 0, pts: [m[0] - ox, m[1] - oz, m[2] - ox, m[3] - oz].map(F.cm), name: '' });
   for (const w of near(c.wegI)) if (w.t.highway === 'steps' && !isTunnel(w.t)) add(L.treppe, w.p, Math.max(120, num(w.t.width) * 100 || 250), 0);
   for (const w of near(c.strasseI)) if (!isTunnel(w.t)) { add(L.achse, w.p, w.w * 100, RANK[w.t.highway], w.t.name ?? w.t.ref ?? ''); }
+  for (const w of near(c.wegI)) if (w.t.highway === 'pedestrian' && w.t.area !== 'yes' && !isTunnel(w.t)) add(L.gasse, w.p, 0, 0, w.t.name ?? '');
   for (const m of near(c.markI)) add(m.kind, m.p, m.a, m.b);
   return out;
 }

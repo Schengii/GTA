@@ -46,7 +46,7 @@ export function landWidth(way, R) {
 /** Belag einer Fahrbahn bzw. eines Wegs (Nummern aus `src/bonn/format.ts`). */
 export function surface(t, G) {
   const s = t.surface ?? '', road = isRoad(t);
-  if (/sett|cobble|unhewn/.test(s)) return road ? G.kopfstein : G.kopfstein;
+  if (/sett|cobble|unhewn/.test(s)) return road ? G.kopfstein : G.kleinpflaster;
   if (/paving_stones|concrete:plates|grass_paver|metal_grid|tiles/.test(s)) return road ? G.fahrpflaster : /tiles/.test(s) ? G.naturstein : G.platten;
   if (road) return G.asphalt;
   if (/asphalt|^concrete$|paved/.test(s)) return G.gehasphalt;

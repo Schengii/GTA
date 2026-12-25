@@ -68,6 +68,8 @@ const TAFELN: Record<string, (c: Ctx, text: string, b: number) => void> = {
   },
 };
 /** Zeichnet die Tafel `art[:Aufschrift]` in das Feld 128 × 128. */
+/** Gibt es zu diesem Schild ein Bild? */
+export const kenntTafel = (art: string) => art in TAFELN || art in SIGNS;
 export function drawTafel(c: Ctx, text: string) {
   const k = text.indexOf(':'), art = k < 0 ? text : text.slice(0, k), rest = k < 0 ? '' : text.slice(k + 1), [w, h] = tafelMass(art);
   c.textAlign = 'center'; c.textBaseline = 'middle'; const f = TAFELN[art]; if (f) f(c, rest, w / h); else SIGNS[art]?.(c, rest);
