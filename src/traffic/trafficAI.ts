@@ -2,12 +2,12 @@ import { railStopDistance } from '../world/rail';
 import { BLOCK, CELL, ROAD, hasRoundabout, mainStyle } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
 import { roadConditions, type Vehicle } from '../vehicles/vehicle';
-import type { Collider } from '../world/city';
 import { overpassAxis, overpassHeight } from '../world/overpass';
 import { TRAM_HALF_W, nearTram, tramArc, tramComing, tramState } from '../world/tramRoute';
 import { CAUTION_SPEED, grid, signalState } from './signals';
-import { hazardAt, oncomingFree, pickShift, shiftAt, shiftLimits } from './obstacleAvoid';
-import { LONG, PathSamples, STEP, junctionPath, lookahead, steerLock, steerTo, type Dir, type Pt } from './lanePath';
+import { oncomingFree, shiftAt, shiftLimits } from './obstacleAvoid';
+import { LONG, STEP, junctionPath, steerLock, type Dir, type Pt } from './lanePath';
+import { PathDriver, brakeTo, clamp, drivers, level, type Limit, type Why } from './pathDriver';
 import { pathsCross, yieldTo } from './rightOfWay';
 import { LANE_MAIN, canEnter, canLeave, exitsFor, laneInto, laneOutOf, segmentFrom, nodeKind, yieldsTo } from '../world/network';
 
@@ -15,14 +15,8 @@ export type { Dir, Pt } from './lanePath';
 
 /** Spurabstand auf Hauptstraßen (m); Nebenstraßen sind schmaler (`laneInto`). */
 export const LANE = LANE_MAIN;
-/** Feste Hindernisse: Suchtakt (s) und Tempo beim Vorbeifahren (m/s). */
-const SCAN_EVERY = 0.25, PASS_SPEED = 6;
-/** Länge (m), ab der Fahrzeuge weiche Hindernisse ignorieren (wie `SOFT_ALWAYS_LENGTH` in vehicle.ts); Sammelbecken für die Vorausschau. */
-const SOFT_ALWAYS_LENGTH = 6.5, SOFT_SCRATCH = new Set<Collider>();
 /** Abstand der Wagenfront zur Kreuzungsmitte an der Haltelinie (m). */
 const STOP_FRONT = 8.8;
-/** Verzögerung (m/s²), mit der vorausschauend gebremst wird. */
-const DECEL = 3.2;
 /** Geduld (s) vor einer Sperre ohne Durchkommen, bevor ein Wagen wendet; kürzester und längster Rangierzug (s). */
 const TURN_AFTER = 4, LEG_MIN = 0.6, LEG_MAX = 4;
 export const ROAD_CENTER = BLOCK + ROAD / 2;
@@ -159,73 +153,30 @@ export function chooseBusTurn(i: number, j: number, d: Dir, L: BusLoop, r = Math
   return bestExits[Math.min(bestExits.length - 1, Math.floor(r * bestExits.length))];
 }
 
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-/** Tempo, aus dem man mit `DECEL` auf `gap` m zum Stehen (bzw. auf `v1` m/s) kommt. */
-const brakeTo = (gap: number, v1 = 0) => Math.sqrt(v1 * v1 + 2 * DECEL * Math.max(0, gap));
-const level = (v: Vehicle) => v.group.position.y;
-
-/** Fahr-KI je Fahrzeug: so erkennen Wagen, ob der Vordermann nur wartet (Ampel, Stau) oder die Spur versperrt, und wohin er abbiegt. */
-const drivers = new WeakMap<Vehicle, TrafficAI>();
-let serial = 0;
-
-/** Grund, aus dem ein Wagen steht oder langsam fährt. Bei `LEGIT` reiht man sich dahinter ein, statt zu überholen. */
-export type Why = '' | 'signal' | 'rail' | 'yield' | 'dwell' | 'row' | 'box' | 'queue' | 'ped' | 'pass' | 'turn' | 'static';
-const LEGIT: ReadonlySet<Why> = new Set<Why>(['signal', 'rail', 'yield', 'row', 'box', 'queue', 'ped', 'pass', 'turn']);
-type Limit = (speed: number, why?: Why, halt?: boolean) => void;
-
-export class TrafficAI {
+export class TrafficAI extends PathDriver {
   /** Fahrlinie: zuletzt passierter Punkt und die nächsten Punkte bis hinter die Kreuzung. */
   private prev: Pt;
   private queue: Pt[] = [];
-  private path = new PathSamples();
   private nextC: Pt;
   private d: Dir;
   private d2: Dir = { dx: 0, dz: 0 };
-  private readonly id = serial++;
-  private stuckT = 0;
-  private stuckCount = 0;
-  private ignoreT = 0;
-  /** Hindernis ohne Ausweg und Wartezeit davor (s). */
-  private obst: Pt | null = null;
-  private blockT = 0;
-  private scanT = Math.random() * 0.25;
-  /** Seitenversatz (rechts positiv): jetzt, Ziel; Vorbeifahren endet, wenn `around` hinter dem Heck liegt. */
-  private shift = 0;
-  private goal = 0;
-  private around: Pt | null = null;
-  /** Wagen voraus, der die Spur versperrt (Wrack, Panne, Bus an der Haltestelle); Vordermann und seit wann er steht. */
-  private blocker: Vehicle | null = null;
-  private leader: Vehicle | null = null;
-  private leadStill = 0;
-  /** Zurücksetzen nach Festfahren an einem festen Hindernis (Sekunden). */
-  private backT = 0;
   /** Wenden vor einer Sperre: Richtung des Rangierzugs, Dauer des Zugs und insgesamt. */
   private turn: { dir: 1 | -1; leg: number; t: number } | null = null;
-  /** Wartezeit an der Haltelinie wegen Vorfahrt und vor einem Fußgänger (s). */
+  /** Wartezeit an der Haltelinie wegen Vorfahrt (s). */
   private rowT = 0;
-  private pedT = 0;
-  /** Sekunden ohne Probleme in Fahrt: setzt den Festfahr-Zähler zurück. */
-  private okT = 0;
   cruise: number;
   /** Grundtempo und Haltezeit (s): der Fahrplan des Linienbusses regelt beides (`TrafficManager.regulate`). */
   readonly baseCruise: number;
   dwellTime = 6;
   /** Linienbus: Sekunden am Stück ohne Fahrt (ohne Haltestellenhalt); der Fahrplan räumt Busse ab, die zu lange festhängen. */
   idleT = 0;
-  /** Zu lange festgesteckt: Manager darf das Auto entfernen. */
-  stuck = false;
-  /** Letztes Wunschtempo und ob mit gutem Grund gehalten wird (für Tests und Festfahr-Erkennung). */
-  desiredNow = 0; holdNow = false; why: Why = '';
   /** Bus: Abstand zur nächsten Haltestelle voraus (vom Manager gesetzt), sonst null. */
   stopAhead: number | null = null;
   /** Verbleibende Haltezeit an einer Haltestelle in Sekunden. */
   dwell = 0;
   /** Linienbus: Linie (`BusLine.key`) und Nummer des Busses auf der Linie (Fahrplan, `traffic/busService.ts`). */
   run?: { key: string; b: number };
-  /** Einsatzfahrzeug mit Blaulicht in der Nähe: Auto fährt rechts ran und lässt es vorbei (Sekunden). */
-  yieldT = 0;
-  /** Laufzeit für den Blinkertakt und Restzeit des Anfahr-Blinkers (Bus fährt vom Haltestellen-Rand los). */
-  private blinkT = Math.random() * 10;
+  /** Restzeit des Anfahr-Blinkers (Bus fährt vom Haltestellen-Rand los). */
   private pullOutT = 0;
   /** Die aktuelle Haltestelle wurde bereits bedient (kein zweiter Halt). */
   served = false;
@@ -234,13 +185,12 @@ export class TrafficAI {
   /** Hat sich für die aktuelle Kreuzung entschieden durchzufahren (Ampel und Vorfahrt werden nicht mehr beachtet). */
   private committed = false;
 
-  constructor(readonly vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4, readonly loop?: BusLoop) {
+  constructor(vehicle: Vehicle, nextIntersection: Pt, d: Dir, cruise = 11 + Math.random() * 4, readonly loop?: BusLoop) {
+    super(vehicle);
     this.nextC = nextIntersection;
     this.d = d;
     this.cruise = cruise;
     this.baseCruise = cruise;
-    vehicle.aiControlled = true;
-    drivers.set(vehicle, this);
     this.prev = { x: vehicle.x, z: vehicle.z };
     this.plan();
     this.enter();
@@ -251,8 +201,6 @@ export class TrafficAI {
 
   /** Aktuelle Fahrtrichtung. */
   get dir(): Dir { return this.d; }
-  /** Mehrfach festgefahren: auch in Sichtweite aufgeben. */
-  get hopeless() { return this.stuckCount >= 10; }
 
   /** Fahrlinie beginnt auf der Spurmitte neben dem Wagen; seine seitliche Abweichung wird als Versatz abgebaut. */
   private enter() {
@@ -311,32 +259,21 @@ export class TrafficAI {
     if (v.ghostT > 0) v.ghostT -= dt;
     if (this.turn) { this.turnAround(dt, world, others, peds); return; }
     this.advance();
-    const front = spec.length / 2, long = spec.length > LONG, { d, d2 } = this;
+    const front = spec.length / 2, { d, d2 } = this;
     const [ci, cj] = cellIndex(this.nextC), lane = laneInto(ci, cj, d.dx, d.dz), main = lane === LANE_MAIN, half = main ? 7 : 4.5;
     const seg = segmentFrom(ci - d.dx, cj - d.dz, d.dx, d.dz).type;
     const dC = (this.nextC.x - v.x) * d.dx + (this.nextC.z - v.z) * d.dz; // Reststrecke bis zur Kreuzungsmitte
     const p = this.path;
     p.build(v.x, v.z, this.prev, this.queue, d2, Math.ceil((front + 9 + Math.max(0, fs) * 1.9) / STEP) + 1);
 
-    // Zurücksetzen nach Festfahren: gerade zur Spur drehen, aber nie in einen Hintermann
-    if (this.backT > 0) {
-      const free = this.roomAt(-front - 1.2, world, others, peds);
-      this.backT = free ? this.backT - dt : 0;
-      v.update(dt, { throttle: free ? -0.45 : 0, steer: free ? -clamp(steerTo(v, fs, p.x[5], p.z[5]), -1, 1) : 0, handbrake: !free }, world);
-      return;
-    }
+    if (this.backT > 0) { this.reverse(dt, world, others, peds, fs); return; }
 
     let hold = false, desired = Infinity; // hold: Anhalten mit gutem Grund (Ampel, Bahnübergang, Einsatzfahrzeug, Haltestelle), zählt nicht als festgefahren
     this.why = '';
     const limit: Limit = (speed, why = '', halt = false) => { if (speed < desired) { desired = speed; if (why) this.why = why; } if (halt) hold = true; };
     // Wunschtempo: Reiseflug, in schmalen Nebenstraßen und bei Nässe langsamer
     limit((main ? this.cruise : Math.min(this.cruise, 8.6 + (this.baseCruise - 11) * 0.35)) * (0.72 + 0.28 * roadConditions.grip));
-    // Kurven: Tempo nach Krümmung der Fahrlinie voraus (Querbeschleunigung, lange Wagen vorsichtiger)
-    const aLat = (long ? 1.7 : 3) * roadConditions.grip;
-    for (let k = 0; k + 4 < p.n; k++) {
-      const bend = Math.abs(p.tx[k] * p.tz[k + 4] - p.tz[k] * p.tx[k + 4]);
-      if (bend > 0.12) limit(brakeTo(k * STEP, Math.sqrt((aLat * STEP * 4) / bend)));
-    }
+    this.curves(limit);
 
     // Seitenversatz: rechts ran für Blaulicht, Haltestelle, sonst Spurmitte; Vorbeifahren an Hindernissen bestimmt `avoid`
     const turning = d2.dx !== d.dx || d2.dz !== d.dz, inBox = dC < STOP_FRONT + front - 1;
@@ -346,13 +283,7 @@ export class TrafficAI {
     if (inBox) { lim.max = Math.min(lim.max, 0.9); lim.min = Math.max(lim.min, -1.4); }
     const side = this.yieldT > 0 && !inBox ? clamp(lim.max, 0, 1.9) : this.dwell > 0 || (this.stopAhead !== null && this.stopAhead < 24) ? clamp(lim.max, 0, 0.9) : 0;
     this.avoid(dt, world, others, peds, lim, side, lane, half, fs);
-    this.shift = shiftAt(this.shift, this.goal, Math.max(0, fs) * dt);
-    if (this.around) limit(Math.abs(this.goal) < 1 ? 8 : PASS_SPEED);
-    if (this.obst) { // kein Vorbeikommen: mit Abstand zum Rangieren davor anhalten
-      const gap = (this.obst.x - v.x) * Math.sin(v.heading) + (this.obst.z - v.z) * Math.cos(v.heading) - front;
-      limit(brakeTo(gap - (this.blocker ? 5 : 3.2)), this.blocker ? 'pass' : 'static', !!this.blocker?.anchored); // Einsatzstelle ohne Durchkommen: warten, nicht drängeln
-      if (fs < 0.5 && gap < 9) this.blockT += dt;
-    } else this.blockT = Math.max(0, this.blockT - dt * 2);
+    this.passing(dt, fs, limit);
 
     { // Blinker: vor dem Abbiegen und im Bogen, beim Aus- und Einscheren, Bus rechts vor und an der Haltestelle, links beim Anfahren
       this.blinkT += dt;
@@ -393,93 +324,10 @@ export class TrafficAI {
     if (this.ignoreT > 0) this.ignoreT -= dt;
     this.follow(dt, others, peds, front, fs, limit);
 
-    // Festgefahren? Steht ohne Grund: vor einem Auto nach 5 s kurz drängeln; drückt gegen etwas Festes: nach 2,5 s zurücksetzen;
-    // vor einer Sperre ohne Durchkommen wenden, sonst warten. Nach langer Zeit aufgeben.
+    // Steht ohne Grund: drängeln oder zurücksetzen (`unstick`); vor einer Sperre ohne Durchkommen wenden
     if (Math.abs(fs) < 0.3 && this.dwell <= 0 && !hold) this.stuckT += dt; else this.stuckT = 0;
-    const wall = desired > 1;
-    if (this.blockT > TURN_AFTER && this.canTurn(world, others, seg, median, dC)) { this.turn = { dir: 1, leg: 0, t: 0 }; this.blockT = 0; this.stuckT = 0; }
-    else if (this.stuckT > (wall ? 2.5 : this.blocker ? 12 : 5) && this.ignoreT <= 0) {
-      this.stuckT = 0; this.stuckCount++;
-      if (wall || this.obst) { this.backT = 1.2; this.around = null; this.obst = null; this.goal = 0; this.scanT = 0; if (this.stuckCount >= 2) v.ghostT = 4; } else this.ignoreT = 2.5; // wiederholt festgefahren: danach kurz durch kleine Hindernisse
-    }
-    if (fs > 3) { this.okT += dt; if (this.okT > 20) { this.stuckCount = 0; this.okT = 0; } } else this.okT = 0;
-    if (this.stuckCount >= 5) this.stuck = true;
-
-    this.desiredNow = desired; this.holdNow = hold;
-    // Lenken: auf den Punkt der Fahrlinie (samt Versatz) in Vorausschau-Entfernung
-    const k = Math.min(p.n - 1, Math.round(lookahead(fs, spec.length) / STEP)), sh = shiftAt(this.shift, this.goal, k * STEP);
-    const steer = steerTo(v, fs, p.x[k] - p.tz[k] * sh, p.z[k] + p.tx[k] * sh);
-    // Gas und Bremse: sanft, voll nur in der Not
-    const err = desired - fs;
-    let throttle = err >= 0 ? Math.min(1, Math.min(err * 1.4, long ? 1.7 : 3) / spec.accel) : -Math.min(1, Math.min(-err * 4, desired < 0.5 || -err > 2.5 ? 12 : 5.5) / spec.brake);
-    if (throttle < 0 && fs < 0.5) throttle = 0;
-    v.update(dt, { throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
-  }
-
-  /** Ist die Stelle `s` m vor der Wagenmitte (negativ: dahinter) frei von festen Hindernissen, Wagen und Fußgängern? */
-  private roomAt(s: number, world: ChunkManager | null, others: readonly Vehicle[], peds: readonly Pt[]): boolean {
-    const v = this.vehicle, x = v.x + Math.sin(v.heading) * s, z = v.z + Math.cos(v.heading) * s, r = v.spec.width / 2;
-    if (hazardAt(x, z, r + 0.2) || world?.pushOutCircle(x, z, r + 0.1, level(v))) return false;
-    for (const o of others) if (o !== v && Math.abs(level(o) - level(v)) < 2.5 && this.touches(o, x, z, r + 0.2)) return false;
-    return !peds.some((q) => Math.hypot(q.x - x, q.z - z) < r + 0.8);
-  }
-
-  /** Berührt der Kreis (x, z, r) den Wagen `o` (Rechteck)? */
-  private touches(o: Vehicle, x: number, z: number, r: number): boolean {
-    const dx = x - o.x, dz = z - o.z, reach = o.spec.length / 2 + r;
-    if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
-    const s = Math.sin(o.heading), c = Math.cos(o.heading);
-    const a = Math.max(0, Math.abs(dx * s + dz * c) - o.spec.length / 2), b = Math.max(0, Math.abs(dx * c - dz * s) - o.spec.width / 2);
-    return a * a + b * b < r * r;
-  }
-
-  /** Steht `o` so da, dass man an ihm vorbeifährt (Wrack, Panne, geparkt, Bus an der Haltestelle), statt sich dahinter einzureihen? */
-  private passable(o: Vehicle): boolean {
-    if (o.speed > 0.5) return false;
-    if (o.wrecked || o.anchored) return true;
-    const ai = drivers.get(o);
-    return !(ai && o.aiControlled && LEGIT.has(ai.why)) && (o !== this.leader || this.leadStill > 1.2);
-  }
-
-  /** Hindernisse auf der Fahrlinie suchen und den Versatz wählen, mit dem der Wagen daran vorbeikommt. */
-  private avoid(dt: number, world: ChunkManager | null, others: readonly Vehicle[], peds: readonly Pt[], lim: { min: number; max: number; soft: number }, side: number, lane: number, half: number, fs: number) {
-    const v = this.vehicle, p = this.path, L = v.spec.length, front = L / 2, r = v.spec.width / 2;
-    if (this.around && (this.around.x - v.x) * Math.sin(v.heading) + (this.around.z - v.z) * Math.cos(v.heading) < -front - 1.2) { this.around = null; this.scanT = 0; }
-    this.scanT -= dt;
-    if (this.scanT > 0) return;
-    this.scanT = SCAN_EVERY;
-    const y = level(v), ignoreSoft = L > SOFT_ALWAYS_LENGTH ? SOFT_SCRATCH : undefined; // lange Wagen fahren durch Kegel und Schildermasten (Vehicle.collideWorld), also kein Grund zu warten oder auszuweichen
-    const near = others.filter((o) => o !== v && !o.downed && Math.abs(o.x - v.x) < 45 && Math.abs(o.z - v.z) < 45 && Math.abs(level(o) - y) < 2.5 && this.passable(o));
-    const slow = this.pedT > 2.5 ? peds.filter((q) => Math.abs(q.x - v.x) < 25 && Math.abs(q.z - v.z) < 25) : []; // Fußgänger, der nicht von der Fahrbahn geht: vorsichtig herum
-    let hit: Vehicle | null = null;
-    const blocked = (k: number, sh: number) => {
-      const x = p.x[k] - p.tz[k] * sh, z = p.z[k] + p.tx[k] * sh;
-      SOFT_SCRATCH.clear();
-      if (v.ghostT <= 0 && (hazardAt(x, z, r) || world?.pushOutCircle(x, z, r + 0.12, y, ignoreSoft))) return true;
-      for (const o of near) if (this.touches(o, x, z, r + 0.35)) { hit = o; return true; }
-      return slow.some((q) => Math.hypot(q.x - x, q.z - z) < r + 0.9);
-    };
-    const k0 = Math.max(0, Math.round((front - r) / STEP)), kMax = Math.min(p.n - 1, k0 + Math.ceil((7 + Math.max(0, fs) * 1.5) / STEP));
-    // Grundlinie (Spurmitte oder rechts am Rand) absuchen: erster und letzter blockierter Punkt
-    let first = -1, last = -1;
-    for (let k = k0; k <= kMax; k++) if (blocked(k, shiftAt(this.shift, side, k * STEP))) { if (first < 0) { first = k; this.blocker = hit; } last = k; } else if (first >= 0 && k - last > 7) break;
-    if (first < 0) { // frei: zurück auf die Grundlinie, sobald das Heck vorbei ist
-      this.obst = null; this.blocker = null;
-      if (!this.around) this.goal = side;
-      return;
-    }
-    const end = Math.min(p.n - 1, last + Math.ceil((L * 0.6 + 1) / STEP)), dist = end * STEP, time = dist / PASS_SPEED + (fs < 2 ? 1.5 : 0);
-    const coming = others.filter((o) => Math.abs(level(o) - y) < 2.5 && Math.abs(o.x - v.x) < 140 && Math.abs(o.z - v.z) < 140);
-    const clear = (sh: number) => {
-      if (sh < lim.soft && this.shift > lim.soft && !oncomingFree(v, this.d, lane, half, dist, time, coming)) return false; // Gegenspur belegt: warten
-      for (let k = k0; k <= end; k++) if (blocked(k, shiftAt(this.shift, sh, k * STEP))) return false;
-      return true;
-    };
-    const keep = this.around && this.goal >= lim.min - 0.3 && clear(this.goal);
-    const sh = keep ? this.goal : side > 0 && clear(0) ? 0 : pickShift(clear, lim);
-    if (sh !== null) { this.goal = sh; this.around = { x: p.x[last], z: p.z[last] }; this.obst = null; return; }
-    this.around = null;
-    this.obst = { x: p.x[first] + p.tx[first] * r, z: p.z[first] + p.tz[first] * r };
+    if (this.blockT > TURN_AFTER && this.canTurn(world, others, seg, median, dC)) { this.turn = { dir: 1, leg: 0, t: 0 }; this.blockT = 0; this.stuckT = 0; } else this.unstick(desired);
+    this.drive(dt, world, fs, desired, hold);
   }
 
   /** Ampel, Vorfahrt und freie Ausfahrt vor der nächsten Kreuzung. */
@@ -508,7 +356,7 @@ export class TrafficAI {
         const ae = -(rx * d2.dx + rz * d2.dz), lat = rx * d2.dz - rz * d2.dx;
         if (ae > 3 && ae - o.spec.length / 2 < 8 + v.spec.length && Math.abs(lat - laneOutOf(ci, cj, d2.dx, d2.dz)) < 1.7 && !this.passable(o)) wait = 'box';
       }
-      const ai = drivers.get(o), known = ai && o.aiControlled && !ai.turn;
+      const ai = drivers.get(o) as TrafficAI | undefined, known = ai && o.aiControlled && !ai.turn;
       if (known && (ai.nextC.x !== this.nextC.x || ai.nextC.z !== this.nextC.z)) continue;
       if (!known && o.speed < 1.5) continue;
       const od = known ? ai.d : Math.abs(o.vx) > Math.abs(o.vz) ? { dx: Math.sign(o.vx), dz: 0 } : { dx: 0, dz: Math.sign(o.vz) }, od2 = known ? ai.d2 : od;
@@ -543,51 +391,6 @@ export class TrafficAI {
       if (!tramComing(q.s, time)) return false;
       limit(brakeTo(!this.committed && toLine > -0.5 ? Math.min(gap, toLine) : gap), 'row', true);
       return true;
-    }
-    return false;
-  }
-
-  /** Abstand zum Vordermann und zu Fußgängern auf der Fahrlinie; Tempo wird dem Vordermann angeglichen. */
-  private follow(dt: number, others: readonly Vehicle[], peds: readonly Pt[], front: number, fs: number, limit: Limit) {
-    const v = this.vehicle, p = this.path, r = v.spec.width / 2, y = level(v), reach = p.n * STEP + 8;
-    const k0 = Math.max(0, Math.round((front - r * 0.5) / STEP));
-    let lead: Vehicle | null = null, gapL = Infinity, vl = 0;
-    if (this.ignoreT <= 0) for (const o of others) {
-      if (o === v || o.downed || Math.abs(o.x - v.x) > reach || Math.abs(o.z - v.z) > reach || Math.abs(level(o) - y) > 2.5) continue; // liegende Zweiräder überfährt man
-      for (let k = k0; k < p.n; k++) {
-        const sh = shiftAt(this.shift, this.goal, k * STEP);
-        if (!this.touches(o, p.x[k] - p.tz[k] * sh, p.z[k] + p.tx[k] * sh, r + 0.2)) continue;
-        const gap = k * STEP - front + r;
-        if (gap < gapL) { gapL = gap; lead = o; vl = Math.max(0, o.vx * p.tx[k] + o.vz * p.tz[k]); }
-        break;
-      }
-    }
-    if (lead !== this.leader) { this.leader = lead; this.leadStill = 0; }
-    if (lead) {
-      this.leadStill = lead.speed < 0.5 && gapL < 14 ? this.leadStill + dt : 0;
-      const ai = drivers.get(lead), queued = !!ai && lead.aiControlled && LEGIT.has(ai.why), spare = this.passable(lead) ? 5 : 1.8;
-      limit(Math.min(brakeTo(gapL - spare, vl), Math.max(0, vl + (gapL - spare - vl * 0.8) * 0.8)), 'queue', queued && !this.inCircle());
-    }
-    let gapP = Infinity;
-    for (const q of peds) {
-      if (Math.abs(q.x - v.x) > reach || Math.abs(q.z - v.z) > reach) continue;
-      for (let k = k0; k < p.n; k++) {
-        const sh = shiftAt(this.shift, this.goal, k * STEP);
-        if (Math.hypot(q.x - p.x[k] + p.tz[k] * sh, q.z - p.z[k] - p.tx[k] * sh) < r + 0.85) { gapP = Math.min(gapP, k * STEP - front); break; }
-      }
-    }
-    if (gapP < Infinity) { limit(brakeTo(gapP - 1.6), 'ped', this.pedT < 12); if (fs < 0.5) this.pedT += dt; } else this.pedT = Math.max(0, this.pedT - dt);
-  }
-
-  /** Warten Wagen im Kreis aufeinander, und bin ich der mit der kleinsten Nummer? Dann muss ich den Knoten lösen. */
-  private inCircle(): boolean {
-    let o: Vehicle | null = this.leader, low = true;
-    for (let k = 0; o && k < 6; k++) {
-      const ai = drivers.get(o);
-      if (!ai || ai.why !== 'queue') return false;
-      if (ai === this) return low;
-      if (ai.id < this.id) low = false;
-      o = ai.leader;
     }
     return false;
   }

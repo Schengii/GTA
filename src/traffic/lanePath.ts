@@ -71,14 +71,14 @@ export const steerLock = (length: number) => (length > LONG ? 2.2 : 1.25);
 export const STEP = 1.2, MAX_SAMPLES = 40;
 export class PathSamples {
   n = 0;
-  readonly x = new Float32Array(MAX_SAMPLES); readonly z = new Float32Array(MAX_SAMPLES);
-  readonly tx = new Float32Array(MAX_SAMPLES); readonly tz = new Float32Array(MAX_SAMPLES);
+  readonly x: Float32Array; readonly z: Float32Array; readonly tx: Float32Array; readonly tz: Float32Array;
+  constructor(readonly max = MAX_SAMPLES) { this.x = new Float32Array(max); this.z = new Float32Array(max); this.tx = new Float32Array(max); this.tz = new Float32Array(max); }
   /** Seitlicher Abstand des Wagens von der Linie (rechts positiv). */
   lateral = 0;
 
   /** Linie prev → queue[0] → … ; hinter dem letzten Punkt geht es geradeaus in Richtung `end` weiter. */
   build(x: number, z: number, prev: Pt, queue: readonly Pt[], end: Dir, n: number) {
-    this.n = Math.min(MAX_SAMPLES, n);
+    this.n = Math.min(this.max, n);
     let k = 0, ax = prev.x, az = prev.z, bx = 0, bz = 0, ux = 0, uz = 0, len = 0;
     const seg = () => {
       for (;;) {
