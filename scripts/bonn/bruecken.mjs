@@ -58,7 +58,7 @@ export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
   const boden = (x, z) => { const h = g.at(...toUtm(x, z)); return (h === h ? h : 55) - H0; }, flaechen = koerper.flatMap((p) => p.f.filter((f) => f.t === 'R').map((f) => ({ r: f.r[0], x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1 })));
   const amt = (x, z, y) => { let b = null; for (const f of flaechen) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && drin(f.r, x, z)) { const h = ebene(f.r, x, z); if (b === null || Math.abs(h - y) < Math.abs(b - y)) b = h; } return b; };
   const luft = (x, z) => { const [e, n] = toUtm(x, z), h = dom.cell(Math.floor(e), Math.floor(n)); return h === h ? h - H0 : null; };
-  const grob = netz(deckWege, boden), knoten = new Map(), log = { amtlich: 0, luft: 0, geschaetzt: 0, haengend: [] };
+  const grob = netz(deckWege, boden), knoten = new Map(), log = { amtlich: 0, luft: 0, geschaetzt: 0, rampen: 0, haengend: [] };
   for (const w of deckWege) {
     const s = schritte(w.p, 3); let t = 0; s.forEach((o, i) => { if (i) t += Math.hypot(o.p[0] - s[i - 1].p[0], o.p[1] - s[i - 1].p[1]); o.t = t; });
     const l = t || 1, y0 = grob.get(pk(w.p[0])).y, y1 = grob.get(pk(w.p.at(-1))).y, gerade = (o) => y0 + ((y1 - y0) * o.t) / l; let n = 0;
@@ -100,7 +100,7 @@ export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
     }
     return { p: out, treppe, deck };
   };
-  const offeneEnden = [];
+  const offeneEnden = [], name = (w, e, h) => `${w.id} ${w.t.highway ?? w.t.railway} ${w.t.name ?? ''} (${Math.round(e.p[0])}, ${Math.round(e.p[1])}) ${h.toFixed(1)} m`;
   for (const w of deckWege) for (const vorn of [true, false]) {
     const s = vorn ? w.s : w.s.slice().reverse(), e = s[0]; if (knoten.get(pk(e.p)).length > 1 || w.fertig === pk(e.p)) continue;
     const h = e.y - boden(...e.p); if (Math.abs(h) < 0.12) continue;
@@ -112,14 +112,20 @@ export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
       for (const q of offen) if (q !== o) q.y = fest.y + ((o.y - fest.y) * (q.t - fest.t)) / (t - fest.t); offen = []; fest = o; if (t > 3.8 && o.y - b < 0.15) { o.y = b + 0.02; ok = true; break; }
     }
     const z = weg.deck?.[0]; if (!ok && z && !offen.length && fest.t === t && Math.abs(fest.y - z.o.y) < 0.8 && z.w !== w) { mehr.at(-1).y = z.o.y; z.w.fertig = pk(z.o.p); ok = true; }
-    if (!ok) { if (h > 0.4) offeneEnden.push({ w, vorn, e, h, mehr: mehr.filter((o) => o.y !== null) }); continue; }
+    if (!ok) { if (h > 0.4) offeneEnden.push({ w, vorn, e, h, nahe, mehr: mehr.filter((o) => o.y !== null) }); continue; }
     if (vorn) w.vor = mehr.reverse(); else w.nach = mehr;
   }
-  for (const { w, vorn, e, h, mehr } of offeneEnden) { // endet das Stück neben einem anderen Deck in gleicher Höhe, ist es angeschlossen
+  for (const { w, vorn, e, h, nahe, mehr } of offeneEnden) { // endet das Stück neben einem anderen Deck in gleicher Höhe, ist es angeschlossen
     const i = [e, ...mehr].findIndex((q) => deckWege.some((v) => v !== w && [...(v.vor ?? []), ...v.s, ...(v.nach ?? [])].some((o) => Math.abs(o.y - q.y) < 0.8 && Math.hypot(o.p[0] - q.p[0], o.p[1] - q.p[1]) < 8)));
     if (i >= 0) { if (i) { const l = mehr.slice(0, i); if (vorn) w.vor = l.reverse(); else w.nach = l; } continue; }
-    if (h > 2 && w.guete === 1 && ![0, 1, 2, 3, 4, 5, 6, 7].some((i) => R.at(e.p[0] + 3 * Math.sin(i * 0.785), e.p[1] + 3 * Math.cos(i * 0.785)) & BIT.haus)) w.grob = true;
-    if (!w.grob) log.haengend.push(`${w.id} ${w.t.highway ?? w.t.railway} ${w.t.name ?? ''} (${Math.round(e.p[0])}, ${Math.round(e.p[1])}) ${h.toFixed(1)} m`);
+    const haus = [0, 1, 2, 3, 4, 5, 6, 7].some((i) => R.at(e.p[0] + 3 * Math.sin(i * 0.785), e.p[1] + 3 * Math.cos(i * 0.785)) & BIT.haus), l = w.s.at(-1).t || 1, allein = [w.p[0], w.p.at(-1)].every((p) => knoten.get(pk(p)).length === 1);
+    if (haus && h < 8) { if (h > 2) log.haengend.push(name(w, e, h)); continue; } // führt auf ein Stockwerk oder Dach
+    if (l < 60 && allein && (h > 5 || (h > 2 && w.guete === 1))) { w.grob = true; continue; } // kurze Brücke, gemessen wurden die Bäume darüber
+    if (h > 0 && nahe.length > 2 && isRoad(w.t)) { // Straße läuft weiter, der Damm ist abgetragen: Rampe bis zum Gelände, so flach wie möglich
+      let t = 0; const r = schritte(nahe, 4).map((o, i, a) => ({ p: o.p, t: (t += i ? Math.hypot(o.p[0] - a[i - 1].p[0], o.p[1] - a[i - 1].p[1]) : 0) })).slice(1), z = [0.045, 0.07, 0.1].map((s) => r.findIndex((o) => boden(...o.p) > e.y - s * o.t)).find((v) => v > 0);
+      if (z) { const q = r[z], b = boden(...q.p); log.rampen++; const m = r.slice(0, z + 1).map((o) => ({ ...o, y: e.y + ((b - e.y) * o.t) / q.t })); if (vorn) w.vor = m.reverse(); else w.nach = m; continue; }
+    }
+    if (h > 5 && l > 60) log.haengend.push(name(w, e, h)); else for (const o of w.s) o.y -= h * Math.max(0, 1 - Math.abs(o.t - e.t) / Math.min(l, Math.max(12, h / 0.1))); // Rampe oder Treppe fehlt in der Karte: das Ende sanft auf den Boden führen
   }
   for (const w of deckWege) for (const l of [w.vor && [...w.vor, w.s[0]], w.nach && [w.s.at(-1), ...w.nach]]) if (l && !w.grob) for (let n = 0; n < 4; n++) { const y = l.map((o) => o.y); for (let i = 1; i < l.length - 1; i++) l[i].y = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4; } // Messrauschen glätten
   for (const w of deckWege) if (w.grob) { delete w.vor; delete w.nach; log.luft--; log.geschaetzt++; const a = grob.get(pk(w.p[0])).y, b = grob.get(pk(w.p.at(-1))).y, l = w.s.at(-1).t || 1; for (const o of w.s) o.y = a + ((b - a) * o.t) / l; }

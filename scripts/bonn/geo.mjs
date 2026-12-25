@@ -5,6 +5,8 @@
 export const E0 = 376000, N0 = 5621700;
 /** Höhe über dem Meer, die im Spiel y = 0 ist: Der Rhein (rund 45,5 m) liegt damit auf der Wasserhöhe des Spiels (-1,5 m). */
 export const H0 = 47;
+/** So weit (m) um das Stadtgebiet herum kennt das Spiel das echte Gelände (`basis.bin`). */
+export const UMLAND = 2480;
 export const toGame = (e, n) => [e - E0, N0 - n];
 export const toUtm = (x, z) => [x + E0, N0 - z];
 

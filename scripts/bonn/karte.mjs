@@ -5,6 +5,7 @@ import * as F from './flaechen.mjs';
 import { lonLatToUtm, toGame } from './geo.mjs';
 import { readPbf } from './osm.mjs';
 import { RANK, isBridge, isTunnel, pathWidth } from './strassen.mjs';
+import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
 
 const key = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 /** Linie vereinfachen (Douglas-Peucker); Punkte, für die `keep` gilt, bleiben. */
@@ -30,11 +31,12 @@ function quarters(file) {
   });
 }
 
-/** `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`, `box`: Gebiet [x0, z0, x1, z1] in Metern. */
-export function buildMap(D, strassen, wege, box, dir) {
-  const [x0, z0, x1, z1] = box, dm = ([x, z]) => [Math.round((x - x0) * 10), Math.round((z - z0) * 10)], hit = (p) => p.some(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1);
+const S = 248, drin = ([x, z]) => istKachel(Math.floor(x / S), Math.floor(z / S));
+/** `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`. */
+export function buildMap(D, strassen, wege, dir) {
+  const x0 = GEBIET.cx0 * S, z0 = GEBIET.cz0 * S, x1 = (GEBIET.cx1 + 1) * S, z1 = (GEBIET.cz1 + 1) * S, dm = ([x, z]) => [Math.round((x - x0) * 10), Math.round((z - z0) * 10)], hit = (p) => p.some(drin);
   const foot = wege.filter((w) => w.t.footway !== 'sidewalk' && w.t.footway !== 'crossing' && w.t.path !== 'crossing' && w.t.highway !== 'corridor' && !(w.t.access === 'private'));
-  const all = [...strassen, ...foot].filter((w) => hit(w.p) && w.id !== 1), use = new Map(); for (const w of all) for (const p of w.p) { const k = key(p); use.set(k, (use.get(k) ?? 0) + 1); }
+  const all = [...strassen, ...foot].filter((w) => hit(w.p) && w.id > 3), use = new Map(); for (const w of all) for (const p of w.p) { const k = key(p); use.set(k, (use.get(k) ?? 0) + 1); }
   const ways = all.map((w) => {
     const t = w.t, r = RANK[t.highway], cls = r ?? (t.highway === 'pedestrian' ? Way.zone : t.highway === 'cycleway' ? Way.rad : t.highway === 'steps' ? Way.treppe : Way.weg);
     const flags = (t.oneway === 'yes' || t.junction === 'roundabout' || r === 0 ? WayFlag.einbahn : 0) | (isBridge(t) ? WayFlag.bruecke : 0) | (isTunnel(t) ? WayFlag.tunnel : 0) | (/private|no/.test(t.access ?? '') ? WayFlag.privat : 0);
@@ -47,7 +49,7 @@ export function buildMap(D, strassen, wege, box, dir) {
   for (const w of [...D.wege.filter((q) => q.zu).map((q) => ({ t: q.t, r: [q.p] })), ...D.flaechen.map((f) => ({ t: f.t, r: [...f.aussen, ...f.innen] }))]) if (/^(park|garden|pitch|playground)$/.test(w.t.leisure ?? '') || /^(grass|meadow|village_green)$/.test(w.t.landuse ?? '')) kinds[1].push(...F.evenOdd(w.r.map((q) => F.path(q))));
   const areas = [];
   const boxed = kinds.map((a) => a.map((r) => { const xs = r.map((q) => q.X), zs = r.map((q) => q.Y); return { r, a: Math.min(...xs), b: Math.min(...zs), c: Math.max(...xs), d: Math.max(...zs) }; }));
-  for (let tx = x0; tx < x1; tx += T) for (let tz = z0; tz < z1; tz += T) boxed.forEach((l, kind) => {
+  for (let tx = x0; tx < x1; tx += T) for (let tz = z0; tz < z1; tz += T) if ([0, 1, 2, 3].some((i) => [0, 1, 2, 3].some((j) => drin([tx + (i + 0.5) * S, tz + (j + 0.5) * S])))) boxed.forEach((l, kind) => {
     const X = F.cm(tx), Z = F.cm(tz), W = F.cm(T), a = l.filter((q) => q.c > X && q.a < X + W && q.d > Z && q.b < Z + W).map((q) => q.r); if (!a.length) return;
     for (const g of F.groups(F.cut(F.offset(F.offset(F.union(a), 1.2), -1.2), F.rect(X, Z, Math.min(X + W, F.cm(x1)), Math.min(Z + W, F.cm(z1)))))) { if (Math.abs(F.area(g[0])) < (kind === 0 ? 60 : 250)) continue; const rings = g.filter((r, i) => !i || Math.abs(F.area(r)) > 150).map((r) => thinRing(r, 1).flatMap(dm)).filter((r) => r.length > 5); if (rings.length) areas.push({ kind, rings }); }
   });

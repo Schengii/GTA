@@ -38,7 +38,7 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
     ${reach ? `if (vKind.x > 1.5) ${seeThrough('vWPos', 2.5, 0.9)}` : ''}
     {
       float d = length(cameraPosition - vWPos);
-      vec3 n = normalize(vWN); vec2 P = vWPos.xz - (vBC.x < -5000.0 ? vBC.xz : vec2(0.0)); // in Bonn (x um −9000) ab der Mitte des Modells, sonst flimmern die Muster
+      vec3 n = normalize(vWN); vec2 P = vWPos.xz - (vBC.x < -1650.0 ? vBC.xz : vec2(0.0)); // in Bonn (x um −9000) ab der Mitte des Modells, sonst flimmern die Muster
       if (vKind.y > 0.5 && vKind.y < 1.5 || vKind.y > 8.5 && vKind.y < 12.5) {
         vec3 V = normalize(cameraPosition - vWPos);
         float f0 = vKind.y > 9.5 ? min(0.3, 0.08 + 0.8 * (diffuseColor.r + diffuseColor.g + diffuseColor.b)) : 0.1, fres = f0 + (1.0 - f0) * pow(1.0 - clamp(abs(dot(V, n)), 0.0, 1.0), 5.0);

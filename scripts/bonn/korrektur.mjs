@@ -63,6 +63,16 @@ const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3,
   { an: 'Alter-Zoll', y: 13.35, ring: [[-9593, -350], [-9593, -314.8], [-9585, -318], [-9578, -320.6], [-9567, -322.9], [-9567, -346], [-9582, -347.5]].map(zoll) }]; // Stadtgarten vor dem Hang
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
+/**
+ * Straßen, die gerade abgerissen oder im Umbau sind, auf den Stand davor setzen: 2026 steht die Vorlandbrücke der A 565 am Rheinufer nicht mehr (Neubau bis 2028),
+ * und die Anschlussstelle Endenich wird umgebaut. Ohne sie endete die Autobahn vor der Nordbrücke in der Luft.
+ */
+export function vorDemUmbau(wege) {
+  for (const w of wege) {
+    const [x, z] = w.p[0], k = (x > -10950 && x < -10150 && z > -2750 && z < -2250 ? w.t['removed:highway'] : null) ?? (w.t.highway === 'construction' ? w.t.construction : null); if (!k || !/^(motorway|trunk|primary|residential)(_link)?$|^path$/.test(k)) continue;
+    w.t = { ...w.t, highway: k, ...(/^motorway/.test(k) && { oneway: 'yes', lanes: w.t.lanes ?? (k === 'motorway' ? '2' : '1') }) };
+  }
+}
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */

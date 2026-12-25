@@ -8,7 +8,7 @@ import { ROAD_CENTER } from '../traffic/trafficAI';
 import { REGION, streetName } from '../world/names';
 import { HW_Z, SEA_LEVEL, isCityChunk, terrainHeight } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
-import { BONN_BOX, bonnTown, inBonn } from '../bonn/region';
+import { bonnDist, bonnTown, inBonn } from '../bonn/region';
 import { WILD_LABELS, districtLabels, drawRail, drawRiver, drawRing, drawClosures, drawRoads, drawSites, drawTerrainTiles, drawTram, houseIcon, placeLabel, roadLines, roadSegments, type MapDot, drawNavRoute } from './minimap';
 
 /** Mindestabstand (Pixel) zwischen zwei Beschriftungen derselben Straße auf der großen Karte. */
@@ -291,7 +291,7 @@ export class BigMap {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff'; ctx.fillRect(12, size - 16, bar, 3);
     ctx.font = '600 12px sans-serif'; ctx.fillText(meters >= 1000 ? `${meters / 1000} km` : `${meters} m`, 12, size - 24);
-    if (bonn && inBonn(Math.min(Math.max(f.px, BONN_BOX.x0), BONN_BOX.x1 - 1), f.pz) && f.px - range < BONN_BOX.x1) { // Herkunft der Kartendaten (Lizenz ODbL)
+    if (bonn && bonnDist(f.px, f.pz) < range) { // Herkunft der Kartendaten (Lizenz ODbL)
       ctx.textAlign = 'right'; ctx.font = '500 11px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText('© OpenStreetMap-Mitwirkende · Geobasis NRW', size - 12, size - 12); ctx.textAlign = 'left';
     }
   }

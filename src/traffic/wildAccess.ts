@@ -4,7 +4,7 @@
  */
 import { CHUNK_SIZE } from '../world/dims';
 import { bonnTown, inBonn } from '../bonn/region';
-import { BASE, FIELD, HW_LEN, HW_Z, ROAD_OFFSET, SEA_LEVEL, TUNNEL_COVER_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
+import { BASE, FIELD, HW_Z, hwRest, ROAD_OFFSET, SEA_LEVEL, TUNNEL_COVER_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 
 type Pt = { x: number; z: number };
 
@@ -77,7 +77,7 @@ export function nearestWildRoad(x: number, z: number): { x: number; z: number; a
   const lx = line(x), lz = line(z);
   let best = { x: lx, z, alongX: false, d: Math.abs(x - lx) };
   if (Math.abs(z - lz) < best.d) best = { x, z: lz, alongX: true, d: Math.abs(z - lz) };
-  if (Math.abs(x) < HW_LEN && Math.abs(z - HW_Z) < best.d) best = { x, z: HW_Z, alongX: true, d: Math.abs(z - HW_Z) };
+  if (hwRest(x) > 0 && Math.abs(z - HW_Z) < best.d) best = { x, z: HW_Z, alongX: true, d: Math.abs(z - HW_Z) };
   return best;
 }
 

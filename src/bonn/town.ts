@@ -4,6 +4,7 @@
  */
 import { CHUNK_SIZE } from '../world/dims';
 import { type MapData, type MapQuarter, type MapWay, Way, WayFlag, readMap } from './mapFormat';
+import { CZ0, ZEILEN } from './gebiet';
 import { BONN_BOX, inBonn } from './region';
 import { RoadGraph, type P2 } from './roadGraph';
 import { SIGHTS } from './sights';
@@ -27,6 +28,7 @@ export class BonnTown {
   private strokes = new Map<number, Stroke[]>();
   private areas: { x0: number; z0: number; x1: number; z1: number; kind: number; path: Path2D }[] = [];
   private rails: Path2D | null = null;
+  private ground: Path2D | null = null;
   private byCell = new Map<number, number[]>();
   private car: RoadGraph | null = null; private walk: RoadGraph | null = null;
   private quarter: MapQuarter | null = null;
@@ -54,6 +56,7 @@ export class BonnTown {
     this.strokes.set(k, l); return l;
   }
   private buildAreas() {
+    this.ground = new Path2D(); ZEILEN.forEach((r, j) => { for (let i = 0; i < r.length; i += 2) this.ground!.rect(r[i] * CELL - 0.5, (CZ0 + j) * CELL - 0.5, (r[i + 1] + 1 - r[i]) * CELL + 1, CELL + 1); });
     const add = (kind: number, rings: number[][]) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const path = new Path2D(); for (const r of rings) { for (let i = 0; i < r.length; i += 2) { const x = OX + r[i] / 10, z = OZ + r[i + 1] / 10; if (i) path.lineTo(x, z); else path.moveTo(x, z); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } path.closePath(); } this.areas.push({ x0, z0, x1, z1, kind, path }); };
     for (const k of [5, 1, 2, 4, 3, 0]) for (const a of this.data.areas) if (a.kind === k) add(k, a.rings);
     for (const s of this.data.spots) if (s.kind === 0) add(6, s.rings);
@@ -62,8 +65,8 @@ export class BonnTown {
   /** Zeichnet den Ausschnitt in Weltkoordinaten; `k` = Pixel je Meter, `range` = halbe Breite des Ausschnitts (m). */
   draw(ctx: CanvasRenderingContext2D, x0: number, x1: number, z0: number, z1: number, k: number, range: number) {
     if (x0 > BONN_BOX.x1 || x1 < BONN_BOX.x0 || z0 > BONN_BOX.z1 || z1 < BONN_BOX.z0) return; if (!this.rails) this.buildAreas();
-    ctx.save(); ctx.beginPath(); ctx.rect(OX, OZ, BONN_BOX.x1 - OX, BONN_BOX.z1 - OZ); ctx.clip();
-    ctx.fillStyle = GROUND; ctx.fillRect(Math.max(x0, OX), Math.max(z0, OZ), Math.min(x1, BONN_BOX.x1) - Math.max(x0, OX), Math.min(z1, BONN_BOX.z1) - Math.max(z0, OZ));
+    ctx.save(); ctx.clip(this.ground!);
+    ctx.fillStyle = GROUND; ctx.fill(this.ground!);
     for (const a of this.areas) if (a.x1 > x0 && a.x0 < x1 && a.z1 > z0 && a.z0 < z1 && (range < 1500 || (a.x1 - a.x0) * k > 3)) { ctx.fillStyle = a.kind === 6 ? SQUARE : AREA[a.kind]; ctx.fill(a.path, 'evenodd'); }
     const i0 = Math.max(0, Math.floor((x0 - OX) / CELL)), i1 = Math.floor((Math.min(x1, BONN_BOX.x1 - 1) - OX) / CELL), j0 = Math.max(0, Math.floor((z0 - OZ) / CELL)), j1 = Math.floor((Math.min(z1, BONN_BOX.z1 - 1) - OZ) / CELL), cells: Stroke[][] = [];
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { if (range < 700) this.drawHouses(ctx, i, j); cells.push(this.cellStrokes(i * 1000 + j)); }

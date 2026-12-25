@@ -3,7 +3,7 @@
  * auf die nächste Straße gelegt, dazwischen sucht ein kleiner Dijkstra den kürzesten Weg über die Kreuzungen. Abschnitte, die
  * durch eine Vollsperrung (`wildClosure.ts`) führen, kosten Umweg-Strafe: gibt es einen anderen Weg, nimmt die Route ihn.
  */
-import { HW_LEN, HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
+import { HW_Z, hwRest, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
 import { inStretch, type Stretch } from '../traffic/wildClosure';
 
 export interface Pt { x: number; z: number }
@@ -21,7 +21,7 @@ export function snapRoad(p: Pt): { p: Pt; ns: boolean; line: number } {
   const lx = lineCoord(lineIndex(p.x)), lz = lineCoord(lineIndex(p.z));
   let best = { p: { x: lx, z: p.z }, ns: true, line: lx, d: Math.abs(p.x - lx) };
   if (Math.abs(p.z - lz) < best.d) best = { p: { x: p.x, z: lz }, ns: false, line: lz, d: Math.abs(p.z - lz) };
-  if (Math.abs(p.x) < HW_LEN && Math.abs(p.z - HW_Z) < best.d) best = { p: { x: p.x, z: HW_Z }, ns: false, line: HW_Z, d: Math.abs(p.z - HW_Z) };
+  if (hwRest(p.x) > 0 && Math.abs(p.z - HW_Z) < best.d) best = { p: { x: p.x, z: HW_Z }, ns: false, line: HW_Z, d: Math.abs(p.z - HW_Z) };
   return { p: best.p, ns: best.ns, line: best.line };
 }
 
@@ -47,8 +47,8 @@ export function wildRoute(from: Pt, to: Pt, stretches: readonly Stretch[] = []):
   const id = new Map<string, number>(), pts: Pt[] = [];
   const node = (p: Pt) => { const key = `${Math.round(p.x * 10)},${Math.round(p.z * 10)}`; let i = id.get(key); if (i === undefined) { i = pts.length; id.set(key, i); pts.push(p); } return i; };
   const onNs = new Map<number, Pt[]>(), onEw = new Map<number, Pt[]>();
-  for (const x of nsX) onNs.set(x, ewZ.filter((z) => z !== HW_Z || Math.abs(x) < HW_LEN).map((z) => ({ x, z })));
-  for (const z of ewZ) onEw.set(z, nsX.filter((x) => z !== HW_Z || Math.abs(x) < HW_LEN).map((x) => ({ x, z })));
+  for (const x of nsX) onNs.set(x, ewZ.filter((z) => z !== HW_Z || hwRest(x) > 0).map((z) => ({ x, z })));
+  for (const z of ewZ) onEw.set(z, nsX.filter((x) => z !== HW_Z || hwRest(x) > 0).map((x) => ({ x, z })));
   for (const s of [a, b]) (s.ns ? onNs : onEw).get(s.line)?.push(s.p);
   const adj: { to: number; w: number }[][] = [];
   const link = (list: Pt[], key: 'x' | 'z') => {

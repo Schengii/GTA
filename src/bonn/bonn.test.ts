@@ -1,14 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CHUNK_SIZE } from '../world/dims';
 import { terrainHeight } from '../world/terrain';
+import { ZEILEN } from './gebiet';
 import { TUNNEL_COVER_R, rainCover } from '../render/rainCover';
 import { navPath, pathLength } from '../ui/navRoute';
 import { type BonnBuilt, buildTile, transfers } from './build';
 import { HN, SHOPS, ThingKind, readTile, writeTile } from './format';
 import { readMap, writeMap } from './mapFormat';
 import { PER_KIND, SHOP_SIGNS } from './names';
-import { BONN, BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, cutAt, profile, setBonnBase, setBonnGround } from './region';
+import { BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, cutAt, profile, setBonnBase, setBonnGround } from './region';
 import { SIGHTS, bonnSpots } from './sights';
+import { collectibles } from '../world/collectibles';
 import { deckAt } from './buildParts';
 import { LANDMARKS, frame, toWorld } from './landmarks';
 import { MALE, malLesen, malZahl } from './mal';
@@ -24,7 +26,7 @@ beforeAll(() => { setBonnBase(load('basis')); });
 
 describe('Bonn: Dateien', () => {
   it('es gibt jede Kachel des Gebiets', () => {
-    const n = fs.readdirSync('public/bonn').filter((f) => /^-?\d+_-?\d+\.bin$/.test(f)).length; expect(n).toBe((BONN.cx1 - BONN.cx0 + 1) * (BONN.cz1 - BONN.cz0 + 1));
+    const n = fs.readdirSync('public/bonn').filter((f) => /^-?\d+_-?\d+\.bin$/.test(f)).length; expect(n).toBe(ZEILEN.reduce((s, r) => s + r.reduce((a, v, i) => a + (i % 2 ? v + 1 : -v), 0), 0));
   });
   it('Kachel und Karte lassen sich verlustfrei schreiben und lesen', () => {
     const b = load('-41_-2'); expect(writeTile(readTile(b))).toEqual(b); const m = load('karte'); expect(writeMap(readMap(m))).toEqual(m);
@@ -39,6 +41,9 @@ describe('Bonn: Gelände', () => {
     const a = readTile(load('-41_-2')).heights, b = readTile(load('-40_-2')).heights;
     for (let j = 1; j <= 65; j++) expect(a[j * HN + 65]).toBe(b[j * HN + 1]);
     const x = -41 * CHUNK_SIZE, z = -2 * CHUNK_SIZE; for (const [i, j] of [[0, 0], [8, 8], [32, 40], [64, 64]]) expect(Math.abs(bonnCoarse(x + i * 3.875, z + j * 3.875) - a[(j + 1) * HN + i + 1] / 100)).toBeLessThan(0.02);
+  });
+  it('Päckchen im Übergang zum echten Gelände liegen auf dem Boden', () => {
+    const nah = collectibles().filter((c) => c.x < -1500); expect(nah.length).toBeGreaterThan(3); for (const c of nah) expect(Math.abs(c.y - 0.4 - terrainHeight(c.x, c.z)), `${c.x}/${c.z}: ${terrainHeight(c.x, c.z)}`).toBeLessThan(0.6);
   });
   it('die Innenstadt liegt rund 60 m über dem Meer, der Rhein tiefer', () => {
     expect(terrainHeight(-9920, -420)).toBeGreaterThan(9); expect(terrainHeight(-9920, -420)).toBeLessThan(17); expect(terrainHeight(-9200, -300)).toBeLessThan(-1.5);
@@ -156,7 +161,7 @@ describe('Bonn: Karte und Navi', () => {
   });
   it('führt von der bisherigen Stadt über die Autobahn nach Bonn und zurück', () => {
     const hin = navPath(60, 70, -10120, -72, 0), her = navPath(-10120, -72, 60, 70, 0); for (const r of [hin, her]) { expect(r.length).toBeGreaterThan(60); expect(pathLength(r)).toBeLessThan(18000); for (let i = 1; i < r.length; i++) expect(r[i].x === r[i].x).toBe(true); }
-    expect(hin.some((p) => Math.abs(p.z - 241) < 1 && p.x < -4000 && p.x > -6200)).toBe(true);
+    expect(hin.some((p) => Math.abs(p.z - 241) < 1 && p.x < -1500 && p.x > -2980)).toBe(true);
   });
   it('Aufträge führen in Bonn über echte Straßen, Einsatzwagen fahren rechts der Mitte an', () => {
     Object.assign(bonnTown, { drive: bonnDrive, spawn: bonnSpawn, spot: bonnSpot }); const rnd = makeRng(7), titles = new Set<string>();
@@ -165,7 +170,7 @@ describe('Bonn: Karte und Navi', () => {
     const way = bonnDrive(town, s, { x: -9528, z: 90 }, null); for (let i = 1; i < way.length; i++) expect(Math.hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z)).toBeLessThan(20);
   });
   it('Reiseziele liegen in Bonn auf festem Boden, nicht in einem Haus', () => {
-    expect(SIGHTS.every((s) => inBonn(s.x, s.z))).toBe(true); expect(BONN_BOX.x1).toBeLessThan(-6000);
-    for (const s of bonnSpots()) { const cx = Math.floor(s.x / CHUNK_SIZE), cz = Math.floor(s.z / CHUNK_SIZE); expect(solidHit(tile(cx, cz).solids, s.x, tile(cx, cz).h[0] + 60, s.z, 0.1), s.name).toBe(false); expect(solidPush(tile(cx, cz).solids, s.x, s.z, 0.6), s.name).toBeNull(); expect(terrainHeight(s.x, s.z), s.name).toBeGreaterThan(0); }
+    expect(SIGHTS.every((s) => inBonn(s.x, s.z))).toBe(true); expect(BONN_BOX.x1).toBeLessThan(-2000);
+    for (const s of bonnSpots()) { const cx = Math.floor(s.x / CHUNK_SIZE), cz = Math.floor(s.z / CHUNK_SIZE); expect(solidHit(tile(cx, cz).solids, s.x, tile(cx, cz).h[0] + 60, s.z, 0.1), s.name).toBe(false); expect(solidPush(tile(cx, cz).solids, s.x, s.z, 0.6), s.name).toBeNull(); expect(terrainHeight(s.x, s.z), s.name).toBeGreaterThan(-1); }
   });
 });

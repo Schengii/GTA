@@ -1,6 +1,6 @@
 import { hashCoords } from './rng';
 import { BLOCK, CELL, CHUNK_SIZE, ROAD } from './dims';
-import { BONN_BLEND, bonnCoarse, bonnDist, bonnHeight, bonnSurface, inBonn } from '../bonn/region';
+import { BONN_EAST, bonnCoarse, bonnFade, bonnHeight, bonnSurface, inBonn } from '../bonn/region';
 
 /**
  * Gelände und Gebiete (rein, deterministisch).
@@ -87,17 +87,17 @@ export function distToCity(x: number, z: number): number {
 export interface Weights { desert: number; sea: number; hills: number }
 const BONN_WEIGHTS: Weights = { desert: 0, sea: 0, hills: 1 };
 export function biomeWeights(x: number, z: number): Weights {
-  if (x < -5000 && inBonn(x, z)) return BONN_WEIGHTS;
+  const near = x < BONN_EAST ? bonnFade(x, z) : 1; if (near <= 0) return BONN_WEIGHTS; // rings um Bonn liegt echtes Hügelland, kein Meer
   const a = Math.atan2(z, x) + (fbm(x * 0.0008, z * 0.0008, 11, 2) - 0.5) * 1.1;
   const c = (t: number) => Math.max(0, Math.cos(a - t)) ** 3;
   const east = c(0), south = c(Math.PI / 2), hills = c(Math.PI) + c(-Math.PI / 2);
   const sum = east + south + hills || 1;
-  return { desert: east / sum, sea: south / sum, hills: hills / sum };
+  return { desert: (east / sum) * near, sea: (south / sum) * near, hills: 1 - (1 - hills / sum) * near };
 }
 
 /** Abstand zur nächsten Landstraße-Mittellinie (entlang der Achsen). */
 export function roadDistance(x: number, z: number): number {
-  if (x < -5000 && inBonn(x, z)) return 1e9; // Bonn hat eigene Straßen
+  if (x < BONN_EAST && inBonn(x, z)) return 1e9; // Bonn hat eigene Straßen
   const m = (v: number) => { const r = (((v - ROAD_OFFSET) % WILD_ROAD_SPACING) + WILD_ROAD_SPACING) % WILD_ROAD_SPACING; return Math.min(r, WILD_ROAD_SPACING - r); };
   return Math.min(m(x), m(z));
 }
@@ -215,8 +215,8 @@ export function tunnelFloorAt(x: number, z: number): number | null {
 
 /** Grundgelände; rund um Bonn geht es in das dortige Gelände über. */
 function baseTerrainHeight(x: number, z: number): number {
-  const h = plainHeight(x, z); if (x > -5000) return h;
-  const d = bonnDist(x, z); return d < BONN_BLEND ? lerp(bonnCoarse(x, z), h, smooth(0, BONN_BLEND, d)) : h;
+  const h = plainHeight(x, z); if (x > BONN_EAST) return h;
+  const f = bonnFade(x, z); return f < 1 ? lerp(bonnCoarse(x, z), h, f) : h;
 }
 /** Geländehöhe (0 in der Stadt). Landstraßen sind eingeebnet, damit sie befahrbar bleiben; Fluss, Auffahrten und Bergrücken eingerechnet. */
 function plainHeight(x: number, z: number): number {
@@ -264,11 +264,13 @@ function plainHeight(x: number, z: number): number {
 export const HW_Z = ROAD_OFFSET + WILD_ROAD_SPACING / 2;
 /** Halbe Breite der Fahrbahn samt Standstreifen. */
 export const HW_HALF = 11;
-/** Länge in jede Richtung ab dem Ursprung. */
-export const HW_LEN = 6200; // im Westen bis an die A 59 bei Bonn
+/** Ende im Westen (Stadtgrenze von Bonn) und im Osten. */
+export const HW_X0 = -2976, HW_X1 = 6200;
+/** Meter bis zum näheren Ende der Autobahn, negativ dahinter. */
+export const hwRest = (x: number) => Math.min(x - HW_X0, HW_X1 - x);
 /** Abstand zur Autobahnmitte, 1e9 jenseits ihrer Enden. */
 export function highwayDist(x: number, z: number): number {
-  return Math.abs(x) > HW_LEN ? 1e9 : Math.abs(z - HW_Z);
+  return hwRest(x) < 0 ? 1e9 : Math.abs(z - HW_Z);
 }
 const hwNodes = new Map<number, number>();
 /** Fahrbahnhöhe an der Stelle x: geglättetes Gelände entlang der Achse (Mittel über ±120 m), nicht unter dem Wasser. */
@@ -344,7 +346,7 @@ export function restY() { return restYCache ?? (restYCache = withHighway(1919, 2
 export const TERRAIN_N = 32;
 export const TERRAIN_STEP = CHUNK_SIZE / TERRAIN_N;
 export function terrainHeightExact(x: number, z: number): number {
-  if (x < -5000 && inBonn(x, z)) return bonnHeight(x, z);
+  if (x < BONN_EAST && inBonn(x, z)) return bonnHeight(x, z);
   let h = withHighway(x, z);
   if (x > BASE.x0 - 40 && x < BASE.x1 + 40 && z > BASE.z0 - 40 && z < BASE.z1 + 40) h = lerp(h, baseY(), 1 - smooth(2, 40, baseDist(x, z)));
   if (x > AIRPORT.x0 - 40 && x < RUNWAY_EXT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
@@ -371,7 +373,7 @@ function node(i: number, j: number): number {
  * Spieler, Fahrzeuge, Felsen und Bäume stehen so genau auf dem gezeichneten Boden, statt einzusinken oder zu schweben.
  */
 export function terrainHeight(x: number, z: number): number {
-  if (x < -5000 && inBonn(x, z)) return bonnHeight(x, z);
+  if (x < BONN_EAST && inBonn(x, z)) return bonnHeight(x, z);
   const fx = x / TERRAIN_STEP, fz = z / TERRAIN_STEP;
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   if (u + v <= 1) {
@@ -390,7 +392,7 @@ function withHighway(x: number, z: number): number {
   const hd = highwayDist(x, z);
   if (hd >= 60) return h;
   const f = 1 - smooth(HW_HALF + 3, 55, hd);
-  const e = (1 - smooth(HW_LEN - 60, HW_LEN, Math.abs(x))) * smooth(0, 220, distToCity(x, z)); // am Stadtrand und an den Enden geht die Fahrbahn ins Gelände über
+  const e = smooth(0, 60, hwRest(x)) * smooth(0, 220, distToCity(x, z)); // am Stadtrand und an den Enden geht die Fahrbahn ins Gelände über
   if (f * e <= 0) return h;
   return lerp(h, highwayHeight(x), f * e);
 }
@@ -400,7 +402,7 @@ function withHighway(x: number, z: number): number {
  * die höchstens y + 1,5 hoch liegt. Ohne y: das Gelände bzw. Brückendeck.
  */
 export function terrainSurface(x: number, z: number, y = Infinity): number {
-  if (x < -5000 && inBonn(x, z)) return bonnSurface(x, z, y);
+  if (x < BONN_EAST && inBonn(x, z)) return bonnSurface(x, z, y);
   const t = terrainHeight(x, z);
   const cands: number[] = [t];
   const br = bridgeDeckAt(x, z);
@@ -444,7 +446,7 @@ export function terrainColor(x: number, z: number, h: number, slope: number): [n
   const n = (fbm(x * 0.05, z * 0.05, 51, 2) - 0.5) * 0.12;
   let r = 0, g = 0, b = 0;
   // Hügel: Gras, Fels bei Steilheit/Höhe
-  const rock = smooth(0.35, 0.7, slope) + smooth(26, 40, h) * 0.6;
+  const high = x < BONN_EAST ? 400 * (1 - bonnFade(x, z)) : 0, rock = smooth(0.35, 0.7, slope) + smooth(26 + high, 40 + high, h) * 0.6; // rings um Bonn wächst auch oben Gras
   const wood = w.hills > 0 ? smooth(0.46, 0.56, fbm(x * 0.004, z * 0.004, 61, 2)) : 0; // Waldboden (gleiches Rauschen wie die Bäume in wild.ts)
   const grass: [number, number, number] = [lerp(0.3, 0.2, wood) + n, lerp(0.45, 0.29, wood) + n * 1.2, lerp(0.17, 0.12, wood) + n];
   const stone: [number, number, number] = [0.5 + n, 0.48 + n, 0.45 + n];
@@ -477,7 +479,7 @@ export const desertAt = (x: number, z: number) => { const f = smooth(0, 320, dis
 export interface BiomeSky { color: [number, number, number]; amount: number; fogNear: number; fogFar: number }
 /** Himmelstönung und Sichtweite nach Gebiet (Stadt: neutral). Wüste warm und weit, Meer hell und klar, Hügel kühl und etwas diesig. */
 export function biomeSky(x: number, z: number): BiomeSky {
-  const f = smooth(0, 320, distToCity(x, z));
+  const f = smooth(0, 320, distToCity(x, z)) * (x < BONN_EAST ? bonnFade(x, z) : 1); // Bonn hat klare Luft wie die alte Stadt
   if (f <= 0) return { color: [1, 1, 1], amount: 0, fogNear: 0, fogFar: 0 };
   const w = biomeWeights(x, z);
   const mix = (a: [number, number, number], b: [number, number, number], c: [number, number, number]): [number, number, number] =>

@@ -1,5 +1,5 @@
 import { CHUNK_SIZE } from './dims';
-import { HW_HALF, HW_LEN, HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING, highwayHeight } from './terrain';
+import { HW_HALF, HW_Z, hwRest, ROAD_OFFSET, WILD_ROAD_SPACING, highwayHeight } from './terrain';
 import type { ChunkData } from './city';
 import type { HighwayModel } from './propShapes';
 
@@ -8,7 +8,7 @@ const interchangeX = (x: number) => ROAD_OFFSET + Math.round((x - ROAD_OFFSET) /
 const GAP = 15;
 
 /** Leitplanke und Mittelstreifen stehen an der Stelle x (Mitte eines 6-m-Stücks). */
-const railed = (x: number) => Math.abs(x) <= HW_LEN - 10 && Math.abs(x - interchangeX(x)) >= GAP;
+const railed = (x: number) => hwRest(x) >= 10 && Math.abs(x - interchangeX(x)) >= GAP;
 /** Abstand der Schilderbrücken und Notrufsäulen von der Mitte der Anschlussstelle. */
 const GANTRY = 60, SOS = 132;
 
@@ -50,7 +50,7 @@ export function addHighway(data: ChunkData, cx: number, cz: number) {
   // Schilderbrücken kurz vor jeder Anschlussstelle, je Fahrtrichtung eine Tafel über der eigenen Fahrbahn
   for (let k = Math.floor((x0 - ROAD_OFFSET) / WILD_ROAD_SPACING) - 1; k <= Math.ceil((x0 + CHUNK_SIZE - ROAD_OFFSET) / WILD_ROAD_SPACING) + 1; k++) {
     const xr = ROAD_OFFSET + k * WILD_ROAD_SPACING;
-    if (Math.abs(xr) > HW_LEN - 100) continue;
+    if (hwRest(xr) < 100) continue;
     for (const side of [-1, 1]) { // -1: vor der Ausfahrt für Ostverkehr, 1: für Westverkehr
       const xs = xr + side * SOS, zs = HW_Z - side * (HW_HALF + 1.4);
       if (xs >= x0 && xs < x0 + CHUNK_SIZE) {

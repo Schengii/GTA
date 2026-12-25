@@ -4,27 +4,38 @@
  * Umrechnung der Karten: x = Ostwert − 376000, z = 5621700 − Nordwert (UTM 32N), y = Höhe über dem Meer − 47 m.
  */
 import { CHUNK_SIZE } from '../world/dims';
+import { GEBIET as BONN, ZEILEN, istKachel } from './gebiet';
 
-/** Kacheln, die es gibt (Nummern wie die Chunks), gleich `REGION` in `scripts/bonn/kacheln.mjs`. */
-export const BONN = { cx0: -48, cz0: -9, cx1: -26, cz1: 17 };
+export { BONN };
 const X0 = BONN.cx0 * CHUNK_SIZE, X1 = (BONN.cx1 + 1) * CHUNK_SIZE, Z0 = BONN.cz0 * CHUNK_SIZE, Z1 = (BONN.cz1 + 1) * CHUNK_SIZE;
 /** Grenzen in Metern. */
 export const BONN_BOX = { x0: X0, x1: X1, z0: Z0, z1: Z1 };
-/** So weit (m) geht das Bonner Gelände in die Hügel der Spielwelt über. */
-export const BONN_BLEND = 900;
+/** Östlich davon (x) ist alles alte Spielwelt; so weit reicht der Übergang vom Bonner Gelände höchstens. */
+export const BONN_EAST = -1650;
+/** Um das Stadtgebiet liegt bis `NAH` m das echte Gelände (Siebengebirge, Rheintal, Ville), bis `FERN` geht es in die Hügel der Spielwelt über, im Osten auf kürzerer Strecke. */
+const NAH = 1300, FERN = 2400, OST = -2200;
 /** Bordsteinhöhe (m). */
 export const KERB = 0.1;
 
-export const isBonnChunk = (cx: number, cz: number) => cx >= BONN.cx0 && cx <= BONN.cx1 && cz >= BONN.cz0 && cz <= BONN.cz1;
-export const inBonn = (x: number, z: number) => x >= X0 && x < X1 && z >= Z0 && z < Z1;
+const MW = BONN.cx1 - BONN.cx0 + 1, MASK = new Uint8Array(MW * (BONN.cz1 - BONN.cz0 + 1)); for (let i = 0; i < MASK.length; i++) MASK[i] = +istKachel(BONN.cx0 + (i % MW), BONN.cz0 + Math.floor(i / MW));
+export const isBonnChunk = (cx: number, cz: number) => cx >= BONN.cx0 && cx <= BONN.cx1 && cz >= BONN.cz0 && cz <= BONN.cz1 && MASK[(cz - BONN.cz0) * MW + cx - BONN.cx0] === 1;
+export const inBonn = (x: number, z: number) => x < X1 && x >= X0 && z >= Z0 && z < Z1 && isBonnChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
 /** Abstand zum Bonner Gebiet (0 darin). */
-export const bonnDist = (x: number, z: number) => Math.hypot(Math.max(X0 - x, 0, x - X1), Math.max(Z0 - z, 0, z - Z1));
+export function bonnDist(x: number, z: number): number {
+  if (inBonn(x, z)) return 0; let best = Infinity;
+  for (let j = 0; j < ZEILEN.length; j++) { const z0 = Z0 + j * CHUNK_SIZE, dz = Math.max(z0 - z, 0, z - z0 - CHUNK_SIZE), d2 = dz * dz; if (d2 >= best) continue; const r = ZEILEN[j]; for (let i = 0; i < r.length; i += 2) { const dx = Math.max(r[i] * CHUNK_SIZE - x, 0, x - (r[i + 1] + 1) * CHUNK_SIZE); if (d2 + dx * dx < best) best = d2 + dx * dx; } }
+  return Math.sqrt(best);
+}
+const weich = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Anteil der Hügel der Spielwelt an einer Stelle: 0 = echtes Gelände, 1 = unverändert. */
+export function bonnFade(x: number, z: number): number { if (x > BONN_EAST || x < X0 - FERN || z < Z0 - FERN || z > Z1 + FERN) return 1; const o = weich(OST, BONN_EAST, x); return o >= 1 ? 1 : Math.max(o, weich(NAH, FERN, bonnDist(x, z))); }
 
 /** Karte und Straßennetz (`town.ts`), sobald nachgeladen; Minikarte, Navi und Ortsanzeige fragen hier. */
 export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null } = { map: null, drive: null, spawn: null, spot: null };
 
-/** Grobes Höhenraster (31 m) der ganzen Gegend; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
-const STEP = CHUNK_SIZE / 8, NX = (BONN.cx1 - BONN.cx0 + 1) * 8 + 1, NZ = (BONN.cz1 - BONN.cz0 + 1) * 8 + 1;
+/** Grobes Höhenraster (31 m) der Stadt und `UMLAND` Kacheln ringsum; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
+export const UMLAND = 10;
+const STEP = CHUNK_SIZE / 8, NX = (BONN.cx1 - BONN.cx0 + 1 + 2 * UMLAND) * 8 + 1, NZ = (BONN.cz1 - BONN.cz0 + 1 + 2 * UMLAND) * 8 + 1, GX = X0 - UMLAND * CHUNK_SIZE, GZ = Z0 - UMLAND * CHUNK_SIZE;
 let coarse: Float32Array | null = null, raw: Uint8Array | null = null;
 /** Die eingelesene Datei, zum Weiterreichen an das Hintergrundprogramm der Wildnis. */
 export const bonnBase = () => raw;
@@ -43,7 +54,7 @@ export function setBonnBase(b: Uint8Array) {
 /** Grobe Höhe, auch außerhalb (dann die am nächsten Rand). */
 export function bonnCoarse(x: number, z: number): number {
   if (!coarse) return PLAIN;
-  const fx = Math.max(0, Math.min(NX - 1.001, (x - X0) / STEP)), fz = Math.max(0, Math.min(NZ - 1.001, (z - Z0) / STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * NX + i;
+  const fx = Math.max(0, Math.min(NX - 1.001, (x - GX) / STEP)), fz = Math.max(0, Math.min(NZ - 1.001, (z - GZ) / STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * NX + i;
   return (coarse[k] * (1 - u) + coarse[k + 1] * u) * (1 - v) + (coarse[k + NX] * (1 - u) + coarse[k + NX + 1] * u) * v;
 }
 

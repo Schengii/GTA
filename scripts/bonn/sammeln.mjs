@@ -10,11 +10,17 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { fileURLToPath } from 'node:url';
 import { readAlkis, readLod2 } from './quellen.mjs';
 import { readPbf } from './osm.mjs';
-import { H0, lonLatToUtm, toGame } from './geo.mjs';
+import { H0, lonLatToUtm, toGame, toUtm } from './geo.mjs';
+import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 /** Ring in Spielkoordinaten [[x, z], …], ohne doppelten Schlusspunkt. */
 const ring = (pts) => { const o = pts.map(([e, n]) => { const [x, z] = toGame(e, n); return [r2(x), r2(z)]; }); const a = o[0], b = o.at(-1); if (o.length > 1 && a[0] === b[0] && a[1] === b[1]) o.pop(); return o; };
+
+const S = 248, SAUM = 70;
+/** Berührt das Rechteck (Spielkoordinaten) eine Kachel der Stadt oder deren Saum? */
+const nahe = (x0, z0, x1, z1) => { for (let cz = Math.floor((z0 - SAUM) / S); cz <= Math.floor((z1 + SAUM) / S); cz++) for (let cx = Math.floor((x0 - SAUM) / S); cx <= Math.floor((x1 + SAUM) / S); cx++) if (istKachel(cx, cz)) return true; return false; };
+const naheRinge = (p) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const r of p) for (const q of r) for (const [x, z] of q) { if (x < a) a = x; if (x > c) c = x; if (z < b) b = z; if (z > d) d = z; } return nahe(a, b, c, d); };
 
 /** Eine CityGML-Kachel: Gebäude mit Flächen in Spielkoordinaten (`f`: Art und Ringe als flache Listen x, y, z). */
 function buildings(file) {
@@ -24,16 +30,14 @@ function buildings(file) {
     const ys = f.flatMap((q) => q.r.flatMap((p) => p.filter((_, i) => i % 3 === 1))), dach = f.filter((q) => q.t === 'R').flatMap((q) => q.r[0].filter((_, i) => i % 3 === 1)), xs = umriss.flat().map((p) => p[0]), zs = umriss.flat().map((p) => p[1]);
     const foot = umriss.reduce((s, r) => { let a = 0; for (let i = 0, k = r.length - 1; i < r.length; k = i++) a += r[k][0] * r[i][1] - r[i][0] * r[k][1]; return s + Math.abs(a / 2); }, 0);
     return { id: b.of, part: b.id, fn: b.fn, roof: b.roof, h: b.h, name: b.name, f: f.filter((q) => q.t === 'W' || q.t === 'R'), umriss, foot, y0: Math.min(...ys), y1: Math.max(...ys), traufe: dach.length ? Math.min(...dach) : Math.max(...ys), x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
-  }).filter((b) => b.umriss.length);
+  }).filter((b) => b.umriss.length && nahe(b.x0, b.z0, b.x1, b.z1));
 }
 
 if (!isMainThread) {
   for (const f of workerData.files) parentPort.postMessage(buildings(f));
 } else {
   const dir = process.argv[2], t0 = Date.now(), log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s  ${s}`);
-  const km = fs.readdirSync(path.join(dir, 'lod2')).map((f) => f.replace('.gml', '').split('_').map(Number));
-  const e0 = Math.min(...km.map((k) => k[0])) * 1000, e1 = (Math.max(...km.map((k) => k[0])) + 1) * 1000, n0 = Math.min(...km.map((k) => k[1])) * 1000, n1 = (Math.max(...km.map((k) => k[1])) + 1) * 1000;
-  const box = [e0 - 50, n0 - 50, e1 + 50, n1 + 50];
+  const [e0, n1] = toUtm(GEBIET.cx0 * S - 100, GEBIET.cz0 * S - 100), [e1, n0] = toUtm((GEBIET.cx1 + 1) * S + 100, (GEBIET.cz1 + 1) * S + 100), box = [e0, n0, e1, n1];
   // Gebäude (mehrere Dateien nebeneinander)
   const files = fs.readdirSync(path.join(dir, 'lod2')).map((f) => path.join(dir, 'lod2', f)), n = Math.min(6, os.cpus().length), bau = [];
   await Promise.all(Array.from({ length: n }, (_, i) => new Promise((ok, bad) => {
@@ -42,29 +46,29 @@ if (!isMainThread) {
   })));
   bau.sort((a, b) => (a.part < b.part ? -1 : 1));
   log(`${bau.length} Gebäudeteile`);
-  // Kataster
-  const gpkg = path.join(dir, 'alkis', fs.readdirSync(path.join(dir, 'alkis')).find((f) => f.endsWith('.gpkg')));
+  // Kataster: Bonn und, für die Ränder, der Rhein-Sieg-Kreis
+  const gpkg = fs.readdirSync(path.join(dir, 'alkis')).filter((f) => f.endsWith('.gpkg')).sort().map((f) => path.join(dir, 'alkis', f)), rand = (r) => { const [x0, z1] = toGame(...r.hull.slice(0, 2)), [x1, z0] = toGame(...r.hull.slice(2)); return nahe(x0, z0, x1, z1); };
   const kat = new Map(), teile = [];
-  for (const r of readAlkis(gpkg, 'GebauedeBauwerk', box)) {
+  for (const datei of gpkg) for (const r of readAlkis(datei, 'GebauedeBauwerk', box, rand)) {
     kat.set(r.oid.replace(/BL$/, ''), { fn: r.gfkzshh, art: r.funktion, name: r.name, geschosse: r.anzahlgs, adr: r.lagebeztxt });
     if (['Durchfahrt im Gebäude', 'Durchfahrt an überbautem Verkehrsweg', 'Arkade', 'Auskragender Geschossteil', 'Überdachung', 'Tiefgarage'].includes(r.funktion)) teile.push({ art: r.funktion, p: r.polys.map((p) => p.map(ring)) });
   }
   for (const b of bau) { const k = kat.get(b.id); if (k) { b.art = k.art; b.adr = k.adr; b.name ||= k.name ?? ''; } }
   log(`${bau.filter((b) => b.art).length} davon mit Kataster, ${teile.length} Bauteile`);
-  const nutz = readAlkis(gpkg, 'Nutzung', box).map((r) => ({ art: r.nutzart, bez: r.bez ?? '', name: r.name ?? '', p: r.polys.map((p) => p.map(ring)) }));
+  const nutz = gpkg.flatMap((datei) => readAlkis(datei, 'Nutzung', box, rand)).map((r) => ({ art: r.nutzart, bez: r.bez ?? '', name: r.name ?? '', p: r.polys.map((p) => p.map(ring)) })).filter((n) => naheRinge(n.p));
   log(`${nutz.length} Nutzungsflächen`);
   // OpenStreetMap (ODbL)
   const pos = new Map(), punkte = [], wege = [], rel = [], roh = new Map();
   const [bx0, bz1] = toGame(box[0], box[1]), [bx1, bz0] = toGame(box[2], box[3]);
-  const KEEP = ['highway', 'building', 'landuse', 'leisure', 'natural', 'railway', 'barrier', 'waterway', 'amenity', 'historic', 'man_made', 'area:highway', 'tourism', 'bridge', 'place', 'emergency', 'power', 'shop', 'office', 'advertising', 'public_transport', 'building:part'];
+  const KEEP = ['highway', 'building', 'landuse', 'leisure', 'natural', 'railway', 'barrier', 'waterway', 'amenity', 'historic', 'man_made', 'area:highway', 'tourism', 'bridge', 'place', 'emergency', 'power', 'shop', 'office', 'advertising', 'public_transport', 'building:part', 'removed:highway'];
   readPbf(path.join(dir, 'bonn.osm.pbf'), {
     node(id, lat, lon, t) {
       const [x, z] = toGame(...lonLatToUtm(lon, lat)); if (x < bx0 - 1500 || x > bx1 + 1500 || z < bz0 - 1500 || z > bz1 + 1500) return;
       const p = [r2(x), r2(z)]; pos.set(id, p);
-      if (t && x > bx0 && x < bx1 && z > bz0 && z < bz1 && KEEP.some((k) => t[k])) punkte.push({ x: p[0], z: p[1], t });
+      if (t && nahe(x, z, x, z) && KEEP.some((k) => t[k])) punkte.push({ x: p[0], z: p[1], t });
     },
     way(id, refs, t) {
-      const pts = refs.map((r) => pos.get(r)).filter(Boolean); if (pts.length < 2 || !pts.some(([x, z]) => x > bx0 && x < bx1 && z > bz0 && z < bz1)) return;
+      const pts = refs.map((r) => pos.get(r)).filter(Boolean); if (pts.length < 2 || !pts.some(([x, z]) => nahe(x, z, x, z))) return;
       const w = { id, t, p: pts, zu: refs[0] === refs.at(-1), refs }; roh.set(id, w);
       if (KEEP.some((k) => t[k])) wege.push(w);
     },

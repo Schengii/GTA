@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
 import { inBonn } from '../bonn/region';
-import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
+import { HW_Z, hwRest, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { laneOffset, type Pt } from './trafficAI';
@@ -78,7 +78,7 @@ export class CountryTraffic {
   private spawnHighway(px: number) {
     const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1, inner = Math.random() < 0.45, lane = inner ? 2.75 : 6.25;
     const x = px + (Math.random() - 0.5) * 2 * 260, z = HW_Z + sign * lane;
-    if (Math.abs(x) > HW_LEN - 50 || inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
+    if (hwRest(x) < 50 || inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
     if (Math.abs(x - px) < 90 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 30) || this.nearShut(x, z)) return false;
     const base = SPECS[Math.floor(Math.random() * SPECS.length)];
     const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };

@@ -22,14 +22,18 @@ const meter = (r: readonly number[]) => r.map((v) => v / 100);
 /** Entfernung zum nächsten Portal als Byte (0 = im Freien, 1 = am Portal, je Meter 8): damit rechnet der Shader das Tageslicht. */
 export const tiefe = (tore: readonly (readonly number[])[]) => (x: number, z: number) => 1 + Math.min(254, Math.round(Math.min(...tore.map((t) => abstand(t, x, z))) * 8));
 
-/** Seiten eines Umrisses als zusammenhängende Züge, ohne Portale, Enden und Kachelränder, in Stücken von höchstens 3 m. `ende` bekommt die Stücke am oberen Ende eines Trogs. */
-function seiten(c: Cut, ende?: Kante[]): Kante[][] {
-  const r = meter(c.ring), p = split([...r, r[0], r[1]], 3), e = CHUNK_SIZE - 0.02, tore = c.tore.map(meter); let fl = 0; for (let i = 2; i < p.length; i += 2) fl += p[i - 2] * p[i + 1] - p[i] * p[i - 1];
+const imUmriss = (r: readonly number[], x: number, z: number) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
+/**
+ * Seiten eines Umrisses als zusammenhängende Züge, ohne Portale, Enden und Kachelränder, in Stücken von höchstens 3 m. `ende` bekommt die Stücke am oberen Ende eines Trogs.
+ * Wo gleich daneben ein zweiter Trog liegt (`alle`: Richtungsfahrbahnen in einem gemeinsamen Einschnitt), steht keine Wand.
+ */
+function seiten(c: Cut, alle: readonly Cut[], ende?: Kante[]): Kante[][] {
+  const r = meter(c.ring), p = split([...r, r[0], r[1]], 3), e = CHUNK_SIZE - 0.02, tore = c.tore.map(meter), neben = c.art === 1 ? alle.filter((o) => o !== c && o.art === 1).map((o) => meter(o.ring)) : []; let fl = 0; for (let i = 2; i < p.length; i += 2) fl += p[i - 2] * p[i + 1] - p[i] * p[i - 1];
   const s = fl > 0 ? 1 : -1, zuege: Kante[][] = []; let zug: Kante[] = [];
   for (let i = 2; i < p.length; i += 2) {
     const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.01) continue;
     const k: Kante = { a: [ax, az], b: [bx, bz], nx: ((bz - az) / l) * s, nz: (-(bx - ax) / l) * s }, rand = (ax < 0.02 && bx < 0.02) || (az < 0.02 && bz < 0.02) || (ax > e && bx > e) || (az > e && bz > e), t = tore.findIndex((q) => abstand(q, ax, az) < 0.12 && abstand(q, bx, bz) < 0.12);
-    if (rand || t >= 0) { if (zug.length) zuege.push(zug); zug = []; if (!rand && t === 1) ende?.push(k); continue; }
+    if (rand || t >= 0 || neben.some((o) => imUmriss(o, (ax + bx) / 2 + k.nx * 0.4, (az + bz) / 2 + k.nz * 0.4))) { if (zug.length) zuege.push(zug); zug = []; if (!rand && t === 1) ende?.push(k); continue; }
     zug.push(k);
   }
   if (zug.length) zuege.push(zug); return zuege;
@@ -50,7 +54,7 @@ export function buildTunnel(k: Kit, t: BonnTile, Y: Hoehe, ox: number, oz: numbe
   for (const c of t.cuts) {
     if (!c.art) continue; const line = meter(c.line), F = (x: number, z: number) => profile(line, x, z);
     if (c.art === 1) {
-      const ende: Kante[] = [], zuege = seiten(c, ende), v = (q: readonly [number, number], h: number): C3 => [ox + q[0], h, oz + q[1]];
+      const ende: Kante[] = [], zuege = seiten(c, t.cuts, ende), v = (q: readonly [number, number], h: number): C3 => [ox + q[0], h, oz + q[1]];
       for (const e of ende) { const [fa, fb] = [F(...e.a), F(...e.b)], [ya, yb] = [oberkante(Y, e, e.a), oberkante(Y, e, e.b)]; k.quad(v(e.a, Math.min(fa, ya) - 0.05), v(e.b, Math.min(fb, yb) - 0.05), v(e.b, Math.max(fb, yb)), v(e.a, Math.max(fa, ya)), [-e.nx, 0, -e.nz], [128, 125, 119], Part.beton, [0, 0, 1, 1]); } // Fuge zum Gelände
       for (const zug of zuege) {
         let s = 0; const p: number[] = [], y: number[] = []; let hoch = false;
@@ -68,7 +72,7 @@ export function buildTunnel(k: Kit, t: BonnTile, Y: Hoehe, ox: number, oz: numbe
       continue;
     }
     const tief = tiefe(c.tore.map(meter)), dach = c.dach / 100;
-    for (const zug of seiten(c)) {
+    for (const zug of seiten(c, t.cuts)) {
       let s = 0; for (const e of zug) {
         const l = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), fa = F(...e.a), fb = F(...e.b), v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]]; k.quad(v(e.a, fa - 0.1), v(e.b, fb - 0.1), v(e.b, fb + dach), v(e.a, fa + dach), [-e.nx, 0, -e.nz], INNEN, Part.tunnel, [s, -0.1, s + l, dach], 0, [tief(...e.a), tief(...e.b), tief(...e.b), tief(...e.a)]);
         for (let q = Math.ceil(s / 5) * 5; q < s + l; q += 5) { const m = (q - s) / l, x = e.a[0] + (e.b[0] - e.a[0]) * m - e.nx * 0.12, z = e.a[1] + (e.b[1] - e.a[1]) * m - e.nz * 0.12; k.box(ox + x, F(x, z) + dach - 0.42, oz + z, 0.75, 0.14, 0.09, -e.nz, e.nx, LICHT, Part.leuchte); }
@@ -90,7 +94,7 @@ export function tunnelSolids(t: BonnTile, Y: Hoehe): { base: number; top: number
   const wand = (e: Kante, d: number, base: number, top: number) => out.push({ base: cm(base), top: cm(top), ring: [e.a[0], e.a[1], e.b[0], e.b[1], e.b[0] + e.nx * d, e.b[1] + e.nz * d, e.a[0] + e.nx * d, e.a[1] + e.nz * d].map(cm) });
   for (const c of t.cuts) {
     if (!c.art) continue; const line = meter(c.line);
-    for (const e of seiten(c).flat()) { const x = (e.a[0] + e.b[0]) / 2, z = (e.a[1] + e.b[1]) / 2, f = profile(line, x, z), o = oberkante(Y, e, [x, z]); if (c.art === 2) { wand(e, 0.4, f, Math.min(f + c.dach / 100, o - 0.4)); continue; } if (o - f > 0.5) wand(e, 0.3, f, o + (o - f > GELAENDER ? 1.2 : 0)); }
+    for (const e of seiten(c, t.cuts).flat()) { const x = (e.a[0] + e.b[0]) / 2, z = (e.a[1] + e.b[1]) / 2, f = profile(line, x, z), o = oberkante(Y, e, [x, z]); if (c.art === 2) { wand(e, 0.4, f, Math.min(f + c.dach / 100, o - 0.4)); continue; } if (o - f > 0.5) wand(e, 0.3, f, o + (o - f > GELAENDER ? 1.2 : 0)); }
     if (c.art === 2) for (const q of portale(c, Y)) if (q.oben - q.boden > 4.2) out.push({ base: cm(q.oben + 1), top: cm(q.oben + 1.3), ring: [q.t[0], q.t[1], q.t[2], q.t[3], q.t[2] - q.nx * 0.3, q.t[3] - q.nz * 0.3, q.t[0] - q.nx * 0.3, q.t[1] - q.nz * 0.3].map(cm) });
   }
   return out;

@@ -1704,7 +1704,7 @@ export function makeWaterMaterial() {
         float river = step(${RX0.toFixed(1)}, vWP.x) * step(vWP.x, ${(RX0 + RIVER_W).toFixed(1)}) * step(abs(vWP.z - 24.0), ${((RIVER_J1 + 0.5) * CELL).toFixed(1)});
         diffuseColor = mix(diffuseColor, vec4(0.045, 0.105, 0.09, 0.95), river * 0.85);
         // Rhein bei Bonn: graugrün und trüb
-        float rhein = 1.0 - step(-5900.0, vWP.x);
+        float rhein = 1.0 - step(-1650.0, vWP.x);
         diffuseColor = mix(diffuseColor, vec4(0.062, 0.088, 0.066, 0.94), rhein * 0.9);
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
         // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es

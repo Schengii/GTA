@@ -14,7 +14,7 @@ import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { isCityChunk } from './terrain';
-import { BONN_BLEND, bonnDist, bonnReady, isBonnChunk } from '../bonn/region';
+import { BONN_EAST, bonnFade, bonnReady, isBonnChunk } from '../bonn/region';
 import { terrainNet, type TerrainNet } from './terrainNet';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -127,7 +127,7 @@ export interface BonnSource {
   ray(r: Ray, maxT: number): number | null;
 }
 /** Wildnis neben Bonn richtet sich nach dessen Gelände: erst bauen, wenn es geladen ist. */
-const terrainKnown = (cx: number, cz: number) => bonnReady() || cx > -16 || bonnDist((cx + 0.5) * CHUNK_SIZE, (cz + 0.5) * CHUNK_SIZE) > BONN_BLEND + CHUNK_SIZE;
+const terrainKnown = (cx: number, cz: number) => bonnReady() || cx * CHUNK_SIZE > BONN_EAST || [-1, 2].every((i) => [-1, 2].every((j) => bonnFade((cx + i) * CHUNK_SIZE, (cz + j) * CHUNK_SIZE) >= 1));
 
 /** Ausschnitt eines geladenen Chunks, den `world/lotScene.ts` braucht. */
 export type LotSource = Pick<LoadedChunk, 'boxes' | 'towers' | 'roofs' | 'gables' | 'sites' | 'yards' | 'shops' | 'awnings' | 'posters' | 'ox' | 'oz' | 'wild'>;
@@ -1311,7 +1311,7 @@ export class ChunkManager {
         }
       }
     }
-    if (this.bonn && x < -5000) { const p = this.bonn.push(x + px, z + pz, radius, y); if (p) { px += p.x; pz += p.z; hit = true; } }
+    if (this.bonn && x < BONN_EAST) { const p = this.bonn.push(x + px, z + pz, radius, y); if (p) { px += p.x; pz += p.z; hit = true; } }
     if (!ghost) { // `ghost`: festgefahrener KI-Wagen fährt kurz durch kleine Hindernisse (Gebäude bleiben fest)
       for (const o of this.collidersAround(x, z, radius + 3)) {
         if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
@@ -1358,7 +1358,7 @@ export class ChunkManager {
         }
       }
     }
-    if (this.bonn && pos.x < -5000) { const p = this.bonn.push(pos.x, pos.z, radius, pos.y); if (p) { pos.x += p.x; pos.z += p.z; } }
+    if (this.bonn && pos.x < BONN_EAST) { const p = this.bonn.push(pos.x, pos.z, radius, pos.y); if (p) { pos.x += p.x; pos.z += p.z; } }
     for (const o of this.collidersAround(pos.x, pos.z, radius + 3)) { // Masten, Baumstämme, Hydranten, Mülleimer
       if (pos.y > (o.y ?? SIDEWALK_H) + o.h || pos.y < (o.y ?? SIDEWALK_H) - 2.5) continue; // über dem Hindernis oder weit darunter (unter der Brücke)
       const dx = pos.x - o.x, dz = pos.z - o.z, min = radius + o.r;
@@ -1378,7 +1378,7 @@ export class ChunkManager {
    * Berücksichtigt die Höhe, damit man über Dächern fliegen kann.
    */
   solidAt(x: number, y: number, z: number, r: number): boolean {
-    if (this.bonn && x < -5000 && this.bonn.hit(x, y, z, r)) return true;
+    if (this.bonn && x < BONN_EAST && this.bonn.hit(x, y, z, r)) return true;
     for (const o of this.collidersAround(x, z, r + 3)) {
       if (Math.abs(x - o.x) > o.r + r || Math.abs(z - o.z) > o.r + r) continue;
       const y0 = o.y ?? SIDEWALK_H;
@@ -1426,7 +1426,7 @@ export class ChunkManager {
       const k = Math.max(0, Math.min(1, ((x - r.ox) * sx + (z - r.oz) * sz) / l2));
       return Math.hypot(r.ox + sx * k - x, r.oz + sz * k - z) <= rad;
     };
-    if (this.bonn && r.ox < -5000) upd(this.bonn.ray(r, maxT), 'building');
+    if (this.bonn && r.ox < BONN_EAST) upd(this.bonn.ray(r, maxT), 'building');
     for (const c of this.chunks.values()) {
       for (const b of c.boxes) {
         if (!segNear(b.x, b.z, Math.hypot(b.w, b.d) / 2)) continue;

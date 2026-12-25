@@ -42,7 +42,7 @@ function cityEdge(a: NavPoint, b: NavPoint): { city: NavPoint; wild: NavPoint } 
 }
 
 /** Übergang der Autobahn A1 in das Bonner Netz: letzter Punkt draußen, erster drinnen. */
-export const BONN_OUT: NavPoint = { x: -6100, z: 241 }, BONN_GATE: NavPoint = { x: -6266, z: 241 };
+export const BONN_OUT: NavPoint = { x: -2900, z: 241 }, BONN_GATE: NavPoint = { x: -3296, z: 250 };
 
 export function navPath(px: number, pz: number, tx: number, tz: number, heading: number | null): NavPoint[] {
   const from = { x: px, z: pz }, to = { x: tx, z: tz }, bFrom = inBonn(px, pz), bTo = inBonn(tx, tz);
