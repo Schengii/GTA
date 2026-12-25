@@ -1,5 +1,6 @@
 /** Einzelne Dinge und Linien einer Kachel: Bäume, Laternen, Möbel, Markierungen, Zäune, Gleise, Brücken. */
 import { LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
+import { blick, malForm, malNummer, malRadius } from './denkmale.mjs';
 import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { SIZE } from './boden.mjs';
@@ -41,6 +42,7 @@ function tree(t, x, z, krone) {
   const needle = t.leaf_type === 'needleleaved' || /Picea|Pinus|Abies|Taxus|Larix|Thuja|Cedrus/.test(t.genus ?? t.species ?? ''), h = krone || num(t.height) || (num(t.circumference) ? Math.min(24, 5 + num(t.circumference) * 7) : 0) || 7 + zufall(x, z) * 8;
   return { kind: needle ? T.nadelbaum : T.laubbaum, n: Math.round(h * 10) };
 }
+const MAL = /memorial|monument|wayside|artwork|fountain/;
 const POINT = [
   [(t) => t.natural === 'tree', (t, x, z, krone) => tree(t, x, z, krone(x, z))],
   [(t) => t.highway === 'street_lamp', () => ({ kind: T.laterne })],
@@ -51,9 +53,7 @@ const POINT = [
   [(t) => t.amenity === 'bicycle_parking', (t) => ({ kind: T.fahrradstaender, n: Math.min(40, num(t.capacity) || 6) })],
   [(t) => t.highway === 'bus_stop' || t.railway === 'tram_stop', (t) => ({ kind: T.haltestelle, text: t.name ?? '', n: t.shelter === 'yes' ? 1 : 0 })],
   [(t) => t.amenity === 'post_box', () => ({ kind: T.briefkasten })],
-  [(t) => t.historic === 'memorial' || t.historic === 'monument', (t) => (/statue|sculpture|bust|obelisk|stone|cross|stele|column/.test(t.memorial ?? '') || t.historic === 'monument' ? { kind: T.denkmal, text: t.name ?? '' } : null)],
-  [(t) => t.tourism === 'artwork', (t) => (/sculpture|statue|installation/.test(t.artwork_type ?? '') ? { kind: T.kunst, text: t.name ?? '' } : null)],
-  [(t) => t.amenity === 'fountain', (t) => ({ kind: T.brunnen, text: t.name ?? '' })],
+  [(t) => MAL.test(`${t.historic};${t.tourism};${t.amenity}`), (t, x, z) => { const f = malForm(t, 0, zufall(x, z, 3)); return f && { kind: T.mal, form: f }; }],
   [(t) => t.advertising === 'column', () => ({ kind: T.litfass })],
   [(t) => t.amenity === 'recycling', () => ({ kind: T.container })],
   [(t) => t.man_made === 'street_cabinet', () => ({ kind: T.schaltkasten })],
@@ -67,13 +67,18 @@ export function things(c, cx, cz, drops) {
   const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI);
   /** Höhe der gemessenen Krone über einem Baum der Karte (0 = keine gefunden). */
   const krone = (x, z) => { let d = 4, h = 0; for (const k of kronen) { const q = Math.hypot(k[0] - x, k[1] - z); if (q < d && k[2] > 3) { d = q; h = k[2]; } } return h; };
+  const male = []; // schon aufgestellte Denkmäler: [x, z, Form]
+  const belegt = (x, z) => R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.bahn);
+  const mal = (form, x, z, ry, r = 0) => { const klein = form === 'Stolperstein'; if (male.some(([a, b, f]) => Math.hypot(a - x, b - z) < (klein ? 0.12 : f === form ? 9 : malRadius(form) + malRadius(f)))) return; if (klein ? R.at(x, z) & BIT.haus : belegt(x, z)) { let q = null; if (!klein) for (let r = 1; r <= 4 && !q; r++) for (let k = 0; k < 8 && !q; k++) { const a = x + r * Math.cos(k * 0.785), b = z + r * Math.sin(k * 0.785); if (!belegt(a, b)) q = [a, b]; } if (!q) return; [x, z] = q; } male.push([x, z, form]); put(T.mal, x, z, ry, malNummer(form, r)); };
+  for (const f of near(c.flaecheI)) if (MAL.test(`${f.t.historic};${f.t.tourism};${f.t.amenity}`)) { const q = f.r[0], x = q.reduce((s, p) => s + p[0], 0) / q.length, z = q.reduce((s, p) => s + p[1], 0) / q.length, w = Math.max(...q.map((p) => Math.hypot(p[0] - x, p[1] - z))); if (w > 9) continue; const form = malForm(f.t, w, zufall(x, z, 3)), d = towardRoad(R, x, z, 12); if (form) mal(form, x, z, d ? turn(d[0], d[1]) : 0, w); }
   for (const p of near(c.punktI, 30)) {
     for (const [test, make] of POINT) if (test(p.t)) {
       const o = make(p.t, p.x, p.z, krone); if (!o) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
       if (o.kind === T.laterne) { lamps.push([x, z]); const d = towardRoad(R, x, z, 12); if (d) ry = turn(d[0], d[1]); if (R.at(x, z) & BIT.haus) break; }
       else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { if (R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.wasser)) break; trees.push([x, z]); }
-      else if (p.t.direction && num(p.t.direction) === num(p.t.direction)) { const a = (num(p.t.direction) * Math.PI) / 180; ry = turn(Math.sin(a), -Math.cos(a)); }
+      else if (blick(p.t) === blick(p.t)) { const a = (blick(p.t) * Math.PI) / 180; ry = turn(Math.sin(a), -Math.cos(a)); }
       else { const d = towardRoad(R, x, z, 7) ?? towardRoad(R, x, z, 6, BIT.dach); if (d) ry = turn(d[0], d[1]); }
+      if (o.kind === T.mal) { mal(o.form, x, z, ry); break; }
       if (o.kind !== T.laterne && (R.at(x, z) & BIT.fahrbahn) && o.kind !== T.poller) { const d = towardRoad(R, x, z, 0.1); if (d) break; }
       put(o.kind, x, z, ry, o.n ?? 0, o.text ?? ''); break;
     }

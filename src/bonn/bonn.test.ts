@@ -10,6 +10,7 @@ import { BONN, BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, s
 import { SIGHTS, bonnSpots } from './sights';
 import { deckAt } from './buildParts';
 import { LANDMARKS, frame, toWorld } from './landmarks';
+import { MALE, malLesen, malZahl } from './mal';
 import { solidHit, solidPush, solidRay } from './solids';
 import { generateMission } from '../gameplay/missions';
 import { makeRng } from '../world/rng';
@@ -74,6 +75,10 @@ describe('Bonn: gebaute Kachel', () => {
     const b = tile(-37, -4), D = (x: number, z: number, y = 30) => deckAt(b.decks, x + 37 * CHUNK_SIZE, z + 4 * CHUNK_SIZE, y);
     for (let s = -10; s <= 10; s++) { const x = -9060 + s * 0.19, z = -772.5 + s * 0.98, h = D(x, z); expect(h, `quer ${s}`).toBeGreaterThan(11); expect(h).toBeLessThan(12.2); expect(solidHit(b.solids, x, h! + 1, z, 0.3)).toBe(false); }
     let y = 4.9; for (let i = 0; i <= 18; i++) { const h = D(-9098.9 - i, -781 + i * 0.21, y); expect(h, `Treppe ${i}`).not.toBeNull(); expect(Math.abs(h! - y)).toBeLessThan(1); y = h!; } expect(y).toBeGreaterThan(11.5);
+  });
+  it('Denkmäler und Brunnen stehen frei auf dem Boden, jede Zahl im Kachelformat ergibt wieder Form und Maßstab', () => {
+    for (const [f, s] of [[0, 1], [18, 0.65], [19, 2.2], [22, 1]]) { const q = malLesen(malZahl(f, s)); expect(q.form).toBe(f); expect(q.s).toBeCloseTo(s, 5); }
+    let n = 0; for (const [cx, cz] of [[-41, -2], [-40, -2], [-39, 0]]) for (const m of tile(cx, cz).male) { n++; expect(MALE[m.form], `Form ${m.form}`).toBeDefined(); if (MALE[m.form][1]) expect(solidHit(tile(cx, cz).solids, m.x, m.y + 1, m.z, 0.05), `${MALE[m.form][0]} ${m.x}, ${m.z}`).toBe(false); } expect(n).toBeGreaterThan(3);
   });
   it('Straßenschilder nennen zwei Straßen der Karte', () => {
     const names = new Set(readMap(load('karte')).ways.map((w) => w.name)); let n = 0; for (const [cx, cz] of [[-42, -3], [-43, 3]]) for (const o of readTile(load(`${cx}_${cz}`)).things) if (o.kind === ThingKind.schild) { n++; const [a, b] = o.text!.split('|'); expect(a).not.toBe(b); expect(names.has(a) && names.has(b)).toBe(true); } expect(n).toBeGreaterThan(3);

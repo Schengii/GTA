@@ -44,8 +44,8 @@ export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 
 /** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer. */
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {
-  laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11, denkmal: 12, brunnen: 13,
-  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, parkplatz: 19, senke: 20, kunst: 21, automat: 22, fahne: 23, /** Laterne der Nachbarkachel: nur ihr Licht */ lichtrand: 24,
+  laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11,
+  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, parkplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Laterne der Nachbarkachel: nur ihr Licht */ lichtrand: 24,
 } as const;
 
 /** Geländeeinschnitt mit senkrechten Seiten: Umriss [x, z, …], Bodenprofil [x, y, z, …] (cm, darf über die Kachel hinausreichen) und die Beläge darin. */

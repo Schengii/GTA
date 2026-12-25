@@ -10,6 +10,7 @@ import type { BonnBuilt } from './build';
 import { deckAt } from './buildParts';
 import { bonnMaterials, groundMat, markMat, partMat, roofMat, setLight, wallMat } from './materials';
 import { LANDMARKS, frame } from './landmarks';
+import { MALE } from './mal';
 import type { Geo } from './mesh';
 import { bonnDist, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
@@ -20,9 +21,10 @@ import marktUrl from './markt.bin?url';
 import schlossUrl from './schloss.bin?url';
 import bundUrl from './bund.bin?url';
 import aueUrl from './aue.bin?url';
+import malUrl from './mal.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
 interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[] }
@@ -83,14 +85,15 @@ export class BonnScene {
   private swap(px: number, pz: number) {
     const all = [...this.tiles.values()].flatMap((t) => t.sights); if (!all.length && !this.shown.length) return;
     for (const { file } of all) if (!this.files.has(file)) { this.files.add(file); loadModels(FILES[file]).catch((e) => { this.files.delete(file); if (import.meta.env.DEV) console.warn('Bonner Wahrzeichen:', e); }); }
-    const near = new Map<string, Special>(); for (const q of all) { const on = Math.hypot(q.s.x - px, q.s.z - pz) < q.reach && !!carModel(q.s.model); for (const m of q.far) m.visible = !on; if (on && !near.has(q.s.model)) near.set(q.s.model, q.s); }
-    const list = [...near.values()]; if (list.length !== this.shown.length || list.some((s, i) => s.model !== this.shown[i].model)) this.shown = list; if (list.length) this.models ??= new SpecialScene(this.group); this.models?.update(this.shown);
+    const near = new Map<string, Special>(); let nr = 0; for (const q of all) { const on = Math.hypot(q.s.x - px, q.s.z - pz) < q.reach && !!carModel(q.s.model); for (const m of q.far) m.visible = !on; const k = q.file === 'mal' ? `${nr++}` : q.s.model; if (on && !near.has(k)) near.set(k, q.s); }
+    const list = [...near.values()]; if (list.length !== this.shown.length || list.some((s, i) => s !== this.shown[i])) this.shown = list; if (list.length) this.models ??= new SpecialScene(this.group); this.models?.update(this.shown);
   }
   private place(d: BonnBuilt) {
     const k = keyOf(d.cx, d.cz); if (this.tiles.has(k)) return; const group = new THREE.Group(), g = d.geos;
     const add = (geo: Geo, mat: THREE.Material, cast: boolean, receive = true) => { if (!geo.index.length) return null; const m = new THREE.Mesh(toGeometry(geo), mat); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; group.add(m); return m; };
     add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); add(g.parts, partMat, true);
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
+    for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [] }); }
     setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false });
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }

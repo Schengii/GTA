@@ -169,7 +169,10 @@ export function clearThings(t: Pick<BonnTile, 'lines' | 'things' | 'decks'>, ox:
     t.lines = t.lines.flatMap((l) => (l.kind === LineKind.zaun || l.kind === LineKind.mauer ? cutLine(l.pts, da).map((pts) => ({ ...l, pts })) : [l]));
     t.decks = t.decks.filter((d) => !nur.some(([a, b, r]) => d.pts.every((_, i) => i % 3 || Math.hypot(d.pts[i] - a, d.pts[i + 2] - b) < r)));
   }
-  if (!c.length) return; const weg = (x: number, z: number) => c.some(([a, b, r]) => Math.hypot(x - a, z - b) < r), art: number[] = [LineKind.mauer, LineKind.zaun, LineKind.hecke, LineKind.treppe], ding: number[] = [ThingKind.brunnen, ThingKind.denkmal, ThingKind.kunst, ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch];
+  // Allgemeine Denkmäler weichen dem eigenen Modell desselben Standorts
+  const eigen = LANDMARKS.filter((l) => !l.over.length).map((l) => { const f = frame(l); return [(f.x - ox) * 100, (f.z - oz) * 100]; }).filter(([x, z]) => x > -1000 && z > -1000 && x < 26000 && z < 26000);
+  if (eigen.length) t.things = t.things.filter((o) => o.kind !== ThingKind.mal || !eigen.some(([x, z]) => Math.hypot(o.x - x, o.z - z) < 800));
+  if (!c.length) return; const weg = (x: number, z: number) => c.some(([a, b, r]) => Math.hypot(x - a, z - b) < r), art: number[] = [LineKind.mauer, LineKind.zaun, LineKind.hecke, LineKind.treppe], ding: number[] = [ThingKind.mal, ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch];
   t.lines = t.lines.filter((l) => { if (!art.includes(l.kind)) return true; for (let i = 0; i < l.pts.length; i += 2) if (!weg(l.pts[i], l.pts[i + 1])) return true; return false; });
   t.things = t.things.filter((o) => !ding.includes(o.kind) || !weg(o.x, o.z));
 }

@@ -7,6 +7,7 @@ import type { StreetModel } from '../world/propShapes';
 import { withModel, type PartBox } from '../world/playground';
 import { CHUNK_SIZE } from '../world/dims';
 import { type BonnTile, LineKind, ThingKind as T } from './format';
+import { MALE, type Mal, malLesen } from './mal';
 import { RN } from './buildGround';
 import { type BonnCut, cutFloor, meshHeight } from './region';
 import { split } from './buildGround';
@@ -25,7 +26,8 @@ export function emptyChunk(cx: number, cz: number): ChunkData {
 /** Bodenhöhe samt Gehweg an einer Stelle der Kachel (m ab Nordwestecke). */
 export const groundAt = (h: Float32Array, raise: Uint8Array, cuts: readonly BonnCut[] = []) => (x: number, z: number) => (cuts.length ? cutFloor(cuts, x, z) : null) ?? meshHeight(h, (x / CHUNK_SIZE) * 64, (z / CHUNK_SIZE) * 64) + raise[Math.max(0, Math.min(RN - 1, Math.floor(z * 2))) * RN + Math.max(0, Math.min(RN - 1, Math.floor(x * 2)))] % 128 / 100;
 
-export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cuts: readonly BonnCut[], cx: number, cz: number): ChunkData {
+/** Möbel, Bäume und Hindernisse; Denkmäler kommen in die Liste `male`. */
+export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cuts: readonly BonnCut[], cx: number, cz: number, male: Mal[]): ChunkData {
   const d = emptyChunk(cx, cz), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, Y = groundAt(h, raise, cuts), ways = t.lines.filter((l) => l.kind === LineKind.achse), cherry = ways.filter((l) => CHERRY.test(l.name ?? ''));
   const col = (x: number, z: number, r: number, hgt: number, y: number, more: Partial<Collider> = {}) => d.colliders.push({ x, z, r, h: hgt, y, ...more });
   /** Liegt der Punkt (cm) höchstens `r` cm neben einer dieser Linien? */
@@ -62,11 +64,8 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
       case T.container: kit('Altglas', x, y, z, ry, 1.1, 1.5, (b) => { b(-0.62, 0, 0, 1.04, 1.5, 1.04, 0x2d5835, 'cyl'); b(0.62, 0, 0, 1.04, 1.5, 1.04, 0x9d9b96, 'cyl'); }); break;
       case T.schaltkasten: kit('Verteiler', x, y, z, ry, 0.5, 1.2, (b) => b(0, 0, 0, 1.0, 1.2, 0.4, 0x7d8580)); break;
       case T.automat: kit('Parkautomat', x, y, z, ry, 0.25, 1.6, (b) => b(0, 0, 0, 0.35, 1.6, 0.3, 0x4a5a6a)); break;
-      case T.brunnen: kit('Brunnen', x, y, z, ry, 1.7, 1, (b) => { b(0, 0, 0, 3.4, 0.5, 3.4, 0x9a958a, 'cyl'); b(0, 0.5, 0, 0.6, 1.2, 0.6, 0x9a958a, 'cyl'); }); break;
       case T.fahne: d.props.push({ x, y, z, w: 0.12, h: 8, d: 0.12, color: 0xd8dadb, shape: 'cyl' }); col(x, z, 0.1, 8, y); break;
-      case T.denkmal: case T.kunst: { // Sockel mit schlichter Stele; bekannte Denkmäler bekommen eigene Modelle
-        const w = 0.8 + v * 0.5; d.props.push({ x, y, z, w: w * 1.5, h: 0.35, d: w * 1.5, color: 0x8f8b82, ry }, { x, y: y + 0.35, z, w, h: 1.5 + v, d: w * 0.8, color: v < 0.5 ? 0x7b766c : 0x6a7468, ry }); col(x, z, w * 0.75, 2.2, y); break;
-      }
+      case T.mal: { const { form, s } = malLesen(o.n), m = MALE[form]; male.push({ form, x, y, z, ry, s }); if (m[1]) col(x, z, m[1] * s, m[2] * s, y); break; }
     }
   }
   for (const l of t.lines) { // Mauern, Zäune und Hecken halten auf: Kreise in dichter Folge
