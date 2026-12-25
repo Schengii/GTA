@@ -190,19 +190,25 @@ function tileHeight(c, x, z) {
   if (x > ANSCHLUSS.x0 && Math.abs(z - ANSCHLUSS.z) < 80) { const t = Math.max(0, Math.min(1, (Math.abs(z - ANSCHLUSS.z) - 18) / 62)), k = t * t * (3 - 2 * t); h = ANSCHLUSS.y * (1 - k) + h * k; }
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
-    h = h < 0.5 ? WATER - 0.4 - Math.min(5.5, d * 0.16) : h - Math.min(1.4, 0.3 + d * 0.12);
+    const y = h < 0.5 ? null : teich(c, x, z); // Teichgrund auch dort unter dem Spiegel, wo das Geländemodell am Ufer schon ansteigt
+    h = h < 0.5 ? WATER - 0.4 - Math.min(5.5, d * 0.16) : y === null ? h - Math.min(1.4, 0.3 + d * 0.12) : Math.min(h, y) - Math.min(1.4, 0.25 + d * 0.14);
   }
   // am Rand des Gebiets auf das grobe Raster (31 m) übergehen, das an die Wildnis anschließt
   const ex = Math.min(x - REGION.cx0 * SIZE, (REGION.cx1 + 1) * SIZE - x), ez = Math.min(z - REGION.cz0 * SIZE, (REGION.cz1 + 1) * SIZE - z);
   if (Math.min(ex, ez) < 0.01) { const s = 31, along = ex <= ez ? z : x, a = Math.floor(along / s + 1e-6) * s, u = (along - a) / s; if (u > 1e-3 && u < 0.999) { const q = (v) => (ex <= ez ? tileHeight(c, x, v) : tileHeight(c, v, z)); return q(a) * (1 - u) + q(a + s) * u; } }
   return h;
 }
+/** Spiegel eines Teichs aus den Höhen seines Ufers. */
+function spiegel(c, n, p) { const hs = p[0].filter((_, i) => i % Math.ceil(p[0].length / 40) === 0).map(([x, z]) => c.hoehe(x, z)).sort((a, b) => a - b); return n.bez === 'Fluss' && hs[hs.length >> 1] < 3 ? WATER : hs[Math.floor(hs.length * 0.1)] - 0.15; }
+const imRing = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+/** Spiegel des stehenden Gewässers an dieser Stelle, sonst null. */
+function teich(c, x, z) { for (const n of c.nutzI.near(x, z, x, z)) if (n.art === 'Stehendes Gewässer') for (const p of n.p) if (imRing(p[0], x, z)) return spiegel(c, n, p); return null; }
 /** Teiche und Bäche über dem Rhein: eigene Wasserfläche in Höhe des Geländes. */
 function water(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, clip = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [];
   for (const n of c.nutzI.near(ox, oz, ox + SIZE, oz + SIZE)) {
     if (n.art !== 'Stehendes Gewässer' && n.art !== 'Fließgewässer') continue;
-    for (const p of n.p) { const hs = p[0].filter((_, i) => i % Math.ceil(p[0].length / 40) === 0).map(([x, z]) => c.hoehe(x, z)).sort((a, b) => a - b), y = n.bez === 'Fluss' && hs[hs.length >> 1] < 3 ? WATER : hs[Math.floor(hs.length * 0.1)] - 0.15; if (n.bez === 'Bach' || n.bez === 'Graben') continue; for (const g of F.groups(F.cut(F.evenOdd(p.map((r) => F.path(r, ox, oz))), clip))) out.push({ y: F.cm(y), rings: g.map((r) => r.flatMap((q) => [q.X, q.Y])) }); }
+    for (const p of n.p) { const y = spiegel(c, n, p); if (n.bez === 'Bach' || n.bez === 'Graben') continue; for (const g of F.groups(F.cut(F.evenOdd(p.map((r) => F.path(r, ox, oz))), clip))) out.push({ y: F.cm(y), rings: g.map((r) => r.flatMap((q) => [q.X, q.Y])) }); }
   }
   return out;
 }

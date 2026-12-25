@@ -14,7 +14,7 @@ export function baseKind(n) {
   if (art === 'Weg') return bez ? G.rasen : G.gehasphalt;
   if (art === 'Bahnverkehr') return G.schotter;
   if (art === 'Wald') return G.wald; if (art === 'Gehölz') return G.gebuesch;
-  if (art === 'Fließgewässer' || art === 'Stehendes Gewässer') return G.grund;
+  if (art === 'Fließgewässer' || art === 'Stehendes Gewässer') return G.teichgrund;
   if (art === 'Landwirtschaft') return /Acker|Garten|Baumschule/.test(bez) ? G.acker : G.wiese;
   if (art === 'Friedhof') return G.rasen;
   if (art.startsWith('Sport')) return /Garten|Kleingarten/.test(bez) ? G.garten : G.rasen;
@@ -88,6 +88,7 @@ export function ground(c, cx, cz) {
   for (const l of low) { const q = order.at(-1); if (q && q[0] === l.kind && LOW.has(l.kind)) q[1].push(...l.area); else order.push([l.kind, [...l.area]]); }
   if (fillet.length) order.push([G.asphalt, fillet]);
   if (parks.length) order.push([G.parkplatz, F.minus(F.union(parks), houses)]);
+  if (base.has(G.teichgrund)) order.push([G.teichgrund, F.union(base.get(G.teichgrund))]); // vor Parks und Wiesen, die über Gewässer hinweg gezeichnet sind
   // Wege: im Straßenland liegt schon der Gehweg
   const paths = new Map();
   for (const w of near(c.wegI)) {
@@ -106,7 +107,7 @@ export function ground(c, cx, cz) {
   const fluss = near(c.nutzI).filter((n) => n.bez === 'Fluss').flatMap((n) => n.p.flatMap((rings) => F.evenOdd(rings.map(P))));
   if (fluss.length) order.push([G.schotter, F.minus(F.offset(F.union(fluss), 4), F.union(fluss))]);
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);
-  for (const k of [G.grund, G.schotter, G.platten, G.gehasphalt, G.pflaster, G.beton, G.wald, G.gebuesch, G.acker, G.wiese, G.rasen, G.garten]) if (base.has(k)) order.push([k, F.union(base.get(k))]);
+  for (const k of [G.schotter, G.platten, G.gehasphalt, G.pflaster, G.beton, G.wald, G.gebuesch, G.acker, G.wiese, G.rasen, G.garten]) if (base.has(k)) order.push([k, F.union(base.get(k))]);
   if (base.has(-1)) order.push([G.rasen, F.union(base.get(-1))]);
   // Haus an Haus: Höfe in dichter Bebauung sind gepflastert, sonst Garten
   const tile = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = new Map(); let rest = tile;

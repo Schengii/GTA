@@ -111,6 +111,10 @@ export const groundMat = bonnMat('bonn-ground', {
     } else if (kind == 13 || kind == 24) { // Kopfstein: gewölbte Basaltsteine; heller Granit auf Plätzen
       vec2 w = q + (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 19.0)) - 0.5) * 0.05; vec3 v = laid(w, vec2(0.13, 0.11), 0.5); float h = bhash(v.yz), dome = smoothstep(0.0, 0.04, v.x);
       c = (kind == 24 ? mix(vec3(0.3, 0.3, 0.295), vec3(0.42, 0.405, 0.38), h) : mix(vec3(0.15, 0.148, 0.15), vec3(0.225, 0.2, 0.18), h)) * (0.82 + 0.24 * big + 0.12 * mid); c *= mix(0.8, mix(0.35, 1.12, dome), k1); slick = 0.85;
+    } else if (kind == 26) { // Wildpflaster: gewölbte helle Kiesel und Bruchsteine in dunklen Fugen
+      vec3 v = cells(p / 0.17); c = mix(vec3(0.33, 0.32, 0.295), vec3(0.47, 0.455, 0.42), v.z) * (0.84 + 0.2 * big + 0.12 * mid); c *= mix(0.84, mix(0.3, 1.1, smoothstep(0.02, 0.24, v.y)) * (1.08 - 0.3 * v.x * v.x), k1); c = mix(c, vec3(0.13, 0.15, 0.07), smoothstep(0.62, 0.85, vnoise(p * 0.9 + 5.0)) * 0.35); slick = 0.7;
+    } else if (kind == 25) { // Schlamm unter Teichen
+      c = vec3(0.1, 0.092, 0.06) * (0.7 + 0.5 * mid + 0.2 * fine); slick = 0.4;
     } else if (kind == 15) { // Gleisschotter
       c = vec3(0.23, 0.205, 0.18) * (0.8 + 0.4 * mid); vec3 v = cells(p / 0.09); c *= mix(0.9, (0.6 + 0.75 * v.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, v.y)), k1); c = mix(c, vec3(0.2, 0.13, 0.08), smoothstep(0.5, 0.9, big) * 0.35); slick = 0.2;
     } else if (kind == 20) { // Beton in Feldern

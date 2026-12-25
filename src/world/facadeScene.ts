@@ -17,7 +17,7 @@ export const loadFacade = () => loadModels(url);
 
 type Ring = keyof typeof REACH;
 /** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell; `spiegel…`: Scheiben der Hochhäuser, siehe `KIND`) und Leuchte die Farbe der Aufstellung an. */
-const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
+const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13, fels: 14, wasser: 15, laub: 16 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
 /** Vordächer, Markisen, Balkone und Erker weichen, wenn sie zwischen Kamera und Figur stehen (sonst sieht man darunter nur Stoff); Türen und Fenster bleiben. */
 const VEIL = 0.5;
 /** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`; +2 = Dreieck ragt über `VEIL` m vor die Wand und weicht der Kamera). */
@@ -49,7 +49,21 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
         else if (w < (hr < 22.5 ? 0.62 : 0.2)) gGlow += mix(vec3(1.0, 0.76, 0.44), vec3(0.95, 0.9, 0.78), fract(w * 17.0)) * (0.3 + 0.3 * fract(w * 53.0));
       } else if (vKind.y > 1.5 && vKind.y < 2.5) gGlow += diffuseColor.rgb * 1.5;
       else {
-        if (vKind.y > 12.5) diffuseColor.rgb *= 0.62 + 0.4 * vnoise(P * 0.35) + 0.3 * vnoise(P * 2.1) + 0.24 * vnoise(P * vec2(23.0, 19.0)) * (1.0 - smoothstep(20.0, 70.0, d));
+        if (vKind.y > 15.5) { // geschnittenes Laub: Blättchen in zwei Größen, dazwischen Schatten
+          vec3 an = abs(n); vec2 q = an.y > max(an.x, an.z) ? P : vec2(an.x > an.z ? P.y : P.x, vWPos.y); float dark = 1.0, near = 1.0 - smoothstep(14.0, 60.0, d);
+          for (int s = 0; s < 2; s++) { float z = s == 0 ? 0.075 : 0.045; vec2 g = q / z + vec2(float(s) * 17.3, vnoise(q * 3.0) * 1.5), i0 = floor(g), f = g - i0; float a = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = vec2(x, y); float r = lattice(ivec2(i0 + c) + ivec2(s * 31, 5)); vec2 o = c + 0.2 + 0.6 * vec2(r, fract(r * 57.0)) - f; float e = length(o * mat2(cos(r * 6.0), sin(r * 6.0), -sin(r * 6.0), cos(r * 6.0)) * vec2(1.0, 1.7)); if (e < a) { a = e; id = fract(r * 91.0); } } dark *= mix(1.0, (0.62 + 0.62 * id) * (1.12 - 0.62 * a), near * (s == 0 ? 1.0 : 0.6)); }
+          diffuseColor.rgb *= dark * (0.8 + 0.4 * vnoise(q * 1.1 + vWPos.y));
+        } else if (vKind.y > 14.5) { // fließendes Wasser: flach spiegelnd, im Fall weiße Strähnen
+          float st = 1.0 - smoothstep(0.3, 0.85, n.y), up = sqrt(max(1.0 - n.y * n.y, 0.0001)), u = dot(P, vec2(n.z, -n.x)) / up;
+          float w = mix(vnoise(P * 5.0 + uTime * vec2(0.7, 0.5)) * 0.6 + vnoise(P * 11.0 - uTime * vec2(0.9, 1.3)) * 0.4, vnoise(vec2(u * 17.0, vWPos.y * 1.7 + uTime * 3.4)) * 0.65 + vnoise(vec2(u * 41.0, vWPos.y * 3.0 + uTime * 5.0)) * 0.35, st);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (0.35 + 0.5 * w), vec3(0.86, 0.9, 0.91), clamp(st * 0.35 + smoothstep(0.52, 0.8, w) * (0.25 + 0.75 * st), 0.0, 1.0));
+          vec3 V = normalize(cameraPosition - vWPos); gRefl = skyReflect(reflect(-V, normalize(n + vec3(w - 0.5, 0.0, 0.5 - w) * 0.25))) * (0.08 + 0.6 * pow(1.0 - clamp(dot(V, n), 0.0, 1.0), 4.0)) * (1.0 - st);
+        } else if (vKind.y > 13.5) { // Fels und Granit: Körnung, Adern, etwas Moos auf der Oberseite
+          vec2 q = abs(n.y) > 0.6 ? P : vec2(dot(P, vec2(n.z, -n.x)) / sqrt(max(1.0 - n.y * n.y, 0.01)), vWPos.y), h = q + vWPos.y * vec2(0.7, 0.3);
+          float fine = 1.0 - smoothstep(6.0, 26.0, d);
+          diffuseColor.rgb *= 0.74 + 0.22 * vnoise(h * 1.6) + 0.18 * vnoise(h * 6.0) + fine * (0.2 * (vnoise(q * 48.0) - 0.5) + 0.26 * (vnoise(q * 115.0) - 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.34, 0.19), 0.42 * smoothstep(0.5, 0.95, n.y) * smoothstep(0.55, 0.8, vnoise(P * 2.3 + 7.0)));
+        } else if (vKind.y > 12.5) diffuseColor.rgb *= 0.62 + 0.4 * vnoise(P * 0.35) + 0.3 * vnoise(P * 2.1) + 0.24 * vnoise(P * vec2(23.0, 19.0)) * (1.0 - smoothstep(20.0, 70.0, d));
         else if (vKind.y > 2.5) { // Mauerwerk, Dachdeckung, Blech und Holz: u entlang der Fläche, v aufwärts (auf Schrägen entlang der Neigung)
           float up = sqrt(max(1.0 - n.y * n.y, 0.0));
           vec2 q = up < 0.2 ? P : vec2(dot(P, vec2(n.z, -n.x)) / up, vWPos.y / up);

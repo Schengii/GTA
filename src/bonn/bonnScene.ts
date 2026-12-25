@@ -19,9 +19,10 @@ import { SpecialScene } from '../world/specialScene';
 import marktUrl from './markt.bin?url';
 import schlossUrl from './schloss.bin?url';
 import bundUrl from './bund.bin?url';
+import aueUrl from './aue.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
 interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[] }
