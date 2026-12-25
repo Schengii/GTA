@@ -20,7 +20,7 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
   /** Karte, Straßennamen und Navi. */
   const loadMap = () => (mapping ??= Promise.all([retryLoad(() => import('./town')), retryLoad(() => fetchBin(bonnUrl('karte')))]).then(([m, b]) => { const t = new m.BonnTown(new Uint8Array(b)); t.houses = (cx, cz) => town?.solids(cx, cz) ?? null; bonnTown.drive = m.bonnDrive; bonnTown.spawn = m.bonnSpawn; bonnTown.spot = m.bonnSpot; bonnTown.map = t; }).catch((e) => { mapping = null; if (import.meta.env.DEV) console.warn('Bonn-Karte:', e); }));
   /** Verkehr, sobald die Karte da ist. */
-  const loadLife = () => { if (living) return; living = true; Promise.all([retryLoad(() => import('./traffic')), loadMap()]).then(([m]) => { if (bonnTown.map) { traffic = new m.BonnTraffic(scene, vehicles, bonnTown.map); warm(traffic.parked.sample()); } else living = false; }).catch(() => { living = false; }); };
+  const loadLife = () => { if (living) return; living = true; Promise.all([retryLoad(() => import('./traffic')), loadMap()]).then(([m]) => { if (bonnTown.map) { traffic = new m.BonnTraffic(scene, vehicles, bonnTown.map); bonnTown.walk = traffic.walk(city); warm(traffic.parked.sample()); } else living = false; }).catch(() => { living = false; }); };
   const load = () => (loadLife(), loading ??= Promise.all([retryLoad(() => import('./bonnScene')), bonnReady() ? null : loadBase()]).then(([m]) => {
     warm(m.sampleMeshes()); town = new m.BonnScene(scene, (cx, cz) => abs(`${cx}_${cz}`)); city.bonn = town;
   }).catch((e) => { loading = null; if (import.meta.env.DEV) console.warn('Bonn:', e); }));

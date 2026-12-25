@@ -183,6 +183,8 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Unterführungen mit dem Wagen (Poppelsdorfer Allee, Bundeskanzlerplatz, Endenicher Ei): Kamera, Licht und Regen in Ordnung?
 - [ ] Bad Godesberger Tunnel und Tunnel Oberkassel in beiden Richtungen durchfahren: Kamera, Licht, Portale in Ordnung?
 - [ ] Ein Ausflug in die äußeren Stadtteile (Godesburg, Muffendorf, Doppelkirche in Schwarzrheindorf, Kreuzbergkirche mit Freitreppe und Vorplatz, Redoute mit Garten und Gartensaal, Röttgen, Duisdorf): Stimmen Gelände und Ortsbild? Ruckelt der Kottenforst?
+- [ ] Passanten in Bonn: auf dem Markt, am Bertha-von-Suttner-Platz (Ampeln) und in einer Wohnstraße zusehen. Gehen sie natürlich, warten sie bei Rot, steckt jemand in einer Wand?
+- [ ] In Bonn Sterne sammeln und zu Fuß flüchten: Kommen die Polizisten durch die Gassen hinterher?
 - [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
 - [ ] Im Verkehr mitfahren (Adenauerallee, Bertha-von-Suttner-Platz, Südbrücke): Fahren die Autos natürlich, halten sie an Ampeln, gibt es Staus ohne Grund?
 - [ ] Durch Hausdurchfahrten und unter Arkaden laufen (Stockenstraße, Friedrichstraße, Berliner Platz): Kommt man überall hindurch, sieht die Decke stimmig aus?

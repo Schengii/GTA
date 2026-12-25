@@ -4,6 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CELL, groundHeight } from '../world/city';
 import { createHuman, uniformTraits, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
+import { bonnTown, inBonn } from '../bonn/region';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import type { PoliceHeli } from './helicopter';
 /** Wartezeit (s) bis zum nächsten Polizeihubschrauber nach einem Abschuss (Armee: doppelt). */
@@ -111,7 +112,7 @@ export interface Cop extends LaneState {
 
 /** Gefallene Polizisten bleiben so lange (s) liegen, bevor sie verschwinden (weit weg früher). */
 const OFFICER_CORPSE_STAY = 240;
-export interface Officer { /** Legt gerade ein Nagelband aus (Ablauf in `runSpike`, sonst nicht gesteuert) */ spiker?: boolean; /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
+export interface Officer { /** Legt gerade ein Nagelband aus (Ablauf in `runSpike`, sonst nicht gesteuert) */ spiker?: boolean; /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Weg durch Bonn und Zeit bis zum nächsten Suchen (`footHeading`) */ way?: { x: number; z: number }[]; wayT?: number; /** Mauer oder Haus zwischen ihm und dem Ziel, Zeit bis zur nächsten Prüfung */ walled?: boolean; wallT?: number; /** Bonn: Stelle, an der er zuletzt vorankam, und Sekunden seither */ seat?: { x: number; z: number; t: number }; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -137,6 +138,13 @@ export function pickHeading(blocked: (x: number, z: number) => boolean, x: numbe
     if (free(desired - s * k)) return { angle: desired - s * k, side: -s };
   }
   return { angle: desired + s * Math.PI, side: s }; // Sackgasse: zurück
+}
+
+/** Richtung zu Fuß durch Bonn: über die Fußwege der Karte zum Ziel, alle zwei bis drei Sekunden neu gesucht. Ohne Karte oder Weg geradewegs. */
+export function footHeading(o: Pick<Officer, 'x' | 'z' | 'way' | 'wayT'>, tx: number, tz: number, dt: number): number {
+  if ((o.wayT = (o.wayT ?? 0) - dt) <= 0) { o.wayT = 2 + Math.random(); o.way = bonnTown.map?.route(o, { x: tx, z: tz }, null) ?? []; if (o.way.length > 1 && Math.hypot(o.way[0].x - o.x, o.way[0].z - o.z) < 6) o.way.shift(); } // der erste Punkt liegt neben ihm auf der Straßenmitte; aus einem Hof muss er erst dorthin
+  while (o.way?.length && Math.hypot(o.way[0].x - o.x, o.way[0].z - o.z) < 1.5) o.way.shift();
+  const p = o.way?.[0] ?? { x: tx, z: tz }; return Math.atan2(p.x - o.x, p.z - o.z);
 }
 
 /** Liegt (x, z) innerhalb von `r` m um eines der Hindernisfahrzeuge (z. B. Sperrwagen), das nicht `self` ist? */
@@ -572,8 +580,8 @@ export class PoliceManager {
   }
 
   spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
-    const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z); // Streife startet auf dem Gehweg, Posten genau am Platz
-    const sx = post ? x : nodeCoord(ni), sz = post ? z : nodeCoord(nj);
+    const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z), weg = !post && inBonn(x, z) ? bonnTown.walk?.point(x, z) ?? { x, z } : null; // Streife startet auf dem Gehweg, Posten genau am Platz
+    const sx = weg ? weg.x : post ? x : nodeCoord(ni), sz = weg ? weg.z : post ? z : nodeCoord(nj);
     const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
     human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
@@ -766,8 +774,18 @@ export class PoliceManager {
       const stopDist = mode === 'melee' || targetSpeed < STILL_SPEED ? 1.2 : 9; // steht der Spieler still, gehen auch bewaffnete bis an den Wagen, um ihn herauszuziehen
       const speed = !o.post && dist > stopDist ? 4.6 : 0;
       if (speed > 0) {
-        let desired = Math.atan2(dx, dz);
-        if (dist > 16 && !o.fromCar) {
+        let desired = Math.atan2(dx, dz); let bonn = inBonn(o.x, o.z) && dist > 3;
+        const wall = () => { for (let m = 1; m < dist - 1; m += 0.8) if (world!.pushOutCircle(o.x + (dx / dist) * m, o.z + (dz / dist) * m, 0.3, g.position.y)) return true; return false; };
+        if (bonn && dist <= 16) { // nah: geradewegs, außer eine Mauer steht dazwischen
+          if (world && (o.wallT = (o.wallT ?? 0) - dt) <= 0) { o.wallT = 0.4 + Math.random() * 0.2; o.walled = wall(); }
+          bonn = !!o.walled;
+        }
+        if (bonn) desired = footHeading(o, tx, tz, dt);
+        if (bonn && dist > 16) { // aus einem geschlossenen Hof führt kein Weg heraus: Er macht einem neuen Platz, der woanders entsteht
+          if (!o.seat || Math.hypot(o.x - o.seat.x, o.z - o.seat.z) > 5) o.seat = { x: o.x, z: o.z, t: 0 };
+          else if ((o.seat.t += dt) > 4 && !o.fromCar && !own && (dist > 40 || (world && wall()))) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
+        }
+        else if (dist > 16 && !o.fromCar) {
           // Weit weg: dem Gehwegraster Richtung Spieler folgen
           let [ni, nj] = o.node;
           if (Math.hypot(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z) < 0.9) {
@@ -777,7 +795,7 @@ export class PoliceManager {
           }
           desired = Math.atan2(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z);
         }
-        const h = world && (dist <= 16 || o.fromCar) ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7, g.position.y), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
+        const h = world && (dist <= 16 || o.fromCar || bonn) ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7, g.position.y), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
         o.side = h.side;
         o.x += Math.sin(h.angle) * speed * dt;
         o.z += Math.cos(h.angle) * speed * dt;

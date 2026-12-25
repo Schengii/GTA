@@ -36,7 +36,7 @@ export const bonnNah = (x: number, z: number) => x < BONN_EAST && bonnFade(x, z)
 export const Land = { wiese: 0, ort: 1, feld: 2, wein: 3, wald: 4, wasser: 5 } as const;
 
 /** Karte und Straßennetz (`town.ts`), sobald nachgeladen; Minikarte, Navi und Ortsanzeige fragen hier. */
-export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null } = { map: null, drive: null, spawn: null, spot: null };
+export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null } = { map: null, drive: null, spawn: null, spot: null, walk: null };
 
 /** Grobes Höhenraster (31 m) der Stadt und `UMLAND` Kacheln ringsum; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
 export const UMLAND = 10;

@@ -2834,7 +2834,7 @@ function stepWeather(dt: number) {
   crowdT -= dt;
   if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
     crowdT = 1;
-    const c = crowdTargets(timeOfDay, weather.rain, Math.hypot(player.position.x, player.position.z));
+    const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? Math.hypot(hx + 9900, hz + 390) : Math.hypot(hx, hz)); // Zentrum in Bonn: der Markt
     pedestrians.target = c.peds; traffic.target = c.cars;
   }
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);

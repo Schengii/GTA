@@ -9,6 +9,8 @@ import { createHuman, strollLook, type Human } from './human';
 import type { ChunkManager } from '../world/chunkManager';
 import { pedMayCross } from '../traffic/signals';
 import { NEIGHBORS, isCrossing, nearestNode, nodeCoord } from './pedGraph';
+import { bonnTown, inBonn } from '../bonn/region';
+import type { Track } from '../bonn/walkers';
 import { EDGE_LEN, boardS, bridgeAt, bridgePlanFor, bridgePlanOn, bridgePos, bridgesNear, type BridgePlan } from './pedBridge';
 
 type State = 'walk' | 'down';
@@ -95,7 +97,16 @@ export interface Ped {
   dodge?: { vx: number; vz: number; t: number; fx: number; fz: number; keep?: Ped['help'] };
   /** Zuletzt gewählte Sprungseite und Restzeit (s): ein weiterer Sprung kurz danach geht in dieselbe Richtung. */
   dodgeMem?: { side: number; t: number };
+  /** In Bonn: Linie auf dem Gehweg statt der Knoten (ni, nj) → (ti, tj); Wartezeit am Überweg (s). */
+  track?: Track; waitT?: number;
 }
+
+/** Anfang und Ende des Stücks, auf dem er gerade geht. */
+const from = (p: Ped) => p.track?.pts[0] ?? { x: nodeCoord(p.ni), z: nodeCoord(p.nj) }, to = (p: Ped) => p.track?.pts[1] ?? { x: nodeCoord(p.ti), z: nodeCoord(p.tj) };
+/** Führt das Stück über eine Fahrbahn? */
+const onCrossing = (p: Ped) => { if (p.track) return p.track.pts[1].cross !== undefined; const di = p.ti - p.ni, dj = p.tj - p.nj; return di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1); };
+/** Länge des Stücks (Bonn). */
+const measure = (p: Ped) => { const a = from(p), b = to(p); p.len = Math.max(0.05, Math.hypot(b.x - a.x, b.z - a.z)); };
 
 /** So viele Passanten sind auf einer nahen Überführung unterwegs. */
 const BRIDGE_PEDS = 3;
@@ -121,6 +132,7 @@ export const SPOT_RANGE = 20, SPOT_TIME = 4;
 /** Sprung zur Seite: Tempo (m/s), Dauer (s), Anteil der Passanten, die rechtzeitig reagieren (der Rest erstarrt). */
 /** Nächster Punkt auf einem Gehweg des Fußgängergraphen (ohne Überwege) zu (x, z). */
 export function sidewalkPoint(x: number, z: number): { x: number; z: number } {
+  if (inBonn(x, z)) return bonnTown.walk?.point(x, z) ?? { x, z };
   const [ni, nj] = nearestNode(x, z);
   let best = { x: nodeCoord(ni), z: nodeCoord(nj) }, bd = Math.hypot(best.x - x, best.z - z);
   for (const [di, dj] of NEIGHBORS) {
@@ -372,8 +384,10 @@ export class PedestrianManager {
       p.panic = Math.max(p.panic, secs);
       p.flee = { x, z };
       this.dropHelp(p);
-      if (!p.bridge && Math.hypot(nodeCoord(p.ti) - x, nodeCoord(p.tj) - z) < Math.hypot(nodeCoord(p.ni) - x, nodeCoord(p.nj) - z)) { // läuft auf die Gefahr zu: sofort kehrtmachen
-        [p.ni, p.ti] = [p.ti, p.ni]; [p.nj, p.tj] = [p.tj, p.nj]; p.t = 1 - p.t; p.bridgePlan = null;
+      const a = from(p), b = to(p);
+      if (!p.bridge && Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z)) { // läuft auf die Gefahr zu: sofort kehrtmachen
+        if (p.track) bonnTown.walk?.turn(p.track, p.human.group.position.y, Math.random, p.flee); else { [p.ni, p.ti] = [p.ti, p.ni]; [p.nj, p.tj] = [p.tj, p.nj]; }
+        p.t = 1 - p.t; p.bridgePlan = null;
       }
     }
   }
@@ -385,6 +399,10 @@ export class PedestrianManager {
    */
   private reanchor(p: Ped) {
     const px = p.x + p.ox, pz = p.z + p.oz; // sichtbare Lage
+    if (p.track) {
+      const t = bonnTown.walk?.near(px, pz, p.human.group.position.y, p.track.k, Math.random, p.panic > 0 ? p.flee : undefined); if (!t) return;
+      p.track = t; p.t = 0; measure(p); p.x = t.pts[0].x; p.z = t.pts[0].z; p.ox = px - p.x; p.oz = pz - p.z; return;
+    }
     const up = bridgeAt(px, pz, p.human.group.position.y);
     if (up) { // steht auf einer Überführung: dort weitergehen statt auf die Straße darunter zu springen
       if (p.flee && p.panic > 0) { const q = up.plan.axis === 'z' ? pz - p.flee.z : px - p.flee.x; up.plan = bridgePlanOn(up.plan.i, up.plan.j, up.plan.axis, up.plan.side, q < 0 ? -1 : 1); }
@@ -494,6 +512,7 @@ export class PedestrianManager {
   }
 
   private pickNext(p: Ped) {
+    if (p.track) { bonnTown.walk!.advance(p.track, p.human.group.position.y, Math.random, p.panic > 0 ? p.flee : undefined); p.t = 0; p.waitT = 0; measure(p); return; }
     const opts: { i: number; j: number; w: number }[] = [];
     for (const [di, dj] of NEIGHBORS) {
       const i = p.ti + di, j = p.tj + dj;
@@ -528,6 +547,7 @@ export class PedestrianManager {
   }
 
   private spawn(px: number, pz: number) {
+    if (inBonn(px, pz)) { this.spawnBonn(px, pz); return; }
     const up = this.bridgeSpot(px, pz);
     for (let tries = 0; tries < 12; tries++) {
       const bi = Math.floor(px / CELL), bj = Math.floor(pz / CELL);
@@ -560,8 +580,22 @@ export class PedestrianManager {
     }
   }
 
+  /** Neuer Passant in Bonn, auf einem Gehweg oder in der Fußgängerzone. */
+  private spawnBonn(px: number, pz: number) {
+    const walk = bonnTown.walk; if (!walk) return;
+    for (let tries = 0; tries < 4; tries++) {
+      const track = walk.start(px, pz, 25, 120, Math.random); if (!track) continue; const human = createHuman(strollLook()), { x, z } = track.pts[0];
+      const p: Ped = {
+        human, hp: 35, stun: 0, angry: false, atkCd: 0.5, punchT: 0, punchVar: 0, ni: 0, nj: 0, ti: 0, tj: 0, pi: 0, pj: 0, t: 0, len: 1, speed: rand(1.15, 1.75) * human.pace, panic: 0, state: 'walk', downT: 0, x, z, vx: 0, vz: 0,
+        lane: rand(-0.2, 0.25), ox: 0, oz: 0, nextPause: rand(8, 50), track,
+      };
+      if (Math.random() < 0.1) { p.walkPhone = true; human.hold(null); human.phone(true); }
+      measure(p); human.group.position.set(x, walk.height(track), z); this.place(p); this.scene.add(human.group); this.peds.push(p); return;
+    }
+  }
+
   private place(p: Ped) {
-    const x0 = nodeCoord(p.ni), z0 = nodeCoord(p.nj), x1 = nodeCoord(p.ti), z1 = nodeCoord(p.tj);
+    const { x: x0, z: z0 } = from(p), { x: x1, z: z1 } = to(p);
     p.x = x0 + (x1 - x0) * p.t;
     p.z = z0 + (z1 - z0) * p.t;
     const x = p.x + p.ox, z = p.z + p.oz;
@@ -588,7 +622,7 @@ export class PedestrianManager {
 
   /** Auf der Kante: rechts halten (Versatz weich nachgeführt, rundet Ecken ab), Blick weich in Gehrichtung. */
   private steer(p: Ped, dt: number) {
-    const dx = nodeCoord(p.ti) - nodeCoord(p.ni), dz = nodeCoord(p.tj) - nodeCoord(p.nj), l = Math.hypot(dx, dz) || 1;
+    const a = from(p), b = to(p), dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
     const k = 1 - Math.exp(-dt * 2.5);
     let mx = ((-dz / l) * p.lane - p.ox) * k, mz = ((dx / l) * p.lane - p.oz) * k;
     const m = Math.hypot(mx, mz), cap = LATERAL_SPEED * dt; // große Abweichung (nach Hilfe, Sprung, Sturz) in Schritttempo abbauen
@@ -614,7 +648,7 @@ export class PedestrianManager {
       const p = this.peds[i];
       const pd = Math.hypot(p.x - px, p.z - pz);
       if (p.taken) continue; // Sanitäter tragen ihn gerade
-      if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) { this.remove(i); continue; }
+      if (pd > (p.hp <= 0 ? CORPSE_REACH : 160) || !(p.track ? inBonn(p.x, p.z) : isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE)))) { this.remove(i); continue; }
 
       if (p.rising !== undefined) { p.rising -= dt * 2.5; if (p.rising <= 0) { p.rising = undefined; p.human.sit(0); } else p.human.sit(p.rising); }
       if ((p.pause !== undefined || p.walkPhone) && (p.state === 'down' || p.panic > 0 || p.help || p.angry || p.freezeT !== undefined || p.flee)) this.alertPed(p);
@@ -667,7 +701,7 @@ export class PedestrianManager {
           this.onHit.forEach((f) => f(v));
           break;
         }
-        if (sp > 8 && d < 8 && !p.help && !p.dodge?.keep) p.panic = 3; // Helfer, Anrufer und Zeugen halten vorbeifahrenden Verkehr aus (Sprung zur Seite bleibt)
+        if (sp > 8 && d < 8 && !p.help && !p.dodge?.keep && !(p.track && v.aiControlled && Math.abs(lx) > v.spec.width / 2 + 0.9)) p.panic = 3; // in Bonns engen Straßen fährt der Verkehr dicht am Gehweg vorbei: das allein erschreckt niemanden // Helfer, Anrufer und Zeugen halten vorbeifahrenden Verkehr aus (Sprung zur Seite bleibt)
         const dodge = !p.dodge && !p.bridge && !p.angry && !p.injured && p.freezeT === undefined ? dodgeFor(p.x, p.z, v.x, v.z, v.heading, sp, v.spec.width, v.spec.length, p.dodgeMem?.side) : null;
         if (dodge) { // ein wartender Zeuge springt nur zur Seite und nimmt danach seinen Platz wieder ein
           const keep = p.help?.mode === 'witness' ? { ...p.help, asker: undefined } : undefined;
@@ -815,7 +849,11 @@ export class PedestrianManager {
         continue;
       }
       // Vor dem Überweg warten, bis die Ampel für den Querverkehr rot ist
-      if (p.t < 0.02 && p.panic <= 0 && Number.isFinite(time)) {
+      if (p.track && p.t < 0.02 && p.panic <= 0 && Number.isFinite(time) && onCrossing(p) && !bonnTown.walk!.mayCross(p.track.pts[1], p.x, p.z, p.len / p.speed + 1, time, vehicles)) { // wer zu lange wartet, geht anders weiter
+        if ((p.waitT = (p.waitT ?? 0) + dt) > 25) { this.reanchor(p); p.waitT = 0; }
+        this.steer(p, dt); p.human.animate(0, dt); continue;
+      }
+      if (!p.track && p.t < 0.02 && p.panic <= 0 && Number.isFinite(time)) {
         const di = p.ti - p.ni, dj = p.tj - p.nj;
         const crossing = di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1);
         if (crossing && !pedMayCross(time, di !== 0 ? 'z' : 'x', p.len / p.speed + 1)) {
@@ -835,9 +873,7 @@ export class PedestrianManager {
       if (p.panic <= 0 && railState.cars.length > 0 && pedMustWaitForTrain(p.x, p.z, Math.sign(nodeCoord(p.tj) - nodeCoord(p.nj)))) { p.human.animate(0, dt); continue; } // Zug steht oder naht: vor dem Gleis warten
       // Gelegentlich stehen bleiben: telefonieren oder sich umsehen (nur ruhig, mitten auf dem Gehweg, nicht auf Überwegen)
       if (p.pause === undefined && p.panic <= 0 && !p.bridgePlan && (p.nextPause -= dt) <= 0) {
-        const di = p.ti - p.ni, dj = p.tj - p.nj;
-        const crossing = di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1);
-        if (!crossing && p.t > 0.15 && p.t < 0.85) {
+        if (!onCrossing(p) && p.t > 0.15 && p.t < 0.85) {
           const seat = Math.random() < SIT_CHANCE && !p.walkPhone ? world?.seatNear(p.x + p.ox, p.z + p.oz, SIT_REACH, this.seatsTaken) ?? null : null;
           if (seat) { p.seat = seat; this.seatsTaken.add(seat); p.pause = rand(14, 40); p.activity = 'sit'; p.sitK = 0; }
           else p.pause = rand(2.5, 7);
@@ -857,8 +893,7 @@ export class PedestrianManager {
         continue;
       }
       if (p.t >= 1) {
-        this.pickNext(p);
-        p.t = Math.max(0, p.t - 1);
+        this.pickNext(p); // beginnt das neue Stück bei 0
       }
       this.steer(p, dt);
       p.human.animate(spd, dt);
