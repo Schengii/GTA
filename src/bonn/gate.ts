@@ -34,7 +34,7 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
     /** Zeigt die Fernfassung diesen Chunk (`x,z`)? Dann lässt ihn die Fernstadt aus. */
     covers(key: string) { const [cx, cz] = key.split(',').map(Number); return !!town?.fern?.covers(cx, cz); },
     load, loadMap, get town() { return town; }, get traffic() { return traffic; },
-    update(x: number, z: number, builds = 1) { if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds); town.near(x, z); },
+    update(x: number, z: number, builds = 1, dt = 0) { if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); },
     /** Wartet, bis die Umgebung einer Stelle steht (Schnellreise), höchstens `ms`. */
     async arrive(x: number, z: number, ms = 15000) { await load(); const end = performance.now() + ms; while (town && !town.ready(x, z) && performance.now() < end) { town.update(x, z, 2); await new Promise((ok) => setTimeout(ok, 30)); } },
   };

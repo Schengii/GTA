@@ -58,7 +58,7 @@ export class SpecialScene {
     const want = new Set(near);
     for (const [s, id] of this.ids) if (!want.delete(s)) { this.mesh.deleteInstance(id); this.ids.delete(s); }
     for (const s of want) this.add(s);
-    this.spinning = [...this.ids.keys()].filter((s) => s.spin);
+    this.spinning = [...this.ids.keys()].filter((s) => s.spin || s.drift);
     this.mesh.visible = this.ids.size > 0;
   }
 
@@ -92,6 +92,10 @@ export class SpecialScene {
   }
 
   private pose(s: Special) {
+    if (s.drift) { // Bug in Fahrtrichtung, leichtes Schaukeln
+      const { r, v, a } = s.drift, w = a + (this.turn * v) / r, k = s.sx ?? 1;
+      return new THREE.Matrix4().compose(new THREE.Vector3(s.x + r * Math.cos(w), s.y + 0.012 * Math.sin(this.turn * 1.7 + a * 5), s.z + r * Math.sin(w)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (v < 0 ? Math.PI : 0) - w, 0.03 * Math.sin(this.turn * 1.3 + a * 3))), new THREE.Vector3(k, k, k));
+    }
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.tilt ?? 0, s.ry, s.spin ? (this.turn * s.spin + s.x) % (Math.PI * 2) : s.roll ?? 0, 'YXZ'));
     return new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), turn, new THREE.Vector3(s.sx ?? 1, s.sy ?? 1, s.sz ?? 1));
   }

@@ -97,50 +97,68 @@ def kaskade():
             on(HELL).moved(lambda: on(HELL).rbox((0.52, 0.1, 0.52), (0, 1.12, 0), 0.02), P)
         else:
             Q.drehung(on, GEL, x, z, [(0.055, 0.13), (0.09, 0.3), (0.085, 0.42), (0.045, 0.62), (0.06, 0.87)], 6, oben=False)
-    # Bogennische mit Wasserfall
-    M, R, Z, y0, ys = 0.2, 1.35, -1.1, -5.9, -3.35
-    x0, x1, yo = M - 2.6, M + 2.6, -0.2
+    # Parabelbogen aus glatten Basaltquadern mit runder Wasserschale im Scheitel, davor der breite Wasserfall
+    M, W, Z, y0, ys = 0.2, 3.3, -1.1, -5.9, -0.95
+    x0, x1, yo = M - 4.3, M + 4.3, -0.2
     f = on(STEIN)
-    for u0, u1 in ((x0, M - R), (M + R, x1)):
+    bogen = [(M + W * (k / 12 - 1), ys + (y0 - ys) * (k / 12 - 1) ** 2) for k in range(25)]
+    for u0, u1 in ((x0, M - W), (M + W, x1)):
         f.face([(u0, y0, Z), (u1, y0, Z), (u1, yo, Z), (u0, yo, Z)], (0, 0, -1))
-    bogen = [(M - R * math.cos(k / 16 * math.pi), ys + R * math.sin(k / 16 * math.pi)) for k in range(17)]
+    nass = lit('bruch', 0x3f3d3a)
     for (a, c), (d, e) in zip(bogen, bogen[1:]):
         f.face([(a, c, Z), (d, e, Z), (d, yo, Z), (a, yo, Z)], (0, 0, -1))
-    rand = [(M - R, y0)] + bogen + [(M + R, y0)]
-    for (a, c), (d, e) in zip(rand, rand[1:]):
-        on(lit('bruch', 0x3f3d3a)).face([(a, c, Z), (d, e, Z), (d, e, -0.22), (a, c, -0.22)], (M - (a + d) / 2, ys - (c + e) / 2, 0))
-    for k in range(17):  # Bogensteine
-        a0, a1 = (k + 0.04) / 17 * math.pi, (k + 0.96) / 17 * math.pi
-        E = lambda q, a, z: (M - q * math.cos(a), ys + q * math.sin(a), z)
-        g = R + (0.52 if k == 8 else 0.4)
-        on(HELL).face([E(R, a0, Z - 0.05), E(R, a1, Z - 0.05), E(g, a1, Z - 0.05), E(g, a0, Z - 0.05)], (0, 0, -1))
-        on(HELL).face([E(g, a0, Z - 0.05), E(g, a1, Z - 0.05), E(g, a1, Z), E(g, a0, Z)], (-math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2), 0))
-    on(0x1d1f1e).face([(x, y, -0.24) for x, y in rand], (0, 0, -1))
+        on(nass).face([(a, c, Z), (d, e, Z), (d, e, -0.22), (a, c, -0.22)], (M - (a + d) / 2, -1, 0))
+        on(nass).face([(a, y0, -0.24), (d, y0, -0.24), (d, e, -0.24), (a, c, -0.24)], (0, 0, -1))
+    def quer(k):  # Punkt der Bogenlinie und Richtung nach außen
+        t = k / 11.5 - 1
+        n = Vector((-2 * t * (y0 - ys) / W, 1)).normalized()
+        return Vector((M + W * t, ys + (y0 - ys) * t * t)), n
+    for k in range(23):
+        (p0, n0), (p1, n1) = quer(k + 0.03), quer(k + 0.97)
+        g, v = 0.5 if k % 2 else 0.42, Z - 0.05
+        a0, a1, b0, b1 = p0, p1, p0 + n0 * g, p1 + n1 * g
+        if min(b0.y, b1.y) > yo:
+            continue
+        b0.y, b1.y = min(b0.y, yo), min(b1.y, yo)
+        HQ = lit('stein', (0x6f6c66, 0x7b7871, 0x66635e)[k % 3])
+        on(HQ).face([(q.x, q.y, v) for q in (a0, a1, b1, b0)], (0, 0, -1))
+        on(HQ).face([(b0.x, b0.y, v), (b1.x, b1.y, v), (b1.x, b1.y, Z), (b0.x, b0.y, Z)], (n0.x, n0.y, 0))
+        on(HQ).face([(a0.x, a0.y, v), (a1.x, a1.y, v), (a1.x, a1.y, Z), (a0.x, a0.y, Z)], (-n0.x, -n0.y, 0))
     for u, n in ((x0, -1), (x1, 1)):
         f.face([(u, y0, Z), (u, y0, 0.0), (u, yo, 0.0), (u, yo, Z)], (n, 0, 0))
+        for k in range(12):  # helle Eckquader der Vorlage
+            t = 0.34 if k % 2 else 0.24
+            b.quader(HELL, min(u, u - n * t * 1.3), max(u, u - n * t * 1.3), y0 + k * 0.47 + 0.02, y0 + k * 0.47 + 0.45, Z - 0.03, Z, True)
     on(HELL).face([(x0 - 0.1, 0.02, Z - 0.16), (x1 + 0.1, 0.02, Z - 0.16), (x1 + 0.1, 0.02, 0.1), (x0 - 0.1, 0.02, 0.1)], (0, 1, 0))
     b.quader(HELL, x0 - 0.1, x1 + 0.1, -0.22, 0.02, Z - 0.16, Z + 0.1, True)
-    WA = Q.WASSER
-    on(WA).face([(M - 0.75, -2.7, -0.3), (M + 0.75, -2.7, -0.3), (M + 0.7, -2.72, -0.75), (M - 0.7, -2.72, -0.75)], (0, 1, 0))
-    b.quader(lit('fels', 0x5d5b55), M - 0.95, M + 0.95, -3.0, -2.74, -0.75, -0.24, True)
-    for lage in range(3):
-        rows = []
-        for j in range(9):
-            t = j / 8
-            y = -2.72 - 2.8 * t * t
-            rows.append([(M + (u / 6 - 0.5) * (1.4 + 0.25 * t) * (1 - 0.12 * lage) + 0.03 * math.sin(u * 2 + lage + j), y, -0.72 - 0.16 * lage - (0.55 + 0.12 * lage) * t + 0.04 * math.sin(u * 1.7 + lage * 2)) for u in range(7)])
-        on(WA).grid(rows, (0, 0.15, -1))
-        on(WA).grid(rows, (0, -0.1, 1))
-    for k in range(9):  # Gischt am Fuß
-        a = k / 9 * TAU
-        on(0xdfe6e4).ellipsoid((M + 0.7 * math.cos(a), -5.5, -1.75 + 0.35 * math.sin(a)), (r.uniform(0.14, 0.26), 0.05, r.uniform(0.12, 0.2)), 7, 4)
+    WA, S_ = Q.WASSER, lit('stein', 0x77736b)
+    # Schale: halbrund, wulstiger Rand, steht aus dem Bogenscheitel vor
+    schale = [(0.12, -1.95), (0.42, -1.86), (0.72, -1.66), (0.92, -1.42), (0.98, -1.34), (0.95, -1.27), (0.86, -1.27)]
+    on(S_).grid([[(M + q * math.cos(i / 20 * TAU), y, -1.0 + q * 0.8 * math.sin(i / 20 * TAU)) for i in range(21)] for q, y in schale], lambda p: (p[0] - M, -0.4, p[2] + 1.0))
+    on(WA).face([(M + 0.87 * math.cos(i / 20 * TAU), -1.3, -1.0 + 0.7 * math.sin(i / 20 * TAU)) for i in range(20)], (0, 1, 0))
+    on(0x55585a).tube([(M, -1.05, -0.25), (M, -1.02, -0.7), (M, -1.12, -0.86)], 0.07, seg=8)
+    on(WA).tube([(M, -1.1, -0.86), (M, -1.3, -0.92)], 0.05, seg=7)
+    FALL = lit('wasser', 0xa9bcbd)
+    for k in range(23):  # einzelne Wasserfäden über den Schalenrand
+        a = lerp(math.pi * 1.06, math.pi * 1.94, k / 22) + r.uniform(-0.03, 0.03)
+        x, z = M + 0.97 * math.cos(a), -1.0 + 0.8 * math.sin(a)
+        d, g = Vector((math.cos(a), 0, math.sin(a))), r.uniform(0.02, 0.065)
+        q = Vector((-d.z, 0, d.x)) * g
+        weit, ende = r.uniform(0.18, 0.42), -5.5 if r.random() < 0.8 else r.uniform(-4.6, -3.4)
+        rows = [[Vector((x, lerp(-1.27, ende, t * t), z)) + d * (weit * t) + q * s * (1 + 0.5 * t + 0.3 * math.sin(t * 9 + k)) for s in (-1, 1)] for t in (j / 7 for j in range(8))]
+        on(0xdfe8e7 if k % 3 == 0 else FALL).grid(rows, d + Vector((0, 0.2, 0)))
+        on(FALL).grid([[p - d * 0.01 for p in row] for row in rows], -d)
+    for k in range(16):  # nasse Felsbrocken und Gischt am Fuß
+        a = r.uniform(0, TAU)
+        Q.fels(on, M + r.uniform(-2.4, 2.4), -5.5, -0.75 + r.uniform(-0.3, 0.2), 0.42, r.uniform(0.2, 0.42), 0.32, 60 + k, lit('fels', 0x4b4a45), 7, 5)
+        on(0xe3eae8).ellipsoid((M + 0.95 * math.cos(a), -5.49, -1.95 + 0.45 * math.sin(a)), (r.uniform(0.14, 0.3), 0.05, r.uniform(0.12, 0.22)), 7, 4)
     # Wasserbecken und Trittplatten vor der Nische
     teil = [v for v in versetzt(dicht(MAUER, 1.0), 0.1) if -6 <= v[0] <= 5.9]
     on(WA).face([(5.9, -5.5, -9.2)] + [(x, -5.5, z) for x, z in teil] + [(-6.0, -5.5, -10.6), (-2, -5.5, -9.3), (2, -5.5, -9.0)], (0, 1, 0))
-    for i in range(9):
-        for j in range(5):
-            x, z = -5.35 + i * 1.32, -4.75 - j * 1.28 - 0.1 * abs(i - 4) * (j / 4)
-            on(lit('fels', 0xa39d8f)).rbox((1.06, 0.3, 1.04), (x, -5.5, z), 0.03)
+    for i in range(5):  # große Trittplatten, von Reihe zu Reihe versetzt
+        for j in range(3):
+            x, z = -4.7 + i * 2.32 + (0.55 if j % 2 else -0.1), -4.9 - j * 1.75 - 0.1 * abs(i - 2) * j
+            on(lit('fels', (0xa39d8f, 0x969184, 0xada795)[(i + 2 * j) % 3])).rbox((1.9 + 0.16 * ((i + j) % 2), 0.32, 1.35), (x, -5.5 + 0.02 * ((i * j) % 3), z), 0.04)
     # Rhododendren vor der Mauer
     for k in range(17):
         re = k < 9

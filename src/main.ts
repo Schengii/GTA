@@ -2818,7 +2818,7 @@ function stepGameplay(dt: number) {
 
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
-  bonnGate.update(player.position.x, player.position.z);
+  bonnGate.update(player.position.x, player.position.z, 1, dt);
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);

@@ -352,7 +352,14 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
     else if (kd == 8 || kd == 10) { float f = abs(v - 0.5); if (kd == 10 && f > 0.32) c = vec3(0.02); else { vec3 V = normalize(vWPos - cameraPosition); gRefl += skyReflect(reflect(V, vec3(0.0, 1.0, 0.0))) * 0.3; c *= 0.55; } }
     else if (kd == 9) { float f = fract(u / 0.62), s = step(abs(f - 0.5), 0.2) * step(abs(v - 1.3), 1.28); if (s < 0.5) { if (k2 > 0.0 || true) { vec3 b = cells(p / 0.09); c = vec3(0.23, 0.205, 0.18) * mix(0.9, (0.6 + 0.75 * b.z) * (0.55 + 0.5 * smoothstep(0.0, 0.3, b.y)), k1); } } else c = (bhash(vec2(floor(u / 0.62), 3.0)) < 0.5 ? vec3(0.33, 0.32, 0.3) : vec3(0.3, 0.29, 0.27)) * (0.85 + 0.3 * blot); }
     else if (kd == 11) { // Teich
-      vec3 V = normalize(vWPos - cameraPosition), wn = normalize(vec3((vnoise(p * 1.7 + uTime * 0.35) - 0.5) * 0.09, 1.0, (vnoise(p * 1.9 - uTime * 0.3 + 30.0) - 0.5) * 0.09)); float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(-V, wn), 0.0, 1.0), 5.0); c = mix(vec3(0.045, 0.075, 0.05), vec3(0.03, 0.055, 0.05), blot); gRefl += skyReflect(reflect(V, wn)) * fr; slick = 0.0;
+      vec3 V = normalize(vWPos - cameraPosition), wn = normalize(vec3((vnoise(p * 1.7 + uTime * 0.35) - 0.5) * 0.05 + (vnoise(p * vec2(6.0, 3.0) + uTime * 0.8) - 0.5) * 0.03 * k1, 1.0, (vnoise(p * 1.9 - uTime * 0.3 + 30.0) - 0.5) * 0.05 + (vnoise(p * vec2(3.0, 6.0) - uTime * 0.7) - 0.5) * 0.03 * k1)), R = reflect(V, wn); float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(-V, wn), 0.0, 1.0), 5.0); c = mix(vec3(0.05, 0.075, 0.022), vec3(0.036, 0.056, 0.022), blot);
+      // Am Ufer stehen Bäume: Flach gespiegelt sieht man ihre dunklen Kronen statt des Himmels, die Kante folgt der Himmelsrichtung
+      vec3 bild = skyReflect(R) * vec3(0.92, 0.95, 0.82); float kraut = 0.0;
+      if (R.y < 0.34) { float az = atan(R.z, R.x), kante = 0.15 + 0.09 * vnoise(vec2(az * 9.0 + 20.0, 1.0)) + 0.05 * vnoise(vec2(az * 31.0 + 90.0, 4.0)); bild = mix(bild, dot(skyReflect(vec3(0.0, 1.0, 0.0)), vec3(0.4)) * mix(vec3(0.07, 0.1, 0.03), vec3(0.17, 0.2, 0.07), vnoise(vec2(az * 40.0, R.y * 34.0))), 0.94 * (1.0 - smoothstep(kante - 0.05, kante + 0.05, R.y))); }
+      // Treibende Pflanzenteppiche und Blätter, in Feldern über den See verteilt
+      float feld = smoothstep(0.56, 0.74, vnoise(p * 0.035 + 7.0) * 0.7 + vnoise(p * 0.11) * 0.3);
+      if (feld > 0.01) { kraut = feld * smoothstep(0.5, 0.62, vnoise(p * vec2(0.9, 2.3)) * 0.55 + vnoise(p * 5.5) * 0.3 + vnoise(p * 17.0) * 0.15 * k1); c = mix(c, mix(vec3(0.13, 0.16, 0.06), vec3(0.24, 0.23, 0.12), vnoise(p * 9.0)), kraut * 0.85); }
+      gRefl += bild * fr * (1.0 - 0.75 * kraut); slick = 0.0;
     }
     else if (kd == 12) { c *= 0.86 + 0.2 * vnoise(p * 0.4) + (vnoise(p * 23.0) - 0.5) * 0.3 * k1; slick = 1.0; }
     else if (kd == 13) { vec3 b = laid(p, vec2(0.3, 0.3), 0.5); c *= mix(1.0, 0.85 + 0.3 * bhash(b.yz), k2) * (1.0 - (1.0 - smoothstep(0.003, 0.009, b.x)) * 0.4 * k1); slick = 0.8; }

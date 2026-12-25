@@ -187,6 +187,7 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Passanten in Bonn: auf dem Markt, am Bertha-von-Suttner-Platz (Ampeln) und in einer Wohnstraße zusehen. Gehen sie natürlich, warten sie bei Rot, steckt jemand in einer Wand?
 - [ ] In Bonn Sterne sammeln und zu Fuß flüchten: Kommen die Polizisten durch die Gassen hinterher?
 - [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
+- [ ] Rheinaue: über alle sechs Pontonbrücken gehen, am Ufer Weiden, Schilf und Wasservögel ansehen, auf den großen Spielplatz über Rampe, Hängebrücke und Netztunnel, mit dem Motorrad durch die Halfpipe.
 - [ ] Im Verkehr mitfahren (Adenauerallee, Bertha-von-Suttner-Platz, Südbrücke): Fahren die Autos natürlich, halten sie an Ampeln, gibt es Staus ohne Grund?
 - [ ] Durch Hausdurchfahrten und unter Arkaden laufen (Stockenstraße, Friedrichstraße, Berliner Platz): Kommt man überall hindurch, sieht die Decke stimmig aus?
 - [ ] Abgestellte Autos: Stehen sie sinnvoll, fällt beim Näherkommen der Wechsel von fern zu nah auf? Eines nehmen und wegfahren.
