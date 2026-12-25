@@ -4,6 +4,7 @@
  */
 import { CHUNK_SIZE } from '../world/dims';
 import { type MapData, type MapQuarter, type MapWay, Way, WayFlag, readMap } from './mapFormat';
+import { Crossings } from './crossings';
 import { CZ0, ZEILEN } from './gebiet';
 import { BONN_BOX, inBonn } from './region';
 import { RoadGraph, type P2 } from './roadGraph';
@@ -30,7 +31,7 @@ export class BonnTown {
   private rails: Path2D | null = null;
   private ground: Path2D | null = null;
   private byCell = new Map<number, number[]>();
-  private car: RoadGraph | null = null; private walk: RoadGraph | null = null;
+  private car: RoadGraph | null = null; private walk: RoadGraph | null = null; private rules: Crossings | null = null;
   private quarter: MapQuarter | null = null;
   private labelKey = ''; private labelList: MapLabel[] = [];
   /** Grundrisse der geladenen Häuser je Kachel (setzt `bonnScene.ts`). */
@@ -43,6 +44,8 @@ export class BonnTown {
   }
   get drive() { return (this.car ??= new RoadGraph(this.data.ways, OX, OZ)); }
   get foot() { return (this.walk ??= new RoadGraph(this.data.ways, OX, OZ, true)); }
+  /** Ampeln, Haltelinien und Vorfahrt. */
+  get crossings() { return (this.rules ??= new Crossings(this.drive, this.data.halts, OX, OZ)); }
   private cell(x: number, z: number) { return Math.floor((x - OX) / CELL) * 1000 + Math.floor((z - OZ) / CELL); }
 
   // ------------------------------------------------------------ Zeichnen

@@ -52,10 +52,10 @@ export class RoadGraph {
     return best;
   }
   /** Nächste Stelle im Netz; `test` schränkt die Straßen ein. */
-  snap(x: number, z: number, max = 400, test?: (w: MapWay) => boolean): Snap | null {
+  snap(x: number, z: number, max = 400, test?: (w: MapWay, e: number) => boolean): Snap | null {
     let best: Snap | null = null;
     for (let r = 60; ; r = Math.min(max, r * 2)) { // erst nah suchen
-      for (const e of this.near(x, z, r)) { if (test && !test(this.ways[this.edges[e].way])) continue; const q = this.project(e, x, z); if (q.d <= max && (!best || q.d < best.d)) best = q; }
+      for (const e of this.near(x, z, r)) { if (test && !test(this.ways[this.edges[e].way], e)) continue; const q = this.project(e, x, z); if (q.d <= max && (!best || q.d < best.d)) best = q; }
       if ((best && best.d <= r) || r >= max) return best;
     }
   }
@@ -66,10 +66,17 @@ export class RoadGraph {
     const more = this.near(p.x, p.z, first.d + 60).filter((e) => e !== first.edge && test(this.ways[this.edges[e].way])).map((e) => this.project(e, p.x, p.z)).sort((a, b) => a.d - b.d).slice(0, n - 1);
     return [first, ...more];
   }
+  private parts: Int32Array | null = null;
+  /** Nummer des zusammenhängenden Teils je Straßenstück (ohne Fahrtrichtungen); `parts[Länge]` ist die Nummer des größten. */
+  private part(): Int32Array {
+    if (this.parts) return this.parts; const up = Int32Array.from(this.nodes, (_, i) => i), root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, E = this.edges, out = new Int32Array(E.length + 1), size = new Map<number, number>(); let best = 0;
+    for (const e of E) { const a = root(e.a), b = root(e.b); if (a !== b) up[a] = b; } E.forEach((e, i) => { const r = out[i] = root(e.a), n = (size.get(r) ?? 0) + 1; size.set(r, n); if (n > best) { best = n; out[E.length] = r; } }); return (this.parts = out);
+  }
   /** Schnellster Weg zwischen zwei Stellen als Linienzug; `heading`: Blickrichtung beim Fahren (Wenden kostet), null zu Fuß. Leer, wenn es keinen gibt. */
   route(from: P2, to: P2, heading: number | null = null): P2[] {
-    const main = (w: MapWay) => this.foot || w.cls < Way.zufahrt, B = this.spots(to, 0, 600, 3, main);
-    for (const a of this.spots(from, 60, 600, 5, main)) for (const b of B) { const r = this.between(a, b, heading); if (r.length) return r; } // Richtungsfahrbahn ohne Ausfahrt: die nächste versuchen
+    const main = (w: MapWay) => this.foot || w.cls < Way.zufahrt, A = this.spots(from, 60, 600, 5, main), B = this.spots(to, 0, 600, 3, main), c = this.part();
+    if (!A.some((a) => B.some((b) => c[a.edge] === c[b.edge]))) { const gross = (w: MapWay, e: number) => main(w) && c[e] === c[c.length - 1], a = this.snap(from.x, from.z, 600, gross), b = this.snap(to.x, to.z, 600, gross); if (a) A.push(a); if (b) B.push(b); } // abgeschnittener Weg (Hof, Bahnsteig): vom nächsten Weg des großen Netzes aus
+    for (const a of A) for (const b of B) { if (c[a.edge] !== c[b.edge]) continue; const r = this.between(a, b, heading); if (r.length) return r; } // Richtungsfahrbahn ohne Ausfahrt: die nächste versuchen
     return [];
   }
   private between(A: Snap, B: Snap, heading: number | null): P2[] {

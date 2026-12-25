@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { carSellValue, muggingLoot, robberyLoot } from './shops';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
-import { fittingLook, parkedLook } from '../vehicles/parkedCars';
+import { fittingLook, parkedLook, townLook } from '../vehicles/parkedCars';
 import { DECK_CAR, generateChunk } from '../world/city';
 import { MissionManager } from './missions';
 
@@ -30,6 +30,8 @@ describe('Parkplätze', () => {
   it('im Parkhaus stehen nur Autos, die nicht in die Rampe ragen', () => {
     for (let seed = 0; seed < 200; seed++) expect(fittingLook(seed, DECK_CAR).spec.length).toBeLessThanOrEqual(DECK_CAR);
     expect(fittingLook(7)).toEqual(parkedLook(7));
+    let bunt = 0; for (let seed = 0; seed < 1000; seed++) { const l = townLook(seed, 5.2); expect(l.spec.length).toBeLessThanOrEqual(5.2); const r = l.color >> 16, g = (l.color >> 8) & 255, b = l.color & 255; if (Math.max(r, g, b) - Math.min(r, g, b) > 60) bunt++; }
+    expect(bunt).toBeGreaterThan(50); expect(bunt).toBeLessThan(200); // Bonn: überwiegend Grau, Schwarz und Weiß
   });
   it('mindestens eine Werkstatt kauft Autos an', { timeout: 30_000 }, () => {
     let buys = 0, garages = 0;

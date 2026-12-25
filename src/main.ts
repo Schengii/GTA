@@ -261,8 +261,6 @@ if (!noRender) { // die langsamsten Shader zuerst: der Treiber übersetzt sie, w
 // Stadt (Chunk-Streaming)
 const city = new ChunkManager(scene, 1);
 city.shadowLight = sun;
-/** Hauptstadt Bonn, 10 km westlich: lädt sich in der Nähe nach. */
-const bonnGate = createBonnGate(scene, city, (o) => void warmShaders(o, scene));
 city.update(START_X, START_Z, 9);
 
 // Spielfigur (Low-Poly)
@@ -293,6 +291,8 @@ const vehicles: Vehicle[] = [
 // Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
 for (const [dx, dz, h] of [[8, PIER_LEN - 4, 0.3], [-9, PIER_LEN + 8, -0.2]] as const) vehicles.push(new Vehicle(VEHICLE_SPECS.boat, PIER_X + dx, PIER_Z + dz, h));
 for (const v of vehicles) scene.add(v.group);
+/** Hauptstadt Bonn, 10 km westlich: lädt sich in der Nähe nach. */
+const bonnGate = createBonnGate(scene, city, vehicles, (o) => void warmShaders(o, scene));
 let driving: Vehicle | null = null;
 /** Fahrgast im Linienbus (Spieler unsichtbar, Bus fährt weiter seinen Rundkurs). */
 /** Mitfahrt: Linienbus (Fahrzeug) oder Zug (Wagen). */
@@ -472,7 +472,7 @@ function onKill(kind: 'ped' | 'cop', x: number, z: number) {
 }
 const wanted = new Wanted();
 const police = new PoliceManager(scene, vehicles);
-police.releasePatrol = (v) => { traffic.release(v); v.disposable = true; };
+police.releasePatrol = (v) => { traffic.release(v); bonnGate.traffic?.release(v); v.disposable = true; };
 /** Notruf vom Handy: Streife, Rettungswagen und Feuerwehr fahren zum Spieler (traffic/dispatch.ts). */
 const ejectedDrivers = new EjectedDrivers(scene);
 const debris = new DebrisField(scene);
@@ -1342,7 +1342,7 @@ function bikeKnocked(v: Vehicle) {
     ejectedDrivers.fling(v.x, v.z, v.group.position.y, v.vx, v.vz, driverLookFor(v.spec));
     v.dropRider();
   }
-  race.release(v); traffic.release(v); countryTraffic?.release(v);
+  race.release(v); traffic.release(v); countryTraffic?.release(v); bonnGate.traffic?.release(v);
   if (owned.some((o) => o.v === v)) v.disposable = false;
   particles.sparks(v.x, 0.4, v.z);
   sfx.crash(Math.min(12, v.speed));
@@ -1371,7 +1371,7 @@ function boardVehicle(near: Vehicle) {
     medics.release(near);
     race.release(near); // Gegnerwagen im Rennen: scheidet aus
     traffic.release(near); // übernommenes KI-Auto
-    countryTraffic?.release(near);
+    countryTraffic?.release(near); bonnGate.traffic?.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
     player.visible = false;
     mouse.dragging = false;
@@ -2618,6 +2618,7 @@ const atmosphere = createAtmosphere({
 const applyAtmosphere = atmosphere.apply;
 
 /** Einsatzfahrzeuge mit Blaulicht im Einsatz: Verkehr gibt ihnen Vorfahrt. */
+const lookDir = new THREE.Vector3();
 function emergencyVehicles(): Vehicle[] {
   const out: Vehicle[] = [...medics.vehiclesActive, ...rescue.activeVehicles, ...dispatch.active];
   if (wanted.stars > 0) for (const c of police.cops) out.push(c.vehicle);
@@ -2663,7 +2664,8 @@ function stepTraffic(dt: number) {
   refuse?.update(dt, player.position.x, player.position.z, traffic.garbage, city);
   taxiFares?.update(dt, player.position.x, player.position.z, traffic.taxis, timeOfDay * 600);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
-  parkedCars.update(dt, player.position.x, player.position.z, city, driving);
+  if (bonnGate.traffic) { const l = camera.getWorldDirection(lookDir), h = Math.hypot(l.x, l.z) || 1; bonnGate.traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles(), traffic.time, Math.round(traffic.target * 1.4), nightUniform.value, { x: camera.position.x, z: camera.position.z, dx: l.x / h, dz: l.z / h }); }
+  parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
   album.update(dt);
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [

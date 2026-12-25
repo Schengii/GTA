@@ -184,7 +184,9 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Bad Godesberger Tunnel und Tunnel Oberkassel in beiden Richtungen durchfahren: Kamera, Licht, Portale in Ordnung?
 - [ ] Ein Ausflug in die äußeren Stadtteile (Godesburg, Muffendorf, Doppelkirche in Schwarzrheindorf, Kreuzbergkirche mit Freitreppe und Vorplatz, Redoute mit Garten und Gartensaal, Röttgen, Duisdorf): Stimmen Gelände und Ortsbild? Ruckelt der Kottenforst?
 - [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
+- [ ] Im Verkehr mitfahren (Adenauerallee, Bertha-von-Suttner-Platz, Südbrücke): Fahren die Autos natürlich, halten sie an Ampeln, gibt es Staus ohne Grund?
 - [ ] Durch Hausdurchfahrten und unter Arkaden laufen (Stockenstraße, Friedrichstraße, Berliner Platz): Kommt man überall hindurch, sieht die Decke stimmig aus?
+- [ ] Abgestellte Autos: Stehen sie sinnvoll, fällt beim Näherkommen der Wechsel von fern zu nah auf? Eines nehmen und wegfahren.
 
 ### Straßenraum und Marktplatz (2026-12-23)
 - [ ] Wochenmarkt zu Fuß ablaufen (Tag und Abend): Stände, Portal, Imbisswagen; kaufen und überfallen, Händler steht hinter dem Tresen.

@@ -14,7 +14,7 @@ import type { StationKind } from './civic';
 import { rayAabb, rayCylinder, type Ray } from '../combat/hitbox';
 import { makeLampConeMaterial, patchVeil, patchAsphaltMaterial, patchMarkingMaterial, patchPavingMaterial, patchBuildingMaterial, patchRoofBoxMaterial, patchGrassMaterial, patchSidewalkMaterial, patchTerrainMaterial, patchTreeMaterial, patchBushMaterial, patchPropMaterial, makeSpillMaterial, patchTrimMaterial, patchRoofTiles, patchGableWall, patchDoormat, patchDoorMaterial, SPILL_REACH } from '../render/materials';
 import { isCityChunk } from './terrain';
-import { BONN_EAST, bonnFade, bonnReady, isBonnChunk } from '../bonn/region';
+import { BONN_EAST, bonnFade, bonnReady, bonnTown, isBonnChunk } from '../bonn/region';
 import { terrainNet, type TerrainNet } from './terrainNet';
 import type { Axis, Light, LensState } from '../traffic/signals';
 import { buildLabelMeshes } from '../render/labels';
@@ -144,6 +144,8 @@ interface LoadedChunk {
   extras: THREE.Mesh[];
   lens: THREE.InstancedMesh;
   lensAxes: Axis[];
+  /** Bonn: Ampeln, deren Gruppe die Karte noch nachliefert (Kreuzungen stehen dort schräg zum Raster). */
+  heads?: ChunkData['signals'];
   shops: ChunkData['shops'];
   stations: NonNullable<ChunkData['stations']>;
   atms: NonNullable<ChunkData['atms']>;
@@ -644,7 +646,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
     x: b.x, z: b.z,
     holes: data.props.filter((p) => p.y < 0.6 && p.shape !== 'bush' && Math.abs(p.x - b.x) < BLOCK / 2 && Math.abs(p.z - b.z) < BLOCK / 2),
   }));
-  return { lend: (data.furniture ?? []).filter((f) => LENDABLE.has(f.model)), lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], people: data.people ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
+  return { lend: (data.furniture ?? []).filter((f) => LENDABLE.has(f.model)), lawns, specials: data.specials, yards: data.yards, trees: data.trees, casterBox, viewBox, group, boxes: data.buildings, meshes, extras, lens, lensAxes, heads: data.bonn && data.signals.length ? data.signals : undefined, shops: data.shops, stations: data.stations ?? [], atms: data.atms ?? [], pumps: data.pumps ?? [], stalls: data.stalls ?? [], seats: data.seats ?? [], people: data.people ?? [], parking: data.parking, busStops: data.busStops, towers: data.towers, roofs: data.roofs, gables: data.gables, sites: data.sites, awnings: data.awnings, posters: data.labels.filter((l) => l.style === 'poster'), colliders: data.colliders, ox: 0, oz: 0, wild: data.kind === 'wild' };
 }
 
 /**
@@ -912,6 +914,7 @@ export class ChunkManager {
   }
 
   /** Geladene Bushaltestellen im Umkreis r. */
+  get chunkCount() { return this.chunks.size; }
   /** Stellplätze abgestellter Autos im Umkreis r (Weltkoordinaten). */
   parkingNear(x: number, z: number, r: number) {
     const out: ChunkData['parking'] = [];
@@ -927,6 +930,7 @@ export class ChunkManager {
 
   private colorLenses(c: LoadedChunk) {
     const col = new THREE.Color();
+    if (c.heads && bonnTown.map) { const { crossings } = bonnTown.map; c.heads.forEach((s, i) => { c.lensAxes[i] = crossings.axisAt(s.x, s.z, s.dx, s.dz) ?? c.lensAxes[i]; }); c.heads = undefined; }
     c.lensAxes.forEach((ax, i) => {
       const st = ax === 'x' ? this.lightX : this.lightZ;
       for (let k = 0; k < 3; k++) for (const o of [0, 5]) c.lens.setColorAt(i * LENSES + o + k, col.setHex(st !== 'off' && LENS_ORDER[k] === st ? LIGHT_COLORS[st] : LIGHT_DARK[LENS_ORDER[k]]));
@@ -1314,7 +1318,7 @@ export class ChunkManager {
     if (this.bonn && x < BONN_EAST) { const p = this.bonn.push(x + px, z + pz, radius, y); if (p) { px += p.x; pz += p.z; hit = true; } }
     if (!ghost) { // `ghost`: festgefahrener KI-Wagen fährt kurz durch kleine Hindernisse (Gebäude bleiben fest)
       for (const o of this.collidersAround(x, z, radius + 3)) {
-        if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + 1)) continue;
+        if (y !== undefined && (y < (o.y ?? SIDEWALK_H) - 2.5 || y > (o.y ?? SIDEWALK_H) + o.h + (x < BONN_EAST ? 0 : 1))) continue; // in Bonn genau: Zäune reichen bis dicht unter die Brücken
         const cx = x + px, cz = z + pz;
         const dx = cx - o.x, dz = cz - o.z;
         const min = radius + o.r;

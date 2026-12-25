@@ -20,6 +20,17 @@ export function fittingLook(seed: number, len = Infinity) {
   return look;
 }
 
+/** Lackfarben auf deutschen Straßen mit ihrem Anteil in Prozent: meist Grau, Schwarz und Weiß, selten Buntes (Bonn). */
+const TOWN_COLORS: [number, number][] = [[0xe4e4e0, 20], [0x17191c, 15], [0x2c3034, 11], [0x54595e, 12], [0x8b9197, 12], [0xb4b8bb, 6], [0x1d2f4b, 7], [0x34639a, 4], [0x7d1c20, 3], [0xb02a2b, 3], [0x3b2f28, 2], [0x978b79, 2], [0x2c4636, 1], [0xc4672b, 1], [0xd2aa30, 1]];
+const TOWN_SPECS: VehicleSpec[] = [S.hatch, S.hatch, S.hatch, S.hatch, S.hatch, S.hatch, S.wagon, S.wagon, S.wagon, S.wagon, S.wagon, S.sedan, S.sedan, S.sedan, S.suv, S.suv, S.suv, S.suv, S.van, S.van, S.cabrio, S.sport, S.pickup, S.camper];
+/** Farbe zu einer Zufallszahl 0..1. */
+export function townColor(r: number): number { r *= 100; for (const [c, w] of TOWN_COLORS) if ((r -= w) < 0) return c; return TOWN_COLORS[0][0]; }
+/** Wagen eines Stellplatzes in Bonn, höchstens `len` lang. */
+export function townLook(seed: number, len = Infinity): { spec: VehicleSpec; color: number } {
+  let k = seed; while (TOWN_SPECS[k % TOWN_SPECS.length].length > len && k < seed + TOWN_SPECS.length) k++; const spec = TOWN_SPECS[k % TOWN_SPECS.length];
+  return { spec, color: spec.fixedColor ? spec.color : townColor((Math.imul(seed + 1, 0x9e3779b1) >>> 0) / 2 ** 32) };
+}
+
 interface Slot { id: string; vehicle: Vehicle; x: number; z: number; /** fester Stellplatz (Taxistand, Bussteig, Wache): zählt nicht zur Obergrenze */ fixed: boolean }
 
 /**
@@ -35,39 +46,49 @@ export class ParkedCars {
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private max = 22) {}
 
   get count() { return this.slots.size; }
+  /** Zählt jede Änderung an den aufgestellten Autos. */
+  version = 0;
+  /** Steht hier ein richtiges Fahrzeug, oder hat es jemand genommen? Dann zeichnet die Fernansicht (`bonn/parkedFar.ts`) keines. */
+  covers(id: string) { return this.slots.has(id) || this.taken.has(id); }
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null, driving: Vehicle | null) {
     // Berührte Autos aus der Verwaltung entlassen
     for (const [id, sl] of [...this.slots]) {
       const v = sl.vehicle;
       if (v === driving || v.wrecked || v.hp < 99.5 || Math.hypot(v.x - sl.x, v.z - sl.z) > 1.2) { this.release(id); continue; }
-      if (Math.hypot(sl.x - px, sl.z - pz) > 190) { this.scene.remove(v.group); const k = this.vehicles.indexOf(v); if (k >= 0) this.vehicles.splice(k, 1); this.slots.delete(id); }
+      if (Math.hypot(sl.x - px, sl.z - pz) > 190) this.drop(id, sl);
     }
     this.timer -= dt;
     if (this.timer > 0 || !world) return;
     this.timer = 0.5;
     let everyday = 0;
     for (const sl of this.slots.values()) if (!sl.fixed) everyday++;
-    for (const sp of world.parkingNear(px, pz, 120)) {
-      if (!sp.model && everyday >= this.max) continue;
-      if (this.slots.has(sp.id) || this.taken.has(sp.id)) continue;
-      if (Math.hypot(sp.x - px, sp.z - pz) < 12) continue; // nicht direkt vor der Nase einblenden
+    const near = world.parkingNear(px, pz, 120); if (near.length > this.max && near[0].id.startsWith('bonn:')) near.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz)); // in Bonn gibt es viel mehr Plätze als Autos: die nächsten zuerst
+    let fresh = 0;
+    for (const sp of near) {
+      if (this.covers(sp.id)) continue;
+      const far = sp.id.startsWith('bonn:'), d = Math.hypot(sp.x - px, sp.z - pz); // in Bonn steht dort schon die Fernfassung: Der Wechsel fällt auch nah nicht auf
+      if (!sp.model && everyday >= this.max) { if (!far || fresh > 3) continue; const last = [...this.slots].filter(([, s]) => !s.fixed).reduce((a, b) => (Math.hypot(b[1].x - px, b[1].z - pz) > Math.hypot(a[1].x - px, a[1].z - pz) ? b : a)); if (Math.hypot(last[1].x - px, last[1].z - pz) < d + 8) break; this.drop(...last); everyday--; } // das fernste macht Platz
+      if (d < 12 && !far) continue; // nicht direkt vor der Nase einblenden
       const sy = sp.y ?? 0;
       if (this.vehicles.some((o) => Math.hypot(o.x - sp.x, o.z - sp.z) < 3 && Math.abs(o.group.position.y - sy) < 2.5)) continue;
-      const look = sp.model ? { spec: S[sp.model], color: S[sp.model].color } : fittingLook(sp.seed, sp.len);
+      const look = sp.model ? { spec: S[sp.model], color: S[sp.model].color } : far ? townLook(sp.seed, sp.len) : fittingLook(sp.seed, sp.len);
       const v = new Vehicle({ ...look.spec, color: look.color }, sp.x, sp.z, sp.heading);
       if (sy > 0) { v.group.position.y = sy; v.sync(); }
       this.scene.add(v.group);
       this.vehicles.push(v);
       this.slots.set(sp.id, { id: sp.id, vehicle: v, x: sp.x, z: sp.z, fixed: !!sp.model });
-      if (!sp.model) everyday++;
+      if (!sp.model) everyday++; this.version++; fresh++;
     }
   }
+
+  /** Nimmt ein unberührtes Auto wieder weg. */
+  private drop(id: string, sl: Slot) { this.scene.remove(sl.vehicle.group); const k = this.vehicles.indexOf(sl.vehicle); if (k >= 0) this.vehicles.splice(k, 1); this.slots.delete(id); this.version++; }
 
   private release(id: string) {
     const sl = this.slots.get(id);
     if (!sl) return;
-    sl.vehicle.disposable = true;
+    sl.vehicle.disposable = true; this.version++;
     this.taken.add(id);
     this.slots.delete(id);
   }

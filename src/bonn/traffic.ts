@@ -1,0 +1,215 @@
+/**
+ * Verkehr in Bonn (nachgeladen): Autos fahren auf dem echten Straßennetz rechts auf ihrem Streifen, halten an Ampeln und Haltelinien, beachten
+ * Vorfahrt, Kreisel und Einbahnstraßen und machen Einsatzwagen Platz. Die Wagen stehen in der gemeinsamen Fahrzeugliste des Spiels: einsteigen,
+ * rammen und zerstören geht wie überall.
+ */
+import * as THREE from 'three';
+import type { ChunkManager } from '../world/chunkManager';
+import { groundHeight } from '../world/city';
+import { CHUNK_SIZE } from '../world/dims';
+import { POLICE_SPEC } from '../npc/police';
+import { VEHICLE_SPECS, Vehicle, roadConditions, type VehicleSpec } from '../vehicles/vehicle';
+import { LONG, STEP, type Dir, type Pt } from '../traffic/lanePath';
+import { shiftLimits } from '../traffic/obstacleAvoid';
+import { PathDriver, brakeTo, clamp, drivers, level, type Limit, type Why } from '../traffic/pathDriver';
+import { CAUTION_SPEED, grid, signalState } from '../traffic/signals';
+import { mustClear, patrolPlan } from '../traffic/trafficManager';
+import type { Lane } from './crossings';
+import { HaltKind, Way, WayFlag } from './mapFormat';
+import { ParkedFar } from './parkedFar';
+import { bonnGround, inBonn } from './region';
+import type { BonnTown } from './town';
+import { type Gate, Route, type RoutePt, TrafficNet } from './trafficNet';
+import { townColor } from '../vehicles/parkedCars';
+
+const S = VEHICLE_SPECS;
+/** Verkehrsmix (gewichtet durch Wiederholung). */
+const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.hatch, S.wagon, S.wagon, S.wagon, S.suv, S.suv, S.van, S.van, S.taxi, S.bike, S.cabrio, S.sport, S.limo, S.truck, S.camper, S.garbage];
+/** Vorausschau der Fahrlinie (Abtastpunkte) und des Wegs (m). */
+const SAMPLES = 64, AHEAD = 170;
+/** Einsetzen und Wegräumen: Abstände vom Spieler (m). */
+const NEAR = 95, FAR = 235, GONE = 300;
+const right = (d: Pt): Pt => ({ x: -d.z, z: d.x });
+
+export class BonnDriver extends PathDriver {
+  readonly route: Route;
+  private prev: RoutePt;
+  /** Wegmeter der Wagenmitte. */
+  s = 0;
+  /** Persönliches Tempo im Verhältnis zum erlaubten. */
+  private readonly pace = 0.88 + Math.random() * 0.18;
+  /** Wegmeter der roten Ampel, vor der er hält. */
+  redAt = Infinity;
+  /** Zuletzt bei Grün überfahrene Ampelkreuzung und wo. */
+  private hub = -1;
+  private hubAt = -999;
+  private rowT = 0;
+  private flow: Dir = { dx: 0, dz: 1 };
+
+  constructor(vehicle: Vehicle, readonly net: TrafficNet, lane: Lane, from: number, rnd: () => number = Math.random, pick?: (l: Lane) => Lane) {
+    super(vehicle, SAMPLES);
+    this.route = new Route(net, lane, from, vehicle.spec.length > LONG, rnd, pick); this.route.extend(AHEAD); this.prev = this.route.pts.shift()!;
+  }
+  get dir(): Dir { return this.flow; }
+  private get leg() { return this.route.legs[0]; }
+  /** Erste Kreuzung, durch die er noch nicht fährt. */
+  get gate(): Gate | undefined { return this.route.gates.find((g) => !g.go); }
+
+  private advance() {
+    const v = this.vehicle, R = this.route;
+    while (R.pts.length) {
+      const t = R.pts[0], ux = t.x - this.prev.x, uz = t.z - this.prev.z, len = Math.hypot(ux, uz) || 1e-6, at = ((v.x - this.prev.x) * ux + (v.z - this.prev.z) * uz) / len;
+      if (at < len || R.pts.length < 2) { this.s = this.prev.s + Math.max(0, at); this.flow = { dx: ux / len, dz: uz / len }; break; }
+      this.prev = R.pts.shift()!;
+    }
+    R.trim(this.s); R.extend(this.s + AHEAD);
+  }
+
+  step(dt: number, world: ChunkManager | null, others: Vehicle[], peds: Pt[], time?: number) {
+    const v = this.vehicle, fs = v.forwardSpeed, front = v.spec.length / 2, p = this.path;
+    if (v.ghostT > 0) v.ghostT -= dt;
+    this.advance(); p.build(v.x, v.z, this.prev, this.route.pts, this.flow, Math.ceil((front + 9 + Math.max(0, fs) * 1.9) / STEP) + 1);
+    if (this.backT > 0) { this.reverse(dt, world, others, peds, fs); return; }
+    let hold = false, desired = Infinity; this.why = '';
+    const limit: Limit = (speed, why = '', halt = false) => { if (speed < desired) { desired = speed; if (why) this.why = why; } if (halt) hold = true; };
+    const wet = 0.72 + 0.28 * roadConditions.grip, legs = this.route.legs; limit(this.leg.v * this.pace * wet);
+    for (let i = 1; i < legs.length && legs[i].s0 < this.s + 120; i++) limit(brakeTo(legs[i].s0 - this.s - front, legs[i].v * this.pace * wet));
+    this.curves(limit); this.curves(limit, 12, 0.05); // enge und weite Bögen
+
+    // Seitenversatz: rechts ran für Blaulicht, sonst Spurmitte; auf Straßen mit Gegenverkehr zählt die linke Hälfte als Gegenspur
+    const { way, off, lane } = this.leg, half = way.w / 20, gate = this.gate, toGate = gate ? gate.stop - this.s : Infinity, inside = toGate < front + 1 || this.route.gates.some((g) => g.go && g.end > this.s - 4 && g.stop < this.s + 2);
+    const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn) lim.soft = -Infinity;
+    if (inside) { lim.max = Math.min(lim.max, 0.9); lim.min = Math.max(lim.min, -1.2); }
+    lim.max = Math.max(0, lim.max); lim.min = Math.min(0, lim.min);
+    this.avoid(dt, world, others, peds, lim, this.yieldT > 0 && !inside ? clamp(lim.max, 0, 1.9) : 0, off, half, fs);
+    this.passing(dt, fs, limit);
+
+    { // Blinker: vor dem Abbiegen und im Bogen, beim Aus- und Einscheren
+      this.blinkT += dt; let blink: -1 | 0 | 1 = 0;
+      for (const l of legs) if (l.turn && l.s0 > this.s - 12 && l.s0 < this.s + 45) { blink = l.turn > 0 ? 1 : -1; break; }
+      if (Math.abs(this.goal - this.shift) > 0.6) blink = this.goal < this.shift ? -1 : 1; v.setIndicator(blink, this.blinkT);
+    }
+    this.lights(fs, front, time, limit);
+    if (gate && toGate - front < 34) this.junction(dt, others, gate, toGate - front, fs, limit);
+    if (this.yieldT > 0) { this.yieldT -= dt; if (!inside) limit(Math.abs(this.goal - this.shift) > 0.2 && fs > 0.5 ? 3 : 0, 'yield', true); } // Blaulicht: rechts ran und stehen bleiben, nie mitten auf der Kreuzung
+    if (this.ignoreT > 0) this.ignoreT -= dt;
+    this.follow(dt, others, peds, front, fs, limit);
+    if (hold && this.leader && this.inCircle()) hold = false; // warten sie aufeinander, hilft keine Vorfahrt
+    if (this.nose(fs)) { if ((this.faceT += dt) > 3 && this.goal < -0.3) { this.backT = 2.6; this.around = null; this.goal = 0; } if (this.faceT > 10) this.stuck = true; if (this.faceT > 45) this.stuckCount = 10; } else this.faceT = 0;
+    if (Math.abs(fs) < 0.3 && !hold) this.stuckT += dt; else this.stuckT = 0;
+    this.unstick(desired); this.drive(dt, world, fs, desired, hold);
+  }
+
+  private faceT = 0;
+  /** Steht er Nase an Nase mit dem Gegenverkehr? Wer dabei auf der Gegenspur steht, setzt zurück; hilft das nicht, verschwindet er außer Sicht. */
+  private nose(fs: number): boolean { const o = this.leader, v = this.vehicle; return !!o && Math.abs(fs) < 0.3 && o.speed < 0.3 && drivers.get(o)?.['leader'] === v && Math.cos(o.heading - v.heading) < -0.3; }
+
+  /** Ampeln: vor der ersten roten halten; hinter der Haltelinie gelten die übrigen Ampeln derselben Kreuzung nicht mehr. */
+  private lights(fs: number, front: number, time: number | undefined, limit: Limit) {
+    this.redAt = Infinity; if (time === undefined) return; const { rules } = this.net;
+    for (const l of this.route.legs) {
+      if (l.s0 > this.s + 70) return;
+      for (const q of rules.on(l.lane)) {
+        const at = l.s0 + q.s - 0.8, gap = at - this.s - front; if (q.kind > HaltKind.ohneMast || gap < -2 || (q.hub === this.hub && at - this.hubAt < 90)) continue; if (gap > 60) return;
+        if (grid.out) { limit(Math.max(CAUTION_SPEED, brakeTo(gap, CAUTION_SPEED))); if (gap < 0) { this.hub = -1; } continue; }
+        const green = signalState(time, q.axis) === 'green'; if (green || (Math.abs(fs) > 1.5 && gap < (fs * fs) / 16 - 0.5)) { if (gap < 0.5 || !green) { this.hub = q.hub; this.hubAt = at; } if (green && gap > 0.5) return; continue; }
+        this.redAt = at; limit(brakeTo(gap), 'signal', true); return;
+      }
+    }
+  }
+  /** An geparkten Autos geht es in engen Straßen knapp vorbei. */
+  protected override berth(o: Vehicle) { return o.aiControlled || o.wrecked || o.anchored ? 0.35 : 0.12; }
+  /** Fährt er gerade bei Grün über diese Kreuzung? */
+  private lit(g: Gate) { return this.hub >= 0 && g.s > this.hubAt - 2 && g.s - this.hubAt < 80; }
+
+  /** Vorfahrt an der nächsten Kreuzung; `gap` = Meter vom Bug bis zur Haltelinie. */
+  private junction(dt: number, others: readonly Vehicle[], g: Gate, gap: number, fs: number, limit: Limit) {
+    if (gap < -1.5) { g.go = true; this.rowT = 0; return; }
+    if (this.redAt < g.s) return; const lit = this.lit(g), slow = g.leg.way.cls <= Way.schnell;
+    if (!lit && g.rule > 1 && gap < 16 && !slow) limit(brakeTo(gap + 1, g.rule === 3 ? 4.5 : 7));
+    if (!lit && !g.halted && g.rule === 3 && this.net.rules.on(g.leg.lane).some((h) => h.kind === HaltKind.halt)) { if (fs < 0.4 && gap < 2) g.halted = true; else { limit(brakeTo(gap), 'row', true); return; } } // Haltschild
+    if (gap > 18 || (Math.abs(fs) > 1.5 && gap < (fs * fs) / 16 - 0.5)) return;
+    const why = this.cross(others, g, fs, lit);
+    if (why && (this.rowT += dt) < 25) limit(brakeTo(gap), why, true); else if (gap < 0.5) { g.go = true; this.rowT = 0; }
+  }
+
+  /** Kommt mir jemand in die Quere, dem ich Vorfahrt geben muss (oder der schon auf der Kreuzung ist)? Verglichen werden die Fahrlinien selbst. */
+  private cross(others: readonly Vehicle[], g: Gate, fs: number, lit: boolean): Why {
+    const v = this.vehicle, p = this.path, L = v.spec.length, k0 = Math.max(0, Math.floor((g.stop - this.s) / STEP)), k1 = Math.min(p.n - 1, Math.ceil((g.end + 13 - this.s) / STEP)), kx = Math.min(p.n - 1, Math.ceil((g.end - this.s) / STEP));
+    let wait: Why = '';
+    for (const o of others) {
+      if (o === v || o.downed || o.wrecked || Math.abs(level(o) - level(v)) > 2.5 || Math.abs(o.x - v.x) > 75 || Math.abs(o.z - v.z) > 75) continue;
+      if (o.speed < 0.8 && !this.passable(o)) { for (let k = kx + 3; k < Math.min(p.n, kx + 4 + (L + 3) / STEP); k += 2) if (this.touches(o, p.x[k], p.z[k], v.spec.width / 2)) { wait = 'box'; break; } if (wait === 'box') continue; } // Ausfahrt belegt: Kreuzung frei halten
+      const ai = drivers.get(o), him = ai instanceof BonnDriver && o.aiControlled ? ai : null; if (!him && o.speed < 1.5) continue; if (him && (him.gate?.leg.lane === g.leg.lane || him.leg.lane === g.leg.lane)) continue; // vor oder hinter mir auf derselben Zufahrt
+      const r = (v.spec.width + o.spec.width) / 2 + 0.35, r2 = r * r, q = him?.path, m = q ? q.n : Math.ceil((o.speed * 3 + 2) / STEP), ux = o.vx / (o.speed || 1), uz = o.vz / (o.speed || 1); let mine = -1, his = 0, along = 0;
+      for (let i = k0; i <= k1 && mine < 0; i += 2) for (let j = 0; j < m; j += 2) {
+        const x = q ? q.x[j] : o.x + ux * j * STEP, z = q ? q.z[j] : o.z + uz * j * STEP, dx = x - p.x[i], dz = z - p.z[i]; if (dx * dx + dz * dz > r2) continue;
+        mine = i * STEP; his = j * STEP; along = q ? q.tx[j] * p.tx[i] + q.tz[j] * p.tz[i] : ux * p.tx[i] + uz * p.tz[i]; break;
+      }
+      if (mine < 0) continue; const nose = o.spec.length / 2;
+      if (his < nose + 1) { if (along < 0.7) wait ||= 'row'; continue; } // steht oder fährt schon dort; in meiner Richtung ist er der Vordermann
+      if (him) { if (him.s + his > him.redAt) continue; if (him.holdNow && him.why !== 'row' && o.speed < 1) continue; }
+      const hisT = (his - nose) / Math.max(o.speed, 3.5), myT = (mine + L) / Math.max(fs, 4) + (fs < 2 ? 1 : 0); if (hisT > myT + 0.8) continue;
+      const hg = him?.gate; if (!him || !hg || hg.stop > him.s + his) { wait ||= 'row'; continue; } // schon auf der Kreuzung (oder kein KI-Wagen): erst durchlassen
+      if (!this.yields(g, hg, lit)) continue; if (this.rowT > 3.5 + (this.id % 4) * 1.2 && o.speed < 1) continue; // alle warten aufeinander: einer fährt
+      wait ||= 'row';
+    }
+    return wait;
+  }
+  /** Muss ich an der Kreuzung dem Wagen Vorfahrt geben, der über `o` kommt? */
+  private yields(g: Gate, o: Gate, lit: boolean): boolean {
+    const { rules } = this.net, a = rules.rank(g.leg.lane), b = rules.rank(o.leg.lane), face = g.d.x * o.d.x + g.d.z * o.d.z;
+    if (!lit && a !== b) return a > b;
+    if (face < -0.6) return g.turn < -0.35 && o.turn > g.turn; // Gegenverkehr: der Linksabbieger wartet
+    const r = right(g.d); return o.d.x * r.x + o.d.z * r.z < -0.2; // von rechts
+  }
+}
+
+export class BonnTraffic {
+  private list: BonnDriver[] = [];
+  private timer = 0;
+  private net: TrafficNet | null = null;
+  /** Abgestellte Autos in der Ferne. */
+  readonly parked: ParkedFar;
+  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private town: BonnTown) { this.parked = new ParkedFar(scene); }
+  get count() { return this.list.length; }
+  get drivers(): readonly BonnDriver[] { return this.list; }
+  get aiVehicles() { return this.list.map((d) => d.vehicle); }
+  /** Netz des Verkehrs, einmal gebaut (rund 50 ms). */
+  get roads() { return (this.net ??= new TrafficNet(this.town.drive, this.town.crossings)); }
+
+  /** Spieler oder Polizei übernimmt den Wagen: Die KI endet, das Auto bleibt stehen. */
+  release(v: Vehicle) { const i = this.list.findIndex((d) => d.vehicle === v); if (i < 0) return false; this.list.splice(i, 1); v.aiControlled = false; v.disposable = true; return true; }
+  private remove(d: BonnDriver) { this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
+
+  /**
+   * @param target gewünschte Zahl der Wagen, @param night Dunkelheit 0..1 (mehr Streifen)
+   * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
+   */
+  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number }) {
+    const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; };
+    for (const d of [...this.list]) {
+      const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);
+      if (away > GONE || !bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE)) || (d.stuck && (d.hopeless || !seen(v.x, v.z, 130)) && away > 25)) { this.remove(d); continue; }
+      for (const e of emergency) if (e !== v && mustClear(v, d.dir, e)) { d.yieldT = Math.max(d.yieldT, 1.4); break; }
+      d.step(dt, world, this.vehicles, peds, time);
+    }
+    if (!inBonn(px, pz) || (this.timer -= dt) > 0 || this.list.length >= target) return; this.timer = 0.3; this.spawn(px, pz, night, seen);
+  }
+
+  private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean) {
+    const net = this.roads, g = net.graph;
+    for (let tries = 0; tries < 10; tries++) {
+      const a = Math.random() * Math.PI * 2, r = NEAR + Math.random() * (FAR - NEAR), qx = px + Math.sin(a) * r, qz = pz + Math.cos(a) * r, big = Math.random() < 0.7; let best = -1, d0 = 45, s = 0;
+      for (const e of g.near(qx, qz, 45)) { if (!(net.good[e * 2] || net.good[e * 2 + 1]) || (big && g.ways[g.edges[e].way].cls > Way.sammel) || g.edges[e].len < 12) continue; const q = g.project(e, qx, qz); if (q.d < d0) { d0 = q.d; best = e; s = q.s; } } if (best < 0) continue;
+      const e = g.edges[best], w = g.ways[e.way], fwd = net.good[best * 2] && (!net.good[best * 2 + 1] || Math.random() < 0.5), lane = best * 2 + (fwd ? 0 : 1), from = clamp(fwd ? s : e.len - s, 1, e.len - 8), at = net.at(lane, from);
+      if (Math.hypot(at.x - px, at.z - pz) < NEAR - 10 || seen(at.x, at.z, 215) || !bonnGround(Math.floor(at.x / CHUNK_SIZE), Math.floor(at.z / CHUNK_SIZE)) || w.flags & (WayFlag.tunnel | WayFlag.kreisel)) continue;
+      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => d.vehicle.spec === POLICE_SPEC).length < 2, base = police ? POLICE_SPEC : SPECS[Math.floor(Math.random() * SPECS.length)]; if (base.length > LONG && w.cls > Way.sammel) continue;
+      if (this.vehicles.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 9 + base.length)) continue;
+      const low = groundHeight(at.x, at.z, -50), top = groundHeight(at.x, at.z); if (!(w.flags & WayFlag.bruecke) && top - low > 0.6) continue; // unter oder auf einer Brücke: dort nicht einsetzen, die Höhe wäre geraten
+      const v = new Vehicle(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, at.x, at.z, Math.atan2(at.tx, at.tz)), d = new BonnDriver(v, net, lane, from), l = d.route.legs[0].off;
+      v.x = at.x - at.tz * l; v.z = at.z + at.tx * l; v.group.position.set(v.x, top, v.z); v.sync(); const go = d.route.legs[0].v * 0.7; v.vx = at.tx * go; v.vz = at.tz * go;
+      this.scene.add(v.group); this.vehicles.push(v); this.list.push(d); return;
+    }
+  }
+}
