@@ -5,11 +5,12 @@ import { facadeGeometry, facadeMaterial } from '../world/facadeScene';
 import { PartField, partMatrix, type Batch, type Panel } from '../world/partField';
 import { NAMEN, TEIL, TEILE, WAND, type FassadenDaten, type Teil } from './fassaden';
 import url from './fassaden.bin?url';
+import wohnUrl from './wohnhaus.bin?url';
 
 /** Sichtweiten (m): Fenster und Kleinteile, Gliederung und Balkone, Erker und Gauben. */
 export const REACH = { fine: 55, mid: 105, wide: 190 } as const;
-const CASTS: ReadonlySet<Teil> = new Set<Teil>(['Steinbalkon', 'Eisenbalkon', 'Stuckerker', 'Stuckerker-Fuss', 'Stuckerker-Haube', 'Ziergiebel', 'Mansardgaube', 'Giebelgaube', 'Stichgaube', 'Schleppgaube', 'Stuckportal-Treppe', 'Stuckportal-Rundtreppe']);
-export const loadFassaden = () => loadModels(url);
+const CASTS: ReadonlySet<Teil> = new Set<Teil>(['Steinbalkon', 'Eisenbalkon', 'Stuckerker', 'Stuckerker-Fuss', 'Stuckerker-Haube', 'Ziergiebel', 'Mansardgaube', 'Giebelgaube', 'Stichgaube', 'Schleppgaube', 'Stuckportal-Treppe', 'Stuckportal-Rundtreppe', 'Betonbalkon', 'Brettbalkon', 'Stabbalkon', 'Glasbalkon', 'Vordach-Beton', 'Vordach-Ziegel', 'Wohnmarkise', 'Terrasse']);
+export const loadFassaden = () => Promise.all([loadModels(url), loadModels(wohnUrl)]);
 
 /** Zahlenfeld einer Kachel → Wände mit Instanzmatrizen. */
 export function tafeln({ waende, teile }: FassadenDaten): Panel<Teil>[] {
@@ -21,7 +22,7 @@ export function tafeln({ waende, teile }: FassadenDaten): Panel<Teil>[] {
     const s = dreh ? nx : Math.sin(waende[k + 11]), c = dreh ? nz : Math.cos(waende[k + 11]);
     const batches = [...nach].map(([m, list]): Batch<Teil> => {
       const mat = new Float32Array(list.length * 16), col = new Float32Array(list.length * 3);
-      list.forEach((i, q) => { const a = i * TEIL; partMatrix(mat, q * 16, s, c, teile[a + 1], teile[a + 2], teile[a + 3], teile[a + 4], teile[a + 5], teile[a + 6]); col[q * 3] = cr; col[q * 3 + 1] = cg; col[q * 3 + 2] = cb; });
+      list.forEach((i, q) => { const a = i * TEIL; partMatrix(mat, q * 16, s, c, teile[a + 1], teile[a + 2], teile[a + 3], teile[a + 4], teile[a + 5], teile[a + 6]); const f = teile[a + 7], l = (b: number) => (((f >> b) & 255) / 255) ** 2.2; col.set(f ? [l(16), l(8), l(0)] : [cr, cg, cb], q * 3); });
       return { model: NAMEN[m], ring: TEILE[NAMEN[m]], n: list.length, m: mat, c: col };
     });
     out.push({ x, y, z, r, nx, nz, batches });

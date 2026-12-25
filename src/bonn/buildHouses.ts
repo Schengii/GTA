@@ -4,9 +4,10 @@
  */
 import { CHUNK_SIZE } from '../world/dims';
 import { freeSights, landmarkOf } from './landmarks';
-import { type BonnTile, type Facade, type House, Side, STOREY, Style } from './format';
+import { type BonnTile, type Facade, Ground, type House, Side, STOREY, Style } from './format';
 import { Roofing, dachart, dachfarbe, wandfarbe } from './hausfarben';
 import { MeshOut, triangulate, type Geo } from './mesh';
+import { wohnhaus } from './wohnhaus';
 import { type FassadenDaten, Sammler, Umgebung, type Vorgaerten, type Wand, gaubenBauen, istKlinker, schmuecken, vorgarten } from './fassaden';
 
 export { Roofing };
@@ -22,21 +23,29 @@ export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: numb
   // aWall: Lage entlang der Wand, Höhe über dem Boden, Breite und Traufhöhe der Fläche (m)
   const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [], teile = new Sammler(), um = new Umgebung(t), garten: Vorgaerten = { lines: [], things: [] };
   for (const amt of t.houses) {
-    const h = erdgeschoss(amt, boden), sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
+    const h = erdgeschoss(amt, um, boden), sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
     if (h.style === Style.dach) { openRoof(h, r, sight ? [] : posts, ox, oz); continue; } // Pfosten ersetzter Dächer entfallen: Sie stünden auch neben dem Modell
     const wall = rgb(wandfarbe(h)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
-    const door = tuerwand(h);
+    const door = tuerwand(h, um);
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz, sight ? null : { teile, um, boden, garten });
     seams(w, h, wall, ox, oz); roofs(r, h, ox, oz); for (const q of h.tore) ceiling(w, amt, q, wall, ox, oz); if (!sight) gaubenBauen(teile, h, wall, ox, oz);
   }
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts, fassaden: teile.done(), garten };
 }
-/** Haustür an der längsten Wand zur Straße, sonst zum Hof. */
-function tuerwand(h: House): Facade | null { let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side & 3) { const L = Math.max(...f.polys.map((p) => width(p))) * ((f.side & 3) === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } } return door; }
+const ZUFAHRT: ReadonlySet<number> = new Set([Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.beton, Ground.schotter, Ground.kies]);
+/** Haustür an der längsten Wand zur Straße, sonst zum Hof. Garagentore nur, wo eine Zufahrt davorliegt: an der schmalen Seite, bei Garagenreihen an der langen. */
+function tuerwand(h: House, um: Umgebung): Facade | null {
+  if (h.style === Style.schuppen) {
+    let tor: Facade | null = null, best = 0; for (const f of h.facades) { if (!(f.side & 3) || f.side & Side.innen) continue; const L = Math.max(...f.polys.map((p) => width(p))); if (L < 230) continue; const vor = (o: number) => ZUFAHRT.has(um.boden(f.x + (f.dx * L) / 20000 - (f.dz / 10000) * o, f.z + (f.dz * L) / 20000 + (f.dx / 10000) * o)); if (!vor(140) || !vor(300)) continue; const p = ((f.side & 3) === Side.strasse ? 200 : 100) + (L < 650 ? 50 - L / 20 : Math.min(45, L / 100)); if (p > best) { best = p; tor = f; } }
+    return tor;
+  }
+  let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side & 3) { const L = Math.max(...f.polys.map((p) => width(p))) * ((f.side & 3) === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }
+  return door;
+}
 /** Am Hang beginnt das Erdgeschoss auf Höhe der Haustür: Der amtliche Fußpunkt liegt an der tiefsten Ecke, die Tür steckte sonst im Boden. */
-function erdgeschoss(h: House, boden: (x: number, z: number) => number): House {
-  const f = tuerwand(h); if (!f || h.style === Style.dach) return h; const L = width(f.polys.reduce((a, b) => (width(b) > width(a) ? b : a))), dx = f.dx / 10000, dz = f.dz / 10000; let y = Infinity;
+function erdgeschoss(h: House, um: Umgebung, boden: (x: number, z: number) => number): House {
+  const f = tuerwand(h, um); if (!f || h.style === Style.dach) return h; const L = width(f.polys.reduce((a, b) => (width(b) > width(a) ? b : a))), dx = f.dx / 10000, dz = f.dz / 10000; let y = Infinity;
   for (const u of [0.2, 0.5, 0.8]) { const s = L * u; y = Math.min(y, boden((f.x + dx * s - dz * 60) / 100, (f.z + dz * s + dx * 60) / 100)); }
   const auf = Math.min(y * 100 - h.base - 4, h.eave - h.base - 260); return auf > 20 ? { ...h, base: Math.round(h.base + auf) } : h;
 }
@@ -54,7 +63,7 @@ function facade(w: MeshOut, r: MeshOut, h: House, f: Facade, poly: number[], wal
   for (let i = 0; i < pts.length; i += 2) { const s = pts[i] / 100, y = pts[i + 1] / 100; id.push(w.vert(X + dx * s, y, Z + dz * s, nx, 0, nz, s - s0 / 100, y - h.base / 100, L, H, h.style, side, Math.min(255, levels), h.seed, Math.min(255, low * 4), shop + (door ? 128 : 0), many, pk * 4, ...wall)); }
   for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, cr = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (cr > 0) w.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); else w.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); }
   if (side === Side.blind || f.side & Side.innen || h.style === Style.treibhaus) return;
-  if (bau) { const stelle = { X, Z, dx, dz, nx, nz, s0: s0 / 100, poly, ox, oz, level: Math.abs(l - rr) < 25 && peak - Math.min(l, rr) < 25 }, v: Wand = { st: h.style, side, L, H, levels: Math.min(255, levels), seed: h.seed, low: Math.floor(Math.min(255, low * 4)) / 4, shop: shop > 0, door }; schmuecken(bau.teile, bau.um, h, stelle, v, wall); vorgarten(bau.teile, bau.um, h, stelle, v, bau.boden, bau.garten); }
+  if (bau) { const stelle = { X, Z, dx, dz, nx, nz, s0: s0 / 100, poly, ox, oz, level: Math.abs(l - rr) < 25 && peak - Math.min(l, rr) < 25 }, v: Wand = { st: h.style, side, L, H, levels: Math.min(255, levels), seed: h.seed, low: Math.floor(Math.min(255, low * 4)) / 4, shop: shop > 0, door }; schmuecken(bau.teile, bau.um, h, stelle, v, wall); wohnhaus(bau.teile, bau.um, h, stelle, v, bau.boden); vorgarten(bau.teile, bau.um, h, stelle, v, bau.boden, bau.garten); }
   // Oberkanten: Gesims, Traufe mit Rinne, Ortgang oder Attika
   const area = (() => { let a = 0; for (let i = 0, j = n - 1; i < n; j = i++) a += poly[j * 2] * poly[i * 2 + 1] - poly[i * 2] * poly[j * 2 + 1]; return a; })();
   for (let i = 0; i < n; i++) {

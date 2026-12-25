@@ -253,16 +253,18 @@ export const wallMat = bonnMat('bonn-walls', {
       else c = mix(c, trim, 0.3) * 0.86;
     } else if (has) {
       float ww = ${F(FENSTER.w)}, sill = ${F(FENSTER.sill)}, wh = ${F(FENSTER.h)};
-      if (st == 4 && id < 0.45) { ww = 1.1; sill = 0.9; wh = 1.45; } // mal bodentief, mal Brüstung
+      bool mitte = door && street && col == dcol, klein = !mitte && (st == 4 ? mod(col * 2.0 + floor(vLook.w + 0.5), 5.0) < 1.5 : (st == 3 || st == 10) && nb > 1.5 && mod(col * 3.0 + floor(floor(vLook.w + 0.5) * 0.25), 5.0) < 0.5), stair = mitte && st == 3 && row > 0.5 && nb > 2.5; // wie kleinSpalte() in fassaden.ts
+      if (klein) { if (st == 4) { ww = 1.1; sill = 0.9; wh = 1.45; } else { ww = 0.74; sill = 1.26; wh = 0.98; } }
       if (row < 0.5) sill += st == 1 || st == 8 ? 0.55 : 0.2;
       if (st == 5) ww = bw - 0.09; if (st == 9) ww = bw - 0.06; if (st == 7) wh = min(5.2, rh * 0.62);
       ww = min(ww, bw - 0.3); if (st == 5 || st == 9) ww = bw - 0.08; wh = min(wh, rh - sill - 0.28);
+      if (stair) { ww = min(1.3, bw - 0.3); sill = 0.0; wh = rh - (row > cnt - 1.5 ? 0.4 : 0.0); } // Treppenhausband
       bool isDoor = door && street && row < 0.5 && col == dcol && st != 7;
       if (isDoor) { ww = min(bw - 0.2, st == 1 || st == 8 ? 1.5 : 1.1); sill = 0.0; wh = min(rh - 0.35, st == 1 || st == 8 ? 2.9 : 2.25); }
       if (st == 7 && door && street && row < 0.5 && col == floor(nb * 0.5)) { isDoor = true; ww = 2.2; sill = 0.0; wh = min(4.2, rh - 0.5); }
       bool arch = st == 7 || ((st == 1 || st == 8) && (row < 0.5 ? seed < 0.4 : row > cnt - 1.5 && seed > 0.7));
       vec2 hf = vec2(ww, wh) * 0.5, q = vec2(px, fy - sill - hf.y); float r = hf.x;
-      #define EDGE(v) (arch && (v).y > hf.y - r ? r - length((v) - vec2(0.0, hf.y - r)) : min(hf.x - abs((v).x), hf.y - abs((v).y)))
+      #define EDGE(v) (stair ? hf.x - abs((v).x) : arch && (v).y > hf.y - r ? r - length((v) - vec2(0.0, hf.y - r)) : min(hf.x - abs((v).x), hf.y - abs((v).y)))
       float e = wh < 0.7 ? -1.0 : EDGE(q), aa = max(fw2.x, fw2.y), far = smoothstep(0.35, 0.9, aa);
       if (ornate || st == 2 || (st == 10 && seed > 0.6)) { // Faschen, Fensterbank, Verdachung
         float fr = st == 2 || st == 10 ? 0.11 : 0.17; if (e < 0.0 && e > -fr) c = trim * (e < -fr + 0.02 ? 0.8 : 1.0);
@@ -279,10 +281,11 @@ export const wallMat = bonnMat('bonn-walls', {
         } else {
           vec3 fr = st == 5 || st == 9 || st == 4 ? (seed < 0.6 ? vec3(0.06, 0.063, 0.068) : vec3(0.4)) : st == 7 ? vec3(0.08) : seed < 0.12 ? vec3(0.13, 0.07, 0.035) : vec3(0.68, 0.68, 0.66); float fb = st == 9 ? 0.03 : 0.065, bar = e2; // Rahmen, Kämpfer und Sprossen
           if (st == 1 || st == 8 || st == 2) { bar = min(bar, abs(v.x) + 0.02); if (wh > 1.6) bar = min(bar, abs(v.y - hf.y * 0.42) + 0.015); if (st == 8 || (st == 2 && seed < 0.4)) bar = min(bar, abs(fract((v.y + hf.y) / 0.5) - 0.5) * 0.5 + 0.045); }
+          else if (stair) bar = min(bar, seed < 0.5 ? min(abs(fract(v.x / 0.186) - 0.5) * 0.186, abs(fract((v.y + hf.y) / 0.187) - 0.5) * 0.187) + 0.05 : min(abs(v.x), abs(fract((v.y + hf.y) / 0.93) - 0.5) * 0.93) + 0.03);
           else if (st == 3 || st == 10 || st == 4) { if (ww > 1.2) bar = min(bar, abs(v.x - (id < 0.5 ? 0.0 : hf.x * 0.34)) + 0.02); }
           else if (st == 5) bar = min(bar, abs(v.y - hf.y * 0.45) + 0.03); else if (st == 6) bar = min(bar, abs(fract(v.x / 1.05) - 0.5) * 1.05 + 0.02); else if (st == 7) { bar = min(bar, abs(v.x) + 0.0); bar = min(bar, abs(fract(v.y / 0.55) - 0.5) * 0.55 + 0.05); }
           float fm = (1.0 - smoothstep(fb - aa * 0.7, fb + aa * 0.7, bar)) * (1.0 - far * 0.6);
-          bool shut = (st == 3 || st == 10) && fract(id * 7.7) < 0.3; float roll = shut ? hf.y * (1.0 - 2.0 * fract(id * 23.0) * 0.8) : 9.0; // Rollladen
+          bool shut = (st == 3 || st == 10) && !stair && fract(id * 7.7) < 0.3; float roll = shut ? hf.y * (1.0 - 2.0 * fract(id * 23.0) * 0.8) : 9.0; // Rollladen
           if (v.y > roll) { c = vec3(0.5, 0.5, 0.47) * (0.75 + 0.35 * smoothstep(0.0, 0.7, fract(v.y / 0.055)) * k1 + 0.15 * (1.0 - k1)); }
           else {
             glass = 1.0 - fm; bool lit = fract(id * 13.1) < (st == 5 || st == 9 ? 0.14 : st == 7 ? 0.0 : home);
@@ -295,7 +298,8 @@ export const wallMat = bonnMat('bonn-walls', {
         }
         if (st == 9 || far > 0.0) c = mix(c, base * 0.45, far * 0.35);
       }
-    } else if (st == 0 && side > 0 && L > 2.2 && L < 9.0 && y < min(2.25, H - 0.2) && abs(fract((s - 0.15) / 2.9) - 0.5) < 0.43) { c = mix(vec3(0.5, 0.51, 0.5), vec3(0.18, 0.12, 0.08), step(0.6, seed)) * (0.8 + 0.25 * step(0.12, fract(y / 0.42))); } // Garagentor
+    } else if (st == 0 && door && y < min(2.25, H - 0.2) && abs(fract((s - (L - min(2.9 * max(1.0, floor((L - 0.1) / 2.9 + 0.1)), L - 0.1)) * 0.5) / min(2.9, (L - 0.1) / max(1.0, floor((L - 0.1) / 2.9 + 0.1)))) - 0.5) < 0.43 && abs(s - L * 0.5) < L * 0.5 - 0.1) { // wie garagen() in fassaden.ts
+       c = mix(vec3(0.5, 0.51, 0.5), vec3(0.18, 0.12, 0.08), step(0.6, seed)) * (0.8 + 0.25 * step(0.12, fract(y / 0.42))); } // Garagentor
     else if (st == 6 && door && y < 4.2 && abs(s - L * 0.5) < 2.0) c = vec3(0.24, 0.27, 0.3) * (0.75 + 0.35 * step(0.15, fract(y / 0.55)));
     else if (st == 12) { vec2 g = vec2(s / 0.8, y / 1.1), f = abs(fract(g) - 0.5); if (max(f.x, f.y) > 0.46) c = vec3(0.6, 0.62, 0.62); else { glass = 1.0; inner = mix(vec3(0.05, 0.12, 0.035), vec3(0.1, 0.11, 0.1), smoothstep(0.3, 2.6, y + vnoise(wp * 1.7) * 1.4)); } }
     // Glas: Spiegelbild des Himmels

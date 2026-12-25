@@ -24,7 +24,7 @@ export function walls(part) {
 const profile = (p, dx, dz) => { const r = []; for (let i = 0; i < p.length; i += 3) r.push({ X: F.cm(p[i] * dx + p[i + 2] * dz), Y: F.cm(p[i + 1]) }); return r; };
 const oriented = (r) => (F.area(r) < 0 ? r.slice().reverse() : r);
 
-const NAMED = { white: 0xf0eee8, grey: 0x9a9a98, gray: 0x9a9a98, black: 0x2e2e30, red: 0x9c3b2c, brown: 0x6e4a33, yellow: 0xe6cf86, orange: 0xd08a4a, beige: 0xe0d2b4, blue: 0x7d98b8, green: 0x7f9a78, pink: 0xdcb2ac, silver: 0xb4b8bc, darkgrey: 0x55565a, darkgray: 0x55565a, lightgrey: 0xc6c6c2, lightgray: 0xc6c6c2, maroon: 0x6c2f26, cream: 0xefe5c8, darkred: 0x7a2c22, ivory: 0xefe9d6, terracotta: 0xb4603f, sandstone: 0xcdb98c, anthracite: 0x3a3c40 };
+const NAMED = { white: 0xf0eee8, grey: 0x9a9a98, gray: 0x9a9a98, black: 0x2e2e30, red: 0xa0634d, brown: 0x6e4a33, yellow: 0xe6cf86, orange: 0xd08a4a, beige: 0xe0d2b4, blue: 0x7d98b8, green: 0x7f9a78, pink: 0xdcb2ac, silver: 0xb4b8bc, darkgrey: 0x55565a, darkgray: 0x55565a, lightgrey: 0xc6c6c2, lightgray: 0xc6c6c2, maroon: 0x7a4034, cream: 0xefe5c8, darkred: 0x864638, ivory: 0xefe9d6, terracotta: 0xb4603f, sandstone: 0xcdb98c, anthracite: 0x3a3c40 };
 const color = (s) => { if (!s) return 0; const k = s.toLowerCase().trim(); if (/^#[0-9a-f]{6}$/.test(k)) return parseInt(k.slice(1), 16) || 1; if (/^#[0-9a-f]{3}$/.test(k)) return parseInt([...k.slice(1)].map((c) => c + c).join(''), 16) || 1; return NAMED[k.replace(/[\s_-]/g, '')] ?? 0; };
 
 /** Kein Altbau: Flachdächer in der Mitte und das am 18. Oktober 1944 zerstörte Rheinviertel (dort nur einzelne alte Häuser), Mitte des Hauses in Spielmetern. */

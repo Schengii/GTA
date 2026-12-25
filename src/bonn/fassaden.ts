@@ -13,6 +13,10 @@ export const TEILE = {
   Steinbalkon: 'mid', Eisenbalkon: 'mid', Stuckerker: 'wide', 'Stuckerker-Sockel': 'wide', 'Stuckerker-Fuss': 'wide', 'Stuckerker-Austritt': 'mid', 'Stuckerker-Haube': 'wide',
   Ziergiebel: 'wide', Mansardgaube: 'wide', Giebelgaube: 'wide', Stichgaube: 'wide', Schleppgaube: 'wide',
   Vorgartengitter: 'mid', 'Vorgartengitter-Bogen': 'mid', Vorgartenpfeiler: 'mid', Vorgartentor: 'mid', Gartenweg: 'mid', Haustonnen: 'mid',
+  // Wohnhäuser ab 1920 (`wohnhaus.ts`)
+  Rollladenfenster: 'fine', 'Rollladenfenster-Halb': 'fine', Faschenfenster: 'fine', Klappladen: 'mid', Geranienkasten: 'fine', Gitterfenster: 'fine', Glasbausteinfeld: 'fine',
+  'Haustuer-Holz': 'mid', 'Haustuer-Kassette': 'mid', 'Haustuer-Alu': 'mid', 'Haustuer-Modern': 'mid', 'Vordach-Beton': 'mid', 'Vordach-Glas': 'mid', 'Vordach-Ziegel': 'mid',
+  Betonbalkon: 'wide', Stabbalkon: 'mid', Brettbalkon: 'wide', Glasbalkon: 'wide', Franzbalkon: 'mid', Balkontuer: 'mid', Wohnmarkise: 'mid', 'Treppenhaus-Glas': 'mid', 'Treppenhaus-Stahl': 'mid', 'Garagentor-Schwing': 'mid', 'Garagentor-Sektional': 'mid', Satellitenschuessel: 'mid', Terrasse: 'mid',
 } as const satisfies Record<string, Ring>;
 export type Teil = keyof typeof TEILE;
 export const NAMEN = Object.keys(TEILE) as Teil[];
@@ -24,10 +28,15 @@ const HOCH: Partial<Record<Teil, number>> = { 'Stuckfenster-Gesims': 0.7, 'Stuck
 /** Wand, wie der Shader sie kennt: Breite und Traufhöhe (m), Bauweise, Seite, Geschosse laut Karte, Zufallszahl 0–255, verdeckte Höhe, Laden, Haustür. */
 export interface Wand { st: number; side: number; L: number; H: number; levels: number; seed: number; low: number; shop: boolean; door: boolean }
 /** Öffnung: Mitte `u` ab der linken Wandkante, Unterkante `y` über dem Hausfuß, Breite, Höhe (m). */
-export interface Fenster { row: number; col: number; u: number; y: number; w: number; h: number; bogen: boolean; tuer: boolean }
+export interface Fenster { row: number; col: number; u: number; y: number; w: number; h: number; bogen: boolean; tuer: boolean; /** Bad- oder Brüstungsfenster */ klein: boolean; /** Treppenhausband über der Haustür, reicht über das ganze Geschoss */ treppe: boolean }
 export interface Raster { gh: number; up: number; cnt: number; nb: number; bw: number; mg: number; fenster: Fenster[] }
 /** Achse der Haustür: in Reihenhäusern der Gründerzeit und in Altbauten außen, sonst in der Mitte. */
 export const tuerAchse = (st: number, nb: number, seed: number) => ((st === Style.gruenderzeit || st === Style.altbau) && nb > 2 ? (seed % 2 ? 0 : nb - 1) : Math.floor(nb * 0.5));
+
+/** Achsen mit kleinerem Fenster: Bad und WC im Wohnhaus ab 1920, Brüstungsfenster zwischen bodentiefen im Neubau (dieselbe Rechnung im Shader). */
+export const kleinSpalte = (st: number, col: number, nb: number, seed: number) => (st === Style.modern ? (col * 2 + seed) % 5 < 2 : (st === Style.nachkrieg || st === Style.einfamilien) && nb > 1 && (col * 3 + Math.floor(seed / 4)) % 5 === 0);
+/** Garagentore einer Wand: Anzahl, Breite eines Feldes, Anfang (dieselbe Rechnung im Shader). */
+export const garagen = (L: number) => { const n = Math.max(1, Math.floor((L - 0.1) / 2.9 + 0.1)), b = Math.min(2.9, (L - 0.1) / n); return { n, b, a: (L - n * b) / 2 }; };
 
 /** Geschosse, Achsen und Öffnungen einer Wand, Zahl für Zahl wie im Shader. */
 export function raster(w: Wand): Raster {
@@ -38,9 +47,11 @@ export function raster(w: Wand): Raster {
   if (w.side > 0 && st !== Style.schuppen && st !== Style.treibhaus && L > 1.7) for (let row = shop ? 1 : 0; row < cnt; row++) {
     const y0 = row ? gh + (row - 1) * up : 0, rh = row ? up : gh; if (rh <= 2 || (w.low > 0.1 && y0 < w.low - 0.4)) continue;
     for (let col = 0; col < nb; col++) {
-      let ww = Math.min(FENSTER.w[st], bw - 0.3), sill = FENSTER.sill[st] + (row ? 0 : schmuck ? 0.55 : 0.2), wh = Math.min(FENSTER.h[st], rh - sill - 0.28); const tuer = w.door && street && !row && col === tuerAchse(st, nb, w.seed) && st !== Style.kirche;
+      const mitte = w.door && street && col === tuerAchse(st, nb, w.seed) && st !== Style.kirche, tuer = mitte && !row, treppe = mitte && row > 0 && st === Style.nachkrieg && nb > 2, klein = !mitte && kleinSpalte(st, col, nb, w.seed);
+      let [ww, sill, wh]: number[] = klein ? (st === Style.modern ? [1.1, 0.9, 1.45] : [0.74, 1.26, 0.98]) : [FENSTER.w[st], FENSTER.sill[st], FENSTER.h[st]]; ww = Math.min(ww, bw - 0.3); sill += row ? 0 : schmuck ? 0.55 : 0.2; wh = Math.min(wh, rh - sill - 0.28);
+      if (treppe) { ww = Math.min(1.3, bw - 0.3); sill = 0; wh = rh - (row > cnt - 1.5 ? 0.4 : 0); }
       if (tuer) { ww = Math.min(bw - 0.2, schmuck ? 1.5 : 1.1); sill = 0; wh = Math.min(rh - 0.35, schmuck ? 2.9 : 2.25); }
-      if (wh >= 0.7) fenster.push({ row, col, u: mg + (col + 0.5) * bw, y: y0 + sill, w: ww, h: wh, bogen: schmuck && (row ? row > cnt - 1.5 && s01 > 0.7 : s01 < 0.4), tuer });
+      if (wh >= 0.7) fenster.push({ row, col, u: mg + (col + 0.5) * bw, y: y0 + sill, w: ww, h: wh, bogen: schmuck && (row ? row > cnt - 1.5 && s01 > 0.7 : s01 < 0.4), tuer, klein, treppe });
     }
   }
   return { gh, up, cnt, nb, bw, mg, fenster };
@@ -54,14 +65,14 @@ export function stuckfarbe(st: number, wand: readonly number[]): [number, number
   return [0.72, 0.69, 0.62].map((v, i) => b[i] + (v - b[i]) * hell) as [number, number, number];
 }
 
-/** Ergebnis je Kachel: Wände (`WAND` Zahlen: Mitte, Umkreis, Außenrichtung, Stuckfarbe, erstes Teil, Anzahl, Winkel) und Teile (`TEIL`: Modell, Lage, Streckung). */
+/** Ergebnis je Kachel: Wände (`WAND` Zahlen: Mitte, Umkreis, Außenrichtung, Stuckfarbe, erstes Teil, Anzahl, Winkel) und Teile (`TEIL`: Modell, Lage, Streckung, eigene Farbe oder 0 = Farbe der Wand). */
 export interface FassadenDaten { waende: Float32Array; teile: Float32Array }
-export const WAND = 12, TEIL = 7;
+export const WAND = 12, TEIL = 8;
 export class Sammler {
-  private w: number[] = []; private t: number[] = [];
+  private w: number[] = []; private t: number[] = []; /** Eigene Farbe (0xRRGGBB) der folgenden Teile, 0 = Stuckfarbe der Wand */ farbe = 0;
   /** Beginnt eine Wand; alle folgenden Teile gehören dazu. Außenrichtung 0, 0 = von überall zu sehen (Dach), dann gilt `winkel`. */
   wand(x: number, y: number, z: number, r: number, nx: number, nz: number, c: readonly number[], winkel = 0) { this.zu(); this.w.push(x, y, z, r, nx, nz, c[0], c[1], c[2], this.t.length / TEIL, 0, winkel); }
-  teil(m: Teil, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) { this.t.push(NAMEN.indexOf(m), x, y, z, sx, sy, sz); }
+  teil(m: Teil, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) { this.t.push(NAMEN.indexOf(m), x, y, z, sx, sy, sz, this.farbe); }
   private zu() { const k = this.w.length - WAND; if (k < 0) return; const n = this.t.length / TEIL - this.w[k + 9]; if (n) this.w[k + 10] = n; else this.w.length = k; }
   done(): FassadenDaten { this.zu(); return { waende: new Float32Array(this.w), teile: new Float32Array(this.t) }; }
 }
@@ -131,14 +142,19 @@ export function vorgarten(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wa
   if (w(28) < 0.32 && a > 1.9 && L > 5) { const u = tuer ? (tuer.u < L / 2 ? tuer.u + 1.9 : tuer.u - 1.9) : 1.2; if (u > 1 && u < L - 1) teil('Haustonnen', u, rand(u) - 0.75); }
 }
 
-/** Schmuck einer Fassade: `wand` = Wandfarbe (0–255). Aufgerufen je Wandfläche aus `buildHouses.ts`. */
-export function schmuecken(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wand, wand: readonly number[]) {
-  const { st, L, H } = v, strasse = v.side === Side.strasse; if (L < 2.4 || H < 3 || st === Style.schuppen || st === Style.kirche || st === Style.treibhaus || st === Style.halle) return;
-  const r = raster(v), base = h.base / 100, farbe = stuckfarbe(st, wand), schmuck = strasse && (st === Style.gruenderzeit || st === Style.prunk), schief = h.roofs.some((q) => { let a = Infinity, b = -Infinity; for (let i = 1; i < q.rings[0].length; i += 3) { a = Math.min(a, q.rings[0][i]); b = Math.max(b, q.rings[0][i]); } return b - a > 60; });
-  const w = (k: number) => zufall(h, k);
-  const px = (u: number, o = 0) => s.X + s.dx * (s.s0 + u) + s.nx * o, pz = (u: number, o = 0) => s.Z + s.dz * (s.s0 + u) + s.nz * o, put = (m: Teil, u: number, y: number, sx = 1, sy = 1, sz = 1, o = 0) => aus.teil(m, px(u, o), base + y, pz(u, o), sx, sy, sz);
+/** Handwerkszeug für eine Wandfläche: Lage `u` ab der linken Kante, `o` nach außen, Höhen über dem Hausfuß. */
+export function werk(aus: Sammler, um: Umgebung, h: House, s: Stelle) {
+  const base = h.base / 100, px = (u: number, o = 0) => s.X + s.dx * (s.s0 + u) + s.nx * o, pz = (u: number, o = 0) => s.Z + s.dz * (s.s0 + u) + s.nz * o, put = (m: Teil, u: number, y: number, sx = 1, sy = 1, sz = 1, o = 0) => aus.teil(m, px(u, o), base + y, pz(u, o), sx, sy, sz);
+  /** Liegt der Punkt in der Wandfläche, und ganz das Stück von `y0` bis `y1`, `b` nach beiden Seiten? */
   const da = (u: number, y: number) => drin(s.poly, (s.s0 + u) * 100, h.base + y * 100), frei = (u: number, y0: number, y1: number, b: number) => [-b, 0, b].every((e) => da(u + e, y0 + 0.05) && da(u + e, y1 - 0.05));
   const davor = (u: number, o: number) => [(px(u, o) - s.ox) * 100, (pz(u, o) - s.oz) * 100] as const, luft = (u: number, o: number, y: number, b: number) => [-b, 0, b].every((e) => !um.bebaut(...davor(u + e, o), h.base + y * 100)), garten = (u: number, o: number) => GARTEN.has(um.boden(...davor(u, o)));
+  return { px, pz, put, da, frei, luft, garten };
+}
+/** Schmuck einer Fassade: `wand` = Wandfarbe (0–255). Aufgerufen je Wandfläche aus `buildHouses.ts`. */
+export function schmuecken(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wand, wand: readonly number[]) {
+  const { st, L, H } = v, strasse = v.side === Side.strasse; if (L < 2.4 || H < 2.6 || st === Style.schuppen || st === Style.kirche || st === Style.treibhaus || st === Style.halle) return;
+  const r = raster(v), base = h.base / 100, farbe = stuckfarbe(st, wand), { px, pz, put, da, frei, luft, garten } = werk(aus, um, h, s), schmuck = strasse && (st === Style.gruenderzeit || st === Style.prunk), schief = h.roofs.some((q) => { let a = Infinity, b = -Infinity; for (let i = 1; i < q.rings[0].length; i += 3) { a = Math.min(a, q.rings[0][i]); b = Math.max(b, q.rings[0][i]); } return b - a > 60; });
+  const w = (k: number) => zufall(h, k);
   aus.wand(px(L / 2), base + H / 2, pz(L / 2), Math.hypot(L, H) / 2 + 1.2, s.nx, s.nz, farbe);
   const rohr = () => { if (schief && s.level && v.low < 1 && H < 24 && da(L - 0.16, H * 0.5) && da(L - 0.16, 0.6)) put('Fallrohr', L - 0.16, 0, 1, (H - 0.06) / 10, 1, 0.03); };
   if (schmuck && v.low < 1.5) {
@@ -177,7 +193,6 @@ export function schmuecken(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: W
     if (w(17) < 0.6) for (let q = v.shop ? 1 : 0; q < r.cnt; q++) { const y = q ? r.gh + (q - 1) * r.up + 0.14 : 0.68, hh = (q ? r.up : r.gh - 0.54) - 0.28; if (hh > 1.5 && y + hh < H - 0.3 && da(0.2, y + hh / 2) && da(L - 0.2, y + hh / 2)) { put('Stucklisene', 0, y, 1, hh / NENN.geschoss); put('Stucklisene-R', L, y, 1, hh / NENN.geschoss); } }
     rohr();
   } else {
-    if (strasse && st === Style.altbau && v.low < 1) for (const q of r.fenster) if (frei(q.u, q.y, q.y + q.h, q.w / 2) && (q.tuer ? r.gh > 2.9 && w(1) < 0.6 : w(2) < 0.6)) { if (q.tuer) put(w(14) < 0.5 ? 'Stuckportal' : 'Stuckportal-Rund', q.u, 0, 0.8, Math.min(0.85, (r.gh - 0.1) / 3.36), 0.8); else if (q.h > 1.1) put('Stuckfenster-Faschen', q.u, q.y, q.w / NENN.br, q.h / NENN.ho, 0.8); }
-    rohr();
+    rohr(); // Fenster, Türen und Balkone: `wohnhaus.ts`
   }
 }
