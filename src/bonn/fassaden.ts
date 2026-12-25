@@ -17,6 +17,10 @@ export const TEILE = {
   Rollladenfenster: 'fine', 'Rollladenfenster-Halb': 'fine', Faschenfenster: 'fine', Klappladen: 'mid', Geranienkasten: 'fine', Gitterfenster: 'fine', Glasbausteinfeld: 'fine',
   'Haustuer-Holz': 'mid', 'Haustuer-Kassette': 'mid', 'Haustuer-Alu': 'mid', 'Haustuer-Modern': 'mid', 'Vordach-Beton': 'mid', 'Vordach-Glas': 'mid', 'Vordach-Ziegel': 'mid',
   Betonbalkon: 'wide', Stabbalkon: 'mid', Brettbalkon: 'wide', Glasbalkon: 'wide', Franzbalkon: 'mid', Balkontuer: 'mid', Wohnmarkise: 'mid', 'Treppenhaus-Glas': 'mid', 'Treppenhaus-Stahl': 'mid', 'Garagentor-Schwing': 'mid', 'Garagentor-Sektional': 'mid', Satellitenschuessel: 'mid', Terrasse: 'mid',
+  // Ladenfronten (`ladenfront.ts`)
+  'Ladenfenster-Metall': 'fine', 'Ladenfenster-Holz': 'fine', 'Ladenfenster-Stein': 'fine', 'Ladentuer-Metall': 'fine', 'Ladentuer-Holz': 'fine', Ladennische: 'fine', Ladenpfeiler: 'mid', 'Ladenpfeiler-Platten': 'mid', Schildkasten: 'mid', Schildtafel: 'mid', Ladengesims: 'mid', Schwanenhals: 'fine', Ladenvordach: 'wide', 'Ladenmarkise-Weit': 'wide', Markisenkasten: 'mid',
+  'Ausleger-Kasten': 'mid', 'Ausleger-Rund': 'mid', 'Ausleger-Brezel': 'mid', 'Ausleger-Schere': 'mid', 'Ausleger-Brille': 'mid', 'Ausleger-Buch': 'mid', 'Ausleger-Tasse': 'mid', 'Ausleger-Krug': 'mid', 'Ausleger-Kreuz': 'mid', 'Ausleger-Uhr': 'mid', 'Ausleger-Blume': 'mid', 'Ausleger-Rad': 'mid', 'Ausleger-Fahne': 'wide',
+  Kundenstopper: 'fine', Kleiderstaender: 'mid', Postkartenstaender: 'mid', Blumentreppe: 'fine', Obstauslage: 'fine', Strassencafe: 'mid', Cafeschirm: 'wide', 'Stehtisch-Imbiss': 'mid', Buecherwagen: 'fine', Zeitungsstaender: 'mid', Buchskuebel: 'mid', 'Geldautomat-Wand': 'mid', Speisekarte: 'fine',
 } as const satisfies Record<string, Ring>;
 export type Teil = keyof typeof TEILE;
 export const NAMEN = Object.keys(TEILE) as Teil[];

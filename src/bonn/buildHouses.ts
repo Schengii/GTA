@@ -8,6 +8,8 @@ import { type BonnTile, type Facade, Ground, type House, Side, STOREY, Style } f
 import { Roofing, dachart, dachfarbe, wandfarbe } from './hausfarben';
 import { MeshOut, triangulate, type Geo } from './mesh';
 import { wohnhaus } from './wohnhaus';
+import { type Laden, laeden } from './laden';
+import { ladenfront, zonenLaeden } from './ladenfront';
 import { type FassadenDaten, Sammler, Umgebung, type Vorgaerten, type Wand, gaubenBauen, istKlinker, schmuecken, vorgarten } from './fassaden';
 
 export { Roofing };
@@ -21,13 +23,13 @@ export interface HousesOut { walls: Geo; roofs: Geo; far: FarHouse[]; /** Pfoste
 /** `boden(x, z)`: Geländehöhe (m) in Kachelmetern. */
 export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: number, z: number) => number): HousesOut {
   // aWall: Lage entlang der Wand, Höhe über dem Boden, Breite und Traufhöhe der Fläche (m)
-  const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [], teile = new Sammler(), um = new Umgebung(t), garten: Vorgaerten = { lines: [], things: [] };
+  const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [], teile = new Sammler(), um = new Umgebung(t), neueLaeden = zonenLaeden(t, um), garten: Vorgaerten = { lines: [], things: [] };
   for (const amt of t.houses) {
     const h = erdgeschoss(amt, um, boden), sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
     if (h.style === Style.dach) { openRoof(h, r, sight ? [] : posts, ox, oz); continue; } // Pfosten ersetzter Dächer entfallen: Sie stünden auch neben dem Modell
     const wall = rgb(wandfarbe(h)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
     const door = tuerwand(h, um);
-    for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz, sight ? null : { teile, um, boden, garten });
+    for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, neueLaeden.has(f) ? { ...f, shops: neueLaeden.get(f)! } : f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz, sight ? null : { teile, um, boden, garten });
     seams(w, h, wall, ox, oz); roofs(r, h, ox, oz); for (const q of h.tore) ceiling(w, amt, q, wall, ox, oz); if (!sight) gaubenBauen(teile, h, wall, ox, oz);
   }
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
@@ -56,14 +58,17 @@ function facade(w: MeshOut, r: MeshOut, h: House, f: Facade, poly: number[], wal
   let s0 = Infinity, s1 = -Infinity, yb = Infinity, peak = -Infinity; for (let i = 0; i < n; i++) { s0 = Math.min(s0, poly[i * 2]); s1 = Math.max(s1, poly[i * 2]); yb = Math.min(yb, poly[i * 2 + 1]); peak = Math.max(peak, poly[i * 2 + 1]); }
   let l = -Infinity, rr = -Infinity, bl = Infinity, br = Infinity; for (let i = 0; i < n; i++) { const s = poly[i * 2], y = poly[i * 2 + 1]; if (s < s0 + 8) { l = Math.max(l, y); bl = Math.min(bl, y); } if (s > s1 - 8) { rr = Math.max(rr, y); br = Math.min(br, y); } }
   const L = (s1 - s0) / 100, low = Math.max(0, Math.max(bl, br) > h.base + 60 ? (Math.max(bl, br) - h.base) / 100 : 0), H = Math.max(0.1, (Math.min(l, rr) - h.base) / 100), side = f.side & 3;
-  // Laden: die häufigste Art an dieser Wand (0 = keiner)
-  const shop = f.shops.length ? f.shops[0][1] + 1 : 0, many = Math.min(15, f.shops.length), pk = Math.min(63, Math.max(0, (peak - h.base) / 100 - H));
+  // Läden an der untersten Wandfläche; Wände mit verschiedenen Läden zerfallen in senkrechte Streifen, damit der Shader je Laden Art und Spielart kennt
+  const zeile = laeden(L, side === Side.strasse && H > 3.2 && low < 1.5 ? f.shops : [], h.seed, door), pk = Math.min(63, Math.max(0, (peak - h.base) / 100 - H));
   // Außennormale: links → rechts von außen gesehen ist (dx, dz), oben ist +y
-  const { pts, tris } = triangulate([poly]), id: number[] = [];
-  for (let i = 0; i < pts.length; i += 2) { const s = pts[i] / 100, y = pts[i + 1] / 100; id.push(w.vert(X + dx * s, y, Z + dz * s, nx, 0, nz, s - s0 / 100, y - h.base / 100, L, H, h.style, side, Math.min(255, levels), h.seed, Math.min(255, low * 4), shop + (door ? 128 : 0), many, pk * 4, ...wall)); }
+  for (const { ring, q } of streifen(poly, s0, zeile.list)) {
+  const { pts, tris } = triangulate([ring]), id: number[] = [];
+  for (let i = 0; i < pts.length; i += 2) { const s = pts[i] / 100, y = pts[i + 1] / 100; id.push(w.vert(X + dx * s, y, Z + dz * s, nx, 0, nz, s - s0 / 100, y - h.base / 100, L, H, h.style, side, Math.min(255, levels), h.seed, Math.min(255, low * 4), (q?.art ?? 0) + (door ? 128 : 0), q ? zeile.un + q.va * 16 : 0, pk * 4, ...wall)); }
   for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, cr = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (cr > 0) w.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); else w.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); }
-  if (side === Side.blind || f.side & Side.innen || h.style === Style.treibhaus) return;
-  if (bau) { const stelle = { X, Z, dx, dz, nx, nz, s0: s0 / 100, poly, ox, oz, level: Math.abs(l - rr) < 25 && peak - Math.min(l, rr) < 25 }, v: Wand = { st: h.style, side, L, H, levels: Math.min(255, levels), seed: h.seed, low: Math.floor(Math.min(255, low * 4)) / 4, shop: shop > 0, door }; schmuecken(bau.teile, bau.um, h, stelle, v, wall); wohnhaus(bau.teile, bau.um, h, stelle, v, bau.boden); vorgarten(bau.teile, bau.um, h, stelle, v, bau.boden, bau.garten); }
+  }
+  if (side === Side.blind || h.style === Style.treibhaus || (f.side & Side.innen && !zeile.un)) return;
+  if (bau) { const innen = (f.side & Side.innen) > 0, stelle = { X, Z, dx, dz, nx, nz, s0: s0 / 100, poly, ox, oz, level: Math.abs(l - rr) < 25 && peak - Math.min(l, rr) < 25 }, v: Wand = { st: h.style, side, L, H, levels: Math.min(255, levels), seed: h.seed, low: Math.floor(Math.min(255, low * 4)) / 4, shop: zeile.un > 0, door }; if (!innen) { schmuecken(bau.teile, bau.um, h, stelle, v, wall); wohnhaus(bau.teile, bau.um, h, stelle, v, bau.boden); } ladenfront(bau.teile, bau.um, h, stelle, v, zeile.list, wall, bau.boden); if (!innen) vorgarten(bau.teile, bau.um, h, stelle, v, bau.boden, bau.garten); }
+  if (f.side & Side.innen) return;
   // Oberkanten: Gesims, Traufe mit Rinne, Ortgang oder Attika
   const area = (() => { let a = 0; for (let i = 0, j = n - 1; i < n; j = i++) a += poly[j * 2] * poly[i * 2 + 1] - poly[i * 2] * poly[j * 2 + 1]; return a; })();
   for (let i = 0; i < n; i++) {
@@ -74,11 +79,28 @@ function facade(w: MeshOut, r: MeshOut, h: House, f: Facade, poly: number[], wal
   }
 }
 
+/** Wandfläche an den Grenzen verschiedener Läden senkrecht teilen; ohne Läden bleibt sie ganz. */
+export function streifen(poly: number[], s0: number, list: readonly Laden[]): { ring: number[]; q: Laden | null }[] {
+  const gruppen: { q: Laden; bis: number }[] = []; for (const q of list) { const l = gruppen[gruppen.length - 1]; if (l && l.q.art === q.art && l.q.va === q.va) l.bis = q.b; else gruppen.push({ q, bis: q.b }); }
+  if (gruppen.length < 2) return [{ ring: poly, q: list[0] ?? null }];
+  const halb = (p: number[], s: number, k: 1 | -1) => { const o: number[] = []; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, a = (p[i] - s) * k, b = (p[j] - s) * k; if (a >= 0) o.push(p[i], p[i + 1]); if (a > 0 !== b > 0 && a !== 0 && b !== 0) { const t = a / (a - b); o.push(s, p[i + 1] + (p[j + 1] - p[i + 1]) * t); } } return o; };
+  return gruppen.map(({ q, bis }, i) => { let ring = poly; if (i) ring = halb(ring, s0 + gruppen[i - 1].bis * 100, 1); if (i < gruppen.length - 1) ring = halb(ring, s0 + bis * 100, -1); return { ring, q }; }).filter(({ ring }) => ring.length >= 6);
+}
+
+/** Umrisse einer offenen Stelle nach Teilflächen ordnen: je äußerer Ring (positiver Umlauf) mit seinen Löchern. Splitter ohne Fläche fallen weg. */
+export function teilflaechen(rings: readonly number[][]): number[][][] {
+  const flaeche = (r: readonly number[]) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1]; return a / 2; }, drin = (r: readonly number[], x: number, z: number) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
+  const aussen = rings.filter((r) => flaeche(r) > 500), loch = rings.filter((r) => flaeche(r) < -500);
+  return aussen.map((r) => [r, ...loch.filter((l) => drin(r, (l[0] + l[2] + l[4]) / 3, (l[1] + l[3] + l[5]) / 3))]);
+}
+
 /** Decke einer Durchfahrt oder Arkade (von unten zu sehen) und die Stützen darunter. */
 function ceiling(w: MeshOut, h: House, q: House['tore'][number], wall: [number, number, number], ox: number, oz: number) {
   const H = (h.eave - h.base) / 100, top = q.y / 100, low = h.base / 100 - 0.4, grey = wall.map((v) => v * 0.55 + 90) as [number, number, number], put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number, c: [number, number, number]) => w.vert(x, y, z, nx, ny, nz, s, y - h.base / 100, 40, H, h.style, Side.blind, 1, h.seed, 0, 0, 0, 0, ...c);
-  const { pts, tris } = triangulate(q.rings), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(put(ox + pts[i] / 100, top, oz + pts[i + 1] / 100, 0, -1, 0, pts[i] / 100, grey));
+  for (const rings of teilflaechen(q.rings)) {
+  const { pts, tris } = triangulate(rings), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(put(ox + pts[i] / 100, top, oz + pts[i + 1] / 100, 0, -1, 0, pts[i] / 100, grey));
   for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, cr = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (cr > 0) w.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); else w.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); }
+  }
   for (let i = 0; i < q.stuetzen.length; i += 2) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = ox + q.stuetzen[i] / 100, z = oz + q.stuetzen[i + 1] / 100, R = 0.22, v = (u: number, y: number) => put(x + nx * R - nz * u * R, y, z + nz * R + nx * u * R, nx, 0, nz, u * R, wall); w.quad(v(1, low), v(-1, low), v(-1, top), v(1, top)); }
 }
 

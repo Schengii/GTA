@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { patch } from '../render/materials';
 import { CHUNK_SIZE } from '../world/dims';
 import { LN } from './buildLight';
-import { BAY, FENSTER, STOREY } from './format';
+import { bildAtlas } from '../render/wares';
+import auslagenUrl from './auslagen.webp?url';
+import { BAY, FENSTER, SHOPS, STOREY } from './format';
+import { BRUESTUNG, KENNFARBE, LADEN, OBERLICHT, RAHMEN, feldHinten, feldVorn, kennfarbe } from './laden';
 import { PER_KIND, SIGN_COLS, SIGN_ROWS, signTexture } from './names';
 
 /** Lichtkarten aller geladenen Kacheln: 6 × 6 Schichten, Kachel (cx, cz) liegt in `lightLayer`. */
@@ -147,39 +150,36 @@ export const markMat = bonnMat('bonn-marks', { vert: 'attribute vec2 aMark;\nvar
     diffuseColor.rgb = c;
   }`, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 
+const auslagen = bildAtlas(auslagenUrl);
 const pickNum = (v: string, l: readonly number[]) => l.reduceRight<string>((a, n, i) => (i === l.length - 1 ? n.toFixed(2) : `${v} == ${i} ? ${n.toFixed(2)} : ${a}`), '');
 const F = (l: readonly number[]) => pickNum('st', l);
 
 /**
- * Auslage eines Ladens (`k` = Nummer in `SHOPS` + 1): Farbe an der Stelle `q` (m: entlang der Wand, Höhe) in der Ebene hinter der Scheibe;
- * a = Anteil, der nachts selbst leuchtet (Lampen).
+ * Blick in einen Laden (`k` = Nummer in `SHOPS` + 1) durch die Scheibe an der Stelle `p` (m: ab der Ladenmitte, Höhe): Raum mit Rückwand, Seitenwänden,
+ * Boden und Decke, davor die Auslage. Bilder aus `auslagen.webp` (Felder 2,4 m für Auslagen, 3,2 m für Rückwände, 8 von 512 Pixeln Rand, siehe
+ * `scripts/blender/bonn_auslagen.py`). `e` = Versatz je Meter Tiefe, `D` = Abstand des Auges von der Wand; a = Anteil, der selbst leuchtet.
  */
-const WARES = /* glsl */ `
-  vec4 bonnWares(float k, vec2 q, float id, vec3 sig, float hd) {
-    vec3 wall = mix(vec3(0.2, 0.18, 0.155), sig * 0.6 + 0.1, 0.35) * (0.65 + 0.35 * smoothstep(0.2, 2.2, q.y)), c = wall; float lamp = 0.0;
-    if (k == 3.0 || k == 17.0) { // Kleider: Puppen, Schuhe: Stufen
-      float g = 0.95, i = floor(q.x / g), x = q.x - (i + 0.5) * g, h = bhash(vec2(i, id)); vec3 cl = h < 0.2 ? vec3(0.35, 0.05, 0.06) : h < 0.4 ? vec3(0.05, 0.08, 0.2) : h < 0.6 ? vec3(0.42, 0.38, 0.3) : h < 0.8 ? vec3(0.06, 0.06, 0.065) : vec3(0.1, 0.2, 0.14);
-      if (k == 3.0) { float w = q.y < 1.0 ? 0.13 + 0.05 * (1.0 - q.y) : q.y < 1.12 ? 0.115 : 0.12 + 0.09 * smoothstep(1.1, 1.45, q.y); if (q.y > 0.5 && q.y < 1.56 && abs(x) < w) c = cl * (1.15 - 2.2 * abs(x)) * (q.y < 1.0 && h > 0.5 ? 0.6 : 1.0); if (length(vec2(x, (q.y - 1.75) * 0.8)) < 0.085 || (abs(x) < 0.03 && q.y > 1.5 && q.y < 1.7)) c = vec3(0.5, 0.44, 0.38); }
-      else { float r = floor(q.y / 0.42); vec2 f = vec2(fract(q.x / 0.36) - 0.5, fract(q.y / 0.42)); if (q.y < 1.75) { c = f.y < 0.08 ? vec3(0.42, 0.36, 0.28) : wall * 0.7; float hh = bhash(vec2(floor(q.x / 0.36), r + id)); if (f.y < 0.08 + 0.32 * smoothstep(0.36, -0.2, f.x) && abs(f.x) < 0.34 && f.y > 0.08) c = hh < 0.4 ? vec3(0.05) : hh < 0.7 ? vec3(0.25, 0.12, 0.05) : vec3(0.45, 0.42, 0.4); } }
-    } else if (k == 4.0 || k == 5.0 || k == 6.0 || k == 20.0) { // Gasträume: Tische, Stühle, Hängelampen
-      float g = 1.7, i = floor(q.x / g), x = q.x - (i + 0.5) * g; c = wall * 0.75; if (q.y < 1.05) c = mix(c, vec3(0.16, 0.09, 0.05), 0.7);
-      if (abs(x) < 0.42 && q.y > 0.7 && q.y < 0.76) c = vec3(0.4, 0.26, 0.14); if (abs(x) < 0.035 && q.y < 0.7) c = vec3(0.04); if (abs(abs(x) - 0.62) < 0.05 && q.y < 0.95 || abs(abs(x) - 0.52) < 0.14 && abs(q.y - 0.46) < 0.03) c = vec3(0.09, 0.05, 0.03);
-      if (length(vec2(x, q.y - 0.83)) < 0.05) c = vec3(0.6, 0.55, 0.45); float l = length(vec2(x, (q.y - 1.95) * 1.4)); if (abs(x) < 0.01 && q.y > 1.95) c = vec3(0.03); if (l < 0.15) { c = vec3(0.9, 0.7, 0.4); lamp = 1.0; } else c += vec3(0.28, 0.17, 0.07) * exp(-l * 2.4);
-    } else if (k == 8.0 || k == 14.0 || k == 19.0) { // Praxis, Bank, Salon: Sichtschutz, Theke, Pflanze
-      c = vec3(0.34, 0.34, 0.33) * (0.7 + 0.3 * smoothstep(0.0, 2.0, q.y)); if (q.y < 1.0) c = mix(vec3(0.3, 0.29, 0.27), sig * 0.7, 0.35); if (q.y > 1.0 && q.y < 1.04) c = vec3(0.5); float x = fract(q.x / 2.6) - 0.5, n = vnoise(q * 13.0); if (abs(x) < 0.12 * n + 0.05 && q.y > 1.04 && q.y < 1.55) c = vec3(0.03, 0.1, 0.03) * (0.6 + n);
-      if (k == 8.0) { float m = abs(fract(q.x / 1.3) - 0.5) * 1.3; if (m < 0.33 && q.y > 1.12 && q.y < 2.05) c = m > 0.3 ? vec3(0.5, 0.42, 0.25) : vec3(0.3, 0.33, 0.35); }
-    } else if (k == 15.0) { // Blumen in Eimern
-      float r = floor(q.y / 0.5), n = vnoise(q * 9.0), h = bhash(vec2(floor(q.x / 0.34), r + id)); vec2 f = vec2(fract(q.x / 0.34) - 0.5, fract(q.y / 0.5)); if (q.y < 1.7) { c = vec3(0.03, 0.09, 0.025) * (0.5 + n); if (f.y < 0.4 && abs(f.x) < 0.36) c = vec3(0.3, 0.32, 0.33); if (f.y > 0.55 && n > 0.45) c = h < 0.25 ? vec3(0.6, 0.06, 0.08) : h < 0.5 ? vec3(0.65, 0.5, 0.06) : h < 0.75 ? vec3(0.6, 0.55, 0.55) : vec3(0.4, 0.12, 0.42); }
-    } else if (k == 2.0 || k == 11.0 || k == 12.0) { // Theke mit Ware, dahinter Regal
-      if (q.y < 0.95) { c = vec3(0.34, 0.27, 0.2); if (q.y > 0.5) { vec2 f = vec2(fract(q.x / 0.24) - 0.5, (q.y - 0.55) / 0.3); float h = bhash(vec2(floor(q.x / 0.24), id)); c = vec3(0.55, 0.5, 0.42); if (length(vec2(f.x * 1.3, f.y - 0.25)) < 0.5 && f.y > 0.0) c = k == 2.0 ? mix(vec3(0.42, 0.22, 0.07), vec3(0.24, 0.11, 0.04), h) : k == 12.0 ? vec3(0.6, 0.45, 0.15) : vec3(0.08); } }
-      else { vec2 f = vec2(fract(q.x / 0.45) - 0.5, fract(q.y / 0.45)); if (f.y < 0.08) c = vec3(0.3, 0.2, 0.11); else if (abs(f.x) < 0.38 && f.y < 0.55) c = k == 2.0 ? vec3(0.36, 0.19, 0.07) * (0.7 + 0.6 * bhash(floor(q / 0.45) + id)) : wall * 1.5; }
-    } else if (k == 16.0) { // Fahrräder
-      float g = 1.75, i = floor(q.x / g); vec2 f = vec2(q.x - (i + 0.5) * g, q.y - 0.78); float a = length(f - vec2(-0.52, 0.0)), b = length(f - vec2(0.52, 0.0)), h = bhash(vec2(i, id)); if (abs(a - 0.33) < 0.022 || abs(b - 0.33) < 0.022) c = vec3(0.03); vec2 u = vec2(abs(f.x + 0.02) - 0.02, f.y); if (abs(f.y - 0.42) < 0.02 && abs(f.x) < 0.36 || abs(f.y - 0.42 * (abs(f.x) - 0.05) / 0.33) < 0.03 && abs(f.x) < 0.38 && f.y > 0.0 || abs(f.y) < 0.018 && f.x < 0.05 && f.x > -0.52) c = h < 0.33 ? vec3(0.45, 0.04, 0.04) : h < 0.66 ? vec3(0.04, 0.15, 0.4) : vec3(0.4, 0.4, 0.42); if (f.x < -0.24 && f.x > -0.46 && abs(f.y - 0.52) < 0.025) c = vec3(0.03);
-    } else { // Regale voller Ware
-      float hy = k == 13.0 ? 0.33 : 0.42, wx = k == 13.0 ? 0.055 : 0.17, r = floor(q.y / hy); vec2 f = vec2(q.x / wx, fract(q.y / hy)); float h = bhash(vec2(floor(f.x), r + id)), h2 = bhash(vec2(floor(f.x) + 40.0, r)); c = vec3(0.13, 0.11, 0.09);
-      if (f.y < 0.09) c = k == 18.0 ? vec3(0.4) : vec3(0.3, 0.22, 0.14); else if (f.y < 0.35 + 0.5 * h2 && fract(f.x) > 0.08) c = (h < 0.2 ? vec3(0.42, 0.07, 0.06) : h < 0.4 ? vec3(0.07, 0.16, 0.34) : h < 0.6 ? vec3(0.48, 0.43, 0.32) : h < 0.8 ? vec3(0.08, 0.24, 0.12) : vec3(0.5, 0.36, 0.06)) * (k == 18.0 ? 0.35 : 0.75); if (q.y > 2.15) c = wall;
-    }
-    float up = smoothstep(hd + 0.55, hd - 0.2, q.y); return vec4(c * (0.35 + 0.65 * up), lamp);
+const nums = (l: readonly number[]) => `float[${l.length}](${l.map((v) => v.toFixed(1)).join(', ')})`, ARTEN = SHOPS.map((_, i) => i + 1), f2 = (v: number) => v.toFixed(3);
+const vec = (l: readonly number[]) => `vec3(${l.map((v) => v.toFixed(3)).join(', ')})`, waehle = (v: string, l: readonly (readonly number[])[]) => l.reduceRight<string>((a, c, i) => (i === l.length - 1 ? vec(c) : `${v} < ${i}.5 ? ${vec(c)} : ${a}`), '');
+const LADENBLICK = /* glsl */ `
+  uniform sampler2D uAuslagen;
+  const float VORN[20] = ${nums(ARTEN.map(feldVorn))}, HINTEN[20] = ${nums(ARTEN.map(feldHinten))};
+  vec4 bonnFeld(vec2 p, float size, float cell, vec2 gx, vec2 gy) {
+    vec2 k = vec2(0.25, 0.2) * 0.96875 / size, t = vec2(fract(p.x / size), clamp(p.y / size, 0.0, 1.0));
+    return textureGrad(uAuslagen, (vec2(mod(cell, 4.0), floor(cell * 0.25)) + 0.015625 + 0.96875 * t) * vec2(0.25, 0.2), gx * k, gy * k);
+  }
+  vec4 bonnLaden(float k, vec2 p, vec2 e, float D, float hw, float hd, float id, bool tuer, vec2 gx, vec2 gy) {
+    int i = int(k + 0.5) - 1; float hin = HINTEN[i], vor = VORN[i], T = 3.4 + 2.0 * bhash(vec2(id, 3.0)), decke = hd + 0.25, ofs = 9.0 * bhash(vec2(id, 7.0)); e += vec2(lessThan(abs(e), vec2(1e-4))) * 2e-4;
+    float tx = ((e.x > 0.0 ? hw : -hw) - p.x) / e.x, ty = ((e.y > 0.0 ? decke : 0.0) - p.y) / e.y, t = min(min(tx, ty), T), far = (D + t) / D, lamp = 0.0; vec2 q = p + e * t; vec3 c;
+    if (ty < min(tx, T)) {
+      if (e.y > 0.0) { vec2 g = abs(fract(vec2(q.x / 1.7, t / 1.3)) - 0.5); lamp = step(g.x, 0.34) * step(g.y, 0.07); c = mix(vec3(0.5, 0.49, 0.46), vec3(1.0, 0.95, 0.85), lamp); }
+      else if (hin < 0.5 || hin > 2.5 && mod(hin, 2.0) < 0.5 || hin == 3.0) c = vec3(0.2, 0.125, 0.07) * (0.75 + 0.5 * bhash(vec2(floor(q.x / 0.14), floor(t / 1.1 + bhash(vec2(floor(q.x / 0.14), 1.0)))))); // Dielen
+      else { vec2 g = abs(fract(vec2(q.x, t) / 0.6) - 0.5); c = vec3(0.36, 0.35, 0.33) * (max(g.x, g.y) > 0.485 ? 0.7 : 1.0); }
+    } else if (tx < T) c = bonnFeld(vec2(t + ofs, q.y), 3.2, hin, gx * far * 2.0, gy * far * 2.0).rgb * 0.7;
+    else c = bonnFeld(vec2(q.x + ofs, q.y), 3.2, hin, gx * far, gy * far).rgb;
+    c *= 0.9 - 0.35 * t / T;
+    if (!tuer) { vec2 a = p + e * 0.5; a.y -= 0.35; far = (D + 0.5) / D; vec4 v = bonnFeld(vec2(a.x + ofs, a.y), 2.4, vor, gx * far, gy * far); if (a.y < 2.4 && abs(a.x) < hw) { c = mix(c, v.rgb * (a.y < 0.0 ? 0.6 : 1.0), v.a); lamp *= 1.0 - v.a; } }
+    return vec4(c, lamp);
   }`;
 
 /**
@@ -188,8 +188,8 @@ const WARES = /* glsl */ `
  */
 export const wallMat = bonnMat('bonn-walls', {
   vert: 'attribute vec4 aWall;\nattribute vec4 aLook;\nattribute vec4 aMore;\nvarying vec2 vAt;\nflat varying vec2 vDim;\nflat varying vec4 vLook;\nflat varying vec4 vMore;',
-  assign: 'vColor.rgb = pow(vColor.rgb, vec3(2.2)); vAt = aWall.xy; vDim = aWall.zw; vLook = aLook; vMore = aMore;', frag: 'varying vec2 vAt;\nflat varying vec2 vDim;\nflat varying vec4 vLook;\nflat varying vec4 vMore;\nuniform sampler2D uSigns;' + WARES,
-  uniforms: { uSigns: { get value() { return signTexture(); } } },
+  assign: 'vColor.rgb = pow(vColor.rgb, vec3(2.2)); vAt = aWall.xy; vDim = aWall.zw; vLook = aLook; vMore = aMore;', frag: 'varying vec2 vAt;\nflat varying vec2 vDim;\nflat varying vec4 vLook;\nflat varying vec4 vMore;\nuniform sampler2D uSigns;' + LADENBLICK,
+  uniforms: { uSigns: { get value() { return signTexture(); } }, uAuslagen: { get value() { return auslagen(); } } },
 }, /* glsl */ `
   {
     int st = int(vLook.x + 0.5), side = int(vLook.y + 0.5);
@@ -238,19 +238,51 @@ export const wallMat = bonnMat('bonn-walls', {
     float wet = 0.0, id = bhash(vec2(col + seed * 57.0, row * 7.0 + floor(vWPos.x * 0.02))), glass = 0.0; vec3 inner = vec3(0.0), glow = vec3(0.0); vec2 rc = vec2(0.0);
     float eve = uHour < 12.0 ? uHour + 24.0 : uHour, home = eve > 23.5 ? 0.12 : eve > 22.0 ? 0.35 : 0.58;
     vec2 eye = vec2(dot(I, T), I.y) / max(dot(I, -n), 0.04);
-    if (shop && y < gh && s > 0.25 && s < L - 0.25) { // Laden: Sockel, Schaufenster zwischen Pfeilern, Schildband
-      float un = max(1.0, max(vMore.z, floor(L / 7.5))), uw = (L - 0.5) / un, ui = floor((s - 0.25) / uw), us = s - 0.25 - (ui + 0.5) * uw, uh = bhash(vec2(ui + seed * 31.0, shopK)), pn = max(2.0, floor(uw / 1.7 + 0.5)), pw = uw / pn, pc = floor(us / pw + pn * 0.5), qx = us + uw * 0.5 - (pc + 0.5) * pw;
-      vec3 sig = shopK == 7.0 ? vec3(0.62, 0.6, 0.56) : shopK == 9.0 ? vec3(0.66, 0.47, 0.03) : shopK == 14.0 ? vec3(0.02, 0.08, 0.2) : uh < 0.16 ? vec3(0.5, 0.03, 0.035) : uh < 0.32 ? vec3(0.02, 0.09, 0.22) : uh < 0.48 ? vec3(0.02, 0.14, 0.07) : uh < 0.62 ? vec3(0.03, 0.03, 0.035) : uh < 0.76 ? vec3(0.62, 0.6, 0.55) : uh < 0.88 ? vec3(0.65, 0.33, 0.02) : vec3(0.22, 0.05, 0.16);
-      vec3 fr = uh > 0.5 ? vec3(0.045, 0.047, 0.05) : vec3(0.3, 0.3, 0.29); float band0 = gh - 0.95; bool dr = pc == floor(pn * 0.5); float sill = dr ? 0.04 : 0.42, hd = min(band0 - 0.12, 2.75);
-      if (abs(us) > uw * 0.5 - 0.22) c = mix(c, trim, 0.4);
-      else if (y > band0 && y < gh - 0.32) { c = sig * (0.9 + 0.2 * smoothstep(band0, gh, y)); glow += sig * 0.5 * (eve < 23.0 ? 1.0 : 0.35); if (y < band0 + 0.035 || y > gh - 0.355) c *= 0.5;
-        float tw = min(uw - 0.7, 4.2), cell = (shopK - 1.0) * ${PER_KIND}.0 + floor(uh * 7.99); vec2 tp = vec2(us / tw, (band0 + 0.32 - y) / (tw / 8.0)) + 0.5; vec2 sc = vec2(1.0 / (tw * ${SIGN_COLS}.0), -8.0 / (tw * ${SIGN_ROWS}.0));
-        if (tp.x > 0.0 && tp.x < 1.0 && tp.y > 0.0 && tp.y < 1.0) { float tx = textureGrad(uSigns, (vec2(mod(cell, ${SIGN_COLS}.0), floor(cell / ${SIGN_COLS}.0)) + tp) / vec2(${SIGN_COLS}.0, ${SIGN_ROWS}.0), sx1 * sc, sy1 * sc).r; vec3 ink = shopK == 7.0 ? vec3(0.55, 0.02, 0.02) : dot(sig, vec3(0.33)) > 0.33 ? vec3(0.04) : vec3(0.85, 0.82, 0.74); c = mix(c, ink, tx); glow = mix(glow, ink * 0.9 * (eve < 23.0 ? 1.0 : 0.35), tx); } }
+    float R = ${f2(LADEN.rand)}, E = ${f2(LADEN.eingang)}, mz = floor(vMore.z + 0.5), un = max(1.0, mod(mz, 16.0)), va = floor(mz / 16.0), ein = shop && door && (L - 2.0 * R - E) / un > 3.6 ? (mod(floor(vLook.w + 0.5), 2.0) > 0.5 ? -1.0 : 1.0) : 0.0, la = R + (ein < 0.0 ? E : 0.0), lb = L - R - (ein > 0.0 ? E : 0.0); // Einteilung wie laeden(), scheiben() und gestalt() in laden.ts
+    if (shop && y < gh && ein != 0.0 && s > R && s < L - R && (s < la || s > lb)) { // Eingang zu den Wohnungen
+      float ds = s - (ein < 0.0 ? R : lb) - E * 0.5, ho = min(2.3, gh - 0.5); c = mix(c, trim, 0.25);
+      if (abs(ds) < 0.62 && y < ho + 0.1) { c = trim * 0.8; if (abs(ds) < 0.52 && y < ho) { vec3 blatt = seed < 0.3 ? vec3(0.09, 0.045, 0.022) : seed < 0.55 ? vec3(0.05, 0.055, 0.06) : seed < 0.8 ? vec3(0.5, 0.49, 0.46) : vec3(0.04, 0.09, 0.07); c = blatt; float f = min(min(0.52 - abs(ds), ho - y), y); if (f < 0.07) c *= 0.75; else if (y > 1.05 && abs(ds) < 0.36 && y < ho - 0.16) { glass = 1.0; inner = vec3(0.035); glow += vec3(0.5, 0.4, 0.26) * 0.35; } } }
+    } else if (shop && y < gh && s > la && s < lb) { // Laden: Sockel, Schaufenster zwischen Pfeilern, Schild
+      float uw = (lb - la) / un, ui = clamp(floor((s - la) / uw), 0.0, un - 1.0), us = s - la - (ui + 0.5) * uw, iw = uw - 2.0 * ${f2(LADEN.pfeiler)}, pn = max(uw < 3.0 ? 1.0 : 2.0, floor(iw / ${f2(LADEN.scheibe)} + 0.5)), pw = iw / pn, pc = clamp(floor(us / pw + pn * 0.5), 0.0, pn - 1.0), qx = us + iw * 0.5 - (pc + 0.5) * pw;
+      float kenn = mod(va * 3.0 + shopK * 5.0, 8.0), sart = mod(va * 7.0 + shopK, 4.0), rahm = mod(va * 5.0 + shopK * 3.0, 4.0), id = va + ui * 3.0 + seed * 41.0;
+      vec3 sig = shopK == 7.0 ? ${vec(kennfarbe(7, 0))} : shopK == 9.0 ? ${vec(kennfarbe(9, 0))} : shopK == 14.0 ? ${vec(kennfarbe(14, 0))} : ${waehle('kenn', KENNFARBE)}, fr = ${waehle('rahm', RAHMEN)};
+      float band0 = gh - ${f2(LADEN.band)}, hd = min(band0 - 0.12, ${f2(LADEN.hoch)}), sill = hd * ${f2(BRUESTUNG)}; bool dr = pc == floor(pn * 0.5), nische = dr && mod(va * 3.0 + shopK, 5.0) < 1.5; if (dr) sill = 0.04;
+      vec3 putz = mix(c, trim, 0.35); bool offen = eve < (shopK == 4.0 || shopK == 20.0 ? 25.0 : 21.0);
+      if (y > band0 && y < gh - ${f2(LADEN.bandOben)}) {
+        float tw = min(uw - 0.7, ${f2(LADEN.schrift)}), cell = (shopK - 1.0) * ${PER_KIND}.0 + mod(va, 8.0), an = eve < 23.0 ? 1.0 : 0.35; bool feld = sart < 0.5 || sart > 2.5 || sart > 1.5 && abs(us) < tw * 0.5 + 0.2; if (sart > 2.5) sig = shopK == 7.0 ? sig : vec3(0.028, 0.03, 0.034);
+        c = feld && abs(us) < uw * 0.5 - 0.02 ? sig * (0.9 + 0.2 * smoothstep(band0, gh, y)) : putz; if (feld) glow += sig * 0.4 * an;
+        vec3 ink = shopK == 7.0 ? vec3(0.55, 0.02, 0.02) : dot(feld ? sig : putz, vec3(0.33)) > 0.3 ? (feld ? vec3(0.04) : min(sig * 0.8, vec3(0.3))) : vec3(0.85, 0.82, 0.74);
+        vec2 sc = vec2(1.0 / (tw * ${SIGN_COLS}.0), -8.0 / (tw * ${SIGN_ROWS}.0)), ab = vec2(1.0) / vec2(${SIGN_COLS}.0, ${SIGN_ROWS}.0), eck = vec2(mod(cell, ${SIGN_COLS}.0), floor(cell / ${SIGN_COLS}.0));
+        for (int k = 0; k < 2; k++) { // erst der Schatten der Buchstaben, dann die Schrift
+          vec2 tp = vec2((us + (k == 0 ? -0.025 : 0.0)) / tw, (band0 + 0.32 - y - (k == 0 ? 0.03 : 0.0)) / (tw / 8.0)) + 0.5; if (tp.x <= 0.0 || tp.x >= 1.0 || tp.y <= 0.0 || tp.y >= 1.0) continue; float tx = textureGrad(uSigns, (eck + tp) * ab, sx1 * sc, sy1 * sc).r;
+          if (k == 0) c *= 1.0 - 0.45 * tx; else { c = mix(c, ink, tx); glow = mix(glow, ink * 0.9 * an, tx); }
+        }
+      } else if (abs(us) > iw * 0.5) c = rahm > 2.5 ? fr * 1.6 : putz;
       else if (y < hd && y > sill) {
-        if (abs(qx) > pw * 0.5 - 0.045 || y > hd - 0.05 || y < sill + 0.05) c = fr;
-        else { glass = 1.0; vec2 q = vec2(us, y) + (shopK == 4.0 || shopK == 5.0 || shopK == 20.0 ? 1.6 : 0.75) * eye; vec4 wr = bonnWares(shopK, vec2(q.x + ui * 7.3 + 40.0, q.y), seed * 60.0 + ui, sig, hd); if (q.y < 0.0) wr.rgb = vec3(0.13, 0.11, 0.09); inner = wr.rgb; bool open = eve < (shopK == 4.0 || shopK == 20.0 ? 25.0 : 21.0); glow += (vec3(1.0, 0.88, 0.7) * (inner * 2.4 + 0.05) + wr.a * 1.2) * (open ? 1.0 : 0.3); if (dr && abs(qx) > pw * 0.5 - 0.1) { glass = 0.0; c = fr; } }
-      } else if (y <= sill) c = dr ? vec3(0.12) : fr * 1.3 + 0.03;
-      else c = mix(c, trim, 0.3) * 0.86;
+        float ob = hd > ${f2(OBERLICHT.ab)} ? hd * ${f2(OBERLICHT.bei)} : 99.0;
+        if (abs(qx) > pw * 0.5 - 0.04 || y > hd - 0.05 || y < sill + 0.05 || abs(y - ob) < 0.03) c = fr;
+        else {
+          glass = 1.0; vec2 q = vec2(us, y), e = eye; float D = max(dot(I, -n), 0.05), tief = 0.0; inner = vec3(-1.0);
+          if (nische) { // zurückgesetzter Eingang: Seitenscheiben, Fußmatte, Tür in 0,9 m Tiefe
+            float nx = ((e.x > 0.0 ? pw * 0.5 : -pw * 0.5) - qx) / (abs(e.x) < 1e-3 ? 1e-3 : e.x), ny = ((e.y > 0.0 ? hd : 0.02) - y) / (abs(e.y) < 1e-3 ? 1e-3 : e.y), nt = min(nx, ny);
+            if (nt < 0.9) { glass = 0.0; c = ny < nx ? (e.y > 0.0 ? vec3(0.4) : vec3(0.05, 0.05, 0.055)) : mix(fr, vec3(0.14, 0.13, 0.12), 0.6) * (abs(nt - 0.45) > 0.4 ? 0.5 : 1.0); c *= 1.0 - 0.45 * nt; if (e.y > 0.0 && ny < nx && length(vec2(qx + e.x * nt, nt - 0.45)) < 0.09) glow += vec3(1.6, 1.4, 1.0); glow += c * 0.5 * (offen ? 1.0 : 0.3); }
+            else { tief = 0.9; q += e * 0.9; }
+          }
+          if (glass > 0.0) {
+            float tq = qx + e.x * tief; bool blattrand = dr && (abs(tq) > pw * 0.5 - 0.11 || q.y < 0.14 || abs(q.y - min(hd, ob) + 0.05) < 0.05 || pw > 1.55 && abs(tq) < 0.045);
+            if (blattrand) { glass = 0.0; c = fr * (1.0 - 0.25 * tief); }
+            else if (dr && abs(abs(tq) - (pw > 1.55 ? 0.1 : pw * 0.5 - 0.2)) < 0.016 && abs(q.y - 1.15) < 0.35) { glass = 0.0; c = vec3(0.42); }
+            else {
+              vec4 raum = bonnLaden(shopK, q, e, D + tief, uw * 0.5 - 0.1, hd, id, dr, sx1, sy1); inner = raum.rgb; glow += (vec3(1.0, 0.92, 0.78) * (inner * 1.7 + 0.03) + raum.a * 1.1) * (offen ? 1.0 : 0.22);
+              float zettel = bhash(vec2(pc + id, 5.0)); bool angebot = !dr && zettel < 0.17 && (shopK == 1.0 || shopK == 3.0 || shopK == 10.0 || shopK == 17.0 || shopK == 18.0) && offen;
+              vec2 pl = vec2(qx - (zettel - 0.085) * 3.0, y - 1.62); if (angebot && abs(pl.x) < 0.22 && abs(pl.y) < 0.3) { // Rabattplakat an der Scheibe
+                bool weiss = abs(length(pl - vec2(-0.07, 0.08)) - 0.045) < 0.017 || abs(length(pl - vec2(0.07, -0.08)) - 0.045) < 0.017 || abs(pl.x * 0.8 - pl.y * 0.6) < 0.016 && length(pl) < 0.16; inner = weiss ? vec3(0.75) : vec3(0.55, 0.03, 0.03); }
+              vec2 oe = vec2(tq - pw * 0.24, q.y - 1.5); if (dr && tief == 0.0 && abs(oe.x) < 0.075 && abs(oe.y) < 0.11) inner = abs(oe.x) < 0.055 && mod(oe.y, 0.03) < 0.009 ? vec3(0.2) : vec3(0.72); // Öffnungszeiten
+            }
+          }
+        }
+      } else if (y <= sill) c = dr ? vec3(0.1) : rahm < 1.5 ? fr * 1.25 + 0.02 : rahm < 2.5 ? fr * (abs(abs(qx) - pw * 0.42) < 0.02 || abs(abs(y - sill * 0.55) - sill * 0.32) < 0.02 ? 0.55 : 1.1) : vec3(0.2, 0.19, 0.18);
+      else c = putz * 0.86;
     } else if (has) {
       float ww = ${F(FENSTER.w)}, sill = ${F(FENSTER.sill)}, wh = ${F(FENSTER.h)};
       bool mitte = door && street && col == dcol, klein = !mitte && (st == 4 ? mod(col * 2.0 + floor(vLook.w + 0.5), 5.0) < 1.5 : (st == 3 || st == 10) && nb > 1.5 && mod(col * 3.0 + floor(floor(vLook.w + 0.5) * 0.25), 5.0) < 0.5), stair = mitte && st == 3 && row > 0.5 && nb > 2.5; // wie kleinSpalte() in fassaden.ts

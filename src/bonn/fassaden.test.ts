@@ -10,8 +10,8 @@ import { solidHit } from './solids';
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
 beforeAll(() => { setBonnBase(load('basis')); });
-/** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser). */
-const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();
+/** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser), zuletzt die Innenstadt mit ihren Läden. */
+const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24], [-41, -2], [-41, -3], [-42, -2], [-42, -3], [-40, -3], [-36, -3]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();
 const tile = (cx: number, cz: number) => { const k = `${cx}_${cz}`; let b = gebaut.get(k); if (!b) { b = buildTile(load(k), cx, cz); gebaut.set(k, b); } return b; };
 const wand = (st: number, L: number, H: number, levels: number, more: Partial<Wand> = {}): Wand => ({ st, side: Side.strasse, L, H, levels, seed: 100, low: 0, shop: false, door: true, ...more });
 const maße = new Map(NAMEN.map((m) => { const g = facadeGeometry(m); g.computeBoundingBox(); return [m, g.boundingBox!]; }));
@@ -34,7 +34,7 @@ describe('Bonn: Fassadenraster', () => {
 describe('Bonn: Bauteile an den Häusern', () => {
   it('jedes Modell hat Fläche, liegt um seine Achse und wird in den Probekacheln gebraucht', () => {
     const da = new Set<Teil>(); for (const [cx, cz] of ORTE) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) da.add(NAMEN[teile[i]]); }
-    for (const m of NAMEN) { const b = maße.get(m)!; const g = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); expect(g, m).toBeGreaterThan(0.05); expect(g, m).toBeLessThan(5); expect(REACH[TEILE[m]], m).toBeGreaterThan(0); }
+    for (const m of NAMEN) { const b = maße.get(m)!; const g = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); expect(g, m).toBeGreaterThan(0.05); expect(g, m).toBeLessThan(m === 'Schildkasten' ? 6.2 : 5); expect(REACH[TEILE[m]], m).toBeGreaterThan(0); }
     expect(NAMEN.filter((m) => !da.has(m))).toEqual([]);
   });
   it('Zahlenfelder und Tafeln passen zusammen, keine Zahl ist kaputt', () => {
@@ -52,7 +52,7 @@ describe('Bonn: Bauteile an den Häusern', () => {
   });
   it('Garagentore füllen die Wand gleichmäßig, Balkone eines Hauses sitzen übereinander über der Haustürhöhe', () => {
     for (const [L, n] of [[2.4, 1], [3, 1], [5.9, 2], [14.6, 5]]) { const g = garagen(L); expect(g.n).toBe(n); expect(g.a).toBeGreaterThan(0); expect(g.a * 2 + g.n * g.b).toBeCloseTo(L); expect(g.b).toBeGreaterThan(2.2); }
-    let tore = 0, balkone = 0; for (const [cx, cz] of ORTE.slice(3)) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) { if (NAMEN[teile[i]].startsWith('Garagentor')) tore++; if (/^(Beton|Stab|Brett|Glas)balkon$/.test(NAMEN[teile[i]])) balkone++; } } expect(tore).toBeGreaterThan(20); expect(balkone).toBeGreaterThan(60);
+    let tore = 0, balkone = 0; for (const [cx, cz] of ORTE.slice(3, 7)) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) { if (NAMEN[teile[i]].startsWith('Garagentor')) tore++; if (/^(Beton|Stab|Brett|Glas)balkon$/.test(NAMEN[teile[i]])) balkone++; } } expect(tore).toBeGreaterThan(20); expect(balkone).toBeGreaterThan(60);
   });
   it('Vorgärten: Weg und Tor liegen im Garten, nie auf Gehweg oder Fahrbahn', () => {
     let n = 0; for (const [cx, cz] of ORTE) { const t: BonnTile = readTile(load(`${cx}_${cz}`)), um = new Umgebung(t), { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) if (NAMEN[teile[i]] === 'Vorgartentor' || NAMEN[teile[i]] === 'Haustonnen' || NAMEN[teile[i]] === 'Terrasse') { n++; expect(GARTEN.has(um.boden((teile[i + 1] - cx * 248) * 100, (teile[i + 3] - cz * 248) * 100))).toBe(true); } }
