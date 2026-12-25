@@ -35,4 +35,10 @@ export function cutLines(lines, clip) {
   c.AddPaths(lines, C.PolyType.ptSubject, false); c.AddPaths(clip, C.PolyType.ptClip, true);
   c.Execute(C.ClipType.ctIntersection, t, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero); return C.Clipper.OpenPathsFromPolyTree(t);
 }
+/** Offene Linien außerhalb eines Gebiets. */
+export function minusLines(lines, clip) {
+  if (!lines.length || !clip.length) return lines; const c = new C.Clipper(), t = new C.PolyTree();
+  c.AddPaths(lines, C.PolyType.ptSubject, false); c.AddPaths(clip, C.PolyType.ptClip, true);
+  c.Execute(C.ClipType.ctDifference, t, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero); return C.Clipper.OpenPathsFromPolyTree(t);
+}
 export const rect = (x0, z0, x1, z1) => [[{ X: x0, Y: z0 }, { X: x1, Y: z0 }, { X: x1, Y: z1 }, { X: x0, Y: z1 }]];

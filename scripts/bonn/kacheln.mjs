@@ -18,7 +18,7 @@ import { SIZE, baseKind, ground } from './boden.mjs';
 import { house, houseInfo } from './haeuser.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
 import { buildMap } from './karte.mjs';
-import { korrektur, pflasterlinien } from './korrektur.mjs';
+import { einschnitte, hoehen, korrektur, pflasterlinien } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth } from './strassen.mjs';
 
 /** Kacheln, die es gibt (Nummern wie die Chunks des Spiels, ganz im geladenen Datengebiet). */
@@ -167,13 +167,13 @@ if (isMainThread) {
     c.hausI = new Index(alle.flatMap((h) => h.l).filter((p) => !/1610|Überdachung/.test(p.fn + (p.art ?? ''))), (p) => [p.x0, p.z0, p.x1, p.z1]);
     const sum = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }; let t = performance.now(); const lap = (k) => { const n = performance.now(); sum[k] += n - t; t = n; };
     for (let cz = workerData.r.cz0; cz <= workerData.r.cz1; cz++) {
-      t = performance.now(); const b = ground(c, cx, cz); lap('tBoden'); const heights = new Int16Array(HN * HN), ox = cx * SIZE, oz = cz * SIZE;
+      t = performance.now(); const b = ground(c, cx, cz), cuts = einschneiden(b, cx, cz); lap('tBoden'); const heights = new Int16Array(HN * HN), ox = cx * SIZE, oz = cz * SIZE;
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = Math.round(tileHeight(c, ox + ((i - 1) * SIZE) / 64, oz + ((j - 1) * SIZE) / 64) * 100);
       lap('tHoehe'); const houses = alle.filter((h) => h.x >= ox && h.x < ox + SIZE && h.z >= oz && h.z < oz + SIZE).map((h) => {
         const i = houseInfo(h.l, h.t); Object.assign(i, { x: h.x, z: h.z, laeden: h.laeden, seed: Math.floor(zufall(h.x, h.z) * 256), x0: Math.min(...h.l.map((p) => p.x0)), x1: Math.max(...h.l.map((p) => p.x1)), z0: Math.min(...h.l.map((p) => p.z0)), z1: Math.max(...h.l.map((p) => p.z1)) });
         return house(i, c, cx, cz);
       });
-      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: [...b.lines, ...lines(c, cx, cz)], decks: deckTiles(c, cx, cz), things: things(c, cx, cz, b.drops), houses };
+      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: [...b.lines, ...lines(c, cx, cz)], decks: deckTiles(c, cx, cz), cuts, things: things(c, cx, cz, b.drops), houses };
       lap('tDinge'); sum.n++; sum.areas += b.areas.length; sum.houses += houses.length; sum.things += tile.things.length; sum.facades += houses.reduce((s, h) => s + h.facades.length, 0); sum.bytes += save(path.join(out, `${cx}_${cz}.bin`), writeTile(tile));
     }
     parentPort.postMessage(sum);
@@ -187,6 +187,7 @@ function heightFn(g, R) {
 }
 function tileHeight(c, x, z) {
   let h = c.hoehe(x, z);
+  for (const q of hoehen) if (imRing(q.ring, x, z)) h = q.y;
   if (x > ANSCHLUSS.x0 && Math.abs(z - ANSCHLUSS.z) < 80) { const t = Math.max(0, Math.min(1, (Math.abs(z - ANSCHLUSS.z) - 18) / 62)), k = t * t * (3 - 2 * t); h = ANSCHLUSS.y * (1 - k) + h * k; }
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
@@ -198,11 +199,25 @@ function tileHeight(c, x, z) {
   if (Math.min(ex, ez) < 0.01) { const s = 31, along = ex <= ez ? z : x, a = Math.floor(along / s + 1e-6) * s, u = (along - a) / s; if (u > 1e-3 && u < 0.999) { const q = (v) => (ex <= ez ? tileHeight(c, x, v) : tileHeight(c, v, z)); return q(a) * (1 - u) + q(a + s) * u; } }
   return h;
 }
+/** Nimmt die Beläge unter den Einschnitten dieser Kachel aus dem Gelände heraus und gibt die Einschnitte mit ihnen zurück. */
+function einschneiden(b, cx, cz) {
+  const ox = cx * SIZE, oz = cz * SIZE, kachel = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [], flach = (r) => r.flatMap((q) => [q.X, q.Y]), area = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push({ X: r[i], Y: r[i + 1] }); return p; };
+  for (const e of einschnitte) {
+    const x = e.ring.map((q) => q[0]), z = e.ring.map((q) => q[1]); if (Math.max(...x) < ox || Math.min(...x) > ox + SIZE || Math.max(...z) < oz || Math.min(...z) > oz + SIZE) continue;
+    for (const [rand] of F.groups(F.cut(F.evenOdd([F.path(e.ring, ox, oz)]), kachel))) {
+      const clip = [rand], drin = new Map(), rest = [], put = (k, a) => { if (a.length) drin.set(k, [...(drin.get(k) ?? []), ...a]); };
+      for (const a of b.areas) { const p = F.evenOdd(a.rings.map(area)); let i = F.cut(p, clip); if (!i.length) { rest.push(a); continue; } for (const g of F.groups(F.minus(p, clip))) if (Math.abs(F.area(g[0])) > 0.08) rest.push({ kind: a.kind, rings: g.map(flach) }); for (const q of e.belag) { const r = F.evenOdd([F.path(q.ring, ox, oz)]); put(q.kind, F.cut(i, r)); i = F.minus(i, r); } put(a.kind, i); }
+      b.areas = rest; b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
+      out.push({ ring: flach(rand), line: e.line.flatMap(([px, y, pz]) => [F.cm(px - ox), F.cm(y), F.cm(pz - oz)]), areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
+    }
+  }
+  return out;
+}
 /** Spiegel eines Teichs aus den Höhen seines Ufers. */
 function spiegel(c, n, p) { const hs = p[0].filter((_, i) => i % Math.ceil(p[0].length / 40) === 0).map(([x, z]) => c.hoehe(x, z)).sort((a, b) => a - b); return n.bez === 'Fluss' && hs[hs.length >> 1] < 3 ? WATER : hs[Math.floor(hs.length * 0.1)] - 0.15; }
-const imRing = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+function imRing(r, x, z) { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; }
 /** Spiegel des stehenden Gewässers an dieser Stelle, sonst null. */
-function teich(c, x, z) { for (const n of c.nutzI.near(x, z, x, z)) if (n.art === 'Stehendes Gewässer') for (const p of n.p) if (imRing(p[0], x, z)) return spiegel(c, n, p); return null; }
+function teich(c, x, z) { if (c.nutzI) for (const n of c.nutzI.near(x, z, x, z)) if (n.art === 'Stehendes Gewässer') for (const p of n.p) if (imRing(p[0], x, z)) return spiegel(c, n, p); return null; }
 /** Teiche und Bäche über dem Rhein: eigene Wasserfläche in Höhe des Geländes. */
 function water(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, clip = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [];

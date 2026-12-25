@@ -2,6 +2,7 @@
  * Berichtigungen von Hand, abgelesen aus dem amtlichen Luftbild (Geobasis NRW, dl-de/zero-2-0): Beläge, die Kataster und OpenStreetMap nicht oder falsch
  * kennen, und Pflasterlinien. Angaben im Maß eines Wahrzeichens (siehe `landmarks.ts`), damit sie zum Modell passen. Flächen liegen über allem außer Inseln.
  */
+import { Ground } from '../../src/bonn/format.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -12,6 +13,9 @@ const FLAECHEN = [
   { an: 'Kunstmuseum', belag: 'kopfstein', ring: [[-47, -100], [22, -100], [24, -105], [58, -105], [58, -93], [49.6, -93], [-47, -93]] },
   { an: 'Kunstmuseum', belag: 'pflaster', ring: rect(49.6, -93, 58, 46) },
   // Japanischer Garten: gepflasterte Ufer vor der Pagode, am Osthang und unter der Laterne
+  { an: 'Kaskade', belag: 'kopfstein', ring: [[-23.4, -9.7], [-19.6, -9.7], [-7.3, -4.6], [-6, -2.6], [-4.5, -1.4], [-1, 0.3], [1.2, 0.4], [3.5, -0.3], [5.3, -1.5], [6.7, -3.1], [11.4, -3.5], [16, -4.3], [20.3, -5.8], [23.9, -5.1], [26.1, -3.1], [27, -1.5], [21, 1.6], [12.6, 2.2], [9.5, 10], [8.4, 11.7], [5.4, 10], [2.7, 9.1], [-1.9, 8.3], [-6.7, 8.4], [-12, 9.9], [-12.6, 7.6], [-17, 5.8], [-21, 2.6], [-24, -3]] },
+  { an: 'Loeffelwald', belag: 'wildpflaster', ring: Array.from({ length: 24 }, (_, i) => [4.2 * Math.cos((i * Math.PI) / 12), 4.4 * Math.sin((i * Math.PI) / 12)]) },
+  { an: 'Freilichtbuehne', belag: 'kies', ring: [[-3.8, -12.9], [-7.8, -12.3], [-11.7, -10.1], [-15, -5.8], [-16, -0.8], [-14.4, 4], [-11.9, 7], [-8.8, 10], [-4, 12], [1.2, 12.7], [5.8, 11.6], [9.4, 10.5], [12.4, 8.1], [14.4, 5.3], [15.5, 0.7], [14.8, -4.2], [11.6, -8.8], [6.9, -12.1], [5.2, -9.7], [1.4, -9.1], [-1.9, -10.1]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[0.8, 4.8], [3, 2.6], [6.5, 0.4], [8.3, -0.6], [9.6, 0], [10.4, 2], [11.2, 4.2], [11.8, 6], [9.6, 5.8], [6.5, 5.5], [5.8, 8.2], [3.4, 8.4], [3.2, 11.3], [1.2, 10], [1.2, 7.2]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
@@ -23,11 +27,23 @@ const WELLEN = [
   [[48.5, 18.6], [46.2, 18.9], [43.9, 20.2], [42.2, 22.2], [40.9, 25], [39.7, 28.3], [37.7, 32], [35.2, 35.2], [32, 38], [29.5, 40.2], [28.3, 42.5], [28.1, 45.5]],
   [[48.5, 21.1], [46.5, 21.3], [44.6, 22.4], [43, 24.5], [41.8, 27.3], [40.2, 30.5], [37.9, 34], [35, 37], [32, 39.4], [30, 41.5], [29, 43.5], [28.8, 45.5]],
 ];
+/** Stützmauer der Kaskade am Auensee (Verlauf aus OpenStreetMap), Maß des Modells: x nach Osten, z nach Süden, Höhen in Spielmetern. */
+const KASKADE = [[36.2, -8.7], [35.3, -8.2], [26.8, -3.8], [26.1, -3.5], [23.9, -5.5], [23.1, -5.2], [21.9, -5.2], [20.8, -5.5], [20.3, -6.2], [16, -4.7], [11.4, -3.9], [6.7, -3.5], [6.2, -2.9], [5.3, -1.9], [4.4, -1.2], [3.5, -0.7], [2.3, -0.2], [1.2, 0], [-0.3, 0], [-1, -0.1], [-2.8, -0.8], [-4.5, -1.8], [-6, -3], [-7.3, -5], [-19.6, -10.1], [-20.2, -9.8], [-21.1, -9.6], [-22, -9.6], [-23.5, -10.1], [-25.2, -8.8], [-33.9, -15.3]];
+/** Geländeeinschnitte mit senkrechten Seiten, die das Höhenraster (3,9 m) nicht abbilden kann: Umriss, Profil des Bodens [x, y, z] und eigene Beläge. */
+const EINSCHNITTE = [
+  { an: 'Kaskade', ring: [...KASKADE, [-35, -19.5], [-26, -17.8], [-19, -17], [-14, -15.8], [-10, -13.2], [-6, -10.9], [-2, -9.3], [2, -9], [5.2, -9.3], [8, -10.4], [12, -12], [20, -14], [28, -13], [37.5, -12.5]],
+    line: [[-34, 6.05, -16], [-24, 5.7, -14], [-16, 5.3, -12], [-9, 4.95, -9], [-6, 4.62, -7], [6, 4.62, -7], [9, 5, -7], [14, 5.15, -9], [20, 5.45, -10], [28, 5.9, -9], [36, 6.1, -10]],
+    belag: [{ belag: 'kopfstein', ring: [[5.9, -5], [14.5, -6.3], [20.2, -8], [32.6, -13.4], [36, -12.2], [36, -14.6], [31.6, -16], [20.2, -10.4], [14.5, -8.7], [5.9, -8.2]] }, { belag: 'teichgrund', ring: [[-6, -11], [-6, 1], [5.9, 1], [5.9, -11]] }, { belag: 'gebuesch', ring: [[5.9, -9.5], [5.9, 1], [40, -2], [40, -9], [20, -6]] }, { belag: 'gebuesch', ring: [[-6, -3], [-6, -9.2], [-9, -9.6], [-18, -13.6], [-25, -17], [-36, -18], [-36, -8], [-20, -5]] }] },
+];
+/** Geländepunkte auf fester Höhe: Terrasse über der Kaskade bis über die Mauer hinaus, damit das Gelände dahinter nicht schon abfällt. */
+const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] }];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 
 const an = (model) => { const f = frame(LANDMARKS.find((l) => l.model === model)); return ([x, z]) => toWorld(f, x, z); };
 /** Flächen wie aus der Karte: `t.belag` nennt den Belag aus `Ground`. */
 export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.belag }, r: [k.ring.map(an(k.an))] }));
+export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: e.line.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; }), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; });
+export const hoehen = HOEHEN.map((h) => ({ y: h.y, ring: h.ring.map(an(h.an)) }));
 /** Weiße Pflasterlinien (Mittellinie), 45 cm breit. */
 export const pflasterlinien = WELLEN.map((p) => rund(p).map(an('Kunstmuseum')));

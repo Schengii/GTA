@@ -8,7 +8,7 @@ import { withModel, type PartBox } from '../world/playground';
 import { CHUNK_SIZE } from '../world/dims';
 import { type BonnTile, LineKind, ThingKind as T } from './format';
 import { RN } from './buildGround';
-import { meshHeight } from './region';
+import { type BonnCut, cutFloor, meshHeight } from './region';
 import { split } from './buildGround';
 import { inCourt } from './landmarks';
 
@@ -23,10 +23,10 @@ export function emptyChunk(cx: number, cz: number): ChunkData {
 }
 
 /** Bodenhöhe samt Gehweg an einer Stelle der Kachel (m ab Nordwestecke). */
-export const groundAt = (h: Float32Array, raise: Uint8Array) => (x: number, z: number) => meshHeight(h, (x / CHUNK_SIZE) * 64, (z / CHUNK_SIZE) * 64) + raise[Math.max(0, Math.min(RN - 1, Math.floor(z * 2))) * RN + Math.max(0, Math.min(RN - 1, Math.floor(x * 2)))] % 128 / 100;
+export const groundAt = (h: Float32Array, raise: Uint8Array, cuts: readonly BonnCut[] = []) => (x: number, z: number) => (cuts.length ? cutFloor(cuts, x, z) : null) ?? meshHeight(h, (x / CHUNK_SIZE) * 64, (z / CHUNK_SIZE) * 64) + raise[Math.max(0, Math.min(RN - 1, Math.floor(z * 2))) * RN + Math.max(0, Math.min(RN - 1, Math.floor(x * 2)))] % 128 / 100;
 
-export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cx: number, cz: number): ChunkData {
-  const d = emptyChunk(cx, cz), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, Y = groundAt(h, raise), ways = t.lines.filter((l) => l.kind === LineKind.achse), cherry = ways.filter((l) => CHERRY.test(l.name ?? ''));
+export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cuts: readonly BonnCut[], cx: number, cz: number): ChunkData {
+  const d = emptyChunk(cx, cz), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, Y = groundAt(h, raise, cuts), ways = t.lines.filter((l) => l.kind === LineKind.achse), cherry = ways.filter((l) => CHERRY.test(l.name ?? ''));
   const col = (x: number, z: number, r: number, hgt: number, y: number, more: Partial<Collider> = {}) => d.colliders.push({ x, z, r, h: hgt, y, ...more });
   /** Liegt der Punkt (cm) höchstens `r` cm neben einer dieser Linien? */
   const beside = (lines: typeof ways, x: number, z: number, r: number) => lines.some((l) => { for (let i = 2; i < l.pts.length; i += 2) { const ax = l.pts[i - 2], az = l.pts[i - 1], dx = l.pts[i] - ax, dz = l.pts[i + 1] - az, q = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / q)); if (Math.hypot(ax + dx * k - x, az + dz * k - z) < r) return true; } return false; });

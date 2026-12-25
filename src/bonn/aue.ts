@@ -37,6 +37,27 @@ const beet = (...p: readonly number[]): Solid => ({ top: 0.95, ring: p.map((v, i
 const uhr = (): Partial<Landmark> => ({ paved: [[0, 0, 5.5]], clear: [[0, 0, 5]], decks: Array.from({ length: 8 }, (_, i) => { const z = -4.55 + i * 1.3, h = Math.sqrt(Math.max(1, 27 - (Math.abs(z) + 0.4) ** 2)); return { w: 1.36, pts: [-h, 0.12, z, h, 0.12, z] }; }),
   solids: zug(0.5, 0.2, ...Array.from({ length: 17 }, (_, i) => { const w = -0.08 + (i / 16) * (Math.PI + 0.16); return [5.22 * Math.cos(w), 5.22 * Math.sin(w)] as const; })) });
 
+type Punkt = readonly [number, number];
+/** Linienzug um `o` zur Seite versetzt, Ecken auf Gehrung (wie `versetzt` in `bonn_park.py`). */
+const versetzt = (p: readonly Punkt[], o: number): Punkt[] => p.map(([x, z], i) => {
+  const n = [i - 1, i].filter((k) => k >= 0 && k + 1 < p.length).map((k) => { const dx = p[k + 1][0] - p[k][0], dz = p[k + 1][1] - p[k][1], l = Math.hypot(dx, dz); return [-dz / l, dx / l]; }), sx = n.reduce((s, v) => s + v[0], 0), sz = n.reduce((s, v) => s + v[1], 0), l = Math.hypot(sx, sz), k = o / Math.max(0.6, Math.abs((sx * n[0][0] + sz * n[0][1]) / l)); return [x + (sx / l) * k, z + (sz / l) * k];
+});
+const dicht = (p: readonly Punkt[], s: number): Punkt[] => p.flatMap((b, i): Punkt[] => { if (!i) return [b]; const a = p[i - 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / s)); return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n] as const); });
+/** Kaskade: Balustrade auf der Mauerkrone, Mauer davor, Trittplatten im Becken, Achteckbeete und Sitzmauer auf der Terrasse. */
+const kaskade = (): Partial<Landmark> => {
+  const mauer: Punkt[] = [[36.2, -8.7], [26.8, -3.8], [26.1, -3.5], [23.9, -5.5], [20.3, -6.2], [16, -4.7], [11.4, -3.9], [6.7, -3.5], [5.3, -1.9], [3.5, -0.7], [1.2, 0], [-1, -0.1], [-2.8, -0.8], [-4.5, -1.8], [-6, -3], [-7.3, -5], [-19.6, -10.1], [-23.5, -10.1], [-25.2, -8.8], [-33.9, -15.3]], sitz: Punkt[] = [[-15.9, 9.4], [-12.6, 7.9], [-12, 10.2], [-9.6, 9.3], [-6.7, 8.7], [-1.9, 8.6], [2.7, 9.4], [5.4, 10.3], [8.4, 12], [9.3, 10.2], [11.9, 12.1]];
+  return { solids: [...zug(1.1, 0.28, ...mauer.slice(2, 18)), ...zug(-2.4, 0.25, ...mauer.slice(0, 3)), ...zug(-2.4, 0.25, ...mauer.slice(17)), ...zug(0.75, 0.22, ...sitz), ...rund(2.15, [-5.5, 3.9, 0.4], [4.5, 4.9, 0.4])], decks: [{ w: 6.2, pts: [-5.9, -5.36, -7.2, 5.8, -5.36, -7.2] }],
+    clear: [[0, -0.5, 4], ...frei(1.6, ...mauer), ...frei(1.2, ...sitz)], paved: [[-3, 3, 7], [7, 3, 6]] };
+};
+/** Freilichtbühne: jede Sitzreihe ist eine begehbare Stufe, dazu die Hecke auf der Krone. */
+const buehne = (): Partial<Landmark> => {
+  const innen: Punkt[] = [[-25.7, -8.5], [-24.9, -2.7], [-22.9, 2.8], [-19.9, 7.9], [-17.5, 10.6], [-14.7, 12.8], [-11.9, 14.4], [-9, 15.9], [-5.4, 17.1], [-1.8, 17.8], [1.8, 17.8], [5.4, 17.5], [8.8, 16.8], [11.9, 15.8], [15.2, 14], [21.4, 8.8], [24.5, 4.4], [26.7, -0.9], [28, -4.7]];
+  const aussen: Punkt[] = [[28.9, -2.3], [28.8, 1.1], [27.8, 5.3], [26, 9.6], [24.3, 12.9], [21.9, 16.4], [19.7, 19.1], [17.7, 20.8], [15.1, 21.9], [10.7, 23.7], [6, 24.8], [1.3, 25], [-4.7, 24.6], [-8.9, 23.7], [-12.6, 22.1], [-16.4, 20.1], [-19.5, 18], [-21.4, 16.4], [-23, 14.9], [-23.9, 13.1], [-25, 10.5], [-26.1, 7.6], [-26.8, 4.3], [-27.2, 1.8], [-27.6, -1.7], [-27.7, -6.5]], ring = [...innen, ...aussen];
+  const drin = ([x, z]: Punkt) => ring.reduce((o, [ax, az], i) => { const [bx, bz] = ring[(i + 1) % ring.length]; return az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !o : o; }, false), decks: { w: number; pts: number[] }[] = [];
+  for (let k = 0; k < 9; k++) { let pts: number[] = []; const flush = () => { if (pts.length > 3) decks.push({ w: 0.86, pts }); pts = []; }; for (const q of versetzt(dicht(innen, 2.3), k * 0.82 + 0.41)) if (drin(q)) pts.push(q[0], 0.1 + (k + 1) * 0.44, q[1]); else flush(); flush(); }
+  return { decks, clear: [[15, 18.2, 4], [-20, 13.3, 4]], solids: zug(6, 0.4, ...versetzt(dicht(innen, 2.3), 8.88).filter(([x]) => x > -17 && x < 14.5)) };
+};
+
 export const AUE: readonly Landmark[] = [
   at(-7575, 2140, 11, 'Japanischer-Garten', 190, garten()),
   at(-7735, 1994, 11.42, 'Wappenpfahl', 200, { solids: rund(0.95, [0, 0, 9]), clear: [[0, 0, 3]] }),
@@ -54,4 +75,8 @@ export const AUE: readonly Landmark[] = [
   at(-7707, 1838, 7.8, 'Mammutbaumscheibe', 130, { solids: [box(-1.4, 1.4, -0.5, 0.5, 3), ...rund(0.22, [-2.4, 2.3, 0.9])], paved: [[0, 0.9, 2.2]], clear: [[0, 0.5, 2.6]] }),
   at(-7518.6, 1845.3, 5, 'Bodensonnenuhr', 130, uhr()),
   at(-7731, 1823, 7.86, 'Semikolonsaeule', 160, { solids: [box(-0.44, 0.44, -0.44, 0.44, 5.7)], clear: [[0, 0, 2]] }),
+  at(-7493, 2011, 10.2, 'Kaskade', 220, kaskade()),
+  at(-7496.2, 2039, 10.69, 'Loeffelwald', 190, { solids: rund(0.12, ...([[-4.8, 25], [-2.9, 26], [-0.8, 25.3], [-4.9, 27.1], [-3.2, 28.1], [-5.1, 28.8], [-1.4, 29.1], [-3.4, 30], [-5.4, 30.9], [-1.5, 31.1]] as const).map(([x, z]) => [x + 3.2, z - 28, 3.2] as const)), paved: [[0, 0, 4.2]], clear: [[0, 0, 4]] }),
+  at(-7528, 2062, 10.9, 'Graeberstrasse', 130, { solids: rund(0.42, [-0.6, 11.9, 2.2], [6.1, 11.8, 2], [-0.6, 6, 2.6], [-0.9, -0.7, 2.5], [3, -4.3, 2.6], [-1.3, -6, 1.5], [1.9, -8.2, 2.5], [-1.8, -10.2, 2.5], [1.7, -11.7, 1.5], [-2.4, -14.3, 2.6], [2.7, 18.2, 2.7]), clear: [[-0.6, 11.9, 1.2], [6.1, 11.8, 1.2], [-0.6, 6, 1.2], [-0.9, -0.7, 1.2], [3, -4.3, 1.2], [-1.3, -6, 1.2], [1.9, -8.2, 1.2], [-1.8, -10.2, 1.2], [1.7, -11.7, 1.4], [-2.4, -14.3, 1.2], [2.7, 18.2, 1.4], [-0.4, -11.8, 1]] }),
+  at(-7581.3, 2073.7, 6.9, 'Freilichtbuehne', 200, buehne()),
 ];

@@ -49,7 +49,20 @@ export function bonnCoarse(x: number, z: number): number {
 
 /** Fläche, auf der man stehen kann, über dem Boden einer Kachel (Brücken, Treppen, Bahnsteige). */
 export type BonnDeckAt = (x: number, z: number, y: number) => number | null;
-export interface BonnGround { /** 65 × 65 Höhen (m) */ h: Float32Array; /** Aufhöhung der Gehwege in cm, 0,5 m je Feld (496 × 496); Bit 7: Gras */ raise: Uint8Array; deck?: BonnDeckAt }
+/** Einschnitt im Gelände mit senkrechten Seiten: Umriss [x, z, …] und Bodenprofil entlang einer Linie [x, y, z, …], in Metern ab der Kachelecke. */
+export interface BonnCut { ring: readonly number[]; line: readonly number[] }
+/** Höhe des Profils am nächstgelegenen Punkt seiner Linie. */
+export function profile(l: readonly number[], x: number, z: number): number {
+  let best = Infinity, y = l[1];
+  for (let i = 3; i < l.length; i += 3) { const ax = l[i - 3], az = l[i - 1], dx = l[i] - ax, dz = l[i + 2] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * u - x, az + dz * u - z); if (d < best) { best = d; y = l[i - 2] + (l[i + 1] - l[i - 2]) * u; } }
+  return y;
+}
+/** Boden eines Einschnitts an dieser Stelle, sonst null. */
+export function cutFloor(cuts: readonly BonnCut[], x: number, z: number): number | null {
+  for (const c of cuts) { const r = c.ring; let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; if (on) return profile(c.line, x, z); }
+  return null;
+}
+export interface BonnGround { cuts?: readonly BonnCut[]; /** 65 × 65 Höhen (m) */ h: Float32Array; /** Aufhöhung der Gehwege in cm, 0,5 m je Feld (496 × 496); Bit 7: Gras */ raise: Uint8Array; deck?: BonnDeckAt }
 const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
 const fine = new Map<number, BonnGround>(), keyOf = (cx: number, cz: number) => (cx - BONN.cx0) * 64 + (cz - BONN.cz0);
 export const setBonnGround = (cx: number, cz: number, g: BonnGround | null) => { if (g) fine.set(keyOf(cx, cz), g); else fine.delete(keyOf(cx, cz)); };
@@ -65,7 +78,7 @@ export function meshHeight(h: Float32Array, fx: number, fz: number): number {
 export function bonnHeight(x: number, z: number): number {
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz));
   if (!g) return bonnCoarse(x, z);
-  const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
+  const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, cut = g.cuts ? cutFloor(g.cuts, lx, lz) : null; if (cut !== null) return cut;
   return meshHeight(g.h, lx / CELL, lz / CELL) + g.raise[Math.min(RN - 1, Math.floor(lz * 2)) * RN + Math.min(RN - 1, Math.floor(lx * 2))] % 128 / 100;
 }
 /** Wächst hier Gras (Rasen, Wiese, Garten)? */

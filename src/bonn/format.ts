@@ -4,7 +4,7 @@
  * Zentimetern über y = 0; Folgen von Zahlen als Unterschied zum Vorgänger (packt sich mit gzip auf rund ein Drittel).
  * Ohne Abhängigkeiten, damit Node die Datei direkt einlesen kann.
  */
-export const VERSION = 1;
+export const VERSION = 2;
 /** Höhenpunkte je Seite einer Kachel: 64 Felder zu 3,875 m, dazu ringsum ein Punkt Rand (für nahtlose Normalen). */
 export const HN = 67;
 
@@ -48,9 +48,11 @@ export const ThingKind = {
   litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, parkplatz: 19, senke: 20, kunst: 21, automat: 22, fahne: 23, /** Laterne der Nachbarkachel: nur ihr Licht */ lichtrand: 24,
 } as const;
 
+/** Geländeeinschnitt mit senkrechten Seiten: Umriss [x, z, …], Bodenprofil [x, y, z, …] (cm, darf über die Kachel hinausreichen) und die Beläge darin. */
+export interface Cut { ring: number[]; line: number[]; areas: Area[] }
 export interface BonnTile {
   /** `HN` × `HN` Höhen (cm), zeilenweise von Nordwest, erster Punkt ein Feld außerhalb */ heights: Int16Array;
-  areas: Area[]; lines: Line[]; decks: Deck[]; houses: House[]; things: Thing[];
+  areas: Area[]; lines: Line[]; decks: Deck[]; houses: House[]; things: Thing[]; cuts: Cut[];
   /** Wasserflächen über Teichen: Höhe (cm) und Ringe */ water: { y: number; rings: number[][] }[];
 }
 
@@ -87,6 +89,7 @@ export function writeTile(t: BonnTile): Uint8Array {
   list(t.water, (a) => { w.i(a.y); list(a.rings, (r) => w.ring(r)); });
   list(t.lines, (l) => { w.u8(l.kind); w.u(l.a); w.u(l.b); w.ring(l.pts); w.text(l.name ?? ''); });
   list(t.decks, (d) => { w.u8(d.kind); w.u(d.w); w.ring(d.pts, 3); });
+  list(t.cuts, (c) => { w.ring(c.ring); w.ring(c.line, 3); list(c.areas, (a) => { w.u8(a.kind); list(a.rings, (r) => w.ring(r)); }); });
   list(t.things, (h) => { w.u8(h.kind); w.i(h.x); w.i(h.z); w.u8(h.ry & 255); w.u(h.n); w.text(h.text ?? ''); });
   list(t.houses, (h) => {
     w.u8(h.style); w.u(h.color); w.u(h.roofColor); w.i(h.base); w.i(h.eave - h.base); w.u(h.levels); w.u8(h.seed); w.text(h.adr); w.text(h.name);
@@ -106,6 +109,7 @@ export function readTile(bytes: Uint8Array): BonnTile {
   const water = r.list(() => ({ y: r.i(), rings: r.list(() => r.ring()) }));
   const lines = r.list(() => ({ kind: r.u8(), a: r.u(), b: r.u(), pts: r.ring(), name: r.text() }));
   const decks = r.list(() => ({ kind: r.u8(), w: r.u(), pts: r.ring(3) }));
+  const cuts = r.list(() => ({ ring: r.ring(), line: r.ring(3), areas: r.list(() => ({ kind: r.u8(), rings: r.list(() => r.ring()) })) }));
   const things = r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u(), text: r.text() }));
   const houses = r.list((): House => {
     const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), adr = r.text(), name = r.text();
@@ -114,7 +118,7 @@ export function readTile(bytes: Uint8Array): BonnTile {
     const roofs = r.list(() => ({ rings: r.list(() => r.ring(3).map((q, i) => (i % 3 === 1 ? q + base : q))) }));
     return { style, color, roofColor, base, eave, levels, seed, adr, name, solids, facades, roofs };
   });
-  return { heights, areas, water, lines, decks, things, houses };
+  return { heights, areas, water, lines, decks, cuts, things, houses };
 }
 
 /** Läden nach Art; die Nummern stehen in den Dateien, die Namen erfindet das Spiel (`names.ts`). */
