@@ -4,6 +4,8 @@
  * Maß der Modelle: Ursprung unter der Mitte der Schauseite, x von links nach rechts (von außen gesehen), z nach vorn, y = 0 auf `y`.
  */
 import { AUE } from './aue.ts';
+import { PARK } from './park.ts';
+import { RHEINUFER } from './rhein.ts';
 import { AUSSEN } from './aussen.ts';
 import { BRUECKEN } from './bruecken.ts';
 import { ZOLL } from './zoll.ts';
@@ -12,7 +14,7 @@ import { type BonnTile, LineKind, ThingKind } from './format.ts';
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'park' | 'rhein';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -28,8 +30,8 @@ export interface Landmark {
   /** Gepflasterte Höfe und Durchfahrten auf einer Wiese der Karte: Mitte und Halbmesser im Maß des Modells, dort wächst kein Gras und steht kein Fahrradbügel. */
   paved?: readonly (readonly [number, number, number])[];
   /** Kreise (Mitte und Halbmesser im Maß des Modells), in denen Mauern, Zäune, Hecken, Treppen, Brunnen, Denkmäler und Bäume der Karte entfallen: Das Modell bringt sie mit.
-   * Mit einer 1 am Ende entfallen nur Zäune und Mauern, und zwar genau das Stück im Kreis, sowie Brücken, die ganz darin liegen. */
-  clear?: readonly (readonly [number, number, number, 1?])[];
+   * Mit einer 1 am Ende entfallen nur Zäune und Mauern, und zwar genau das Stück im Kreis, sowie Brücken, die ganz darin liegen; mit einer 2 nur diese Brücken. */
+  clear?: readonly (readonly [number, number, number, (1 | 2)?])[];
   /** Begehbare Rampen und Podeste im Maß des Modells: Breite und Mittellinie [x, y, z, …]. */
   decks?: readonly { w: number; pts: readonly number[] }[];
 }
@@ -126,7 +128,7 @@ export const LANDMARKS: readonly Landmark[] = [
     over: [[-8683.4, 1861.3], [-8655.1, 1885.3], [-8618.3, 1883.6], [-8623.0, 1830.5], [-8656.8, 1822.7], [-8652.8, 1805.1], [-8669.0, 1895.2], [-8670.2, 1910.8], [-8641.8, 1831.6], [-8638.8, 1804.9], [-8661.6, 1803.1], [-8667.3, 1807.2]], clear: [[34.2, -51.8, 3], ...[-28.3, -47.5, -54.7, -59.7, -68.3].map((z) => [-51, z, 3] as const)] },
   { ...artHall(), model: 'Bundeskunsthalle', file: 'bund', open: true, a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977], [-8582.4, 1924.8]], reach: 420, clear: [[0, 15, 3], [-0.5, 2, 3], [-0.9, -6.6, 1.5], [-34.8, -18.6, 3], [-31.3, 30.1, 1], [-11.5, -97, 1.5], [0.6, -96.7, 1.5], [11.5, -97, 1.5]] },
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
-  ...AUE,
+  ...AUE, ...PARK, ...RHEINUFER,
   ...ZOLL,
   ...BRUECKEN,
   ...AUSSEN,
@@ -169,11 +171,13 @@ function cutLine(p: readonly number[], weg: (x: number, z: number) => boolean): 
 }
 /** Nimmt Mauern, Hecken, Treppen und Brunnen aus der Kachel, die das Modell eines Wahrzeichens schon enthält (`clear`). */
 export function clearThings(t: Pick<BonnTile, 'lines' | 'things' | 'decks'>, ox: number, oz: number) {
-  const c: [number, number, number][] = [], nur: [number, number, number][] = []; for (const l of LANDMARKS) for (const [px, pz, r, linie] of l.clear ?? []) { const [x, z] = toWorld(frame(l), px, pz); if (x > ox - 300 && x < ox + 600 && z > oz - 300 && z < oz + 600) (linie ? nur : c).push([(x - ox) * 100, (z - oz) * 100, r * 100]); }
+  const c: [number, number, number][] = [], nur: [number, number, number][] = [], steg: [number, number, number][] = []; for (const l of LANDMARKS) for (const [px, pz, r, linie] of l.clear ?? []) { const [x, z] = toWorld(frame(l), px, pz); if (x > ox - 300 && x < ox + 600 && z > oz - 300 && z < oz + 600) (linie === 2 ? steg : linie ? nur : c).push([(x - ox) * 100, (z - oz) * 100, r * 100]); }
   if (nur.length) {
     const da = (x: number, z: number) => nur.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
     t.lines = t.lines.flatMap((l) => (l.kind === LineKind.zaun || l.kind === LineKind.mauer ? cutLine(l.pts, da).map((pts) => ({ ...l, pts })) : [l]));
-    t.decks = t.decks.filter((d) => !nur.some(([a, b, r]) => d.pts.every((_, i) => i % 3 || Math.hypot(d.pts[i] - a, d.pts[i + 2] - b) < r)));
+  }
+  if (nur.length || steg.length) {
+    t.decks = t.decks.filter((d) => ![...nur, ...steg].some(([a, b, r]) => d.pts.every((_, i) => i % 3 || Math.hypot(d.pts[i] - a, d.pts[i + 2] - b) < r)));
   }
   // Allgemeine Denkmäler weichen dem eigenen Modell desselben Standorts
   const eigen = LANDMARKS.filter((l) => !l.over.length).map((l) => { const f = frame(l); return [(f.x - ox) * 100, (f.z - oz) * 100]; }).filter(([x, z]) => x > -1000 && z > -1000 && x < 26000 && z < 26000);

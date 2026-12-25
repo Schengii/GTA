@@ -1,6 +1,7 @@
 /** Himmel, Nebel, Licht und Wetterwirkung je Frame (aus `main.ts` ausgelagert). */
 import * as THREE from 'three';
-import { atmosphereAt, formatClock, hourUniform, nightUniform, powerUniform } from './daynight';
+import { bonnFade } from '../bonn/region';
+import { atmosphereAt, formatClock, hourUniform, bonnUniform, nightUniform, powerUniform } from './daynight';
 import { sunSkyDir } from './sky';
 import { overcast } from './weather';
 import type { Lightning, Weather } from './weather';
@@ -129,7 +130,8 @@ export function createAtmosphere(env: AtmosphereEnv) {
     if (d > 0) { fog.near = THREE.MathUtils.lerp(fog.near, 3, d); fog.far = THREE.MathUtils.lerp(fog.far, 80, Math.sqrt(d)); }
     sun.color.copy(a.sun);
     sun.intensity = interior ? 0 : a.sunIntensity * (1 - 0.65 * Math.max(r, f, d)); // Innenräume haben keine Decke als Schattenwerfer: Sonne aus
-    hemi.intensity = interior ? INDOOR_LIGHT * env.indoorLight() : a.hemiIntensity * (1 - 0.2 * r) + tunnelLight + lightning.flash * 2.2;
+    const bonn = bonnUniform.value = 1 - bonnFade(camera.position.x, camera.position.z); // Bonn: Schatten tags heller, in der Dämmerung versinken Wiesen und Parks nicht im Schwarz
+    hemi.intensity = interior ? INDOOR_LIGHT * env.indoorLight() : a.hemiIntensity * (1 - 0.2 * r) * (1 + bonn * (0.3 * (1 - a.night) + 1.6 * a.night * (1 - a.night) + 0.15 * a.night)) + tunnelLight + lightning.flash * 2.2;
     // Umgebungslicht je Tageszeit (`daynight.ts`): kühle Schatten gegen warme Sonne, bei Regen grauer; Rückstrahlung vom Boden
     hemi.color.copy(a.ambient).lerp(WHITE, 0.5 * r * (1 - a.night));
     hemi.groundColor.copy(a.bounce);

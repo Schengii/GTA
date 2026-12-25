@@ -12,6 +12,9 @@ import { bonnMaterials, groundMat, markMat, partMat, roofMat, setLight, wallMat 
 import { BonnFern, fernMuster } from './fern';
 import { LANDMARKS, frame } from './landmarks';
 import { MALE } from './mal';
+import { FORMEN, TAGS } from './park';
+import { nightUniform } from '../render/daynight';
+import { Rheinschiffe } from './rhein';
 import type { Geo } from './mesh';
 import { bonnBase, bonnDist, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
@@ -26,12 +29,14 @@ import malUrl from './mal.bin?url';
 import zollUrl from './zoll.bin?url';
 import brueckenUrl from './bruecken.bin?url';
 import aussenUrl from './aussen.bin?url';
+import parkUrl from './park.bin?url';
+import rheinUrl from './rhein.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, park: parkUrl, rhein: rheinUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
-interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[] }
+interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[]; /** Eins von vielen gleichen Stücken */ viele?: true; /** Nur am Tag (Picknick, Boote) */ tags?: boolean; /** Erscheint erst ab diesem Abstand (einfache Fassung für die Ferne) */ ab?: number }
 interface Tile { cx: number; cz: number; sights: Sight[]; group: THREE.Group; built: BonnBuilt; given: boolean }
 export interface TileWorker { postMessage(m: [string, number, number]): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
 const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
@@ -61,6 +66,8 @@ export class BonnScene {
   private worker: TileWorker;
   /** Modelle der Wahrzeichen: gemeinsame Szene, bestellte Dateien, gerade gezeigte. */
   private models: SpecialScene | null = null; private files = new Set<string>(); private shown: Special[] = [];
+  /** Schiffe und Tonnen auf dem Rhein, unabhängig von den Kacheln: Man sieht sie weiter, als diese reichen. */
+  readonly schiffe = new Rheinschiffe();
   /** Fernsicht (`fern.ts`), ab dem ersten Bedarf. */
   fern: BonnFern | null = null;
   constructor(private scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
@@ -78,28 +85,29 @@ export class BonnScene {
   /** Stehen alle Kacheln direkt um diese Stelle (3 × 3)? Für Schnellreise und Tests. */
   ready(px: number, pz: number) { return this.wants(px, pz).every(([cx, cz, d]) => d > 1.5 || this.tiles.has(keyOf(cx, cz))); }
   /** Je Bild: Fehlendes bestellen, höchstens `builds` fertige Kacheln aufstellen, Fernes wegräumen. */
-  update(px: number, pz: number, builds = 1) {
+  update(px: number, pz: number, builds = 1, dt = 0) {
     const list = this.wants(px, pz), wanted = new Set(list.map(([a, b]) => keyOf(a, b)));
     for (const [k, t] of this.tiles) if (Math.abs(t.cx + 0.5 - px / CHUNK_SIZE) > RING + 1 || Math.abs(t.cz + 0.5 - pz / CHUNK_SIZE) > RING + 1) this.drop(k); // etwas später als nötig, damit Hin- und Herfahren nichts neu baut
     this.waiting = this.waiting.filter((d) => wanted.has(keyOf(d.cx, d.cz)));
     this.waiting.sort((a, b) => list.findIndex((l) => l[0] === a.cx && l[1] === a.cz) - list.findIndex((l) => l[0] === b.cx && l[1] === b.cz));
     for (let n = 0; n < builds && this.waiting.length; n++) this.place(this.waiting.shift()!);
-    this.swap(px, pz);
+    this.swap(px, pz, dt);
     for (const [cx, cz] of list) { const k = keyOf(cx, cz); if (this.asked.size >= OPEN) break; if (this.tiles.has(k) || this.asked.has(k) || (this.failed.get(k) ?? 0) > 2 || this.waiting.some((d) => d.cx === cx && d.cz === cz)) continue; this.asked.add(k); this.worker.postMessage([this.url(cx, cz), cx, cz]); }
   }
   /** Wahrzeichen: in der Nähe das Modell, sonst das einfache Haus. */
-  private swap(px: number, pz: number) {
-    const all = [...this.tiles.values()].flatMap((t) => t.sights); if (!all.length && !this.shown.length) return;
+  private swap(px: number, pz: number, dt: number) {
+    const all = [...this.tiles.values()].flatMap((t) => t.sights); for (const s of this.schiffe.update(dt, px, pz)) all.push({ s, file: 'rhein', reach: 1e4, far: [], viele: true }); if (!all.length && !this.shown.length) return;
     for (const { file } of all) if (!this.files.has(file)) { this.files.add(file); loadModels(FILES[file]).catch((e) => { this.files.delete(file); if (import.meta.env.DEV) console.warn('Bonner Wahrzeichen:', e); }); }
-    const near = new Map<string, Special>(); let nr = 0; for (const q of all) { const on = Math.hypot(q.s.x - px, q.s.z - pz) < q.reach && !!carModel(q.s.model); for (const m of q.far) m.visible = !on; const k = q.file === 'mal' ? `${nr++}` : q.s.model; if (on && !near.has(k)) near.set(k, q.s); }
-    const list = [...near.values()]; if (list.length !== this.shown.length || list.some((s, i) => s !== this.shown[i])) this.shown = list; if (list.length) this.models ??= new SpecialScene(this.group); this.models?.update(this.shown);
+    const near = new Map<string | Special, Special>(); for (const q of all) { const weit = Math.hypot(q.s.x - px, q.s.z - pz), on = weit < q.reach && weit >= (q.ab ?? 0) && !(q.tags && nightUniform.value > 0.5) && !!carModel(q.s.model); for (const m of q.far) m.visible = !on; const k = q.viele ? q.s : q.s.model; if (on && !near.has(k)) near.set(k, q.s); }
+    const list = [...near.values()]; if (list.length !== this.shown.length || list.some((s, i) => s !== this.shown[i])) this.shown = list; if (list.length) this.models ??= new SpecialScene(this.group); this.models?.update(this.shown, dt);
   }
   private place(d: BonnBuilt) {
     const k = keyOf(d.cx, d.cz); if (this.tiles.has(k)) return; const group = new THREE.Group(), g = d.geos;
     const add = (geo: Geo, mat: THREE.Material, cast: boolean, receive = true) => { if (!geo.index.length) return null; const m = new THREE.Mesh(toGeometry(geo), mat); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; group.add(m); return m; };
     add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); add(g.parts, partMat, true);
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
-    for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [] }); }
+    for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [], viele: true }); }
+    for (const m of d.park) { const [model, reach, , , ab] = FORMEN[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff, ...(m.drift && { drift: m.drift }) }, file: 'park', reach, far: [], viele: true, ab, tags: TAGS.has(m.form) }); }
     setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false });
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }
@@ -115,7 +123,7 @@ export class BonnScene {
   take(cx: number, cz: number): ChunkData | null { return this.tiles.get(keyOf(cx, cz))?.built.things ?? null; }
   private around(x: number, z: number, r: number) { const out: Tile[] = []; for (const t of this.tiles.values()) { const ox = t.cx * CHUNK_SIZE, oz = t.cz * CHUNK_SIZE; if (x > ox - r && x < ox + CHUNK_SIZE + r && z > oz - r && z < oz + CHUNK_SIZE + r) out.push(t); } return out; }
   push(x: number, z: number, r: number, y?: number): { x: number; z: number } | null {
-    let px = 0, pz = 0, hit = false; for (const t of this.around(x, z, r + 60)) { const p = solidPush(t.built.solids, x + px, z + pz, r, y); if (p) { px += p.x; pz += p.z; hit = true; } } return hit ? { x: px, z: pz } : null;
+    let px = 0, pz = 0, hit = false; for (const t of this.around(x, z, r + 60)) { const p = solidPush(t.built.solids, x + px, z + pz, r, y); if (p) { px += p.x; pz += p.z; hit = true; } } const b = this.schiffe.push(x + px, z + pz, r, y); if (b) { px += b.x; pz += b.z; hit = true; } return hit ? { x: px, z: pz } : null;
   }
   hit(x: number, y: number, z: number, r: number) { return this.around(x, z, r + 60).some((t) => solidHit(t.built.solids, x, y, z, r)); }
   ray(r: Ray, maxT: number): number | null { let best = maxT, any = false; for (const t of this.tiles.values()) { const h = solidRay(t.built.solids, r, best); if (h !== null) { best = h; any = true; } } return any ? best : null; }

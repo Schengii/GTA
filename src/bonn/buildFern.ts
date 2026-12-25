@@ -95,8 +95,8 @@ export function buildFern(d: FernBlock | null, bx: number, bz: number, wild: Wil
   const reihe = Array.from({ length: n }, (_, i) => i), rang = (i: number) => (i < T.length / 3 ? (T[i * 3 + 2] >> 1) / 200 : fremd[i - T.length / 3].s / 4) * 0.35 + hash(i * 0.731, 7.3); const R = reihe.map(rang); reihe.sort((p, q) => R[q] - R[p]);
   reihe.forEach((i, k) => {
     let x: number, z: number, s: number, kind: 0 | 1; if (i < T.length / 3) { x = T[i * 3] / 10; z = T[i * 3 + 1] / 10; const v = T[i * 3 + 2]; kind = v & 1 ? 0 : 1; s = Math.max(0.6, Math.min(4.6, (v >> 1) / 10 / 5.6)); } else { const t = fremd[i - T.length / 3]; x = t.x - ox; z = t.z - oz; s = t.s; kind = t.kind; }
-    const wx = x + ox, wz = z + oz, l = treeLook(kind, hash(wz, wx), false), a = hash(wx * 1.7, wz * 0.9), c = hash(wz * 2.3, wx * 1.3);
-    wald.ort.set([(x + FERN_X) * FERN_E, Math.max(0, boden(x, z) + FERN_Y) * FERN_E, (z + FERN_X) * FERN_E, TREE_FORMS.indexOf(l.form) + 4 * (feld(z) * BLOCK + feld(x))], k * 4);
+    const wx = x + ox, wz = z + oz, l = treeLook(kind, hash(wz, wx), false, false, s), a = hash(wx * 1.7, wz * 0.9), c = hash(wz * 2.3, wx * 1.3);
+    wald.ort.set([(x + FERN_X) * FERN_E, Math.max(0, boden(x, z) + FERN_Y) * FERN_E, (z + FERN_X) * FERN_E, TREE_FORMS.indexOf(l.form) + 16 * (feld(z) * BLOCK + feld(x))], k * 4);
     wald.wuchs.set([u8(s * l.w * (0.95 + 0.1 * c) * 40), u8(s * l.h * (0.88 + 0.24 * a) * 40), u8(a * 255), 0], k * 4); wald.ton.set([0, 1, 2].map((e) => u8(l.crown[e] * GRUEN[kind][e] * 512)), k * 4);
   });
   const L = d?.lampen ?? [], lampen = new Uint16Array((L.length / 2) * 4); for (let i = 0; i < L.length / 2; i++) { const x = L[i * 2] / 10, z = L[i * 2 + 1] / 10; lampen.set([(x + FERN_X) * FERN_E, ((amRhein(x + ox, z + oz) ? 27 : boden(x, z) + 5.6) + FERN_Y) * FERN_E, (z + FERN_X) * FERN_E, feld(z) * BLOCK + feld(x)], i * 4); }

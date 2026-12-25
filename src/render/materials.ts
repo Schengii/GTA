@@ -4,7 +4,7 @@ import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/riv
 import { RAIL_J } from '../world/rail';
 import { shopNameTexture } from './shopNames';
 import { loadWares } from './wares';
-import { hourUniform, nightUniform, powerUniform } from './daynight';
+import { bonnUniform, hourUniform, nightUniform, powerUniform } from './daynight';
 
 /** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
 export const wetUniform = { value: 0 };
@@ -105,10 +105,11 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
   mat.alphaTest = 0.42;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
-    // große Bäume (Bonn, bis 26 m): der Stamm wächst langsamer in die Breite als die Krone
-    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;', '\nvLeaf = aLeaf;\n#ifdef USE_INSTANCING\nif (aLeaf.y < 0.5) transformed.xz *= mix(min(1.0, 1.7 / length(instanceMatrix[0].xyz)), 1.0, smoothstep(1.0, 2.6, position.y));\n#endif');
+    shader.uniforms.uBonn = bonnUniform;
+    // einfache Formen in groß: der Stamm wächst langsamer in die Breite als die Krone (die hohen Formen, Kennung 0,2, haben ihren eigenen Stamm)
+    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;', '\nvLeaf = aLeaf;\n#ifdef USE_INSTANCING\nif (aLeaf.y < 0.1) transformed.xz *= mix(min(1.0, 1.7 / length(instanceMatrix[0].xyz)), 1.0, smoothstep(1.0, 2.6, position.y));\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nuniform vec3 uFocus;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nuniform vec3 uFocus;\nuniform float uBonn;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${seeThrough('vLeafPos', 4, 1.9)}`)
       .replace('#include <map_fragment>', `
@@ -116,7 +117,7 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
         leafTex.rgb = pow(leafTex.rgb / max(leafTex.a, 0.02), vec3(2.2)); // Farbe liegt mit Alpha vorverrechnet im Atlas
         {
           // kleine Mip-Stufen mitteln die Lücken weg, das Laub würde in der Ferne ausdünnen: Deckung nachziehen
-          vec2 lx = dFdx(vMapUv) * vec2(2048.0, 1024.0), ly = dFdy(vMapUv) * vec2(2048.0, 1024.0);
+          vec2 lx = dFdx(vMapUv) * 2048.0, ly = dFdy(vMapUv) * 2048.0;
           diffuseColor.a = leafTex.a * (1.0 + 0.28 * max(0.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1.0))));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -124,7 +125,16 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
         else diffuseColor.rgb = mix(leafTex.rgb * 1.5 * vLeaf.x, vec3(0.05, 0.065, 0.03), 0.4 * smoothstep(0.6, 0.0, vLocal.y));`)
       // Zweigflächen sind von beiden Seiten gleich beleuchtet, die Normale zeigt immer aus der Krone heraus
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (vLeaf.y > 0.5) normal = normalize(vNormal);`);
+        if (vLeaf.y > 0.5) normal = normalize(vNormal);`)
+      // In Bonn lässt Laub Sonne durch: Blätter auf der Gegenseite leuchten gelbgrün, am stärksten beim Blick gegen die Sonne
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        if (vLeaf.y > 0.5) {
+          vec3 sonne = directionalLights[0].direction;
+          float durch = 0.16 * max(0.0, 0.35 - dot(normal, sonne)) + 0.4 * pow(max(0.0, -dot(normalize(vViewPosition), sonne)), 5.0);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, 1.3, 0.55) * directionalLights[0].color * durch * vLeaf.x * uBonn;
+        }
+        #endif`);
   };
   mat.customProgramCacheKey = () => 'gta-tree';
   return mat;
@@ -1265,7 +1275,7 @@ export function makeSpillMaterial() {
 }
 
 /** Halmbüschel (`world/grassField.ts`): wiegen sich im Wind, werden zum Rand der Reichweite kleiner, unten dunkler. */
-export function makeGrassMaterial(reach: number) {
+export function makeGrassMaterial(reach: number, blumen = false) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
@@ -1282,10 +1292,10 @@ export function makeGrassMaterial(reach: number) {
         }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vTip;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.8 + 0.6 * vTip;')
+      .replace('#include <color_fragment>', blumen ? '#include <color_fragment>\ndiffuseColor.rgb = vTip > 0.985 ? diffuseColor.rgb : vec3(0.12, 0.2, 0.05);' : '#include <color_fragment>\ndiffuseColor.rgb *= 0.8 + 0.6 * vTip;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // Rückseiten nicht abdunkeln');
   };
-  mat.customProgramCacheKey = () => 'gta-grass-blades';
+  mat.customProgramCacheKey = () => (blumen ? 'gta-grass-flowers' : 'gta-grass-blades');
   return mat;
 }
 

@@ -67,6 +67,8 @@ export class Crossings {
     return -1;
   }
 
+  /** Alle Haltelinien mit Ampel: Lage auf der Straßenmitte, Fahrtrichtung, Gruppe. */
+  *linien(): Iterable<{ x: number; z: number; dx: number; dz: number; axis: Axis }> { for (const l of this.lights.values()) for (const q of l) yield { x: q.x, z: q.z, dx: q.dx, dz: q.dz, axis: q.stop.axis }; }
   /** Haltelinien eines Stücks in Fahrtrichtung, die nächste zuerst. */
   on(lane: Lane): readonly Stop[] { return this.stops.get(lane) ?? NONE; }
   /** Gruppe des Signalkopfs an dieser Stelle; null = unbekannt. */

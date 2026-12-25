@@ -60,16 +60,16 @@ fernMat.onBeforeCompile = (s) => {
 };
 fernMat.customProgramCacheKey = () => 'bonn-fern';
 
-/** Krone (Bild aus dem Baumatlas, dreht sich zur Kamera) und Stamm. Je Form: Mitte und halbe Größe in m bei Maßstab 1, Ausschnitt im Atlas. */
+/** Krone (Bild aus dem Baumatlas, dreht sich zur Kamera) und Stamm. Je Form halbe Breite, Unter- und Oberkante in m bei Maßstab 1 und Ausschnitt im Atlas (Zeilen `KRONE` aus `baeume.py`). */
 export const waldMat = new THREE.MeshLambertMaterial({ map: treeAtlas, side: THREE.DoubleSide, alphaTest: 0.42 });
 waldMat.onBeforeCompile = (s) => {
   Object.assign(s.uniforms, { uStand });
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
     attribute vec4 aOrt; attribute vec4 aWuchs; attribute vec4 aTon; varying vec3 vTon; varying float vLaub;${KACHEL}
-    const vec4 KRONE[4] = vec4[4](vec4(1.95, 0.6, 6.15, 0.0), vec4(2.3, 2.07, 6.15, 0.0), vec4(1.98, 1.83, 6.33, 0.0), vec4(1.66, 1.11, 6.19, 0.0));
-    const vec4 BILD[4] = vec4[4](vec4(0.541, 0.5, 0.709, 0.978), vec4(0.776, 0.627, 0.974, 0.978), vec4(0.54, 0.106, 0.71, 0.494), vec4(0.803, 0.044, 0.947, 0.482));`)
+    const vec4 KRONE[9] = vec4[9](vec4(1.943, 0.6, 6.15, 0.0), vec4(2.3, 2.074, 6.146, 0.0), vec4(1.977, 1.829, 6.332, 0.0), vec4(1.66, 1.115, 6.19, 0.0), vec4(2.3, 1.577, 6.077, 0.0), vec4(2.3, 1.823, 6.312, 0.0), vec4(1.174, 0.757, 6.189, 0.0), vec4(1.945, 1.692, 6.001, 0.0), vec4(2.016, 0.6, 6.15, 0.0));
+    const vec4 BILD[9] = vec4[9](vec4(0.5412, 0.25, 0.7088, 0.4892), vec4(0.7759, 0.3135, 0.9741, 0.489), vec4(0.5398, 0.053, 0.7102, 0.2471), vec4(0.8035, 0.0222, 0.9465, 0.2409), vec4(0.7759, 0.5421, 0.9741, 0.7361), vec4(0.0259, 0.8027, 0.2241, 0.9962), vec4(0.3244, 0.7568, 0.4256, 0.9909), vec4(0.5412, 0.7971, 0.7088, 0.9828), vec4(0.7881, 0.75, 0.9619, 0.9892));`)
     .replace('#include <beginnormal_vertex>', /* glsl */ `
-      int form = int(mod(aOrt.w, 4.0)); float feld = floor(aOrt.w / 4.0); vec2 mass = aWuchs.xy / 40.0; vec4 kr = KRONE[form], bi = BILD[form];
+      int form = int(mod(aOrt.w, 16.0)); float feld = floor(aOrt.w / 16.0); vec2 mass = aWuchs.xy / 40.0; vec4 kr = KRONE[form], bi = BILD[form];
       vec3 fuss = vec3(modelMatrix[3].x, -${FERN_Y}.0, modelMatrix[3].z) + aOrt.xyz / ${FERN_E}.0, blick = cameraPosition - fuss; float flach = length(blick.xz); vec3 rechts = vec3(blick.z, 0.0, -blick.x) / max(flach, 0.01);
       vec3 auf = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(cross(blick, rechts)), smoothstep(0.25, 0.8, blick.y / max(length(blick), 0.01)))); if (auf.y < 0.0) auf = -auf;
       vLaub = uv.x; vTon = aTon.rgb / 512.0; vec3 stelle;
@@ -84,7 +84,7 @@ waldMat.onBeforeCompile = (s) => {
     .replace('#include <map_fragment>', /* glsl */ `
       if (vLaub > 0.5) {
         vec4 blatt = texture2D(map, vMapUv); blatt.rgb = pow(blatt.rgb / max(blatt.a, 0.02), vec3(2.2));
-        vec2 lx = dFdx(vMapUv) * vec2(2048.0, 1024.0), ly = dFdy(vMapUv) * vec2(2048.0, 1024.0); diffuseColor.a = blatt.a * (1.0 + 0.28 * max(0.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1.0))));
+        vec2 lx = dFdx(vMapUv) * 2048.0, ly = dFdy(vMapUv) * 2048.0; diffuseColor.a = blatt.a * (1.0 + 0.28 * max(0.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1.0))));
         diffuseColor.rgb = vTon * blatt.rgb * 2.37;
       } else diffuseColor.rgb = vec3(0.085, 0.066, 0.048);`)
     .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
