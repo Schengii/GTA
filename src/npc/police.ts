@@ -621,7 +621,7 @@ export class PoliceManager {
   private runSpike(c: Cop, dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
     const j = c.spike!, v = c.vehicle, T = SPIKE_TIMES, o = c.spikeOfficer;
     j.t += dt;
-    if (stars < 4 && j.phase !== 'back') { if (!o) { this.endSpike(c, 2); return false; } j.phase = 'back'; j.t = 0; }
+    if (stars < 4 && j.phase !== 'back') { if (!o) { this.endSpike(c, 2); return false; } j.phase = 'back'; j.t = 0; c.spikeWay = undefined; } // neuer Weg zur Tür: Der alte ist am Kofferraum schon zu Ende gegangen
     if (o && (o.state !== 'run' || o.hp <= 0)) { this.endSpike(c, 12); return false; } // Beamter gefallen: Einsatz vorbei
     const hold = () => v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
     const way = trunkWalk(v);

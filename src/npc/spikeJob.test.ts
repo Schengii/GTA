@@ -48,6 +48,17 @@ describe('Nagelband: Wagen hält an, Beamter holt es aus dem Kofferraum', () => 
     expect(car.spikeOfficer).toBeUndefined(); // (ein später nachgeschickter zweiter Wagen darf seinen eigenen Beamten haben)
   });
 
+  it('fällt die Fahndung unter vier Sterne, geht der Beamte aus jeder Lage zum Wagen zurück', () => {
+    for (const phase of ['walk', 'open', 'take', 'wait'] as const) {
+      const { police, car, step } = setup();
+      (police.spikes as unknown as { cooldown: number }).cooldown = 0;
+      for (let i = 0; i < 900 && car.spike?.phase !== phase; i++) step(0.05, 9);
+      expect(car.spike?.phase).toBe(phase);
+      for (let t = 0; t < 14 && car.spike; t += 0.05) police.update(0.05, 3, 0, 40, 6, null, { x: 0, z: 1 });
+      expect(car.spike, phase).toBeUndefined(); expect(police.spikes.strips.length).toBe(0);
+    }
+  });
+
   it('der Wagen steht, solange der Beamte draußen ist, und die Klappe wird wieder entfernt', () => {
     const { police, car, step } = setup();
     (police.spikes as unknown as { cooldown: number }).cooldown = 0;
