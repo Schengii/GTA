@@ -87,6 +87,7 @@ export function createRiding(env: RidingEnv) {
 
   /** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
   function tram(car: TramCar) {
+    if (car.tram.netz) { checkWindow(); car.tram.netz.ride(car, { player: env.player(), pressed, hint: env.hint, banner: env.banner, getOut, get window() { return windowView; }, set window(v: boolean) { windowView = v; } }); return; }
     checkWindow();
     env.player().position.set(car.x, 0.3, car.z);
     const trams = env.trams, at = trams.atStop(car), nx = trams.nextStop(car), name = stopName(nx.x, nx.z);

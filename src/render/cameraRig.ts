@@ -30,7 +30,7 @@ export const speedFovFor = (speed: number, reduced: boolean) => Math.min(1, Math
 /** Was die Kamera verfolgt, wenn der Spieler fährt oder mitfährt (Fahrzeug, Zug- oder Straßenbahnwagen). */
 export interface CamFollow { x: number; z: number; heading: number; speed: number; spec: { kind?: string; length: number; width?: number; bodyH?: number }; group: { position: { y: number }; rotation?: { y: number }; userData?: { view?: WindowView } } }
 /** Augenpunkt am Fenster (lokal): Höhe, Lage längs, seitlicher Abstand von der Wagenmitte. */
-export interface WindowView { y: number; z: number; side: number }
+export interface WindowView { y: number; z: number; side: number; /** Fenster, zu dem der Blick schwenkt: 1 = lokal +x (wie ohne Angabe), -1 = gegenüber */ blick?: 1 | -1 }
 
 export interface CameraCtx {
   yaw: number; pitch: number;
@@ -88,6 +88,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
   let windowOn = false;
   /** Drehung des Wagens im letzten Bild: der Fensterblick schwenkt in Kurven mit. */
   let windowTurn = 0;
+  /** Fensterseite zuletzt und Restwinkel beim Schwenk zur anderen Seite. */
+  let windowSide = 1, windowSwing = 0;
   /** Figur fürs Zielfernrohr ausgeblendet (nur dann wieder einblenden). */
   let scopeHid = false;
   /** Kamera nicht hinter Hauswänden: Strahl vom Drehpunkt (Kopf bzw. Fahrzeug) zur Kamera; bei Treffer vor die Wand ziehen. */
@@ -112,12 +114,14 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
     const cam = c.follow;
     const win = !!(cam && c.window && !c.flying && !c.driving && !interior);
     const wasWin = windowOn;
-    if (win && !windowOn) { yaw = cam!.heading - Math.PI / 2; pitch = 0; } // zur rechten Seite, Blick waagerecht
+    if (win && !windowOn) { windowSide = windowView(cam!).blick ?? 1; windowSwing = 0; yaw = cam!.heading - (Math.PI / 2) * windowSide; pitch = 0; } // zur rechten Seite, Blick waagerecht
     windowOn = win;
     if (win) {
       const w = windowView(cam!), turn = cam!.group.rotation?.y ?? cam!.heading, eye = cam!.group.position.y + w.y, cp = Math.cos(pitch);
       if (wasWin) yaw += angleDelta(windowTurn, turn);
       windowTurn = turn;
+      const blick = w.blick ?? 1; if (blick !== windowSide) { windowSide = blick; windowSwing = angleDelta(yaw, cam!.heading - (Math.PI / 2) * blick); }
+      if (windowSwing) { const d = Math.abs(windowSwing) < 0.01 ? windowSwing : windowSwing * Math.min(1, dt * 2.5); yaw += d; windowSwing -= d; }
       const lx = -Math.sin(yaw), lz = -Math.cos(yaw);
       // Seitlich zur Fensterscheibe rücken (nur der Querteil des Blicks), damit das Fensterband das Bild füllt und nicht die Wagenwand
       const side = lx * Math.cos(turn) - lz * Math.sin(turn), off = w.side * Math.max(-1, Math.min(1, side * 1.5));

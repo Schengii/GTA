@@ -188,6 +188,8 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] In Bonn Sterne sammeln und zu Fuß flüchten: Kommen die Polizisten durch die Gassen hinterher?
 - [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
 - [ ] Rheinaue: über alle sechs Pontonbrücken gehen, am Ufer Weiden, Schilf und Wasservögel ansehen, auf den großen Spielplatz über Rampe, Hängebrücke und Netztunnel, mit dem Motorrad durch die Halfpipe.
+- [ ] Rheinaue: Leute auf Picknickdecken und beim Ballspiel, Jogger, Boote auf dem See, Blumenwiesen, Beete im Blindengarten und Bienenhaus ansehen; nachts sind Picknick und Boote weg.
+- [ ] Rheinufer: über die Zugangsbrücke auf den Ponton neben dem Fahrgastschiff gehen, Schiffsverkehr in beide Richtungen beobachten, nachts leuchten die Fenster.
 - [ ] Im Verkehr mitfahren (Adenauerallee, Bertha-von-Suttner-Platz, Südbrücke): Fahren die Autos natürlich, halten sie an Ampeln, gibt es Staus ohne Grund?
 - [ ] Durch Hausdurchfahrten und unter Arkaden laufen (Stockenstraße, Friedrichstraße, Berliner Platz): Kommt man überall hindurch, sieht die Decke stimmig aus?
 - [ ] Abgestellte Autos: Stehen sie sinnvoll, fällt beim Näherkommen der Wechsel von fern zu nah auf? Eines nehmen und wegfahren.
@@ -205,3 +207,4 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Ego-Ansicht zu Fuß, im Laden, im Auto und im Zug.
 - [ ] Handy (P): Sind die Apps verständlich, stören die eingeblendeten Nachrichten, ist Musik zu Fuß angenehm?
 - [ ] FBI am Tatort (Mord ab 3 Sternen oder Banküberfall), aus der Nähe zusehen: Koffer, Tafeln, Laserscanner, Fotos, Absperrung von Hand, Dienstmarke; räumen alle zum Schluss auf?
+- [ ] Bonn, Bahnen: an einer Haltestelle warten, mit B ein- und aussteigen, durch den Tunnel fahren (Einstieg an der U-Säule), Zielanzeige und Türen ansehen; mit dem Auto vor einer Bahn stehen bleiben.
