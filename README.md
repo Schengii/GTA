@@ -94,7 +94,7 @@ Zehn Kilometer westlich der Stadt steht die Bonner Innenstadt im Maßstab 1:1, e
 
 Datenquellen:
 - Straßen, Wege, Möbel und Namen: © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende, Lizenz [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Die daraus abgeleiteten Dateien in `public/bonn/` stehen ebenfalls unter der ODbL.
-- Gebäude (LoD2), Gelände (DGM1) und Kataster (ALKIS): Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0.
+- Gebäude (LoD2), Gelände (DGM1), Oberflächenmodell (DOM1), Luftbilder (nur als Vorlage) und Kataster (ALKIS): Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0.
 
 ## Roadmap
 Abgeschlossen, siehe [docs/ROADMAP.md](docs/ROADMAP.md) (Archiv). Änderungen: [CHANGELOG.md](CHANGELOG.md), Spieltest: [docs/SPIELTEST.md](docs/SPIELTEST.md).

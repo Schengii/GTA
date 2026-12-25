@@ -178,6 +178,10 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Mit dem Wagen von der bisherigen Stadt über die Autobahn nach Bonn (Navi auf den Hauptbahnhof): Führt der Weg sinnvoll, stört der Übergang am Rand?
 - [ ] Rheinufer, Poppelsdorfer Allee und Bundesviertel abfahren, einmal bei Tag und einmal bei Nacht.
 - [ ] Mit Hubschrauber über die Stadt fliegen: Wie wirkt sie aus der Höhe?
+- [ ] Wahrzeichen aus der Nähe ansehen (Rathaus, Münster, Schloss, Poppelsdorfer Schloss, Museumsmeile): Erkennt man sie wieder, was fehlt?
+- [ ] Beide Rheinbrücken zu Fuß und mit dem Wagen, dazu die Uferwege darunter: Gibt es Löcher, Kanten oder Stellen zum Hängenbleiben?
+- [ ] Unterführungen mit dem Wagen (Poppelsdorfer Allee, Bundeskanzlerplatz, Endenicher Ei): Kamera, Licht und Regen in Ordnung?
+- [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
 
 ### Straßenraum und Marktplatz (2026-12-23)
 - [ ] Wochenmarkt zu Fuß ablaufen (Tag und Abend): Stände, Portal, Imbisswagen; kaufen und überfallen, Händler steht hinter dem Tresen.
