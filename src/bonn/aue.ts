@@ -78,6 +78,15 @@ const biergarten = (): Partial<Landmark> => {
     box(-14, -10, -10, -6, 2.9), box(-15, -9.8, -3.3, 4.5, 3), garnitur(10.5, -6.4, 0.75), garnitur(-1.6, -11.7, 0.1), ...rund(0.36, [-8.1, -12, 1], [13.1, -3.9, 1], [14.1, 5.1, 1])] };
 };
 
+/** Rosenbrunnen: Beckenrand, zehn Heckenringe, Kugelbäume (stehen an der Stelle der Bäume aus dem Kataster). */
+const rosenbrunnen = (): Partial<Landmark> => {
+  const baum: readonly Punkt[] = [[-12.5, 19.9], [-21.9, 19.7], [-21.5, 10.6], [-21.1, 2.3], [-17.5, -5.3], [-11.9, -12.4], [-4.1, -17.2], [4.8, -20.1], [17, 4.2], [11.8, 11.2], [-3.5, 20.3], [20.1, -4.2], [4.8, 16.8]];
+  return { clear: baum.map(([x, z]) => [x, z, 0.8] as const), solids: [...zug(0.5, 0.25, ...Array.from({ length: 21 }, (_, i): Punkt => [0.3 + 8.36 * Math.cos((i * Math.PI) / 10), -1 + 8.36 * Math.sin((i * Math.PI) / 10)])),
+    ...rund(1.55, ...([[-20.1, 6.8], [-17.9, -1.5], [-13.3, -8.5], [-6.9, -14.1], [0.9, -17.7], [17.4, -0.7], [13.5, 7.3], [7.6, 13], [0.2, 17.5], [-8.3, 19]] as const).map(([x, z]) => [x, z, 0.6] as const)), ...rund(0.17, ...baum.map(([x, z]) => [x, z, 5] as const)), ...rund(1.5, [-21.9, 19.7, 0.5])] };
+};
+/** Rosenbeete: Durch die Reihen kommt man, die Hecken halten auf. `d`: Maß des Brunnens → Maß des Modells. */
+const rosenbeete = (d: Punkt, ...hecken: readonly (readonly Punkt[])[]): Partial<Landmark> => ({ solids: hecken.flatMap((h) => zug(0.8, 0.45, ...h.map(([x, z]): Punkt => [x + d[0], z + d[1]]))) });
+
 export const AUE: readonly Landmark[] = [
   at(-7575, 2140, 11, 'Japanischer-Garten', 190, garten()),
   at(-7735, 1994, 11.42, 'Wappenpfahl', 200, { solids: rund(0.95, [0, 0, 9]), clear: [[0, 0, 3]] }),
@@ -101,4 +110,10 @@ export const AUE: readonly Landmark[] = [
   at(-7581.3, 2073.7, 6.9, 'Freilichtbuehne', 200, buehne()),
   at(-7265.4, 2385.6, 18.9, 'Parkrestaurant', 420, gasthaus()),
   at(-7254, 2432, 18.2, 'Biergarten', 170, biergarten()),
+  at(-7082, 2617, 16.4, 'Rosenbrunnen', 200, rosenbrunnen()),
+  // Bootsverleih: Stege, Hütte und Haltepfähle; y 0 = Wasserspiegel
+  at(-7650, 1905, 4.54, 'Bootsverleih', 220, { over: [[-7667.4, 1913.2]], open: true, decks: [{ w: 1.2, pts: [-22.8, 0.45, -12.5, -17.9, 0.42, -20] }, { w: 1, pts: [-20.5, 0.42, -22.1, -14.9, 0.42, -18.3] }, { w: 0.7, pts: [-22.9, 0.42, -17.7, -17.7, 0.42, -14.4] }, { w: 1.2, pts: [-1.6, 0.45, 24.55, 8.6, 0.42, 23.8] }, { w: 0.8, pts: [3.7, 0.42, 21, 4.2, 0.42, 26.9] }, { w: 0.8, pts: [8.3, 0.42, 20.8, 8.8, 0.42, 26.7] }],
+    solids: [{ top: 3.8, ring: [-18.1, 3.9, -14.9, 4.8, -13.4, 7.6, -14.3, 10.5, -16.6, 12.2, -19.5, 11.7, -21.4, 9, -20.8, 5.7] }, ...zug(0.95, 0.2, [-11.4, 14.2], [-9.9, 13.8]), ...zug(0.95, 0.2, [-10.9, 16.9], [-9.1, 16.4])] }),
+  at(-7122, 2587, 16.9, 'Rosenbeete-West', 170, rosenbeete([40, 30], [[-43.2, -59.3], [-41.4, -52], [-42.6, -43.5], [-44.7, -34], [-45.2, -25.5], [-44.5, -17.3], [-42.7, -9.8], [-41.5, -4]], [[-38.8, -57.8], [-35.5, -50.5], [-33.3, -42.5], [-33.1, -32.5], [-35, -24.7], [-36.4, -15.3], [-35.7, -7.5], [-35, -2.5]])),
+  at(-7056, 2661, 16.8, 'Rosenbeete-Sued', 170, rosenbeete([-26, -44], [[1, 42.5], [9, 45.3], [16.5, 47], [26.5, 48.1], [36.3, 47.1], [45, 45.5], [53, 48]], [[-1.5, 34.8], [5.3, 37.2], [14.9, 38.5], [21, 38.2], [28, 36.7], [37, 36.6], [45.5, 38.7], [50, 41.6]])),
 ];

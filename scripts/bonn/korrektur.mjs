@@ -5,6 +5,7 @@
 import { Ground } from '../../src/bonn/format.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 
+const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Museumsplatz: heller Granit neben dem Kies, Platten unter dem Vordach und in den Höfen des Kunstmuseums, Kopfstein an der Rückseite; fünf weiße Wellen im Pflaster. */
 const FLAECHEN = [
@@ -20,6 +21,8 @@ const FLAECHEN = [
   { an: 'Parkrestaurant', belag: 'platten', ring: [[-5.6, 13.4], [2, 24.6], [3, 25.6], [8, 26.2], [16.1, 27.1], [21.6, 22.3], [25.5, 17.4], [26.6, 13.6], [28, 9.6], [24, 5], [16, 2.6], [9, 13]] },
   { an: 'Parkrestaurant', belag: 'asphalt', ring: [[-21.6, 0], [-21, -9], [-17, -15.5], [-10, -21], [-4, -23.6], [2.1, -24.1], [10.4, -22.4], [16, -18.9], [20.8, -15.5], [26, -13], [28.1, -11.5], [26, -9.2], [25, -5.7], [25.2, -1.2], [27.5, 2.3], [31, 4.8], [40.4, 10.2], [40.4, 18.6], [37.5, 15.1], [34, 12.3], [28.1, 9.5], [24, 5], [16, 2.6], [9, 13], [-5.6, 13.4], [2, 24.6], [1.4, 29], [3.2, 33], [-0.7, 35.4], [-4, 31.5], [-6.2, 22], [-9, 18.2], [-13.4, 20.5], [-17.5, 13]] },
   { an: 'Parkrestaurant', belag: 'kies', ring: [[3.2, 32.4], [10.4, 31.4], [17.3, 32.2], [22.8, 35.4], [29.8, 46.6], [29.4, 51], [25.8, 56], [22.5, 60.2], [17.8, 62.9], [12.9, 64], [7.8, 63.6], [2.8, 61.6], [-1.2, 57.5], [-4.3, 52.3], [-4.8, 48], [-5.5, 42.3], [-5.7, 39], [-4.2, 35.8]] },
+  { an: 'Bootsverleih', belag: 'kies', ring: [[-28, -15.2], [-23, -12.9], [-16.9, -8.5], [-11.8, -2.5], [-7.4, 4], [-4, 11.6], [-2, 19], [-1.4, 25], [-1.9, 29.4], [-6.5, 28.4], [-7, 20], [-9, 12.5], [-12, 5], [-14.5, 2.4], [-17.5, 0.4], [-21.5, -4.5], [-26, -9.5]] },
+  { an: 'Rosenbrunnen', belag: 'pflaster', ring: kreis(3.6, -3.5, 10.4, 28) }, // graues Pflaster um das Becken
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[0.8, 4.8], [3, 2.6], [6.5, 0.4], [8.3, -0.6], [9.6, 0], [10.4, 2], [11.2, 4.2], [11.8, 6], [9.6, 5.8], [6.5, 5.5], [5.8, 8.2], [3.4, 8.4], [3.2, 11.3], [1.2, 10], [1.2, 7.2]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
@@ -38,9 +41,14 @@ const EINSCHNITTE = [
   { an: 'Kaskade', ring: [...KASKADE, [-35, -19.5], [-26, -17.8], [-19, -17], [-14, -15.8], [-10, -13.2], [-6, -10.9], [-2, -9.3], [2, -9], [5.2, -9.3], [8, -10.4], [12, -12], [20, -14], [28, -13], [37.5, -12.5]],
     line: [[-34, 6.05, -16], [-24, 5.7, -14], [-16, 5.3, -12], [-9, 4.95, -9], [-6, 4.62, -7], [6, 4.62, -7], [9, 5, -7], [14, 5.15, -9], [20, 5.45, -10], [28, 5.9, -9], [36, 6.1, -10]],
     belag: [{ belag: 'kopfstein', ring: [[5.9, -5], [14.5, -6.3], [20.2, -8], [32.6, -13.4], [36, -12.2], [36, -14.6], [31.6, -16], [20.2, -10.4], [14.5, -8.7], [5.9, -8.2]] }, { belag: 'teichgrund', ring: [[-6, -11], [-6, 1], [5.9, 1], [5.9, -11]] }, { belag: 'gebuesch', ring: [[5.9, -9.5], [5.9, 1], [40, -2], [40, -9], [20, -6]] }, { belag: 'gebuesch', ring: [[-6, -3], [-6, -9.2], [-9, -9.6], [-18, -13.6], [-25, -17], [-36, -18], [-36, -8], [-20, -5]] }] },
+  { an: 'Rosenbrunnen', ring: kreis(0.3, -1, 8.3, 32), line: [[-8, 15.7, -1], [8.6, 15.7, -1]], belag: [{ belag: 'teichgrund', ring: kreis(0.3, -1, 9, 32) }] },
 ];
 /** Geländepunkte auf fester Höhe: Terrasse über der Kaskade bis über die Mauer hinaus, damit das Gelände dahinter nicht schon abfällt. */
 const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] }];
+/** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
+export const ROTE_GELAENDER = [98113887];
+/** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
+export const BRUECKENHOEHE = { 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 
