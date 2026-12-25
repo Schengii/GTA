@@ -38,7 +38,7 @@ export class Drops {
 
 const GRASS: ReadonlySet<number> = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.gebuesch]);
 /** Beläge mit Fugen: Sie richten sich nach der nächsten Straße. */
-const LAID: ReadonlySet<number> = new Set([Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.naturstein, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
+const LAID: ReadonlySet<number> = new Set([Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.granit, Ground.naturstein, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
 /** Richtung der nächsten Straße je Feld (3°-Schritte in 0–90°, 0–29): Darin liegen Platten und Pflaster. */
 export function layAngles(t: BonnTile): Uint8Array {
   const out = new Uint8Array(N * N), best = new Float32Array(N * N).fill(1e9), REACH = 9;
@@ -153,7 +153,7 @@ function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox:
     let L = -1, R = -1; const n = p.length / 2;
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * w * 0.5, nz = (dx / l) * w * 0.5, x = p[i * 2], z = p[i * 2 + 1];
-      const v = (s: number) => m.vert(ox + x + nx * s, Y(x + nx * s, z + nz * s) + 0.015, oz + z + nz * s, 0, 1, 0, s * 0.5 + 0.5, kind), l1 = v(-1), r1 = v(1); if (i) m.quad(L, l1, r1, R); L = l1; R = r1;
+      const v = (s: number) => m.vert(ox + x + nx * s, Y(x + nx * s, z + nz * s) + 0.015, oz + z + nz * s, 0, 1, 0, s * 0.5 + 0.5, kind), l1 = v(-1), r1 = v(1); if (i) m.quad(L, R, r1, l1); L = l1; R = r1;
     }
   };
   const at = (p: readonly number[], s: number): [number, number] => { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], l = Math.hypot(dx, dz); if (s <= l || i === p.length - 2) { const k = l ? Math.min(1, s / l) : 0; return [p[i - 2] + dx * k, p[i - 1] + dz * k]; } s -= l; } return [p[0], p[1]]; };

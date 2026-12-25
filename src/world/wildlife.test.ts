@@ -10,6 +10,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('Wildlife', () => {
   it('Tierarten passen zum Gebiet', () => {
     expect(animalFor(2400, 2400, 0)).toBe('coyote'); // Wüste (Osten)
+    expect(animalFor(-8620, 1900, 0)).toBeNull(); // Museumsplatz in Bonn
   });
   it('Modelle haben Fell mit Verlauf und stehen auf dem Boden', () => {
     for (const kind of ['deer', 'coyote'] as const) {

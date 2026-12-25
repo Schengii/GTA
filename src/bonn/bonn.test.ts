@@ -54,6 +54,10 @@ describe('Bonn: gebaute Kachel', () => {
   it('jeder Punkt hat eine Normale (sonst wird das Bild schwarz)', () => {
     for (const [name, g] of Object.entries(tile(-39, -2).geos)) { const n = g.attrs.normal; if (!n) continue; let bad = 0; for (let i = 0; i < n.array.length; i += n.size) if (!n.array[i] && !n.array[i + 1] && !n.array[i + 2]) bad++; expect(bad, name).toBe(0); }
   });
+  it('Straßenmarkierungen zeigen nach oben (sonst sind sie unsichtbar)', () => {
+    for (const [cx, cz] of [[-41, -2], [-35, 7]]) { const { attrs, index } = tile(cx, cz).geos.marks, p = attrs.position.array; let down = 0; expect(index.length).toBeGreaterThan(100);
+      for (let i = 0; i < index.length; i += 3) { const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]; if ((p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]) < -1e-4) down++; } expect(down).toBe(0); }
+  });
   it('verschickt jeden Speicherblock nur einmal', () => { const t = transfers(tile(-41, -2)); expect(new Set(t).size).toBe(t.length); });
   it('Häuser halten auf: Schieben, Treffer und Strahl', () => {
     const s = tile(-41, -2).solids, t = readTile(load('-41_-2')), h = t.houses.filter((q) => q.solids[0]?.ring.length >= 8 && q.solids[0].top - q.base > 800).sort((a, b) => b.solids[0].top - a.solids[0].top)[0], r = h.solids[0].ring;

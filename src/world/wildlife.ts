@@ -3,6 +3,7 @@ import { merge, paint } from '../render/vcGeo';
 import { ownRandom } from '../ownRandom';
 import { carModel } from '../vehicles/carData';
 import { farGeometry } from '../vehicles/farGeo';
+import { inBonn } from '../bonn/region';
 import { CHUNK_SIZE, groundHeight } from './city';
 import { SEA_LEVEL, biomeWeights, isCityChunk, terrainHeight } from './terrain';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -11,6 +12,7 @@ export type AnimalKind = 'deer' | 'coyote' | 'gull' | 'hiker';
 
 /** Welche Tierart passt an eine Stelle der Wildnis (null = keine). */
 export function animalFor(x: number, z: number, r = Math.random()): AnimalKind | null {
+  if (inBonn(x, z)) return null; // Hauptstadt: keine Rehe auf dem Museumsplatz
   const w = biomeWeights(x, z), h = terrainHeight(x, z);
   if (h < SEA_LEVEL + 0.5 && w.sea <= 0.5) return null;
   if (w.sea > 0.5) return h < 4 ? 'gull' : null;
