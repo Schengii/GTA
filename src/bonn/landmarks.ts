@@ -1,8 +1,10 @@
 /**
  * Wahrzeichen von Bonn, die ein eigenes Modell aus Blender haben (`scripts/blender/bonn_*.py`). In der Nähe steht das Modell, in der Ferne das
- * einfache Haus aus den amtlichen Daten. Ohne Abhängigkeiten: Auch das Hintergrundprogramm und `scripts/bonn/vorlage.mjs` lesen diese Liste.
+ * einfache Haus aus den amtlichen Daten. Nur das Kachelformat als Abhängigkeit: Auch das Hintergrundprogramm und `scripts/bonn/vorlage.mjs` lesen diese Liste.
  * Maß der Modelle: Ursprung unter der Mitte der Schauseite, x von links nach rechts (von außen gesehen), z nach vorn, y = 0 auf `y`.
  */
+import { type BonnTile, LineKind, ThingKind } from './format.ts';
+
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
@@ -21,6 +23,8 @@ export interface Landmark {
   open?: true;
   /** Gepflasterte Höfe und Durchfahrten auf einer Wiese der Karte: Mitte und Halbmesser im Maß des Modells, dort wächst kein Gras und steht kein Fahrradbügel. */
   paved?: readonly (readonly [number, number, number])[];
+  /** Kreise (Mitte und Halbmesser im Maß des Modells), in denen Mauern, Zäune, Hecken, Treppen, Brunnen, Denkmäler und Bäume der Karte entfallen: Das Modell bringt sie mit. */
+  clear?: readonly (readonly [number, number, number])[];
   /** Begehbare Rampen und Podeste im Maß des Modells: Breite und Mittellinie [x, y, z, …]. */
   decks?: readonly { w: number; pts: readonly number[] }[];
 }
@@ -74,8 +78,8 @@ export const LANDMARKS: readonly Landmark[] = [
   { model: 'Langer-Eugen', file: 'bund', a: [-8186.1, 1558.7], b: [-8150.4, 1526.2], y: 6.3, over: [[-8170, 1530], [-8151, 1516]], reach: 600 },
   { model: 'Post-Tower', file: 'bund', a: [-7971.5, 1829], b: [-8048.6, 1859.6], y: 13.3, over: [[-8011, 1844], [-8018, 1800], [-8040, 1812], [-7974.6, 1798]], reach: 700 },
   { model: 'Museum-Koenig', file: 'bund', a: [-9117, 1106.2], b: [-9156.5, 1025.4], y: 14.4, over: [[-9150, 1080]], reach: 360 },
-  { model: 'Villa-Hammerschmidt', file: 'bund', a: [-8864.6, 1028.9], b: [-8885.3, 999.8], y: 11.9, over: [[-8881, 1018]], reach: 320 },
-  { model: 'Palais-Schaumburg', file: 'bund', a: [-8876.2, 1305.6], b: [-8900.6, 1264.8], y: 13.8, over: [[-8900, 1290], [-8880, 1297]], reach: 320 },
+  { model: 'Villa-Hammerschmidt', file: 'bund', a: [-8864.6, 1028.9], b: [-8885.3, 999.8], y: 11.9, over: [[-8881, 1018]], reach: 320, clear: [[0, 14, 8.6], [0, -55, 3]] },
+  { model: 'Palais-Schaumburg', file: 'bund', a: [-8876.2, 1305.6], b: [-8900.6, 1264.8], y: 13.8, over: [[-8900, 1290], [-8880, 1297], [-8911.1, 1279.3]], reach: 320 },
   { model: 'Haus-der-Geschichte', file: 'bund', a: [-8757.4, 1624.5], b: [-8825.4, 1539.3], y: 11.4, over: [[-8800, 1600]], reach: 360 },
   { model: 'Kunstmuseum', file: 'bund', a: [-8669.7, 1925.2], b: [-8594.8, 1871.8], y: 13.2, over: [[-8660, 1850], [-8620, 1870], [-8658, 1883]], reach: 360 },
   { model: 'Bundeskunsthalle', file: 'bund', a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977]], reach: 380 },
@@ -109,6 +113,14 @@ export function clearCourts(raise: Uint8Array, n: number, ox: number, oz: number
     const [x, z] = toWorld(frame(l), px, pz), i0 = Math.max(0, Math.floor((x - ox - r) * 2)), i1 = Math.min(n - 1, Math.ceil((x - ox + r) * 2));
     for (let j = Math.max(0, Math.floor((z - oz - r) * 2)); j <= Math.min(n - 1, Math.ceil((z - oz + r) * 2)); j++) for (let i = i0; i <= i1; i++) if (Math.hypot(ox + (i + 0.5) / 2 - x, oz + (j + 0.5) / 2 - z) < r) raise[j * n + i] &= 127;
   }
+}
+
+/** Nimmt Mauern, Hecken, Treppen und Brunnen aus der Kachel, die das Modell eines Wahrzeichens schon enthält (`clear`). */
+export function clearThings(t: Pick<BonnTile, 'lines' | 'things'>, ox: number, oz: number) {
+  const c: [number, number, number][] = []; for (const l of LANDMARKS) for (const [px, pz, r] of l.clear ?? []) { const [x, z] = toWorld(frame(l), px, pz); if (x > ox - 300 && x < ox + 600 && z > oz - 300 && z < oz + 600) c.push([(x - ox) * 100, (z - oz) * 100, r * 100]); }
+  if (!c.length) return; const weg = (x: number, z: number) => c.some(([a, b, r]) => Math.hypot(x - a, z - b) < r), art: number[] = [LineKind.mauer, LineKind.zaun, LineKind.hecke, LineKind.treppe], ding: number[] = [ThingKind.brunnen, ThingKind.denkmal, ThingKind.kunst, ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch];
+  t.lines = t.lines.filter((l) => { if (!art.includes(l.kind)) return true; for (let i = 0; i < l.pts.length; i += 2) if (!weg(l.pts[i], l.pts[i + 1])) return true; return false; });
+  t.things = t.things.filter((o) => !ding.includes(o.kind) || !weg(o.x, o.z));
 }
 
 /** Liegt (x, z) in einem gepflasterten Hof, einer Durchfahrt oder dem Mauerwerk daneben? Dort stehen keine Fahrradbügel. */
