@@ -376,7 +376,7 @@ def postpalais():
 
 # ---------------------------------------------------------------- Sterntor (13. Jahrhundert, 1900 aus Resten neu aufgebaut)
 
-TUFF, TUFF2, BASALT, KANTE = lit('stein', 0xb8ab93), 0xc0b49c, (0x35322f, 0x3f3b37, 0x2c2a28, 0x48433d), 0x8f8068
+TUFF, TUFF2, BASALT, KANTE = lit('stein', 0xa1957e), 0xb0a48c, tuple(lit('fels', c) for c in (0x56514b, 0x625c54, 0x4a4641, 0x6c655a)), 0x877a64
 
 
 def basalt(w, u0, u1, y0, y1, frei=lambda u, y: True, reihe=0.42, o=0.0, keim=1, dichte=0.92):
@@ -389,12 +389,12 @@ def basalt(w, u0, u1, y0, y1, frei=lambda u, y: True, reihe=0.42, o=0.0, keim=1,
         u = u0 + 0.1
         while u < u1 - 0.25:
             k += 1
-            br = 0.26 + 0.3 * rnd()
+            br = 0.27 + 0.36 * rnd()
             k += 1
             if u + br > u1 - 0.05:
                 break
             if rnd() < dichte and frei(u + br / 2, y):
-                h = 0.125 + 0.06 * rnd()
+                h = 0.135 + 0.05 * rnd()
                 k += 1
                 c, t = (u + br / 2, y + 0.05 * (rnd() - 0.5)), []
                 for i in range(6):
@@ -408,7 +408,7 @@ def basalt(w, u0, u1, y0, y1, frei=lambda u, y: True, reihe=0.42, o=0.0, keim=1,
                     v = [w.P(*c, o + 0.07), w.P(*p, o + 0.015), w.P(*q, o + 0.015)]
                     aus = w.V((p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1], 0.12)
                     w.on(mat).face(v, aus(v[0]) if callable(aus) else aus)
-            u += br + 0.03 + 0.07 * rnd()
+            u += br + 0.01 + 0.04 * rnd()
 
 
 class Rundwand:
