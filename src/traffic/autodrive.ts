@@ -101,7 +101,11 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
     const look = Math.max(6, Math.min(24, v.speed * 0.9));
     const vy = v.group.position.y; // eigene Höhe: Brüstungen auf Überführungen gelten nicht für Wagen darunter
     const blocked = still?.length ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, still, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
-    const res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
+    let res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
+    if (still?.length && res.angle !== want) { // Bogen um einen Wagen: alle 3 m prüfen, sonst steht zwischen den Punkten eine Laterne
+      const n = Math.ceil(look / 3), eng = pickHeading(blocked, v.x, v.z, want, st.side, Array.from({ length: n }, (_, i) => ((i + 1) * look) / n));
+      if (Math.abs(angleDelta(want, eng.angle)) < 2.5) res = eng; // sonst Sackgasse: grobe Prüfung gilt
+    }
     st.side = res.angle === want ? 0 : res.side; if (res.angle !== want) onLane = false; want = res.angle;
   }
   const delta = angleDelta(v.heading, want);
