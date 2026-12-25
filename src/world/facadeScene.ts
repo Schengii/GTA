@@ -7,6 +7,7 @@ import { CHUNK_SIZE } from './dims';
 import { REACH, REACH_OF, facadeWalls, type FacadeModel, type FacadeWall } from './facade';
 import url from './facade.bin?url';
 import { repeated } from '../binFile';
+import { PartField, partMatrix, type Panel } from './partField';
 
 /**
  * Fassadenteile aus Blender an gewöhnlichen Häusern (nachgeladen): je Modell ein InstancedMesh für alle Wände, die zur Kamera zeigen
@@ -15,7 +16,6 @@ import { repeated } from '../binFile';
  */
 export const loadFacade = () => loadModels(url);
 
-type Ring = keyof typeof REACH;
 /** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell; `spiegel…`: Scheiben der Hochhäuser, siehe `KIND`) und Leuchte die Farbe der Aufstellung an. */
 const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12, rasen: 13, fels: 14, wasser: 15, laub: 16, bruch: 17, feldziegel: 18 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
 /** Vordächer, Markisen, Balkone und Erker weichen, wenn sie zwischen Kamera und Figur stehen (sonst sieht man darunter nur Stoff); Türen und Fenster bleiben. */
@@ -114,15 +114,12 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
   return mat;
 }
 
-/** Teile eines Modells an einer Wand: Matrizen und Farben hintereinander. */
-interface Batch { model: FacadeModel; ring: Ring; n: number; m: Float32Array; c: Float32Array }
-interface Panel { x: number; y: number; z: number; r: number; nx: number; nz: number; batches: Batch[] }
 /** Wände eines Chunks; `part`: so viele der `PARTS` Portionen sind gerechnet. */
-interface Entry { src: LotSource; panels: Panel[]; part: number }
+interface Entry { src: LotSource; panels: Panel<FacadeModel>[]; part: number }
 /** Ein Chunk am Stück kostet rund 10 ms: in Portionen, je Bild eine und weitere nur innerhalb von `BUDGET` ms. */
 const PARTS = 6, BUDGET = 2;
 /** Aufrechte Teile aus `Part` in Instanzmatrizen (Drehung um y, Streckung). */
-function panel(w: FacadeWall): Panel {
+function panel(w: FacadeWall): Panel<FacadeModel> {
   const by = new Map<FacadeModel, FacadeWall['parts']>();
   for (const p of w.parts) { const l = by.get(p.m); if (l) l.push(p); else by.set(p.m, [p]); }
   return {
@@ -130,8 +127,7 @@ function panel(w: FacadeWall): Panel {
     batches: [...by].map(([model, list]) => {
       const m = new Float32Array(list.length * 16), c = new Float32Array(list.length * 3);
       list.forEach((p, i) => {
-        const s = Math.sin(p.ry), k = Math.cos(p.ry);
-        m.set([k * p.sx, 0, -s * p.sx, 0, 0, p.sy, 0, 0, s * p.sz, 0, k * p.sz, 0, p.x, p.y, p.z, 1], i * 16);
+        partMatrix(m, i * 16, Math.sin(p.ry), Math.cos(p.ry), p.x, p.y, p.z, p.sx, p.sy, p.sz);
         c.set(p.c, i * 3);
       });
       return { model, ring: REACH_OF[model], n: list.length, m, c };
@@ -139,34 +135,15 @@ function panel(w: FacadeWall): Panel {
   };
 }
 
-/** Kameraweg (m), nach dem die Auswahl neu entsteht; so viel weiter wird ausgewählt. */
-const STEP = 2;
 /** Werfen Schatten (Vorbauten mit sichtbarer Tiefe). */
 const CASTS = new Set<FacadeModel>(['Balkon-Stab', 'Balkon-Glas', 'Erker', 'Gesims-Altbau', 'Ladenmarkise']);
 
-export class FacadeScene {
-  readonly group = new THREE.Group();
-  /** Ausschalten für Vergleiche (`__game.facade.group.visible`). */
+export class FacadeScene extends PartField<FacadeModel> {
   private entries = new Map<string, Entry>();
-  private meshes = new Map<FacadeModel, THREE.InstancedMesh>();
-  private reach = { fine: { value: 0 }, mid: { value: 0 }, wide: { value: 0 } };
-  private mats: Record<Ring, THREE.Material>;
-  private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private ball = new THREE.Sphere();
-  private at = new THREE.Vector3(Infinity, 0, 0); private sig = ''; private shown: Panel[] = [];
 
   constructor(scene: THREE.Scene) {
-    this.group.name = 'fassaden';
-    this.mats = { fine: facadeMaterial(this.reach.fine), mid: facadeMaterial(this.reach.mid), wide: facadeMaterial(this.reach.wide) };
-    for (const model of Object.keys(REACH_OF) as FacadeModel[]) this.meshes.set(model, this.pool(model, 64, facadeGeometry(model)));
+    super('fassaden', REACH_OF, REACH, CASTS, facadeGeometry, facadeMaterial);
     scene.add(this.group);
-  }
-
-  private pool(model: FacadeModel, cap: number, geo: THREE.BufferGeometry) {
-    const o = new THREE.InstancedMesh(geo, this.mats[REACH_OF[model]], cap);
-    o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    o.name = model; o.count = 0; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = CASTS.has(model); o.matrixAutoUpdate = false;
-    this.group.add(o);
-    return o;
   }
 
   /** Je Bild vor dem Zeichnen; `scale` streckt die Sichtweiten mit der Grafikstufe. Rechnet höchstens einen Chunk neu. */
@@ -174,7 +151,6 @@ export class FacadeScene {
     const p = camera.position, t0 = performance.now();
     let fresh = false;
     for (const [k, e] of this.entries) if (lots.get(k) !== e.src) { this.entries.delete(k); fresh = true; }
-    for (const r of Object.keys(REACH) as Ring[]) this.reach[r].value = REACH[r] * scale;
     let next: [string, LotSource] | null = null, best = REACH.wide * scale;
     for (const [k, src] of lots) {
       if (src.wild || this.entries.has(k)) continue;
@@ -187,57 +163,6 @@ export class FacadeScene {
       e.panels.push(...facadeWalls(e.src, e.part++, PARTS).map(panel));
       some = fresh = true;
     }
-
-    camera.updateMatrixWorld();
-    this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const shown: Panel[] = [], far = REACH.wide * scale;
-    let sig = 0;
-    let id = 0;
-    for (const e of this.entries.values()) for (const w of e.panels) {
-      id++;
-      const dx = p.x - w.x, dz = p.z - w.z;
-      if ((w.nx || w.nz) && dx * w.nx + dz * w.nz < 0.05) continue; // von hinten
-      if (Math.hypot(dx, dz) - w.r > far) continue;
-      this.ball.center.set(w.x, w.y, w.z); this.ball.radius = w.r;
-      if (!this.frustum.intersectsSphere(this.ball)) continue;
-      shown.push(w); sig = (Math.imul(sig, 31) + id) | 0;
-    }
-    const key = sig + ',' + shown.length + ',' + scale;
-    if (!fresh && key === this.sig && p.distanceToSquared(this.at) < STEP * STEP) return;
-    this.sig = key; this.at.copy(p); this.shown = shown;
-    this.fill(scale);
-  }
-
-  /** Instanzpuffer aus den sichtbaren Wänden füllen. */
-  private fill(scale: number) {
-    const count = new Map<FacadeModel, number>(), p = this.at, need = new Map<FacadeModel, number>();
-    for (const w of this.shown) for (const b of w.batches) need.set(b.model, (need.get(b.model) ?? 0) + b.n);
-    for (const [model, n] of need) {
-      const o = this.meshes.get(model)!;
-      if (o.instanceMatrix.count >= n) continue;
-      this.group.remove(o); o.dispose();
-      this.meshes.set(model, this.pool(model, Math.ceil(n * 1.4), o.geometry));
-    }
-    for (const w of this.shown) {
-      const dist = Math.hypot(p.x - w.x, p.y - w.y, p.z - w.z) - w.r;
-      for (const b of w.batches) {
-        const lim = REACH[b.ring] * scale + STEP;
-        if (dist > lim) continue;
-        const o = this.meshes.get(b.model)!, M = o.instanceMatrix.array as Float32Array, C = o.instanceColor!.array as Float32Array;
-        let at = count.get(b.model) ?? 0;
-        for (let i = 0; i < b.n; i++) {
-          const k = i * 16, dx = b.m[k + 12] - p.x, dy = b.m[k + 13] - p.y, dz = b.m[k + 14] - p.z;
-          if (dx * dx + dy * dy + dz * dz > lim * lim) continue;
-          for (let q = 0; q < 16; q++) M[at * 16 + q] = b.m[k + q];
-          C[at * 3] = b.c[i * 3]; C[at * 3 + 1] = b.c[i * 3 + 1]; C[at * 3 + 2] = b.c[i * 3 + 2];
-          at++;
-        }
-        count.set(b.model, at);
-      }
-    }
-    for (const [model, o] of this.meshes) {
-      o.count = count.get(model) ?? 0; o.visible = o.count > 0;
-      if (o.count) { o.instanceMatrix.needsUpdate = true; o.instanceColor!.needsUpdate = true; }
-    }
+    this.show([...this.entries.values()].map((e) => e.panels), camera, scale, fresh);
   }
 }

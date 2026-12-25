@@ -53,8 +53,8 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
     const raw = l.pts.map((v) => v / 100); if (raw.length < 4) continue; const seed = hash(raw[0], raw[1]);
     switch (l.kind) {
       case LineKind.mauer: {
-        const p = split(raw, 3), y = H(p), h = l.a / 100, w = l.b === 2 ? 0.22 : 0.13, kind = l.b === 2 ? Part.bruchstein : l.b === 1 ? Part.klinker : seed < 0.3 ? Part.bruchstein : Part.putz;
-        const c: C3 = kind === Part.klinker ? [128, 72, 56] : kind === Part.bruchstein ? [150, 140, 122] : seed < 0.6 ? [205, 198, 182] : [186, 182, 172], cap: C3 = [138, 134, 126], q = w + 0.05;
+        const p = split(raw, 3), y = H(p), h = l.a / 100, w = l.b === 2 ? 0.22 : 0.13, kind = l.b === 3 ? Part.beton : l.b === 2 ? Part.bruchstein : l.b === 1 ? Part.klinker : seed < 0.3 ? Part.bruchstein : Part.putz;
+        const c: C3 = kind === Part.beton ? (seed < 0.5 ? [168, 158, 138] : [150, 148, 142]) : kind === Part.klinker ? [128, 72, 56] : kind === Part.bruchstein ? [150, 140, 122] : seed < 0.6 ? [205, 198, 182] : [186, 182, 172], cap: C3 = [138, 134, 126], q = w + 0.05;
         k.sweep(world(p), y, [
           { o: [w, -0.3], q: [w, h], n: [1, 0], col: c, kind }, { o: [-w, h], q: [-w, -0.3], n: [-1, 0], col: c, kind },
           { o: [q, h], q: [q, h + 0.07], n: [1, 0], col: cap, kind: Part.beton }, { o: [-q, h + 0.07], q: [-q, h], n: [-1, 0], col: cap, kind: Part.beton }, { o: [q, h + 0.07], q: [-q, h + 0.07], n: [0, 1], col: cap, kind: Part.beton, v: [0, 2 * q] },

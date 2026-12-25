@@ -1,0 +1,24 @@
+# Bonn: Vorlagen und Quellen für Häuser
+
+Woran sich Fassaden, Farben, Baujahre und Gauben der Bonner Häuser orientieren. Bilder aus Google Maps dienen nur zum Ansehen und liegen nirgends im Projekt.
+
+## Woher welche Angabe kommt
+| Angabe | Quelle | Lizenz | Werkzeug |
+|---|---|---|---|
+| Grundriss, Höhe, Dachform | Gebäudemodell LoD2, Geobasis NRW | dl-de/zero-2-0 | `scripts/bonn/haeuser.mjs` |
+| Dachgauben | Oberflächenmodell DOM1 minus Dachfläche, Geobasis NRW | dl-de/zero-2-0 | `scripts/bonn/gauben.mjs` |
+| Baujahr einzelner Häuser | [Denkmallisten der Bonner Ortsteile](https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_Bonn) (53 Seiten, 4183 Einträge), dazu `start_date` aus OpenStreetMap | CC BY-SA 4.0, ODbL | `baualter.mjs`, `baujahre.mjs` |
+| Baujahr aller übrigen | Zensus 2022, Gebäude nach Baujahrzehnt im 100-m-Gitter, © Statistisches Bundesamt (Destatis) | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | `baualter.mjs`, `baujahre.mjs` |
+| Belag vor dem Haus (Vorgarten, Gehweg) | Kataster ALKIS, OpenStreetMap | dl-de/zero-2-0, ODbL | `scripts/bonn/boden.mjs` |
+
+Der Zensus nennt nur, wie viele Häuser einer Zelle aus welchem Jahrzehnt stammen. Welches Haus welches Jahrzehnt bekommt, entscheiden Geschosshöhe, Dachform, Reihe und Nachbarn. Zur Kontrolle wurden bekannte Baujahre verdeckt und neu geschätzt: Alt oder neu (vor oder nach 1919) stimmte bei 72 von 100.
+
+## Fotovorlagen (Wikimedia Commons)
+Aus diesen Bildern stammen Formen und Maße von `scripts/blender/bonn_fassaden.py`:
+- [Lessingstraße 24](https://commons.wikimedia.org/wiki/File:2022-05-06_Lessingstra%C3%9Fe_24,_Bonn_DSC00832.jpg), [Weberstraße 21](https://commons.wikimedia.org/wiki/File:2022-05-17_Weberstra%C3%9Fe_21,_Bonn_DSC01095.jpg), [102](https://commons.wikimedia.org/wiki/File:2022-05-30_Weberstra%C3%9Fe_102,_Bonn_DSC01304.jpg) und [104](https://commons.wikimedia.org/wiki/File:2022-05-30_Weberstra%C3%9Fe_104,_Bonn_DSC01305.jpg), [Goethestraße 28](https://commons.wikimedia.org/wiki/File:2022-06-01_Goethestra%C3%9Fe_28,_Bonn_DSC01368.jpg), [33](https://commons.wikimedia.org/wiki/File:2022-06-01_Goethestra%C3%9Fe_33,_Bonn_DSC01381.jpg) und [15](https://commons.wikimedia.org/wiki/File:2022-06-01_Goethestra%C3%9Fe_15,_Bonn_DSC01388.jpg), [Bonner Talweg 65](https://commons.wikimedia.org/wiki/File:2022-06-14_Bonner_Talweg_65,_Bonn_DSC01402.jpg): CC BY-SA 3.0 DE
+- [Häuserfront Lessingstraße](https://commons.wikimedia.org/wiki/File:H%C3%A4userfront_Lessingstra%C3%9Fe,_SW,_gerade_Hausnummern_-_panoramio.jpg) (CC BY-SA 3.0), [Argelanderstraße 9 und 11](https://commons.wikimedia.org/wiki/File:Argelanderstra%C3%9Fe_9_%2B_11,_53115_Bonn,_Germany.jpg) (CC BY-SA 4.0), [Südstadt, Kaiserstraße](https://commons.wikimedia.org/wiki/File:Bonn-S%C3%BCdstadt_Kaiserstra%C3%9Fe.jpg) (CC BY-SA 2.0)
+
+## Was die Straßen zeigen
+- **Gründerzeit** (Südstadt, Weststadt, Musikerviertel): drei bis vier Geschosse, 2 bis 4 Achsen, Verdachungen im ersten Stock, Ecklisenen, Konsolgesims. Überwiegend helle Putze, dazwischen Klinker mit hellem Stuck; dann ist die Trauf-Leiste weiß. Haustür außen, Souterrain mit kleinen Fenstern, Vorgarten von 2 bis 4 m mit Eisengitter auf Steinsockel, Pfeilern am Tor, Hecke oder Mauer. Nur etwa ein Drittel der Häuser hat Gauben, meist mittig.
+- **Nachkrieg** (Lievelingsweg, Lengsdorf): Reihen und Riegel mit zwei bis vier Geschossen, rote oder braune Klinker und weiße Putze, breite zweiflügelige Fenster mit Rollladen, Balkone mit Betonplatte und geschlossener Brüstung, Treppenhaus als senkrechtes Band, Satteldach mit wenig Überstand.
+- **Einfamilienhäuser** (Friesdorf, Buchholzstraße): Satteldach mit dunklen Pfannen, helle Putze, Sockel und einzelne Wandflächen in Riemchen, Haustür mit Vordach, Glasbausteine oder schmale Fenster mit Gitter daneben, Garage am Haus, niedrige Hecke.

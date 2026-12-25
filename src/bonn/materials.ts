@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { patch } from '../render/materials';
 import { CHUNK_SIZE } from '../world/dims';
 import { LN } from './buildLight';
-import { BAY, STOREY } from './format';
+import { BAY, FENSTER, STOREY } from './format';
 import { PER_KIND, SIGN_COLS, SIGN_ROWS, signTexture } from './names';
 
 /** Lichtkarten aller geladenen Kacheln: 6 × 6 Schichten, Kachel (cx, cz) liegt in `lightLayer`. */
@@ -212,14 +212,16 @@ export const wallMat = bonnMat('bonn-walls', {
     if (low > 0.1 && (y < gh ? 0.0 : gh + (row - 1.0) * up) < low - 0.4) has = false;
     // Putz, Klinker, Naturstein
     float stain = vnoise(wp * vec2(0.13, 0.09)), grit = k1 > 0.0 ? vnoise(wp * 27.0) * 0.6 + vnoise(wp * 61.0) * 0.4 : 0.5;
-    bool brick = base.r > base.g * 1.75 && base.r < 0.5 && st != 7, stone = st == 7;
+    bool brick = base.r > base.g * (st == 1 ? 1.5 : 1.75) && base.r < (st == 1 ? 0.6 : 0.5) && st != 7, stone = st == 7;
+    vec3 trim = st == 1 || st == 8 || st == 2 ? (brick ? vec3(0.76, 0.735, 0.68) : mix(base, vec3(0.72, 0.69, 0.62), lum > 0.6 ? 0.35 : 0.72)) : base * 0.92; // Stuckfarbe wie stuckfarbe() in fassaden.ts
+    float dcol = (st == 1 || st == 2) && nb > 2.5 ? (mod(floor(vLook.w + 0.5), 2.0) > 0.5 ? 0.0 : nb - 1.0) : floor(nb * 0.5); // Achse der Haustür wie tuerAchse() dort
+    if (brick && st == 1 && street && y < gh) { brick = false; c = trim * 0.94; } // Erdgeschoss in Putzquadern
     if (brick) { vec3 v = laid(wp, vec2(0.25, 0.077), 0.5); float h = bhash(v.yz); c *= mix(1.0, 0.72 + 0.56 * h, k2); c = mix(c, vec3(0.36, 0.33, 0.29), (1.0 - smoothstep(0.004, 0.01, v.x)) * 0.75 * k1); }
     else if (stone) { vec3 v = laid(wp, vec2(0.62, 0.33), 0.41); float h = bhash(v.yz); c *= mix(1.0, 0.76 + 0.48 * h, k2); c *= 1.0 - (1.0 - smoothstep(0.006, 0.018, v.x)) * 0.35 * k2; }
     else c *= 1.0 + (grit - 0.5) * 0.12 * k1;
     c *= 0.88 + 0.2 * stain;
     float wash = smoothstep(0.55, 0.9, vnoise(vec2(wp.x * 1.1, 3.0))) * vnoise(vec2(wp.x * 3.0, y * 0.35));
     c *= 1.0 - 0.16 * wash * k2;
-    vec3 trim = st == 1 || st == 8 || st == 2 ? mix(base, vec3(0.72, 0.69, 0.62), lum > 0.6 ? 0.35 : 0.72) : base * 0.92;
     bool ornate = (st == 1 || st == 8) && street;
     if (ornate) { // Gurtgesimse, Putzquader im Erdgeschoss, Ecklisenen
       if (row < 0.5 && !brick) c *= 1.0 - (1.0 - smoothstep(0.012, 0.03, abs(fract(y / 0.42) - 0.5) * 0.42)) * 0.32 * k2;
@@ -250,12 +252,12 @@ export const wallMat = bonnMat('bonn-walls', {
       } else if (y <= sill) c = dr ? vec3(0.12) : fr * 1.3 + 0.03;
       else c = mix(c, trim, 0.3) * 0.86;
     } else if (has) {
-      float ww = ${F([1, 1.06, 1, 1.42, 1.9, 1.3, 4.2, 1.5, 1.2, 1.4, 1.4, 1, 1])}, sill = ${F([1, 0.78, 0.86, 0.88, 0.32, 0.86, 2.9, 2.6, 0.72, 0.12, 0.9, 1, 1])}, wh = ${F([1, 2.05, 1.52, 1.36, 2.15, 1.75, 1.4, 5.2, 2.5, 3.2, 1.32, 1, 1])};
+      float ww = ${F(FENSTER.w)}, sill = ${F(FENSTER.sill)}, wh = ${F(FENSTER.h)};
       if (st == 4 && id < 0.45) { ww = 1.1; sill = 0.9; wh = 1.45; } // mal bodentief, mal Brüstung
       if (row < 0.5) sill += st == 1 || st == 8 ? 0.55 : 0.2;
       if (st == 5) ww = bw - 0.09; if (st == 9) ww = bw - 0.06; if (st == 7) wh = min(5.2, rh * 0.62);
       ww = min(ww, bw - 0.3); if (st == 5 || st == 9) ww = bw - 0.08; wh = min(wh, rh - sill - 0.28);
-      bool isDoor = door && street && row < 0.5 && col == floor(nb * 0.5) && st != 7;
+      bool isDoor = door && street && row < 0.5 && col == dcol && st != 7;
       if (isDoor) { ww = min(bw - 0.2, st == 1 || st == 8 ? 1.5 : 1.1); sill = 0.0; wh = min(rh - 0.35, st == 1 || st == 8 ? 2.9 : 2.25); }
       if (st == 7 && door && street && row < 0.5 && col == floor(nb * 0.5)) { isDoor = true; ww = 2.2; sill = 0.0; wh = min(4.2, rh - 0.5); }
       bool arch = st == 7 || ((st == 1 || st == 8) && (row < 0.5 ? seed < 0.4 : row > cnt - 1.5 && seed > 0.7));

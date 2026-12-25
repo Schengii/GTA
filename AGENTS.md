@@ -27,7 +27,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
 - **Wahrzeichen aus Blender** – `world/landmarks.ts`, `scripts/blender/wahrzeichen.py`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
-- **Hauptstadt Bonn** – `src/bonn/` (`gebiet.ts`, `region.ts`, `gate.ts`, `town.ts`, `materials.ts`, `landmarks.ts`, `tunnel.ts`, `fern.ts`, `traffic.ts`, `trafficNet.ts`, `crossings.ts`, `parkedFar.ts`, `walkNet.ts`, `walkers.ts`), `scripts/bonn/kacheln.mjs`, `scripts/blender/bonn_*.py`: nach jedem Bau von Kacheln `scripts/bonn/fern.mjs` laufen lassen, nach einem Vollbau auch `scripts/bonn/sperren.mjs` (Spuren mit Hindernissen) und danach die Karte, Berichtigungen nur in `scripts/bonn/korrektur.mjs`, neue Tunnel nur in `tunnel.mjs`, Kacheln in `public/bonn/` nie von Hand ändern, Straßen dort nur über `bonnTown`, Läden und Firmen erfunden, Quellenangabe OpenStreetMap stehen lassen
+- **Hauptstadt Bonn** – `src/bonn/` (`gebiet.ts`, `region.ts`, `gate.ts`, `town.ts`, `materials.ts`, `landmarks.ts`, `tunnel.ts`, `fern.ts`, `traffic.ts`, `trafficNet.ts`, `crossings.ts`, `parkedFar.ts`, `walkNet.ts`, `walkers.ts`, `fassaden.ts`, `fassadenScene.ts`), `scripts/bonn/kacheln.mjs`, `scripts/bonn/baujahre.mjs`, `scripts/blender/bonn_*.py`, Vorlagen `docs/BONN-VORLAGEN.md`: nach jedem Bau von Kacheln `scripts/bonn/fern.mjs` laufen lassen, nach einem Vollbau auch `scripts/bonn/sperren.mjs` (Spuren mit Hindernissen) und danach die Karte, Berichtigungen nur in `scripts/bonn/korrektur.mjs`, neue Tunnel nur in `tunnel.mjs`, Kacheln in `public/bonn/` nie von Hand ändern, Straßen dort nur über `bonnTown`, Läden und Firmen erfunden, Quellenangabe OpenStreetMap stehen lassen
 - **Umland aus Blender** – `world/country.ts`, `world/specialScene.ts`, `scripts/blender/umland.py`
 - **Schiffe aus Blender** – `world/umland.ts`, `scripts/blender/schiffe.py`
 - **Autobahn aus Blender** – `world/highway.ts`, `world/rampMesh.ts`, `scripts/blender/autobahn.py`
@@ -160,7 +160,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Nachtlicht** – `world/nightSpots.ts`, `world/nightScene.ts`
 - **Innenhöfe** – `world/courtyards.ts`, `world/yardDetail.ts`
 - **Schilder und Absperrungen** – `render/trafficSigns.ts`, `render/labels.ts`
-- **Fassaden aus Blender** – `world/facade.ts`, `world/facadeScene.ts`, `scripts/blender/fassaden.py`
+- **Fassaden aus Blender** – `world/facade.ts`, `world/facadeScene.ts`, `world/partField.ts`, `scripts/blender/fassaden.py`
 - **Sonderbauten aus Blender** – `world/specials.ts`, `world/specialScene.ts`, `scripts/blender/sonderbau.py`, `verkehrsbau.py`
 - **Eingänge** – `world/turnLot.ts`, `world/doors.test.ts`
 - **Hochhausfassaden** – `scripts/grafik-bilder.mjs`

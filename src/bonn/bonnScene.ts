@@ -13,6 +13,7 @@ import { BonnFern, fernMuster } from './fern';
 import { LANDMARKS, frame } from './landmarks';
 import { MALE } from './mal';
 import type { Geo } from './mesh';
+import { BonnFassaden, loadFassaden } from './fassadenScene';
 import { bonnBase, bonnDist, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
 import { carModel, loadModels } from '../vehicles/carData';
@@ -61,10 +62,13 @@ export class BonnScene {
   private worker: TileWorker;
   /** Modelle der Wahrzeichen: gemeinsame Szene, bestellte Dateien, gerade gezeigte. */
   private models: SpecialScene | null = null; private files = new Set<string>(); private shown: Special[] = [];
+  /** Stuck, Balkone, Erker und Gauben, sobald die Modelle geladen sind. */
+  private fassaden: BonnFassaden | null = null;
   /** Fernsicht (`fern.ts`), ab dem ersten Bedarf. */
   fern: BonnFern | null = null;
   constructor(private scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
     scene.add(this.group); this.worker = make();
+    loadFassaden().then(() => { this.fassaden = new BonnFassaden(this.group); for (const [k, t] of this.tiles) this.fassaden.add(k, t.built.fassaden); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Fassadenteile:', e); });
     this.worker.onmessage = (e: MessageEvent<[number, number, BonnBuilt | null, string?]>) => {
       const [cx, cz, d, err] = e.data, k = keyOf(cx, cz); this.asked.delete(k);
       if (d) this.waiting.push(d); else { this.failed.set(k, (this.failed.get(k) ?? 0) + 1); if (import.meta.env.DEV) console.warn('Bonn-Kachel', k, err); }
@@ -100,10 +104,12 @@ export class BonnScene {
     add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); add(g.parts, partMat, true);
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
     for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [] }); }
-    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false });
+    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false }); this.fassaden?.add(k, d.fassaden);
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }
-  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); }
+  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); this.fassaden?.drop(k); }
+  /** Vor dem Zeichnen: Fassadenteile im Blick der Kamera wählen; `scale` streckt die Sichtweiten mit der Grafikstufe. */
+  cull(camera: THREE.PerspectiveCamera, scale: number) { if (this.tiles.size) this.fassaden?.update(camera, scale); }
 
   /** Fernsicht fortführen; `has` = Chunk steht mit allen Dingen. */
   far(x: number, z: number, weite: number, has: (key: string) => boolean, url: (name: string) => string): BonnFern {

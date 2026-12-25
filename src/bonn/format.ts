@@ -4,7 +4,7 @@
  * Zentimetern über y = 0; Folgen von Zahlen als Unterschied zum Vorgänger (packt sich mit gzip auf rund ein Drittel).
  * Ohne Abhängigkeiten, damit Node die Datei direkt einlesen kann.
  */
-export const VERSION = 4;
+export const VERSION = 5;
 /** Höhenpunkte je Seite einer Kachel: 64 Felder zu 3,875 m, dazu ringsum ein Punkt Rand (für nahtlose Normalen). */
 export const HN = 67;
 
@@ -21,6 +21,10 @@ export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, mo
 /** Regelgeschoss und Achsmaß der Fenster je Bauweise (m); gleiche Zahlen im Shader (`materials.ts` baut sie ein) und in `scripts/bonn/haeuser.mjs`. */
 export const STOREY = [2.6, 3.75, 3.3, 2.8, 3, 3.5, 6, 9, 4.6, 3.6, 2.75, 3, 3] as const;
 export const BAY = [2.6, 2.15, 2.3, 2.9, 3.3, 1.5, 5, 5.2, 3.1, 1.5, 3.1, 3, 1.5] as const;
+/** Fensteröffnung je Bauweise (m): Breite, Brüstung, Höhe. Shader (`materials.ts`) und Bauteile (`fassaden.ts`) rechnen damit. */
+export const FENSTER = {
+  w: [1, 1.06, 1, 1.42, 1.9, 1.3, 4.2, 1.5, 1.2, 1.4, 1.4, 1, 1], sill: [1, 0.78, 0.86, 0.88, 0.32, 0.86, 2.9, 2.6, 0.72, 0.12, 0.9, 1, 1], h: [1, 2.05, 1.52, 1.36, 2.15, 1.75, 1.4, 5.2, 2.5, 3.2, 1.32, 1, 1],
+} as const;
 /** Art einer Fassade: fensterlose Brandwand, zur Straße, zum Hof; + 4: Innenwand einer offenen Stelle, endet an deren Decke. */
 export const Side = { blind: 0, strasse: 1, hof: 2, innen: 4 } as const;
 
@@ -32,11 +36,13 @@ export interface Facade { x: number; z: number; dx: number; dz: number; side: nu
 export interface Roof { rings: number[][] }
 export interface House {
   style: number; /** Farbe der Wände und des Dachs (0xRRGGBB, 0 = nach Bauweise wählen) */ color: number; roofColor: number;
-  /** Boden und Traufe (cm), Geschosse, Zufallszahl 0–255 */ base: number; eave: number; levels: number; seed: number;
+  /** Boden und Traufe (cm), Geschosse, Zufallszahl 0–255 */ base: number; eave: number; levels: number; seed: number; /** Baujahr, bekannt oder nach dem Zensus geschätzt (0 = unbekannt) */ jahr: number;
   /** Straße und Hausnummer, Name (nur bekannte Bauten) */ adr: string; name: string;
   /** Grundrisse der Teile für Kollision: Oberkante (cm) und Ring [x, z, …]; `unten`: Unterkante, wenn das Haus darunter offen ist */ solids: { top: number; ring: number[]; unten?: number }[];
-  facades: Facade[]; roofs: Roof[]; /** Offene Stellen unter dem Haus (Durchfahrt, Arkade, auskragendes Geschoss): Unterkante der Decke (cm), Ringe und Stützen [x, z, …] */ tore: Tor[];
+  facades: Facade[]; roofs: Roof[]; /** Offene Stellen unter dem Haus (Durchfahrt, Arkade, auskragendes Geschoss): Unterkante der Decke (cm), Ringe und Stützen [x, z, …] */ tore: Tor[]; gauben: Gaube[];
 }
+/** Dachgaube aus dem Oberflächenmodell: Fuß der Front auf dem Dach (cm), Blickrichtung (Zehntelgrad), Breite und Höhe (cm), Dachneigung (Hundertstel). */
+export interface Gaube { x: number; y: number; z: number; w: number; b: number; h: number; tan: number }
 export interface Tor { y: number; rings: number[][]; stuetzen: number[] }
 /** Linienzug mit Art und bis zu drei Zahlen (Breite, Höhe … in cm). */
 export interface Line { kind: number; a: number; b: number; pts: number[]; name?: string }
@@ -99,18 +105,19 @@ export function writeTile(t: BonnTile): Uint8Array {
   list(t.cuts, (c) => { w.ring(c.ring); w.ring(c.line, 3); list(c.areas, (a) => { w.u8(a.kind); list(a.rings, (r) => w.ring(r)); }); w.u8(c.art); if (!c.art) return; w.u(c.dach); w.u(c.halb); list(c.tore, (r) => w.ring(r)); list(c.lines, (l) => { w.u8(l.kind); w.u(l.a); w.u(l.b); w.ring(l.pts); w.text(l.name ?? ''); }); });
   list(t.things, (h) => { w.u8(h.kind); w.i(h.x); w.i(h.z); w.u8(h.ry & 255); w.u(h.n); w.text(h.text ?? ''); });
   list(t.houses, (h) => {
-    w.u8(h.style); w.u(h.color); w.u(h.roofColor); w.i(h.base); w.i(h.eave - h.base); w.u(h.levels); w.u8(h.seed); w.text(h.adr); w.text(h.name);
+    w.u8(h.style); w.u(h.color); w.u(h.roofColor); w.i(h.base); w.i(h.eave - h.base); w.u(h.levels); w.u8(h.seed); w.u8(h.jahr ? Math.max(1, Math.min(255, h.jahr - 1780)) : 0); w.text(h.adr); w.text(h.name);
     list(h.solids, (s) => { w.i(s.top - h.base); w.u(s.unten === undefined ? 0 : Math.max(0, s.unten - h.base) + 1); w.ring(s.ring); });
     list(h.facades, (f) => { w.i(f.x); w.i(f.z); w.i(f.dx); w.i(f.dz); w.u8(f.side); list(f.polys, (p) => w.ring(p.map((v, i) => (i % 2 ? v - h.base : v)))); list(f.shops, (s) => { w.i(s[0]); w.u8(s[1]); }); });
     list(h.roofs, (r) => list(r.rings, (p) => w.ring(p.map((v, i) => (i % 3 === 1 ? v - h.base : v)), 3)));
     list(h.tore, (q) => { w.i(q.y - h.base); list(q.rings, (p) => w.ring(p)); w.ring(q.stuetzen); });
+    list(h.gauben, (g) => { w.i(g.x); w.i(g.y - h.base); w.i(g.z); w.u(g.w); w.u(g.b); w.u(g.h); w.u(g.tan); });
   });
   return w.done();
 }
 
 export function readTile(bytes: Uint8Array): BonnTile {
   const r = new Reader(bytes), v = r.u8();
-  if (v !== VERSION) throw new Error(`Bonn-Kachel: Fassung ${v}, erwartet ${VERSION}`);
+  if (v !== VERSION && v !== 4) throw new Error(`Bonn-Kachel: Fassung ${v}, erwartet ${VERSION}`);
   const heights = new Int16Array(HN * HN);
   for (let i = 0; i < heights.length; i++) heights[i] = r.i() + (i % HN ? heights[i - 1] : i ? heights[i - HN] : 0);
   const areas = r.list(() => ({ kind: r.u8(), rings: r.list(() => r.ring()) }));
@@ -123,12 +130,12 @@ export function readTile(bytes: Uint8Array): BonnTile {
   });
   const things = r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u(), text: r.text() }));
   const houses = r.list((): House => {
-    const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), adr = r.text(), name = r.text();
+    const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), jahr = v > 4 ? r.u8() : 0, adr = r.text(), name = r.text();
     const solids = r.list(() => { const top = base + r.i(), u = r.u(), ring = r.ring(); return u ? { top, ring, unten: base + u - 1 } : { top, ring }; });
     const facades = r.list((): Facade => ({ x: r.i(), z: r.i(), dx: r.i(), dz: r.i(), side: r.u8(), polys: r.list(() => r.ring().map((q, i) => (i % 2 ? q + base : q))), shops: r.list((): [number, number] => [r.i(), r.u8()]) }));
     const roofs = r.list(() => ({ rings: r.list(() => r.ring(3).map((q, i) => (i % 3 === 1 ? q + base : q))) }));
-    const tore = r.list(() => ({ y: base + r.i(), rings: r.list(() => r.ring()), stuetzen: r.ring() }));
-    return { style, color, roofColor, base, eave, levels, seed, adr, name, solids, facades, roofs, tore };
+    const tore = r.list(() => ({ y: base + r.i(), rings: r.list(() => r.ring()), stuetzen: r.ring() })), gauben = v < 5 ? [] : r.list((): Gaube => ({ x: r.i(), y: base + r.i(), z: r.i(), w: r.u(), b: r.u(), h: r.u(), tan: r.u() }));
+    return { style, color, roofColor, base, eave, levels, seed, jahr: jahr && jahr + 1780, adr, name, solids, facades, roofs, tore, gauben };
   });
   return { heights, areas, water, lines, decks, cuts, things, houses };
 }

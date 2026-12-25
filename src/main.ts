@@ -3261,7 +3261,7 @@ function frame() {
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
-    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); specialScene?.update(city.nearSpecials, state === 'playing' ? dt : 0); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
+    updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); bonnGate.town?.cull(camera, city.treeReach / 55); specialScene?.update(city.nearSpecials, state === 'playing' ? dt : 0); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
     if (drawing) { if (postFx) postFx.render(); else renderer.render(scene, camera); phoneKit?.afterRender(renderer.domElement); }
   }
   frames++;
