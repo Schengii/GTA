@@ -86,13 +86,15 @@ export function vorDemUmbau(wege) {
 }
 /**
  * Fahrbahnen (Nummer des Wegs in OpenStreetMap), deren geschätzte Breite nicht zwischen die gemessenen Wände passt: `breit` in Metern, `quer` rückt die Achse
- * nach rechts (an den Enden läuft sie auf die Lage der Karte zurück), `offen`: liegt nur unter einer Brücke, kein Tunnel. Tunnel Oberkassel: drei Streifen zu 3 m je Röhre;
+ * nach rechts (an den Enden läuft sie auf die Lage der Karte zurück), `offen`: liegt nur unter einer Brücke, kein Tunnel, `bruecke`: führt über eine Brücke, die in der Karte
+ * fehlt (Grüner Weg über der Stadtbahn in Oberkassel). Tunnel Oberkassel: drei Streifen zu 3 m je Röhre;
  * Rampe am Endenicher Ei neben der Stützmauer; Auffahrt zur Südbrücke.
  */
-const FAHRBAHN = { 77954696: { breit: 6.8 }, 31876294: { breit: 6.8 }, 4471055: { breit: 9.4 }, 4471053: { breit: 9.4 }, 135303197: { breit: 9.4 }, 177272824: { breit: 9.4 }, 464930736: { breit: 10.2, quer: -2.4 }, 1118067630: { breit: 11.8 }, 1197082504: { offen: true }, 1161415429: { offen: true } };
+const FAHRBAHN = { 77954696: { breit: 6.8 }, 31876294: { breit: 6.8 }, 4471055: { breit: 9.4 }, 4471053: { breit: 9.4 }, 135303197: { breit: 9.4 }, 177272824: { breit: 9.4 }, 464930736: { breit: 10.2, quer: -2.4 }, 1118067630: { breit: 11.8 }, 1197082504: { offen: true }, 1161415429: { offen: true },
+  1112909570: { offen: true }, 1112909572: { offen: true }, 19719846: { bruecke: true }, 177272843: { bruecke: true }, 177272851: { bruecke: true }, 177272858: { bruecke: true } };
 export function fahrbahnmass(wege) {
   for (const w of wege) {
-    const m = FAHRBAHN[w.id]; if (!m) continue; w.t = { ...w.t, ...(m.breit && { width: String(m.breit) }) }; if (m.offen) delete w.t.layer; if (!m.quer) continue;
+    const m = FAHRBAHN[w.id]; if (!m) continue; w.t = { ...w.t, ...(m.breit && { width: String(m.breit) }) }; if (m.offen) { delete w.t.layer; if (w.t.railway) delete w.t.tunnel; } if (m.bruecke) w.t.bridge = 'yes'; if (!m.quer) continue;
     const s = [0]; for (let i = 1; i < w.p.length; i++) s.push(s[i - 1] + Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1])); const L = s.at(-1), R = Math.min(12, L / 3), an = [...new Set([...s, R, L - R])].sort((a, b) => a - b);
     w.p = an.map((t) => { const i = Math.max(1, s.findIndex((v) => v >= t - 1e-6)), a = w.p[i - 1], b = w.p[i], l = s[i] - s[i - 1] || 1, k = (t - s[i - 1]) / l, v = m.quer * Math.min(1, t / R, (L - t) / R); return [a[0] + (b[0] - a[0]) * k - ((b[1] - a[1]) / l) * v, a[1] + (b[1] - a[1]) * k + ((b[0] - a[0]) / l) * v]; });
   }

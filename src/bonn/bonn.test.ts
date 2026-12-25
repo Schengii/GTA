@@ -5,7 +5,7 @@ import { ZEILEN } from './gebiet';
 import { TUNNEL_COVER_R, rainCover } from '../render/rainCover';
 import { navPath, pathLength } from '../ui/navRoute';
 import { type BonnBuilt, buildTile, transfers } from './build';
-import { HN, SHOPS, ThingKind, readTile, writeTile } from './format';
+import { HN, LineKind, SHOPS, ThingKind, readTile, writeTile } from './format';
 import { readMap, writeMap } from './mapFormat';
 import { PER_KIND, SHOP_SIGNS } from './names';
 import { BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, cutAt, profile, setBonnBase, setBonnGround } from './region';
@@ -127,6 +127,25 @@ describe('Bonn: gebaute Kachel', () => {
       const wand = c!.ring.reduce<[number, number, number]>((q, _, i, r) => { if (i % 2) return q; const mx = (r[i] + r[(i + 2) % r.length]) / 2, mz = (r[i + 1] + r[(i + 3) % r.length]) / 2, d = Math.hypot(mx - lx, mz - lz); return d < q[0] ? [d, mx, mz] : q; }, [99, 0, 0]); expect(wand[0]).toBeLessThan(14); n++; setBonnGround(cx, cz, null);
     }
     expect(n).toBe(7);
+  });
+  it('Gleise tauchen im Bahntrog mit Fahrleitung unter die Straße, am Ende liegt ein Portal; die Karte zeichnet dort keine zweiten Gleise', () => {
+    for (const [cx, cz, x, z] of [[-29, 16, -7138, 4141], [-31, 12, -7591, 3097], [-27, 4, -6520, 1051]]) {
+      const t = readTile(load(`${cx}_${cz}`)), troege = t.cuts.filter((c) => c.art === 1 && c.halb! > 9000);
+      expect(troege.length, `${x}/${z}`).toBeGreaterThan(0); for (const c of troege) { expect(c.tore!.length).toBeGreaterThan(0); expect(new Set(c.lines!.map((l) => l.kind))).toEqual(new Set([LineKind.gleis, LineKind.draht])); }
+      const im = (px: number, pz: number) => cutAt(tile(cx, cz).cuts.filter((c) => c.art === 1 && c.halb! > 90), px, pz, true); let doppelt = 0;
+      for (const l of t.lines) if (l.kind === LineKind.gleis || l.kind === LineKind.draht) for (let i = 0; i + 3 < l.pts.length; i += 2) if (im((l.pts[i] + l.pts[i + 2]) / 200, (l.pts[i + 1] + l.pts[i + 3]) / 200)) doppelt++; expect(doppelt, `doppelte Gleise ${x}/${z}`).toBe(0);
+    }
+  });
+  it('kein Baum und keine Laterne steht im Gleis', () => {
+    let n = 0; for (const k of ['-30_15', '-30_16', '-42_-3', '-33_-4', '-21_9']) {
+      const t = readTile(load(k)), gleise = t.lines.filter((l) => l.kind === LineKind.gleis); expect(gleise.length, k).toBeGreaterThan(0);
+      for (const o of t.things) if (o.kind === ThingKind.laubbaum || o.kind === ThingKind.nadelbaum || o.kind === ThingKind.laterne) for (const { pts: p } of gleise) for (let i = 2; i < p.length; i += 2) {
+        const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], u = Math.max(0, Math.min(1, ((o.x - p[i - 2]) * dx + (o.z - p[i - 1]) * dz) / (dx * dx + dz * dz || 1))); n++; expect(Math.hypot(o.x - p[i - 2] - dx * u, o.z - p[i - 1] - dz * u), `${k} ${o.kind} ${o.x}/${o.z}`).toBeGreaterThan(150);
+      }
+    } expect(n).toBeGreaterThan(100);
+  });
+  it('Hochbahnsteige liegen auf Höhe der Wagentüren, ihre Enden sind Rampen', () => {
+    const b = tile(-30, 16); setBonnGround(-30, 16, { h: b.h, raise: b.raise, cuts: b.cuts }); const steig = bonnSurface(-7236, 3989), gleis = 15.1 + 0.2; expect(steig - gleis).toBeGreaterThan(0.7); expect(steig - gleis).toBeLessThan(1.1); setBonnGround(-30, 16, null);
   });
   it('der Alte Zoll ist eine Terrasse 14 m über der Straße: Der Hang führt hinauf, Mauer und Brüstung halten auf, es steht kein Haus darauf', () => {
     const b = tile(-39, -2); setBonnGround(-39, -2, b); const H = (x: number, z: number) => bonnSurface(x, z);

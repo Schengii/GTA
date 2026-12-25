@@ -3,14 +3,16 @@
  * wird jeder Trog zu einem Einschnitt (`Cut`) mit gemessenem Umriss und jede Überdeckung zu einem zweiten Boden unter dem Gelände. Achse ist der Weg der
  * Karte samt seiner Fortsetzung an beiden Enden: s = Meter längs (0 am Anfang des Tunnels), v = Meter quer (rechts positiv).
  */
-import { isPath, isRoad, isTunnel, roadWidth } from './strassen.mjs';
+import { isPath, isRail, isRoad, isTunnel, roadWidth } from './strassen.mjs';
 
 /**
  * Nummern der Wege in OpenStreetMap. `offen`: Das Geländemodell zeigt den Weg offen, weil die Brücke darüber herausgerechnet ist; die Überdeckung wird ergänzt.
  * `folge`: Die Achse folgt auch bei `offen` der Straße (gebogene Straßen), `kette`: weitere Wege, die denselben Tunnel fortsetzen, `mit`: Wege daneben im selben Trog.
  * `neben`: So viel Meter neben der Fahrbahn stehen die Wände unter der Decke (sonst so weit wie im Trog), `weit`: fester Abstand der Wände von der Achse [links, rechts],
  * `nachbar`: Wege der Röhre daneben (Wand auf halbem Weg), `tief`: Der Boden folgt dem Gelände mit genug Abstand für die Decke, `zu`: Lichtschlitz zwischen zwei Röhren
- * schließen, fester Boden liegt so weit [links, rechts] neben der Achse, `hoch`: So viel Meter über der Fahrbahn liegt das Gelände darüber mindestens.
+ * schließen, fester Boden liegt so weit [links, rechts] neben der Achse, `hoch`: So viel Meter über der Fahrbahn liegt das Gelände (bei `offen` die Überdeckung) darüber mindestens.
+ * `gleis`: Bahntunnel mit Schotter statt Fahrbahn (`mit` und `paar`: zweites Gleis, die Achse liegt dazwischen), `blind`: Mündung am Anfang (0) oder Ende (1) des Wegs,
+ * gebaut wird nur das erste Stück der Röhre (`STUMPF`), dahinter ist es schwarz.
  */
 export const TUNNEL = [
   { name: 'Poppelsdorfer Allee', weg: 4372666 }, { name: 'Marie-Kahle-Allee', weg: 4871030 }, { name: 'Bundeskanzlerplatz', weg: 4997206 }, { name: 'Martin-Luther-Allee', weg: 4997748, mit: [42865831] },
@@ -30,15 +32,26 @@ export const TUNNEL = [
   { name: 'Radweg Duisdorf', weg: 1279050814, mit: [18772551], offen: true, folge: true }, { name: 'Endenich Nord', weg: 252862241, offen: true, folge: true }, { name: 'Röttgener Straße', weg: 172446300, offen: true, folge: true },
   { name: 'Vilich-Müldorf', weg: 176608450, offen: true, folge: true }, { name: 'Duisdorf Süd', weg: 31697606, offen: true, folge: true }, { name: 'Brüser Berg', weg: 4972385, kette: [779274976], offen: true, folge: true },
   { name: 'Hardt', weg: 23482955, weit: [2.4, 2.4] }, { name: 'Mehlem Bahn', weg: 28163286 }, { name: 'Mehlem Süd', weg: 36975577 }, { name: 'Duisdorf Bahn', weg: 52419607 },
+  // Stadtbahn, Straßenbahn und Eisenbahn
+  { name: 'Bahn Stadthaus', weg: 170213966, mit: [170213965], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ollenhauerstraße', weg: 170213967, mit: [171056957], paar: true, gleis: true, blind: 0 },
+  { name: 'Bahn Robert-Schuman-Platz', weg: 171056976, mit: [171056944], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Rheinaue', weg: 26728348, mit: [171056960], paar: true, gleis: true, blind: 0 },
+  { name: 'Bahn Ramersdorf West', weg: 177220145, mit: [4470216], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ramersdorf Ost', weg: 27365824, mit: [177272835], paar: true, gleis: true, blind: 0 },
+  { name: 'Bahn Hochkreuz', weg: 26685882, mit: [178152073], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Bonn West', weg: 27365822, mit: [170213989], paar: true, gleis: true, blind: 0 },
+  { name: 'Bahn Schießbergweg Süd', weg: 23374937, gleis: true, blind: 0 }, { name: 'Bahn Schießbergweg Nord', weg: 35390433, gleis: true, blind: 1 },
+  { name: 'Eisenbahn Ramersdorf', weg: 23384658, mit: [111586239], paar: true, gleis: true, offen: true, hoch: 6.4 },
 ];
 /** Lichte Höhe unter der Decke und Dicke der Decke samt Boden darüber (m), steilste Rampe in den langen Tunneln. */
 const LICHTE = 4.7, DECKE = 0.75, STEIL = 0.055;
+/** Länge der gebauten Röhre hinter einer blinden Mündung und ihr Gefälle. */
+const STUMPF = 64, GEFAELLE = 0.04;
 const LANG = 170, VORFELD = 12, RAND = 1.6, HAUPT = 5.6;
 const hyp = Math.hypot, mitte = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
 /** Gleitender Median, dann Mittel; Lücken (NaN) bleiben außen vor. */
 function glatt(a, m, n) { const med = a.map((_, i) => { const q = a.slice(Math.max(0, i - m), i + m + 1).filter((v) => v === v); return q.length ? mitte(q) : NaN; }); return med.map((_, i) => { const q = med.slice(Math.max(0, i - n), i + n + 1).filter((v) => v === v); return q.reduce((s, v) => s + v, 0) / q.length; }); }
 /** Lücken (NaN) mit dem nächsten bekannten Wert füllen. */
 const fuellen = (a, sonst = 4) => a.map((v, i) => { if (v === v) return v; for (let d = 1; d < a.length; d++) { if (a[i - d] === a[i - d] && i >= d) return a[i - d]; if (a[i + d] === a[i + d] && i + d < a.length) return a[i + d]; } return sonst; });
+/** Straße, Weg oder Gleis: Eine Achse setzt sich nur auf ihresgleichen fort. */
+const gattung = (t) => (isRoad(t) ? 0 : isRail(t) ? 2 : 1);
 const lang = (p) => p.reduce((s, q, i) => s + (i ? hyp(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
 /** Fortsetzung eines Wegs hinter seinem Ende `p` (Richtung `dx, dz`), so gerade wie möglich. */
@@ -46,7 +59,7 @@ function weiter(wege, start, p, dx, dz) {
   const out = [p], da = new Set([start.id]); let l = 0;
   while (l < LANG) {
     let best = null; const [x, z] = out.at(-1);
-    for (const w of wege) if (!da.has(w.id) && isRoad(w.t) === isRoad(start.t)) w.p.forEach((q, i) => { if (hyp(q[0] - x, q[1] - z) > 0.6) return; for (const r of [1, -1]) { const n = w.p[i + r]; if (!n) continue; const m = hyp(n[0] - x, n[1] - z) || 1, c = ((n[0] - x) * dx + (n[1] - z) * dz) / m; if (!best || c > best.c) best = { c, w, i, r }; } });
+    for (const w of wege) if (!da.has(w.id) && gattung(w.t) === gattung(start.t)) w.p.forEach((q, i) => { if (hyp(q[0] - x, q[1] - z) > 0.6) return; for (const r of [1, -1]) { const n = w.p[i + r]; if (!n) continue; const m = hyp(n[0] - x, n[1] - z) || 1, c = ((n[0] - x) * dx + (n[1] - z) * dz) / m; if (!best || c > best.c) best = { c, w, i, r }; } });
     if (!best || best.c < 0.3) { const r = LANG - l; out.push([x + dx * r, z + dz * r]); break; } da.add(best.w.id);
     for (let i = best.i + best.r; best.w.p[i] && l < LANG; i += best.r) { const q = best.w.p[i], a = out.at(-1), m = hyp(q[0] - a[0], q[1] - a[1]); if (m < 0.05) continue; dx = (q[0] - a[0]) / m; dz = (q[1] - a[1]) / m; l += m; out.push(q); }
   }
@@ -58,6 +71,9 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
   let W = alleWege.find((w) => w.id === T.weg); if (!W) throw new Error(`Tunnel ${T.name}: Weg ${T.weg} fehlt`);
   for (const id of T.kette ?? []) { // am nächstgelegenen Ende ansetzen
     const q = alleWege.find((w) => w.id === id).p, p = W.p, d = (a, b) => hyp(a[0] - b[0], a[1] - b[1]), r = q.slice().reverse(); W = { ...W, p: [[...p, ...q], [...p, ...r], [...q, ...p], [...r, ...p]][[d(p.at(-1), q[0]), d(p.at(-1), q.at(-1)), d(p[0], q.at(-1)), d(p[0], q[0])].reduce((b, v, i, a) => (v < a[b] ? i : b), 0)].filter((v, i, a) => !i || d(v, a[i - 1]) > 0.05) }; }
+  if (T.blind !== undefined) { // von der Mündung aus nur das erste Stück
+    const q = T.blind ? W.p.slice().reverse() : W.p, p = [q[0]]; let l = 0; for (let i = 1; i < q.length && l < STUMPF; i++) { const d = hyp(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]), k = Math.min(1, (STUMPF - l) / (d || 1)); p.push([q[i - 1][0] + (q[i][0] - q[i - 1][0]) * k, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * k]); l += d; } W = { ...W, p };
+  }
   const enden = [W.p[0], W.p.at(-1)], wege = alleWege.filter((w) => w.p.some(([x, z]) => enden.some((e) => Math.abs(x - e[0]) < 700 && Math.abs(z - e[1]) < 700))); // Fortsetzung an beiden Enden suchen
   const mit = (T.mit ?? []).map((id) => wege.find((w) => w.id === id)).filter(Boolean), rtg = (a, b) => { const l = hyp(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
   const fort = (p, [dx, dz]) => (T.offen && !T.folge ? [p, [p[0] + dx * LANG, p[1] + dz * LANG]] : weiter(wege, W, p, dx, dz)), vor = fort(W.p[0], rtg(W.p[1], W.p[0])).slice(1).reverse(), nach = fort(W.p.at(-1), rtg(W.p.at(-2), W.p.at(-1))).slice(1), roh = [...vor, ...W.p, ...nach], anfang = lang([...vor, W.p[0]]), L = Math.round(lang(W.p));
@@ -65,7 +81,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
   const at = (s) => { for (let i = 1; i < roh.length; i++) { const l = hyp(roh[i][0] - roh[i - 1][0], roh[i][1] - roh[i - 1][1]); if (s <= l || i === roh.length - 1) { const k = Math.min(1, s / (l || 1)); return [roh[i - 1][0] + (roh[i][0] - roh[i - 1][0]) * k, roh[i - 1][1] + (roh[i][1] - roh[i - 1][1]) * k]; } s -= l; } };
   const n = LANG * 2 + L, A = Array.from({ length: n + 1 }, (_, i) => { let x = 0, z = 0; for (let k = -2; k <= 2; k++) { const q = at(Math.max(0, Math.min(anfang + L + LANG, anfang - LANG + i + k))); x += q[0] / 5; z += q[1] / 5; } return [x, z]; }), i0 = LANG, i1 = LANG + L;
   const N = A.map((_, i) => { const [dx, dz] = rtg(A[Math.max(0, i - 1)], A[Math.min(n, i + 1)]); return [-dz, dx]; }), P = (i, v) => [A[i][0] + N[i][0] * v, A[i][1] + N[i][1] * v], h = (i, v) => H(...P(i, v));
-  if (T.paar) { const M = A[(i0 + i1) >> 1], k = N[(i0 + i1) >> 1], q = mit[0].p.reduce((b, p) => (hyp(p[0] - M[0], p[1] - M[1]) < hyp(b[0] - M[0], b[1] - M[1]) ? p : b)), e = mit[0].p.find((p) => p !== q), l = rtg(q, e), t = (M[0] - q[0]) * l[0] + (M[1] - q[1]) * l[1], v = ((q[0] + l[0] * t - M[0]) * k[0] + (q[1] + l[1] * t - M[1]) * k[1]) / 2; A.forEach((p, i) => { p[0] += N[i][0] * v; p[1] += N[i][1] * v; }); } // zwei Richtungsfahrbahnen: Achse in die Mitte
+  if (T.paar) { const M = A[(i0 + i1) >> 1], k = N[(i0 + i1) >> 1], q = mit[0].p.reduce((b, p) => (hyp(p[0] - M[0], p[1] - M[1]) < hyp(b[0] - M[0], b[1] - M[1]) ? p : b)), j = mit[0].p.indexOf(q), e = mit[0].p[j + 1] ?? mit[0].p[j - 1], l = rtg(q, e), t = (M[0] - q[0]) * l[0] + (M[1] - q[1]) * l[1], v = ((q[0] + l[0] * t - M[0]) * k[0] + (q[1] + l[1] * t - M[1]) * k[1]) / 2; A.forEach((p, i) => { p[0] += N[i][0] * v; p[1] += N[i][1] * v; }); } // zwei Richtungsfahrbahnen: Achse in die Mitte
   const daneben = (T.nachbar ?? []).map((id) => alleWege.find((w) => w.id === id).p), nb = [-1, 1].map((r) => A.map((a, i) => { // halber Abstand zur Röhre daneben, sonst Infinity
     let best = Infinity; for (const p of daneben) for (let j = 1; j < p.length; j++) { const [ax, az] = p[j - 1], ex = p[j][0] - ax, ez = p[j][1] - az, nx = N[i][0] * r, nz = N[i][1] * r, d = nx * ez - nz * ex; if (Math.abs(d) < 1e-6) continue; const v = ((ax - a[0]) * ez - (az - a[1]) * ex) / d, u = ((ax - a[0]) * nz - (az - a[1]) * nx) / d; if (u >= 0 && u <= 1 && v > 1 && v < 24) best = Math.min(best, v / 2); } return best; }));
   const boden = A.map((_, i) => Math.min(...[-1.5, -0.5, 0.5, 1.5].map((v) => h(i, v))));
@@ -80,6 +96,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
     von = Math.round(tor[0].a) - VORFELD; bis = Math.round(tor[1].a) + VORFELD;
   } else { // Portal: Stelle, an der das Gelände längs der Achse springt, je Spur; Ausgleichsgerade s = a + b · v
     for (const [m, r] of [[i0, 1], [i1, -1]]) {
+      if (r < 0 && T.blind !== undefined) { tor.push({ a: i1, b: 0, n: 99 }); continue; }
       const q = []; for (let v = -9; v <= 9; v += 0.5) { let best = 0, s0 = 0; for (let s = m - 14; s <= m + 14; s += 0.5) { const f = (s) => { const i = Math.max(1, Math.min(n - 1, Math.round(s))), k = s - i; return H(A[i][0] + N[i][0] * v + (A[i + 1][0] - A[i][0]) * k, A[i][1] + N[i][1] * v + (A[i + 1][1] - A[i][1]) * k); }, d = (f(s + r * 0.75) - f(s - r * 0.75)); if (d > best) { best = d; s0 = s; } } if (best > 2) q.push([v, s0]); }
       let g = { a: m, b: 0 }, l = q; for (let k = 0; k < 4 && l.length > 3; k++) { const mv = l.reduce((s, p) => s + p[0], 0) / l.length, ms = l.reduce((s, p) => s + p[1], 0) / l.length, b = l.reduce((s, p) => s + (p[0] - mv) * (p[1] - ms), 0) / (l.reduce((s, p) => s + (p[0] - mv) ** 2, 0) || 1); g = { a: ms - b * mv, b, n: l.length }; const err = mitte(l.map((p) => Math.abs(p[1] - g.a - b * p[0]))); l = l.filter((p) => Math.abs(p[1] - g.a - b * p[0]) <= Math.max(0.6, err * 2)); } tor.push(g);
     }
@@ -88,6 +105,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
     if (T.nachbar) for (const r of [0, 1]) w[r] = w[r].map(([v, st], i) => (nb[r][i] < 13 && (st < 0.8 || v > nb[r][i]) ? [nb[r][i] + 0.1, 0] : [v, st])); // knapp überlappend, damit zwischen den Fahrbahnen keine Fuge bleibt
     const ende = (i, d) => { let leer = 0; while (i > 1 && i < n - 1 && leer < 5) { i += d; leer = w[0][i][1] < 0.8 && w[1][i][1] < 0.8 ? leer + 1 : 0; } return i - d * leer; };
     von = Math.min(ende(Math.round(tor[0].a) - 1, -1), Math.round(tor[0].a) - VORFELD); bis = Math.max(ende(Math.round(tor[1].a) + 1, 1), Math.round(tor[1].a) + VORFELD);
+    if (T.blind !== undefined) bis = i1;
   }
   const t0 = tor[0].a, t1 = tor[1].a, offen = (i) => i >= von && i <= bis && (i < t0 - 1.5 || i > t1 + 1.5);
   // Breite der Fahrbahn je Meter: Jeder Weg der Kette hat seine eigene, am Übergang läuft sie über 24 m zusammen
@@ -95,13 +113,13 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
   const roh1 = A.map(([x, z]) => teile.reduce((b, q) => { const d = ab(q.p, x, z); return d < b.d - 0.01 ? { d, w: q.w } : b; }, { d: Infinity, w: teile[0].w }).w), bahn = teile.length < 2 ? roh1 : roh1.map((_, i) => { const q = roh1.slice(Math.max(0, i - 12), i + 13); return q.reduce((s, v) => s + v, 0) / q.length; });
   const halb0 = bahn[0] / 2 + (T.neben ?? 0), innen = (i) => i > t0 - 0.5 && i < t1 + 0.5;
   const breit = w.map((l, r) => { const roh2 = l.map((q, i) => (offen(i) ? q[0] : NaN)), m = (a, b) => fuellen(glatt(roh2.slice(a, b), 6, 3), T.neben === undefined ? 4 : halb0), k0 = Math.floor(t0), k1 = Math.ceil(t1), a = m(von, k0 - 1), b = m(k1 + 2, bis + 1), o = A.map(() => NaN); a.forEach((v, i) => (o[von + i] = v)); b.forEach((v, i) => (o[k1 + 2 + i] = v)); // zwischen den Portalen stetig von einer Weite zur anderen
-    const v0 = a.at(-1), v1 = b[0]; for (let i = k0 - 1; i < k1 + 2; i++) o[i] = v0 + ((v1 - v0) * (i - k0 + 1)) / (k1 - k0 + 3);
+    const v0 = a.at(-1), v1 = b[0] ?? v0; for (let i = k0 - 1; i < k1 + 2; i++) o[i] = v0 + ((v1 - v0) * (i - k0 + 1)) / (k1 - k0 + 3);
     if (T.neben !== undefined || T.weit) for (let i = von; i <= bis; i++) if (innen(i)) o[i] = T.weit ? T.weit[r] : Math.min(bahn[i] / 2 + (T.neben ?? 0), nb[r][i] - 0.12); return o; });
   // Oberkanten beidseits, 1,6 m hinter der Wand; bei `offen` auf der Schulter der Böschung
   const oben = [0, 1].map((r) => A.map((_, i) => { if (i < von || i > bis) return NaN; let v = breit[r][i] + RAND; const s = r ? 1 : -1; if (T.offen && i > t0 - 1 && i < t1 + 1) { while (v < 24 && (h(i, s * (v + 2)) - h(i, s * v) > 0.35 || h(i, s * v) < boden[i] + 2.4)) v += 0.5; } return h(i, s * v); }));
   const schulter = T.offen ? [0, 1].map((r) => A.map((_, i) => { if (i < von || i > bis) return 0; let v = breit[r][i] + RAND; const s = r ? 1 : -1; while (v < 24 && (h(i, s * (v + 2)) - h(i, s * v) > 0.35 || h(i, s * v) < boden[i] + 2.4)) v += 0.5; return v; })) : null;
   // Fahrbahnhöhe: im Trog gemessen, unter der Decke geradlinig von Portal zu Portal
-  const y = boden.map((v, i) => (offen(i) || T.offen ? v : NaN)), y0 = mitte([2, 3, 4].map((k) => boden[Math.floor(t0) - k])), y1 = mitte([2, 3, 4].map((k) => boden[Math.ceil(t1) + k])); for (let i = von; i <= bis; i++) if (y[i] !== y[i]) y[i] = y0 + ((y1 - y0) * (i - t0)) / (t1 - t0);
+  const y = boden.map((v, i) => (offen(i) || T.offen ? v : NaN)), y0 = mitte([2, 3, 4].map((k) => boden[Math.floor(t0) - k])), y1 = T.blind !== undefined ? y0 - GEFAELLE * (t1 - t0) : mitte([2, 3, 4].map((k) => boden[Math.ceil(t1) + k])); for (let i = von; i <= bis; i++) if (y[i] !== y[i]) y[i] = y0 + ((y1 - y0) * (i - t0)) / (t1 - t0);
   if (T.tief) { // so tief, dass die Decke überall unter dem Gelände bleibt, Rampen höchstens so steil wie STEIL
     const k0 = Math.ceil(t0), k1 = Math.floor(t1), zu = (i, v) => { const [l, r] = T.zu, a = HO(...P(i, -l)); return a + ((HO(...P(i, r)) - a) * (v + l)) / (l + r); }; for (let i = k0 + 8; i <= k1 - 8; i++) for (let v = -breit[0][i] - 1; v <= breit[1][i] + 1; v += 1) y[i] = Math.min(y[i], (T.zu ? zu(i, v) : HO(...P(i, v))) - LICHTE - DECKE);
     for (let i = k0 + 1; i <= k1; i++) y[i] = Math.min(y[i], y[i - 1] + STEIL); for (let i = k1 - 1; i >= k0; i--) y[i] = Math.min(y[i], y[i + 1] + STEIL);
@@ -110,8 +128,8 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
   const yy = glatt(y.slice(von, bis + 1), 2, 4); yy.forEach((v, i) => (y[von + i] = v));
   // Oberes Ende: auf die Höhe des Höhenrasters (3,875 m) auslaufen, sonst bleibt dort eine Stufe
   const R = 3.875, raster = ([x, z]) => { const i = Math.floor(x / R), j = Math.floor(z / R), u = x / R - i, v = z / R - j, q = (a, b) => H((i + a) * R, (j + b) * R); return u + v <= 1 ? q(0, 0) + u * (q(1, 0) - q(0, 0)) + v * (q(0, 1) - q(0, 0)) : q(1, 1) + (1 - u) * (q(0, 1) - q(1, 1)) + (1 - v) * (q(1, 0) - q(1, 1)); };
-  for (const [e, d] of [[von, 1], [bis, -1]]) { const f = raster(A[e]) - y[e]; for (let k = 0; k < 6; k++) y[e + d * k] += f * (1 - k / 6); }
-  return { name: T.name, art: isRoad(W.t) ? 1 : 2, wege: [W.id, ...mit.map((q) => q.id), ...(T.kette ?? [])], offen: !!T.offen, tief: !!T.tief, zu: T.zu ?? null, hoch: T.hoch ?? 0, nb: T.nachbar ? nb.map((l) => l.map((v) => v < 13)) : null, A, N, von, bis, tor, breit, oben, schulter, y, bahn };
+  for (const [e, d] of T.blind !== undefined ? [[von, 1]] : [[von, 1], [bis, -1]]) { const f = raster(A[e]) - y[e]; for (let k = 0; k < 6; k++) y[e + d * k] += f * (1 - k / 6); }
+  return { name: T.name, art: isRoad(W.t) || T.gleis ? 1 : 2, wege: [W.id, ...mit.map((q) => q.id), ...(T.kette ?? [])], offen: !!T.offen, tief: !!T.tief, zu: T.zu ?? null, hoch: T.hoch ?? 0, nb: T.nachbar ? nb.map((l) => l.map((v) => v < 13)) : null, A, N, von, bis, tor, breit, oben, schulter, y, bahn };
 }
 /** Punkt der Achse bei `s` (auch zwischen den Schritten), `v` Meter daneben. */
 export function punkt(m, s, v) { const i = Math.max(0, Math.min(m.A.length - 2, Math.floor(s))), k = s - i, a = m.A[i], b = m.A[i + 1], n = m.N[i], o = m.N[i + 1]; return [a[0] + (b[0] - a[0]) * k + (n[0] + (o[0] - n[0]) * k) * v, a[1] + (b[1] - a[1]) * k + (n[1] + (o[1] - n[1]) * k) * v]; }
@@ -135,7 +153,7 @@ function davor(m, p) {
  * `strassen`: Fahrbahnen mit Breite `w`, `alle`: alle Straßen, Wege und Gleise der Karte.
  */
 export function unterfuehrungen(strassen, alle, H) {
-  const wege = alle.filter((w) => isRoad(w.t) || isPath(w.t)), kreuzend = alle.filter((w) => !isTunnel(w.t) && !(w.t.bridge && w.t.bridge !== 'no') && (isRoad(w.t) || isPath(w.t) || /^(rail|light_rail|tram)$/.test(w.t.railway ?? ''))).map((w) => ({ p: w.p, halb: w.t.railway ? 2.2 : isRoad(w.t) ? (w.w ?? 6) / 2 + 1 : 1.2 }));
+  const wege = alle.filter((w) => isRoad(w.t) || isPath(w.t) || isRail(w.t)), kreuzend = alle.filter((w) => !isTunnel(w.t) && !(w.t.bridge && w.t.bridge !== 'no') && (isRoad(w.t) || isPath(w.t) || /^(rail|light_rail|tram)$/.test(w.t.railway ?? ''))).map((w) => ({ p: w.p, halb: w.t.railway ? 2.2 : isRoad(w.t) ? (w.w ?? 6) / 2 + 1 : 1.2 }));
   const cuts = [], hoehen = [], reste = [], ids = new Set(), HO = (x, z) => deckel(hoehen, H, x, z) ?? H(x, z);
   for (const T of TUNNEL) {
     const W = wege.find((w) => w.id === T.weg), m = messen(T, wege, H, kreuzend.filter((k) => k.p.some(([x, z]) => hyp(x - W.p[0][0], z - W.p[0][1]) < 400)), HO), xs = m.A.slice(m.von, m.bis + 1).map((q) => q[0]), zs = m.A.slice(m.von, m.bis + 1).map((q) => q[1]); hoehen.push({ ...m, box: [Math.min(...xs) - 30, Math.min(...zs) - 30, Math.max(...xs) + 30, Math.max(...zs) + 30] });
@@ -143,14 +161,14 @@ export function unterfuehrungen(strassen, alle, H) {
     const linie = (a, b) => { const o = []; for (let s = a; ; s = Math.min(b, s + 4)) { const [x, z] = punkt(m, s, 0), i = Math.floor(s), k = s - i; o.push([x, m.y[i] + ((m.y[i + 1] ?? m.y[i]) - m.y[i]) * k, z]); if (s >= b) return o; } };
     const t0 = Math.floor(m.tor[0].a), t1 = Math.ceil(m.tor[1].a), quer = 9;
     // Decke: lichte Höhe, so viel das Gelände darüber hergibt
-    let frei = 9; for (let i = t0 + Math.ceil(saum(m, 0)) + 2; i <= t1 - Math.ceil(saum(m, 1)) - 2; i++) frei = Math.min(frei, (T.offen ? Math.min(m.oben[0][i], m.oben[1][i]) : Math.min(...[-3, 0, 3].map((v) => HO(...punkt(m, i, v))))) - m.y[i]);
-    const dach = Math.min(m.art === 1 ? LICHTE : 2.8, frei - 0.55), bahn = m.art === 1 ? [{ v: 0, w: W.w }] : [];
-    for (const id of T.mit ?? []) { const q = strassen.find((s) => s.id === id); if (!q) continue; const M = punkt(m, (m.tor[0].a + m.tor[1].a) / 2, 0), i = Math.round((m.tor[0].a + m.tor[1].a) / 2), v = Math.min(...q.p.map((p) => Math.abs((p[0] - M[0]) * m.N[i][0] + (p[1] - M[1]) * m.N[i][1]))); bahn[0].v = -v; bahn.push({ v, w: q.w }); }
+    let frei = 9; for (let i = t0 + Math.ceil(saum(m, 0)) + 2; i <= t1 - Math.ceil(saum(m, 1)) - 2; i++) frei = Math.min(frei, (T.offen ? Math.max(Math.min(m.oben[0][i], m.oben[1][i]), T.hoch ? m.y[i] + T.hoch : -Infinity) : Math.min(...[-3, 0, 3].map((v) => HO(...punkt(m, i, v))))) - m.y[i]);
+    const dach = Math.min(m.art === 1 ? LICHTE : 2.8, frei - 0.55), bahn = m.art === 1 && !T.gleis ? [{ v: 0, w: W.w }] : [], blind = T.blind !== undefined, box = hoehen.at(-1).box, gleis = T.gleis ? wege.filter((q) => isRail(q.t) && (q.id === T.weg || T.mit?.includes(q.id) || (!isTunnel(q.t) && q.p.some(([x, z]) => x > box[0] && z > box[1] && x < box[2] && z < box[3])))).map((q) => q.p) : null; // samt den Gleisen im Trog
+    for (const id of T.gleis ? [] : T.mit ?? []) { const q = strassen.find((s) => s.id === id); if (!q) continue; const M = punkt(m, (m.tor[0].a + m.tor[1].a) / 2, 0), i = Math.round((m.tor[0].a + m.tor[1].a) / 2), v = Math.min(...q.p.map((p) => Math.abs((p[0] - M[0]) * m.N[i][0] + (p[1] - M[1]) * m.N[i][1]))); bahn[0].v = -v; bahn.push({ v, w: q.w }); }
     const halb = Math.max(0, ...bahn.map((b) => Math.abs(b.v) + b.w / 2)), streifen = (a, b) => bahn.map((q) => { const p = []; for (let s = a; s <= b; s += 2) p.push(punkt(m, s, q.v)); return { p, w: q.w }; }).flatMap((q) => { // je Breite ein Stück
       if (T.mit?.length || !T.kette) return [q]; const l = []; for (let i = 0; i < q.p.length; i++) { const w = Math.round((m.bahn[Math.min(m.bahn.length - 1, a + i * 2)] ?? q.w) * 5) / 5; if (!l.length || l.at(-1).w !== w) { if (l.length) l.at(-1).p.push(q.p[i]); l.push({ p: [q.p[i]], w }); } else l.at(-1).p.push(q.p[i]); } return l.filter((v) => v.p.length > 1); });
-    const ende = (s) => [0, 1].flatMap((r) => punkt(m, s, (r ? 1 : -1) * m.breit[r][s])), offen = (a, b, k) => ({ art: 1, dach: 0, halb: 0, tore: [tore[k], ende(k ? m.bis : m.von)], ring: [...(k ? [P[1][0]] : []), ...kante(m, 0, a[0], b[0]), ...(k ? [] : [P[0][0], P[0][1]]), ...kante(m, 1, a[1], b[1]).reverse(), ...(k ? [P[1][1]] : [])], line: linie(k ? Math.max(m.von, t1 - quer) : m.von, k ? m.bis : Math.min(m.bis, t0 + quer)), belag: [] });
-    cuts.push(offen([m.von, m.von], [0, 1].map((r) => seite(0, r) - 0.4), 0), offen([0, 1].map((r) => seite(1, r) + 0.4), [m.bis, m.bis], 1));
-    cuts.push({ art: 2, dach, halb: bahn.length ? halb : 99, halbe: T.kette && !T.mit?.length ? m.A.slice(t0, t1 + 1).map((q, i) => [...q, m.bahn[t0 + i] / 2]) : null, tore, ring: [P[0][0], ...kante(m, 0, seite(0, 0) + 0.4, seite(1, 0) - 0.4), P[1][0], P[1][1], ...kante(m, 1, seite(0, 1) + 0.4, seite(1, 1) - 0.4).reverse(), P[0][1]], line: linie(t0 - quer, t1 + quer), streifen: streifen(t0 - 4, t1 + 4), wege: m.wege, weg: W.t, name: T.name, tief: m.tief });
+    const ende = (s) => [0, 1].flatMap((r) => punkt(m, s, (r ? 1 : -1) * m.breit[r][s])), offen = (a, b, k) => ({ art: 1, dach: 0, halb: gleis ? 99 : 0, tore: [tore[k], ende(k ? m.bis : m.von)], ring: [...(k ? [P[1][0]] : []), ...kante(m, 0, a[0], b[0]), ...(k ? [] : [P[0][0], P[0][1]]), ...kante(m, 1, a[1], b[1]).reverse(), ...(k ? [P[1][1]] : [])], line: linie(k ? Math.max(m.von, t1 - quer) : m.von, k ? m.bis : Math.min(m.bis, t0 + quer)), belag: [], gleis });
+    cuts.push(offen([m.von, m.von], [0, 1].map((r) => seite(0, r) - 0.4), 0)); if (!blind) cuts.push(offen([0, 1].map((r) => seite(1, r) + 0.4), [m.bis, m.bis], 1));
+    cuts.push({ art: 2, dach, halb: bahn.length ? halb : 99, halbe: T.kette && !T.mit?.length ? m.A.slice(t0, t1 + 1).map((q, i) => [...q, m.bahn[t0 + i] / 2]) : null, tore: blind ? [tore[0]] : tore, gleis, ring: [P[0][0], ...kante(m, 0, seite(0, 0) + 0.4, seite(1, 0) - 0.4), P[1][0], P[1][1], ...kante(m, 1, seite(0, 1) + 0.4, seite(1, 1) - 0.4).reverse(), P[0][1]], line: linie(t0 - quer, blind ? m.bis : t1 + quer), streifen: streifen(t0 - 4, t1 + 4), wege: m.wege, weg: W.t, name: T.name, tief: m.tief });
     m.wege.forEach((id) => { ids.add(id); const w = wege.find((q) => q.id === id); if (w) for (const p of davor(m, w.p)) reste.push({ id, p }); });
   }
   hoehen.sort((a, b) => b.offen - a.offen); return { cuts, hoehen, ids, reste }; // ergänzte Überdeckungen zuerst
@@ -167,7 +185,7 @@ export function deckel(hoehen, H, x, z) {
     if (m.zu && ueber && v > -m.zu[0] && v < m.zu[1] && ((s >= p0 && s <= p1) || (v >= -wl - RAND && v <= wr + RAND))) { const [a, b] = m.zu, q = innen(s), h = H(...punkt(m, q, -a)); return h + ((H(...punkt(m, q, b)) - h) * (v + a)) / (a + b); }
     if (m.schulter && ueber) { // Überdeckung ergänzen: von Schulter zu Schulter, schräg wie der Verkehrsweg darüber
       const j = Math.round(innen(s)), sl = m.schulter[0][j], sr = m.schulter[1][j]; if (v < -sl - 1 || v > sr + 1) continue; if ((s < p0 || s > p1) && (v < -wl - RAND || v > wr + RAND)) continue;
-      const b = m.tor[0].b + (m.tor[1].b - m.tor[0].b) * Math.max(0, Math.min(1, (s - p0) / (p1 - p0))), f = (r, u) => { const k = Math.max(Math.ceil(m.tor[0].a), Math.min(Math.floor(m.tor[1].a), Math.round(innen(s) + b * u))); return m.oben[r][k]; }; return f(0, -v - sl) + (f(1, sr - v) - f(0, -v - sl)) * Math.max(0, Math.min(1, (v + sl) / (sl + sr)));
+      const b = m.tor[0].b + (m.tor[1].b - m.tor[0].b) * Math.max(0, Math.min(1, (s - p0) / (p1 - p0))), f = (r, u) => { const k = Math.max(Math.ceil(m.tor[0].a), Math.min(Math.floor(m.tor[1].a), Math.round(innen(s) + b * u))); return m.oben[r][k]; }; return Math.max(m.hoch ? m.y[Math.round(innen(s))] + m.hoch : -Infinity, f(0, -v - sl) + (f(1, sr - v) - f(0, -v - sl)) * Math.max(0, Math.min(1, (v + sl) / (sl + sr))));
     }
     if (v < -wl - RAND || v > wr + RAND || m.schulter) continue; if (!ueber && ((m.nb?.[0][i] && v < -wl) || (m.nb?.[1][i] && v > wr))) continue; // jenseits der Mitte gilt der Trog der Nachbarröhre
     if (ueber) { if (m.hoch) { const q = innen(s); return Math.max(H(...punkt(m, q, v)), m.y[Math.round(q)] + m.hoch); } if (s > p0 + s0 && s < p1 - s1) continue; return H(...punkt(m, innen(s), v)); }

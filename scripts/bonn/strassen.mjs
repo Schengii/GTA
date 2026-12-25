@@ -62,5 +62,8 @@ export function pathWidth(t) {
 }
 /** Führt der Weg über eine Brücke, durch einen Tunnel oder ein Haus? */
 export const isBridge = (t) => !!t.bridge && t.bridge !== 'no';
-export const isTunnel = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (num(t.layer) < 0 && !/;/.test(t.layer)) || t.location === 'underground' || t.indoor === 'yes';
+/** Gleise, auf denen Züge fahren. */
+export const isRail = (t) => /^(rail|light_rail|tram|subway)$/.test(t.railway ?? '');
+/** Gleise mit negativer Ebene, aber ohne `tunnel` liegen im offenen Einschnitt (Tannenbusch). */
+export const isTunnel = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (num(t.layer) < 0 && !/;/.test(t.layer) && !isRail(t)) || t.location === 'underground' || t.indoor === 'yes';
 export const isPassage = (t) => t.tunnel === 'building_passage' || !!t.covered && t.covered !== 'no';

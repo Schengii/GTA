@@ -48,7 +48,7 @@ const hash = (x: number, z: number) => { const h = Math.sin(x * 12.9898 + z * 78
 export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, posts: readonly number[], ox: number, oz: number): Geo {
   const k = new Kit(), world = (p: readonly number[]) => p.map((v, i) => v + (i % 2 ? oz : ox)), H = (p: readonly number[]) => { const o: number[] = []; for (let i = 0; i < p.length; i += 2) o.push(Y(p[i], p[i + 1])); return o; };
   buildTunnel(k, t, Y, ox, oz);
-  for (const c of t.cuts) for (const l of c.lines) if (l.kind === LineKind.gleis) tracks(k, l.pts.map((v) => v / 100), l.b === 1, (x, z) => profile(c.line.map((v) => v / 100), x, z), ox, oz);
+  for (const c of t.cuts) { if (!c.lines.length) continue; const line = c.line.map((v) => v / 100), F = (x: number, z: number) => profile(line, x, z); for (const l of c.lines) if (l.kind === LineKind.gleis) tracks(k, l.pts.map((v) => v / 100), l.b === 1, F, ox, oz); else if (l.kind === LineKind.draht) draht(k, l.pts.map((v) => v / 100), 0, F, ox, oz, c.art === 2 ? c.dach / 100 - 0.12 : DRAHT); }
   for (const l of t.lines) {
     const raw = l.pts.map((v) => v / 100); if (raw.length < 4) continue; const seed = hash(raw[0], raw[1]);
     switch (l.kind) {
@@ -71,9 +71,11 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
       }
       case LineKind.treppe: stairs(k, raw, l.a / 200, Y, ox, oz); break;
       case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz); break;
+      case LineKind.draht: draht(k, raw, l.a, Y, ox, oz); break;
+      case LineKind.fahrmast: fahrmast(k, raw, l.a, Y, ox, oz); break;
     }
   }
-  for (const d of t.decks) if (d.kind === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y); } }
+  for (const d of t.decks) if (d.kind === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y); draht(k, q.p, 0, Y, ox, oz, DRAHT, q.y); } }
   // Rheinufer: einzelne große Steine auf der Schüttung, am flachen Kiesstrand nur wenige
   for (const a of t.areas) if (a.kind === Ground.steinwurf) scan(a.rings.map((r) => r.map((v) => v / 100)), 1.9, 131, (i0, i1, j) => {
     for (let i = i0; i <= i1; i++) {
@@ -108,6 +110,22 @@ function tracks(k: Kit, raw: number[], flush: boolean, Y: (x: number, z: number)
   if (flush) { for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.075, 0.014], q: [s * G - 0.075, 0.014], n: [0, 1], col: steel, kind: Part.rille, v: [0, 1] }]); return; }
   k.sweep(w, y, [{ o: [1.3, 0.05], q: [-1.3, 0.05], n: [0, 1], col: [122, 112, 100], kind: Part.schwellen, v: [0, 2.6] }]);
   for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.036, 0.2], q: [s * G - 0.036, 0.2], n: [0, 1], col: steel, kind: Part.schiene, v: [0, 1] }, { o: [s * G + 0.05, 0.05], q: [s * G + 0.036, 0.2], n: [1, 0.2], col: rust, kind: Part.glatt }, { o: [s * G - 0.036, 0.2], q: [s * G - 0.05, 0.05], n: [-1, 0.2], col: rust, kind: Part.glatt }]);
+}
+
+/** Höhe des Fahrdrahts über dem Gleis (Straßen- und Stadtbahn, Eisenbahn) und der Masten. */
+const DRAHT = 5.5, OBEN = [6.9, 8];
+/** Fahrdraht über einem Gleis, bei der Eisenbahn darüber das Tragseil. */
+function draht(k: Kit, raw: number[], bahn: number, Y: (x: number, z: number) => number, ox: number, oz: number, hoch = DRAHT, hoehe?: number[]) {
+  const p = hoehe ? raw : split(raw, 8), w = p.map((v, i) => v + (i % 2 ? oz : ox)), c: C3 = [30, 32, 34], y = hoehe ?? Array.from({ length: p.length / 2 }, (_, i) => Y(p[i * 2], p[i * 2 + 1]));
+  for (const h of bahn ? [hoch, hoch + 1.25] : [hoch]) k.sweep(w, y, [{ o: [0, h - 0.014], q: [0, h + 0.014], n: [1, 0], col: c, kind: Part.glatt }, { o: [0.014, h], q: [-0.014, h], n: [0, -1], col: c, kind: Part.glatt }]);
+}
+/** Mast neben dem Gleis mit Ausleger, Seitenhalter und Isolatoren. */
+function fahrmast(k: Kit, [mx, mz, gx, gz]: number[], bahn: number, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const y = Y(mx, mz), g = Math.max(Y(gx, gz), y - 1), l = Math.hypot(gx - mx, gz - mz) || 1, ax = (gx - mx) / l, az = (gz - mz) / l, X = ox + mx, Z = oz + mz, grau: C3 = bahn ? [118, 124, 122] : [92, 100, 104], iso: C3 = [120, 70, 48], arm = g + DRAHT + (bahn ? 1.25 : 0.85), top = Math.max(y + OBEN[bahn], arm + 0.5);
+  k.box(X, y - 0.3, Z, 0.24, 0.42, 0.24, ax, az, [150, 147, 140], Part.beton); k.box(X, y, Z, bahn ? 0.13 : 0.1, top - y, bahn ? 0.16 : 0.1, ax, az, grau, Part.glatt);
+  const quer = (a: number, b: number, h: number, r: number, c: C3) => k.box(X + ax * (a + b) / 2, h - r, Z + az * (a + b) / 2, (b - a) / 2, 2 * r, r, ax, az, c, Part.glatt); // Stück des Auslegers von a bis b Meter vor dem Mast
+  quer(0.1, 0.42, arm, 0.055, iso); quer(0.42, l + 0.25, arm, 0.032, grau); quer(0.1, 0.42, g + DRAHT + 0.14, 0.05, iso); quer(0.42, l, g + DRAHT + 0.14, 0.022, grau);
+  k.box(ox + gx, g + DRAHT, oz + gz, 0.02, arm - g - DRAHT, 0.02, ax, az, grau, Part.glatt);
 }
 
 /** Achse eines Decks in Schritten von höchstens 4 m: Lage [x, z, …] und Höhe. */

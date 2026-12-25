@@ -11,7 +11,7 @@ import { profile } from './region';
 
 type Hoehe = (x: number, z: number) => number;
 type C3 = [number, number, number];
-const BETON: C3 = [158, 154, 146], KAPPE: C3 = [178, 175, 167], STAHL: C3 = [86, 92, 96], INNEN: C3 = [196, 193, 184], DECKE: C3 = [134, 131, 125], LICHT: C3 = [255, 240, 206];
+const BETON: C3 = [158, 154, 146], KAPPE: C3 = [178, 175, 167], STAHL: C3 = [86, 92, 96], INNEN: C3 = [196, 193, 184], DECKE: C3 = [134, 131, 125], SCHWARZ: C3 = [5, 5, 6], LICHT: C3 = [255, 240, 206];
 /** Wände mit mehr als dieser Höhe (m) bekommen ein Geländer. */
 const GELAENDER = 1.1;
 
@@ -71,9 +71,11 @@ export function buildTunnel(k: Kit, t: BonnTile, Y: Hoehe, ox: number, oz: numbe
       }
       continue;
     }
-    const tief = tiefe(c.tore.map(meter)), dach = c.dach / 100;
+    const tief = tiefe(c.tore.map(meter)), dach = c.dach / 100, n = line.length, hinten = c.tore.length === 1 ? [line[n - 3] - line[n - 6], line[n - 1] - line[n - 4]] : null; // nur ein Portal: Bahntunnel, der dahinter weiterginge
+    const blind = (e: Kante) => !!hinten && (e.nx * hinten[0] + e.nz * hinten[1]) / (Math.hypot(hinten[0], hinten[1]) || 1) > 0.8;
     for (const zug of seiten(c, t.cuts)) {
       let s = 0; for (const e of zug) {
+        if (blind(e)) { const [fa, fb] = [F(...e.a), F(...e.b)], v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]]; k.quad(v(e.a, fa - 0.1), v(e.b, fb - 0.1), v(e.b, fb + dach), v(e.a, fa + dach), [-e.nx, 0, -e.nz], SCHWARZ, Part.glatt, [0, 0, 1, 1]); continue; }
         const l = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), fa = F(...e.a), fb = F(...e.b), v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]]; k.quad(v(e.a, fa - 0.1), v(e.b, fb - 0.1), v(e.b, fb + dach), v(e.a, fa + dach), [-e.nx, 0, -e.nz], INNEN, Part.tunnel, [s, -0.1, s + l, dach], 0, [tief(...e.a), tief(...e.b), tief(...e.b), tief(...e.a)]);
         for (let q = Math.ceil(s / 5) * 5; q < s + l; q += 5) { const m = (q - s) / l, x = e.a[0] + (e.b[0] - e.a[0]) * m - e.nx * 0.12, z = e.a[1] + (e.b[1] - e.a[1]) * m - e.nz * 0.12; k.box(ox + x, F(x, z) + dach - 0.42, oz + z, 0.75, 0.14, 0.09, -e.nz, e.nx, LICHT, Part.leuchte); }
         s += l;

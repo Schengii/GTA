@@ -24,6 +24,7 @@ import { HaltKind } from '../../src/bonn/mapFormat.ts';
 import { spurfrei } from './spurfrei.mjs';
 import { einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
+import { bahnsteige, fahrleitung } from './bahnbau.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
 import { umland } from './umland.mjs';
 import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
@@ -137,7 +138,7 @@ function prepare(D, R, H) {
   }
   for (const p of pflasterlinien) mark.push({ kind: L.weiss, a: 45, b: 0, p });
   const park = [...D.wege.filter((w) => w.zu).map((w) => ({ t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ t: f.t, r: [...f.aussen, ...f.innen] }))].filter((f) => /^parking(_space)?$/.test(f.t.amenity ?? ''));
-  return { strassen, wege, deckWege, mark, quer, ampeln: amp, halte, schilder, unter, platz: stellplaetze(strassen, park, quer, D.punkte, R) };
+  return { strassen, wege, deckWege, mark, quer, ampeln: amp, halte, schilder, unter, steige: bahnsteige(D, H), masten: fahrleitung(D, strassen, unter, R, BIT), platz: stellplaetze(strassen, park, quer, D.punkte, R) };
 }
 
 if (isMainThread) {
@@ -150,7 +151,7 @@ if (isMainThread) {
     const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
   }
   log('Raster'); if (only !== 'karte') log(`${(await kronenSuchen(dir, R)).length} Baumkronen`);
-  const g = dgmFeld(dir, KM); log('Gelände'); const V = prepare(D, R, heightFn(g, R)); log(`Straßen, ${V.platz.length} Stellplätze`); const b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom'), 40), R); verbinden(V.deckWege);
+  const g = dgmFeld(dir, KM); log('Gelände'); const V = prepare(D, R, heightFn(g, R)); log(`Straßen, ${V.platz.length} Stellplätze, ${V.steige.length} Bahnsteige, ${V.masten.length} Fahrleitungsmasten`); const b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom'), 40), R); verbinden(V.deckWege);
   log(`Brückenhöhen: ${b.amtlich} amtlich, ${b.luft} aus dem Oberflächenmodell, ${b.geschaetzt} geschätzt; Enden ohne Anschluss: ${b.haengend.join('; ')}`);
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
   const karte = () => { const q = buildMap(D, V.strassen, V.wege, V.halte, dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); }; if (only === 'karte') { karte(); process.exit(0); }
@@ -171,7 +172,7 @@ if (isMainThread) {
   }
 } else {
   const { dir, out, shared, gelaende, box, V, bekannt } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmFeld(dir, KM, gelaende);
-  const c = { R, hoehe: heightFn(g, R), unter: V.unter }, spalten = new Map();
+  const c = { R, hoehe: heightFn(g, R), unter: V.unter, steige: V.steige, mastI: new Index(V.masten, (m) => [m[0], m[1], m[0], m[1]]) }, spalten = new Map();
   const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t, r: [...f.aussen, ...f.innen] })), ...korrektur];
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.tramUnten = D.wege.filter((w) => w.t.railway === 'tram' && isTunnel(w.t)); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   const kasten = (t) => [t.x0, t.z0, t.x1, t.z1], offen = D.teile.filter((t) => OFFEN[t.art]).map((t) => { const [x0, z0, x1, z1] = boxOf(t.p.flat(2)); return { ...t, x0, z0, x1, z1 }; }), offenI = new Index(offen, kasten);
@@ -243,29 +244,35 @@ function tileHeight(c, x, z) {
 const GRUEN = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.erde]);
 function einschneiden(b, cx, cz, c) {
   const ox = cx * SIZE, oz = cz * SIZE, kachel = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [], flach = (r) => r.flatMap((q) => [q.X, q.Y]), area = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push({ X: r[i], Y: r[i + 1] }); return p; };
-  for (const e of [...einschnitte, ...c.unter.cuts]) {
+  for (const e of [...einschnitte, ...c.unter.cuts, ...c.steige]) {
     const x = e.ring.map((q) => q[0]), z = e.ring.map((q) => q[1]); if (Math.max(...x) < ox || Math.min(...x) > ox + SIZE || Math.max(...z) < oz || Math.min(...z) > oz + SIZE) continue;
     const da = e.line.map(([px, , pz], i, l) => [i - 1, i, i + 1].some((j) => l[j] && l[j][0] > ox - 30 && l[j][0] < ox + SIZE + 30 && l[j][2] > oz - 30 && l[j][2] < oz + SIZE + 30)), linie0 = e.tief && da.some(Boolean) ? e.line.slice(da.indexOf(true), da.lastIndexOf(true) + 1) : e.line; // lange Tunnel: nur das Stück dieser Kachel
     for (const [rand] of F.groups(F.cut(F.evenOdd([F.path(e.ring, ox, oz)]), kachel))) {
       const kopf = { ring: flach(rand), line: linie0.flatMap(([px, y, pz]) => [F.cm(px - ox), F.cm(y), F.cm(pz - oz)]), art: e.art ?? 0, dach: F.cm(e.dach ?? 0), halb: F.cm(Math.max(0, ...(e.halbe ?? []).filter((q) => q[0] > ox - 20 && q[0] < ox + SIZE + 20 && q[1] > oz - 20 && q[1] < oz + SIZE + 20).map((q) => q[2])) || (e.halb ?? 0)), tore: (e.tore ?? []).map((t) => t.map((v, i) => F.cm(v - (i % 2 ? oz : ox)))), lines: [] };
       if (e.art === 2) { // eigener Boden unter dem Gelände: Fahrbahnen, daneben Gehweg, Bordsteine, Markierungen, Gleise
         const bahn = F.cut(F.union(e.streifen.flatMap((s) => F.offset([F.path(s.p, ox, oz)], s.w / 2, 'round', 'butt'))), [rand]), rest = F.minus([rand], bahn), linie = (kind, a, b, p) => { for (const q of p) if (q.length > 1) kopf.lines.push({ kind, a, b, pts: flach(q), name: '' }); };
-        for (const [kind, a] of [[surface(e.weg, Ground), e.streifen.length ? bahn : rest], [Ground.platten, e.streifen.length ? rest : []]]) for (const g of F.groups(a)) if (Math.abs(F.area(g[0])) > 0.08) (kopf.areas ??= []).push({ kind, rings: g.map(flach) });
+        for (const [kind, a] of [[e.gleis ? Ground.schotter : surface(e.weg, Ground), e.streifen.length ? bahn : rest], [Ground.platten, e.streifen.length ? rest : []]]) for (const g of F.groups(a)) if (Math.abs(F.area(g[0])) > 0.08) (kopf.areas ??= []).push({ kind, rings: g.map(flach) });
         if (e.streifen.length) linie(L.bord, 0, 0, F.cutLines(F.union(bahn).map((r) => [...r, r[0]]), F.offset([rand], -0.06, 'miter')));
         for (const m of c.unter.mark) linie(m.kind, m.a, m.b, F.cutLines([F.path(m.p, ox, oz)], [rand]));
+        if (e.gleis) { for (const k of [L.gleis, L.draht]) linie(k, 0, 0, F.cutLines(e.gleis.map((p) => F.path(p, ox, oz)), [rand])); out.push({ areas: [], ...kopf, gleis: true }); continue; }
         if (!e.tief) for (const w of c.tramUnten) linie(L.gleis, 0, 1, F.cutLines([F.path(w.p, ox, oz)], [rand])); out.push({ areas: [], ...kopf }); continue;
       }
       const clip = [rand], drin = new Map(), rest = [], put = (k, a) => { if (a.length) drin.set(k, [...(drin.get(k) ?? []), ...a]); };
-      for (const a of b.areas) { const p = F.evenOdd(a.rings.map(area)); let i = F.cut(p, clip); if (!i.length) { rest.push(a); continue; } for (const g of F.groups(F.minus(p, clip))) if (Math.abs(F.area(g[0])) > 0.08) rest.push({ kind: a.kind, rings: g.map(flach) }); for (const q of e.belag) { const r = F.evenOdd([F.path(q.ring, ox, oz)]); put(q.kind, F.cut(i, r)); i = F.minus(i, r); } put(e.art && GRUEN.has(a.kind) ? Ground.platten : a.kind, i); }
+      for (const a of b.areas) { const p = F.evenOdd(a.rings.map(area)); let i = F.cut(p, clip); if (!i.length) { rest.push(a); continue; } for (const g of F.groups(F.minus(p, clip))) if (Math.abs(F.area(g[0])) > 0.08) rest.push({ kind: a.kind, rings: g.map(flach) }); for (const q of e.belag) { const r = F.evenOdd([F.path(q.ring, ox, oz)]); put(q.kind, F.cut(i, r)); i = F.minus(i, r); } put(e.steig ? Ground.platten : e.gleis ? Ground.schotter : e.art && GRUEN.has(a.kind) ? Ground.platten : a.kind, i); }
+      if (e.gleis) for (const q of F.cutLines(e.gleis.map((p) => F.path(p, ox, oz)), clip)) if (q.length > 1) for (const kind of [L.gleis, L.draht]) kopf.lines.push({ kind, a: 0, b: 0, pts: flach(q), name: '' });
       b.areas = rest; if (!e.art) b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
-      out.push({ ...kopf, areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
+      if (e.steig) for (const p of F.cutLines(e.kanten.map((p) => F.path(p, ox, oz)), clip)) if (p.length > 1) b.lines.push({ kind: L.weiss, a: e.breit, b: 0, pts: flach(p), name: '' });
+      out.push({ ...kopf, gleis: !!e.gleis, areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
     }
   }
   return out;
 }
 /** Zäune und Mauern der Karte weglassen, wo der Trog einer Unterführung schon Wand und Geländer hat; alles andere am Rand trennen, sonst liefe es die Wand hinauf. */
 function ohneTrograender(lines, cuts) {
-  const p = (r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push({ X: r[i], Y: r[i + 1] }); return o; }, band = F.union(cuts.filter((c) => c.art === 1).flatMap((c) => F.minus(F.offset([p(c.ring)], 1.6), F.offset([p(c.ring)], -1.2)))); if (!band.length) return lines; const troege = F.union(cuts.filter((c) => c.art === 1).map((c) => p(c.ring))), rand = F.union(cuts.filter((c) => c.art === 1).flatMap((c) => F.minus(F.offset([p(c.ring)], 0.4), F.offset([p(c.ring)], -0.08))));
+  const p = (r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push({ X: r[i], Y: r[i + 1] }); return o; };
+  // Gleise in einem Bahntrog und unter seinem Portal gehören zum Einschnitt, sonst sprängen sie dort hinauf auf das Gelände; über der Röhre bleiben sie
+  for (const c of cuts) if (c.gleis) { const nah = c.art === 1 ? F.offset([p(c.ring)], 0.04) : F.cut([p(c.ring)], F.union(c.tore.flatMap((t) => F.offset([[{ X: t[0], Y: t[1] }, { X: t[2], Y: t[3] }]], 16, 'butt', 'butt')))); if (nah.length) lines = lines.flatMap((l) => (l.kind === L.gleis || l.kind === L.draht ? F.minusLines([p(l.pts)], nah).filter((q) => q.length > 1).map((q) => ({ ...l, pts: q.flatMap((v) => [v.X, v.Y]) })) : [l])); }
+  const band = F.union(cuts.filter((c) => c.art === 1).flatMap((c) => F.minus(F.offset([p(c.ring)], 1.6), F.offset([p(c.ring)], -1.2)))); if (!band.length) return lines; const troege = F.union(cuts.filter((c) => c.art === 1).map((c) => p(c.ring))), rand = F.union(cuts.filter((c) => c.art === 1).flatMap((c) => F.minus(F.offset([p(c.ring)], 0.4), F.offset([p(c.ring)], -0.08))));
   // Ein Zaun, der quer über den Trog führt, gehört auf das Portal: im Trog weg damit; Mittelmauern zwischen den Fahrbahnen bleiben
   const quer = (q) => cuts.some((c) => { if (c.art !== 1 || q.length < 2) return false; const a = q[0], b = q.at(-1), mx = (a.X + b.X) / 2, mz = (a.Y + b.Y) / 2; if (!imRing(p(c.ring).map((v) => [v.X, v.Y]), mx, mz)) return false; let d = Infinity, cos = 1; const m = c.line; for (let i = 3; i < m.length; i += 3) { const ex = m[i] - m[i - 3], ez = m[i + 2] - m[i - 1], e = Math.hypot((m[i] + m[i - 3]) / 2 - mx, (m[i + 2] + m[i - 1]) / 2 - mz); if (e < d) { d = e; cos = Math.abs(ex * (b.X - a.X) + ez * (b.Y - a.Y)) / ((Math.hypot(ex, ez) || 1) * (Math.hypot(b.X - a.X, b.Y - a.Y) || 1)); } } return cos < 0.6; });
   return lines.flatMap((l) => (l.kind === L.zaun || l.kind === L.mauer ? F.minusLines([p(l.pts)], F.union(band, troege)).concat(F.cutLines([p(l.pts)], F.minus(troege, band)).filter((q) => !quer(q))).filter((q) => q.length > 1).map((q) => ({ ...l, pts: q.flatMap((v) => [v.X, v.Y]) })) : l.kind === L.achse ? [l] : F.minusLines([p(l.pts)], rand).filter((q) => q.length > 1).map((q) => ({ ...l, pts: q.flatMap((v) => [v.X, v.Y]) }))));

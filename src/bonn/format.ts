@@ -43,8 +43,8 @@ export interface Line { kind: number; a: number; b: number; pts: number[]; name?
 /** Einzelnes Ding: Art, Lage, Drehung (0–255 = volle Umdrehung), Zahl, Text. */
 export interface Thing { kind: number; x: number; z: number; ry: number; n: number; text?: string }
 
-/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse). */
-export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10 } as const;
+/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse), Fahrdraht über einem Gleis und Fahrleitungsmast (Mast, Gleis) (a: 0 Straßen- und Stadtbahn, 1 Eisenbahn). */
+export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10, draht: 11, fahrmast: 12 } as const;
 /** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer; + 64: Tragwerk und Pfeiler stehen als Modell darunter (`bruecken.ts`). */
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {

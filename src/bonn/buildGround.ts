@@ -3,7 +3,7 @@
  * liegt eine Bordsteinhöhe tiefer. Dazu Bordsteine, Rinne, Fahrbahnmarkierungen und eine Karte der Aufhöhung (`raise`) für Füße und Räder.
  */
 import { CHUNK_SIZE } from '../world/dims';
-import { type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind } from './format';
+import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind } from './format';
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
@@ -39,6 +39,8 @@ export class Drops {
 
 const GRASS: ReadonlySet<number> = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.gebuesch]);
 /** Beläge mit Fugen: Sie richten sich nach der nächsten Straße. */
+/** Bahnsteig: Aufschüttung nur aus Platten, ihre Seiten sind aus Beton. */
+const steig = (a: readonly Area[]) => a.length > 0 && a.every((q) => q.kind === Ground.platten);
 const LAID: ReadonlySet<number> = new Set([Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.granit, Ground.naturstein, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
 /** Richtung der nächsten Straße je Feld (3°-Schritte in 0–90°, 0–29): Darin liegen Platten und Pflaster. */
 export function layAngles(t: BonnTile): Uint8Array {
@@ -84,8 +86,8 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   const cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), areas: c.areas, art: c.art, halb: c.halb / 100, lines: c.lines, tief: c.art === 2 ? tiefe(c.tore.map((q) => q.map((v) => v / 100))) : (_x: number, _z: number) => 0 }));
   for (const [a, cut] of [...t.areas.map((q) => [q, null] as const), ...cuts.flatMap((c) => c.areas.map((q) => [q, c] as const))]) {
     const rings = a.rings.map((r) => r.map((v) => v / 100)), low = LOW.has(a.kind) || a.kind === Ground.steinwurf, pond = a.kind === Ground.teichgrund, bed = pond ? bedOf(rings) : Infinity, up = (x: number, z: number) => (low || pond ? 0 : drops.raise(x, z));
-    const unter = cut?.art === 2, tf = (x: number, z: number) => (cut ? cut.tief(x, z) : 0), high = (x: number, z: number) => (cut ? profile(cut.line, x, z) + (!cut.art || low ? 0 : unter ? (cut.halb < 90 ? KERB : 0) : up(x, z)) : Math.min(bed, Y(x, z) + up(x, z)));
-    if (!unter && (low || pond || cut || GRASS.has(a.kind))) scan(rings, 0.5, RN, (i0, i1, j) => raise.fill(low || pond ? 0 : (GRASS.has(a.kind) ? 128 : 0) + Math.round(KERB * 100), j * RN + i0, j * RN + i1 + 1));
+    const unter = cut?.art === 2, tf = (x: number, z: number) => (cut ? cut.tief(x, z) : 0), high = (x: number, z: number) => (cut ? profile(cut.line, x, z) + (!cut.art || low || (!unter && cut.halb > 90) ? 0 : unter ? (cut.halb < 90 ? KERB : 0) : up(x, z)) : Math.min(bed, Y(x, z) + up(x, z)));
+    if (!unter && (low || pond || cut || GRASS.has(a.kind))) scan(rings, 0.5, RN, (i0, i1, j) => raise.fill(low || pond || (cut?.art && cut.halb > 90) ? 0 : (GRASS.has(a.kind) ? 128 : 0) + Math.round(KERB * 100), j * RN + i0, j * RN + i1 + 1));
     let x0 = N, x1 = -1, z0 = N, z1 = -1; state.fill(0);
     for (const r of rings) for (let i = 0, k = r.length - 2; i < r.length; k = i, i += 2) {
       const ax = r[k] / CELL, az = r[k + 1] / CELL, bx = r[i] / CELL, bz = r[i + 1] / CELL, i0 = Math.max(0, Math.floor(Math.min(ax, bx) - 1e-4)), i1 = Math.min(N - 1, Math.floor(Math.max(ax, bx) + 1e-4)), j0 = Math.max(0, Math.floor(Math.min(az, bz) - 1e-4)), j1 = Math.min(N - 1, Math.floor(Math.max(az, bz) + 1e-4));
@@ -118,12 +120,12 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
     }
   }
   // Senkrechte Kanten: Ufer der Teiche und Seiten der Einschnitte (niedrige aus Erde, hohe aus Beton)
-  const steps = [...pools.flatMap((w) => w.rings.map((r) => ({ r, rings: w.rings, floor: (_x: number, _z: number) => w.y - 0.4 }))), ...cuts.filter((c) => !c.art).map((c) => ({ r: c.ring, rings: [c.ring], floor: (x: number, z: number) => profile(c.line, x, z) - 0.05 }))];
-  for (const { r, rings, floor } of steps) {
+  const steps = [...pools.flatMap((w) => w.rings.map((r) => ({ r, rings: w.rings, floor: (_x: number, _z: number) => w.y - 0.4, beton: false }))), ...cuts.filter((c) => !c.art).map((c) => ({ r: c.ring, rings: [c.ring], floor: (x: number, z: number) => profile(c.line, x, z) - (steig(c.areas) ? 0 : 0.05), beton: steig(c.areas) }))];
+  for (const { r, rings, floor, beton } of steps) {
     const p = split([...r, r[0], r[1]], 2), e = CHUNK_SIZE - 0.02;
     for (let i = 2; i < p.length; i += 2) {
       const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.01 || (ax < 0.02 && bx < 0.02) || (az < 0.02 && bz < 0.02) || (ax > e && bx > e) || (az > e && bz > e)) continue;
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2, under = floor(mx, mz) > Y(mx, mz) + KERB, s = dry(rings, mx + (bz - az) / l * 0.05, mz - (bx - ax) / l * 0.05) !== under ? -1 : 1, nx = ((bz - az) / l) * s, nz = (-(bx - ax) / l) * s, kind = Y(mx, mz) - floor(mx, mz) > 0.7 ? Ground.beton : Ground.erde;
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, under = floor(mx, mz) > Y(mx, mz) + KERB, s = dry(rings, mx + (bz - az) / l * 0.05, mz - (bx - ax) / l * 0.05) !== under ? -1 : 1, nx = ((bz - az) / l) * s, nz = (-(bx - ax) / l) * s, kind = beton || Y(mx, mz) - floor(mx, mz) > 0.7 ? Ground.beton : Ground.erde;
       const top = (x: number, z: number) => Math.max(floor(x, z), Y(x, z) + KERB + 0.01), low = (x: number, z: number) => Math.min(floor(x, z), Y(x, z) + KERB - 0.05);
       const v = (x: number, z: number, y: number) => g.vert(ox + x, y, oz + z, nx * 0.8, 0.6, nz * 0.8, kind, 0, 0, 0), q = [v(ax, az, top(ax, az)), v(bx, bz, top(bx, bz)), v(bx, bz, low(bx, bz)), v(ax, az, low(ax, az))]; if (s > 0) g.quad(q[3], q[2], q[1], q[0]); else g.quad(q[0], q[1], q[2], q[3]);
     }
