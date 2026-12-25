@@ -87,7 +87,7 @@ export function buildFern(d: FernBlock | null, bx: number, bz: number, wild: Wil
   const an = (k: { base: number; eave: number; wand: number; dach: number; art: number }, x: number, z: number) => { b.sorte = [feld(x), feld(z), k.art, u8(hash(x, z) * 255)]; b.farben = [k.wand, k.dach]; b.fuss = k.base / 10; b.traufe = k.eave / 10; };
   for (const h of d?.haeuser ?? []) { an(h, h.x / 10, h.z / 10); haus(b, h); }
   for (const h of d?.fein ?? []) { if (!h.flaechen.length) continue; let x = 0, z = 0, n = 0; for (const f of h.flaechen) for (let i = 0; i < f.length; i += 3) { x += f[i]; z += f[i + 2]; n++; } an(h, x / n / 10, z / n / 10); fein(b, h); }
-  const beton = (x: number, z: number) => an({ base: 0, eave: 0, wand: 0xb4b0a6, dach: 0x74757a, art: Fern.blind }, x, z); for (const q of d?.decks ?? []) bruecke(b, q, (x, z) => (amRhein(x + ox, z + oz) ? 1e4 : boden(x, z)), beton);
+  const beton = (x: number, z: number, farbe?: number) => an({ base: 0, eave: 0, wand: farbe ?? 0xb4b0a6, dach: farbe ?? 0x74757a, art: Fern.blind }, x, z); for (const q of d?.decks ?? []) bruecke(b, q, (x, z) => (amRhein(x + ox, z + oz) ? 1e4 : boden(x, z)), beton);
   for (const r of RHEIN) if (Math.floor(r.um[0] / CHUNK_SIZE / BLOCK) === bx && Math.floor(r.um[1] / CHUNK_SIZE / BLOCK) === bz) rheinbruecke(b, r, ox, oz, beton);
   // Bäume: Art, Wuchs und Farbe wie bei den nahen (`chunkManager.ts`), damit beim Näherkommen nichts umspringt
   const T = d?.baeume ?? [], fremd = leer.flatMap(([i, j]) => wild.baeume(bx * BLOCK + i, bz * BLOCK + j)), n = T.length / 3 + fremd.length, wald: FernWald = { ort: new Uint16Array(n * 4), wuchs: new Uint8Array(n * 4), ton: new Uint8Array(n * 4), n };
@@ -99,28 +99,37 @@ export function buildFern(d: FernBlock | null, bx: number, bz: number, wild: Wil
     wald.ort.set([(x + FERN_X) * FERN_E, Math.max(0, boden(x, z) + FERN_Y) * FERN_E, (z + FERN_X) * FERN_E, TREE_FORMS.indexOf(l.form) + 4 * (feld(z) * BLOCK + feld(x))], k * 4);
     wald.wuchs.set([u8(s * l.w * (0.95 + 0.1 * c) * 40), u8(s * l.h * (0.88 + 0.24 * a) * 40), u8(a * 255), 0], k * 4); wald.ton.set([0, 1, 2].map((e) => u8(l.crown[e] * GRUEN[kind][e] * 512)), k * 4);
   });
-  const L = d?.lampen ?? [], lampen = new Uint16Array((L.length / 2) * 4); for (let i = 0; i < L.length / 2; i++) { const x = L[i * 2] / 10, z = L[i * 2 + 1] / 10; lampen.set([(x + FERN_X) * FERN_E, (boden(x, z) + 5.6 + FERN_Y) * FERN_E, (z + FERN_X) * FERN_E, feld(z) * BLOCK + feld(x)], i * 4); }
+  const L = d?.lampen ?? [], lampen = new Uint16Array((L.length / 2) * 4); for (let i = 0; i < L.length / 2; i++) { const x = L[i * 2] / 10, z = L[i * 2 + 1] / 10; lampen.set([(x + FERN_X) * FERN_E, ((amRhein(x + ox, z + oz) ? 27 : boden(x, z) + 5.6) + FERN_Y) * FERN_E, (z + FERN_X) * FERN_E, feld(z) * BLOCK + feld(x)], i * 4); }
   return { bx, bz, netz: b.fertig(), wald, lampen };
 }
 /**
  * Rheinbrücken: Mitte über dem Strom, Richtung, halbe Länge des Tragwerks, Oberkante und halbe Breite des Kastens, seine Höhe in Feldmitte und an den
- * Pfeilern, Pfeiler (Lage, halbe Dicke, halbe Länge quer) und bei der Nordbrücke zwei Masten mit Seilen. Maße wie in `bruecken.ts`.
+ * Pfeilern, Pfeiler (Lage, halbe Dicke, halbe Länge quer) und bei der Nordbrücke Gefälle, auskragende Fahrbahn und zwei Pylone mit Seilen.
+ * Maße wie in `bruecken.ts` und `bonn_bruecken.py`.
  */
-interface Rheinbruecke { um: readonly [number, number]; achse: readonly [number, number]; halb: number; y: number; w: number; mitte: number; pfeiler: number; an: readonly [number, number, number][]; mast?: number }
+interface Rheinbruecke { um: readonly [number, number]; achse: readonly [number, number]; halb: number; y: number; w: number; mitte: number; pfeiler: number; an: readonly [number, number, number][]; fall?: number; breit?: number; mast?: number }
+/** Die Seile der Nordbrücke sind rot gestrichen (wie `SEIL` im Blender-Skript). */
+const SEILROT = 0xb93e2c;
 const RHEIN: readonly Rheinbruecke[] = [
   { um: [-9344.2, -718], achse: [0.981896, -0.189419], halb: 200, y: 17, w: 9, mitte: 2.8, pfeiler: 8.5, an: [[-97.9, 5, 13], [97.9, 5, 13]] },
   { um: [-7063.2, 1633.6], achse: [0.427702, -0.90392], halb: 240, y: 20.8, w: 13, mitte: 3.4, pfeiler: 7, an: [[-115, 3.5, 14.5], [115, 3.5, 14.5]] },
-  { um: [-10070, -2753], achse: [0.779, -0.627], halb: 250, y: 18.6, w: 12, mitte: 3.6, pfeiler: 3.6, an: [[-140, 2.6, 12], [140, 2.6, 12]], mast: 49 },
+  { um: [-10036.83, -2779.56], achse: [0.782028, -0.623243], halb: 261.5, y: 17.4, w: 6.5, mitte: 4.4, pfeiler: 4.4, an: [[-140, 2.2, 11.9], [140, 2.2, 11.9]], fall: 0.0072, breit: 18, mast: 49 },
 ];
 const amRhein = (x: number, z: number) => RHEIN.some((r) => { const dx = x - r.um[0], dz = z - r.um[1]; return Math.abs(dx * r.achse[0] + dz * r.achse[1]) < r.halb && Math.abs(dz * r.achse[0] - dx * r.achse[1]) < 30; });
-function rheinbruecke(b: FernNetz, r: Rheinbruecke, ox: number, oz: number, an: (x: number, z: number) => void) {
+function rheinbruecke(b: FernNetz, r: Rheinbruecke, ox: number, oz: number, an: (x: number, z: number, farbe?: number) => void) {
   const [cx, cz] = r.achse, X = (s: number, v: number) => r.um[0] - ox + cx * s - cz * v, Z = (s: number, v: number) => r.um[1] - oz + cz * s + cx * v, N = 16;
-  const kasten = (s0: number, s1: number, v0: number, v1: number, u0: number, u1: number, o0: number, o1: number) => { an(X((s0 + s1) / 2, 0), Z((s0 + s1) / 2, 0)); const p = [[s0, v0], [s1, v0], [s1, v1], [s0, v1]], u = p.map(([s, v], i) => b.p(X(s, v), i % 3 ? u1 : u0, Z(s, v))), o = p.map(([s, v], i) => b.p(X(s, v), i % 3 ? o1 : o0, Z(s, v))); for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; b.f(u[j], u[k], o[k], o[j]); } b.f(o[3], o[2], o[1], o[0]); b.f(u[0], u[1], u[2], u[3]); };
+  const kasten = (s0: number, s1: number, v0: number, v1: number, u0: number, u1: number, o0: number, o1: number, ort = (s0 + s1) / 2, farbe?: number) => { an(X(ort, 0), Z(ort, 0), farbe); const p = [[s0, v0], [s1, v0], [s1, v1], [s0, v1]], u = p.map(([s, v], i) => b.p(X(s, v), i % 3 ? u1 : u0, Z(s, v))), o = p.map(([s, v], i) => b.p(X(s, v), i % 3 ? o1 : o0, Z(s, v))); for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; b.f(u[j], u[k], o[k], o[j]); } b.f(o[3], o[2], o[1], o[0]); b.f(u[0], u[1], u[2], u[3]); };
+  /** Fahrbahnhöhe: Die Nordbrücke fällt von Bonn nach Beuel um fast 4 m, zu den Enden etwas steiler. */
+  const h = (s: number) => r.y - (r.fall ? r.fall * s + 5.6e-6 * s * s : 0);
   /** Höhe des Kastens: gevoutet, an den Pfeilern am dicksten. */
   const dick = (s: number) => { const d = Math.min(...r.an.map((q) => Math.abs(q[0] - s))) / Math.abs(r.an[0][0]); return r.mitte + (r.pfeiler - r.mitte) * Math.max(0, 1 - d) ** 2; };
-  for (let i = 0; i < N; i++) { const s0 = -r.halb + (2 * r.halb * i) / N, s1 = s0 + (2 * r.halb) / N; kasten(s0, s1, -r.w, r.w, r.y - dick(s0), r.y - dick(s1), r.y - 0.6, r.y - 0.6); }
-  for (const [s, a, q] of r.an) kasten(s - a, s + a, -q, q, -8, -8, r.y - r.pfeiler + 0.3, r.y - r.pfeiler + 0.3);
-  if (r.mast) for (const [s] of r.an) { const o = r.y + r.mast; kasten(s - 1.6, s + 1.6, -1.1, 1.1, r.y - 1, r.y - 1, o, o); for (const d of [-1, 1]) for (let k = 1; k <= 5; k++) { const e = s + d * k * 23, h = o - 3 - (5 - k) * 5; kasten(Math.min(s, e), Math.max(s, e), -0.2, 0.2, (d > 0 ? h : r.y) - 0.5, (d > 0 ? r.y : h) - 0.5, d > 0 ? h : r.y, d > 0 ? r.y : h); } }
+  for (let i = 0; i < N; i++) { const s0 = -r.halb + (2 * r.halb * i) / N, s1 = s0 + (2 * r.halb) / N; kasten(s0, s1, -r.w, r.w, h(s0) - dick(s0), h(s1) - dick(s1), h(s0) - 0.6, h(s1) - 0.6); if (r.breit) kasten(s0, s1, -r.breit, r.breit, h(s0) - 1.3, h(s1) - 1.3, h(s0) - 0.5, h(s1) - 0.5); }
+  for (const [s, a, q] of r.an) kasten(s - a, s + a, -q, q, -8, -8, h(s) - r.pfeiler + 0.3, h(s) - r.pfeiler + 0.3);
+  if (r.mast) for (const [s] of r.an) {
+    const o = h(s) + r.mast; kasten(s - 1.45, s + 1.45, -1.05, 0.8, h(s) - 1, h(s) - 1, o, o, s);
+    // Seile: im Modell 20 je Seite, hier jedes zweite als dünner Streifen; alles gehört zur Kachel des Pylons, damit Nah- und Fernbild zusammen wechseln.
+    for (const d of [-1, 1]) for (let k = 0; k < 10; k++) { const t = k / 9, e = s + d * (35 + 85 * t), am = h(s) + 24 + 21.3 * t, fuss = h(e); kasten(Math.min(s, e), Math.max(s, e), -0.23, -0.07, (d > 0 ? am : fuss) - 0.28, (d > 0 ? fuss : am) - 0.28, d > 0 ? am : fuss, d > 0 ? fuss : am, s, SEILROT); }
+  }
 }
 /** Überbau als Kasten entlang der Mittellinie, dazu Pfeiler, wo er hoch über dem Boden liegt. */
 function bruecke(b: FernNetz, d: { w: number; pts: number[] }, boden: (x: number, z: number) => number, an: (x: number, z: number) => void) {

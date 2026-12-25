@@ -80,11 +80,14 @@ export const BRUECKENHOEHE = { 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51
 /**
  * Rheinbrücken: Die Karte kennt nur Achsen, die echte Aufteilung der Fahrbahn stammt aus dem Luftbild. `um` ist die Brückenmitte, `achse` die Richtung, s = Meter
  * längs, v = Meter quer. `quer` verschiebt die Lage der Wege (v der Karte → v im Luftbild), `breit` ist ihre Breite. Zwischen `trag` bringt das Modell aus
- * `scripts/blender/bonn_bruecken.py` das Tragwerk mit (Deck ohne Platte und Pfeiler).
+ * `scripts/blender/bonn_bruecken.py` das Tragwerk mit (Deck ohne Platte und Pfeiler). `licht` sind die Leuchten des Modells [s, v, Höhe]: Die Kacheln
+ * enthalten nur ihren Schein, keine Laterne.
  */
+const reihe = (von, bis, erste, abstand, vs, hoch) => { const out = []; for (let s = erste - Math.floor((erste - von) / abstand) * abstand; s <= bis; s += abstand) for (const v of vs) out.push([s, v, hoch]); return out; };
 export const QUERSCHNITT = [
-  { name: 'Kennedybrücke', um: [-9344.2, -718], achse: [0.981896, -0.189419], von: -257, bis: 322, halb: 13.6, trag: [-271, 323], quer: [[0, 0], [1.45, 1.63], [1.9, 1.67], [4.2, 5.92], [5.7, 5.98], [8.9, 10.97], [10.95, 11.03], [13.6, 13.6]], breit: { bahn: 3.3, strasse: 5.3, weg: 4.8 } },
-  { name: 'Südbrücke', um: [-7063.2, 1633.6], achse: [0.427702, -0.90392], mitte: (s) => (s < -126 ? (2 * (-126 - s)) / 214 : 0), von: -350, bis: 240, halb: 22, trag: [-344, 263], quer: [[0, 0], [2.6, 1.95], [9.7, 9.8], [17.8, 17.8], [22, 22]], breit: { bahn: 3.9, strasse: 11.8, weg: 4.2 } },
+  { name: 'Kennedybrücke', um: [-9344.2, -718], achse: [0.981896, -0.189419], von: -257, bis: 322, halb: 13.6, trag: [-271, 323], quer: [[0, 0], [1.45, 1.63], [1.9, 1.67], [4.2, 5.92], [5.7, 5.98], [8.9, 10.97], [10.95, 11.03], [13.6, 13.6]], breit: { bahn: 3.3, strasse: 5.3, weg: 4.8 }, licht: reihe(-268, 316, 3.2, 29.8, [-8.75, 8.75], 9) },
+  { name: 'Südbrücke', um: [-7063.2, 1633.6], achse: [0.427702, -0.90392], mitte: (s) => (s < -126 ? (2 * (-126 - s)) / 214 : 0), von: -350, bis: 240, halb: 22, trag: [-344, 263], quer: [[0, 0], [2.6, 1.95], [9.7, 9.8], [17.8, 17.8], [22, 22]], breit: { bahn: 3.9, strasse: 11.8, weg: 4.2 }, licht: reihe(-344, 262, 6, 35, [-13.9, 13.9], 11) },
+  { name: 'Nordbrücke', um: [-10036.83, -2779.56], achse: [0.782028, -0.623243], mitte: (s) => (s < -214 ? -0.00035 * (214 + s) ** 2 : 0), von: -276, bis: 345, halb: 19, trag: [-261.5, 261.5], quer: [[0, 0], [4, 8.2], [11, 8.2], [15.5, 16.65], [17.8, 16.65], [19, 18.4]], breit: { bahn: 3.9, strasse: 12.7, weg: 3.1 }, licht: reihe(-262, 262, 0, 23.6, [-1.2], 11) },
 ];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };

@@ -2,8 +2,9 @@
 `QUERSCHNITT` in `scripts/bonn/korrektur.mjs`), alles darunter und darauf dieses Skript.
 Kennedybrücke: gevouteter Stahlträger 99 + 195,8 + 99 m auf zwei ovalen Pfeilern der alten Rheinbrücke, an beiden Ufern Steinbauten mit Bögen, auf der
 Südseite das Solarband. Südbrücke (Konrad-Adenauer-Brücke): zwei gevoutete Hohlkästen 125,3 + 230 + 125,3 m, in der Rheinaue Spannbeton auf Stützen.
+Nordbrücke (Friedrich-Ebert-Brücke): Schrägseilbrücke mit einer Seilebene, 121,5 + 280 + 121,5 m, zwei Pylone im Mittelstreifen mit je 40 roten Seilen.
 Pfeilerachsen, Fugen und Breiten aus dem amtlichen Luftbild, Höhen aus dem Gebäudemodell, Formen nach Fotos.
-Maß: x entlang der Brücke (Kennedy: nach Osten, Süd: nach Nordosten) ab der Mitte des Stücks, z quer (nach Süden bzw. Südosten), y = Spielhöhe.
+Maß: x entlang der Brücke (Kennedy: nach Osten, Süd: nach Nordosten, Nord: nach Nordosten) ab der Mitte des Stücks, z quer (nach Süden bzw. Südosten), y = Spielhöhe.
 blender -b --factory-startup -P scripts/blender/bonn_bruecken.py   (Probe: NUR=<Modell> BONN_OUT=<Datei>)"""
 import math
 import os
@@ -29,6 +30,8 @@ H_KENNEDY = (-270, (12.4, 12.67, 13, 13.28, 13.56, 13.83, 14.11, 14.37, 14.62, 1
                     15.86, 15.66, 15.46, 15.23, 14.96, 14.66, 14.36, 14.06, 13.74, 13.4, 13.06, 12.72, 12.39, 12.05, 11.72, 11.39, 11.06, 10.75, 10.4, 10.2))
 H_SUED = (-350, (20.02, 20.11, 20.2, 20.29, 20.39, 20.48, 20.55, 20.62, 20.69, 20.75, 20.82, 20.88, 20.94, 20.99, 21.04, 21.09, 21.13, 21.17, 21.22, 21.26, 21.29, 21.32, 21.33, 21.35, 21.36, 21.37, 21.39, 21.4, 21.41, 21.42, 21.44, 21.45, 21.46, 21.48, 21.48, 21.49, 21.49, 21.48, 21.46, 21.43, 21.39, 21.35,
                  21.31, 21.28, 21.24, 21.2, 21.16, 21.12, 21.09, 21.05, 21.01, 20.97, 20.93, 20.89, 20.86, 20.82, 20.78, 20.74, 20.7, 20.67, 20.45, 20.4, 20.4))
+H_NORD = (-270, (18.92, 18.92, 18.91, 18.86, 18.81, 18.76, 18.71, 18.67, 18.63, 18.59, 18.53, 18.47, 18.42, 18.37, 18.3, 18.23, 18.17, 18.1, 18.03, 17.96, 17.88, 17.81, 17.74, 17.68, 17.61, 17.54, 17.47, 17.4, 17.33, 17.26, 17.2, 17.13, 17.06, 16.99, 16.91, 16.84, 16.77, 16.69, 16.62, 16.54, 16.46,
+                 16.37, 16.29, 16.2, 16.11, 16.01, 15.91, 15.8, 15.69, 15.58, 15.46, 15.35, 15.24, 15.12, 15.01))
 FELD, SEITE = 97.9, 99.1  # Kennedybrücke: halbe Stromöffnung, Seitenöffnung
 SFELD, SSEITE = 115.0, 125.1  # Südbrücke
 
@@ -540,10 +543,214 @@ def sued_ost(z):
             schrift(z.on, 0x3b3833, t, lambda a, b, i=i, d=d: (s + d * 0.306 - z.s0, y + 1.35 - i * 0.5 + b, v - d * a), (d, 0, 0), 0.3)
 
 
+# --- Nordbrücke ------------------------------------------------------------------------------------------------------------------------------------
+
+NFELD, NFUGE = 140.0, 261.5  # Pylone und Dehnfugen (m ab Brückenmitte)
+SEIL, SEILFUSS, PYLON, PYLON2, SCHLITZ = 0xb93e2c, 0x8d3426, 0xc3bfb3, 0xaeaa9e, 0x3a3532
+KASTEN, KASTEN2, STREBE, TIEF = 0x35635a, 0x2b524b, 0x3d6f65, 0x24403b
+KAPPE, PLANKE, GELAENDER = lit('fels', 0xc8bea9), 0x7b7a74, 0x56809c
+BASALT = (0x857f74, 0x938d81, 0x787268, 0x9f988b)
+NMASTEN = (-262.5, -210.0, -68.8, -0.8, 69.8, 210.8, 255.7)
+SEILE = [(35.0 + 85.0 * i / 19, 24.0 + 21.3 * i / 19) for i in range(20)]  # Abstand des Fußes vom Pylon, Höhe am Pylon über der Fahrbahn
+
+
+def bogen_n(s):
+    """Am Bonner Ende beginnt die Kurve der Vorlandbrücke."""
+    return -0.00035 * (214 + s) ** 2 if s < -214 else 0.0
+
+
+def nord_stahl(z, s0, s1):
+    """Mittlerer Hohlkasten, 4,2 m hoch, daran alle 4,47 m Querträger mit Schrägstrebe unter der weit auskragenden Fahrbahn."""
+    h, P = z.h, z.P
+    ss = stufen(s0, s1, 9)
+    z.band(TIEF, ss, lambda s: (-17.9, h(s) - 0.32), lambda s: (17.9, h(s) - 0.32), (0, -1, 0))
+    for q in (-1, 1):
+        z.profil(KAPPE, ss, [(q * 18.42, 0.3), (q * 18.42, -0.72), (q * 18.0, -0.72), (q * 17.9, -0.34), (q * 18.16, -0.3), (q * 18.16, 0.3)], zu=False)
+        z.band(KASTEN, ss, lambda s: (q * 6.5, h(s) - 0.32), lambda s: (q * 6.3, h(s) - 4.2), (0, 0, q))
+        z.profil(KASTEN2, ss, [(q * 6.3, -4.1), (q * 6.55, -4.12), (q * 6.55, -4.22), (q * 6.3, -4.24)], zu=False)
+        z.profil(KASTEN2, ss, [(q * 17.86, -0.34), (q * 17.86, -0.95), (q * 17.62, -0.95), (q * 17.62, -0.34)], zu=False)  # Randträger
+        for y in (-1.6, -2.9):  # Längssteifen auf dem Steg
+            z.band(KASTEN2, ss, lambda s: (q * (6.43 - 0.05 * (-y - 0.3)) + q * 0.09, h(s) + y), lambda s: (q * 6.3, h(s) + y), (0, 1, 0))
+            z.band(KASTEN2, ss, lambda s: (q * (6.43 - 0.05 * (-y - 0.3)) + q * 0.09, h(s) + y - 0.07), lambda s: (q * (6.43 - 0.05 * (-y - 0.3)) + q * 0.09, h(s) + y), (0, 0, q))
+        for s in stufen(s0 + 2.235, s1 - 2.235, 4.48):
+            y = h(s)
+            for d in (-1, 1):
+                z.on(KASTEN2).face([P(s + d * 0.05, q * 6.45, y - 0.32), P(s + d * 0.05, q * 17.62, y - 0.32), P(s + d * 0.05, q * 17.62, y - 0.8), P(s + d * 0.05, q * 6.45, y - 1.15)], (d, 0, 0))
+            z.on(KASTEN).face([P(s - 0.17, q * 6.45, y - 1.15), P(s + 0.17, q * 6.45, y - 1.15), P(s + 0.17, q * 17.62, y - 0.8), P(s - 0.17, q * 17.62, y - 0.8)], (0, -1, 0))
+            z.rohr(STREBE, (s, q * 6.4, y - 3.95), (s, q * 14.6, y - 0.85), 0.17, 6)
+            z.kiste(KASTEN2, s - 0.3, s + 0.3, min(q * 6.3, q * 6.75), max(q * 6.3, q * 6.75), y - 4.15, y - 3.6)
+    z.band(KASTEN2, ss, lambda s: (-6.3, h(s) - 4.24), lambda s: (6.3, h(s) - 4.24), (0, -1, 0))
+    for s in stufen(s0, s1, 13.5)[1:-1]:  # Stöße der Bleche
+        for q in (-1, 1):
+            z.on(KASTEN2).face([P(s - 0.05, q * 6.52, h(s) - 0.4), P(s + 0.05, q * 6.52, h(s) - 0.4), P(s + 0.05, q * 6.33, h(s) - 4.1), P(s - 0.05, q * 6.33, h(s) - 4.1)], (0, 0, q))
+    for s in (s0, s1):
+        z.on(KASTEN2).face([P(s, -6.5, h(s) - 0.32), P(s, 6.5, h(s) - 0.32), P(s, 6.3, h(s) - 4.24), P(s, -6.3, h(s) - 4.24)], (-1 if s == s0 else 1, 0, 0))
+
+
+def planke(z, s0, s1, v, seite):
+    """Schutzplanke auf Betonsockel; seite: 0 beidseitig (Mittelstreifen), sonst zur Fahrbahn (±1), auf der Rückseite der blaue Holm des Gehwegs."""
+    ss = stufen(s0, s1, 9)
+    z.profil(KAPPE, ss, [(v - 0.17, 0.0), (v - 0.17, 0.24 if seite == 0 else 0.4), (v + 0.17, 0.24 if seite == 0 else 0.4), (v + 0.17, 0.0)], zu=False)
+    for q in ((-1, 1) if seite == 0 else (seite,)):
+        w = v + q * 0.2
+        for a, b, c, d in ((0.52, 0.0, 0.6, 0.05), (0.6, 0.05, 0.67, 0.0), (0.67, 0.0, 0.75, 0.05), (0.75, 0.05, 0.83, 0.0)):
+            z.band(PLANKE, ss, lambda s: (w + q * b, z.h(s) + a), lambda s: (w + q * d, z.h(s) + c), (0, 0.35 if b > d else -0.35, q))
+        z.band(TIEF, ss, lambda s: (w - q * 0.02, z.h(s) + 0.52), lambda s: (w - q * 0.02, z.h(s) + 0.83), (0, 0, -q))
+    for s in stufen(s0 + 1, s1 - 1, 4):
+        z.kiste(0x5f625f, s - 0.05, s + 0.05, v - 0.09, v + 0.09, z.h(s) + 0.2, z.h(s) + 0.8, unten=False)
+        if seite:
+            z.kiste(GELAENDER, s - 0.05, s + 0.05, v - seite * 0.12 - 0.05, v - seite * 0.12 + 0.05, z.h(s) + 0.4, z.h(s) + 1.02, unten=False)
+    if seite:
+        z.profil(GELAENDER, ss, [(v - seite * 0.12 - 0.07, 1.0), (v - seite * 0.12 - 0.07, 1.09), (v - seite * 0.12 + 0.07, 1.09), (v - seite * 0.12 + 0.07, 1.0)])
+
+
+def nord_ausbau(z, s0, s1):
+    """Schutzplanken, Lichtmasten im Mittelstreifen und die Leuchten am Spannseil dazwischen."""
+    for v, seite in ((-14.95, 1), (-2.15, 0), (1.2, 0), (14.75, -1)):
+        planke(z, s0, s1, v, seite)
+    halt = sorted([*NMASTEN, -NFELD, NFELD, -330.0, 330.0])
+    for s in NMASTEN:
+        if s0 <= s < s1:
+            y = z.h(s)
+            x, _, w = z.P(s, -1.2, 0)
+            z.on(PYLON).tube([(x, y, w), (x, y + 6, w), (x, y + 12.6, w)], lambda t: lerp(0.17, 0.09, t), 8)
+            z.kiste(KAPPE, s - 0.45, s + 0.45, -1.65, -0.75, y - 0.02, y + 0.22, unten=False)
+    for a, b in zip(halt, halt[1:]):
+        n = max(1, round((b - a) / 23.6))
+        def seil(t, a=a, b=b):
+            s = lerp(a, b, t)
+            return s, z.h(s) + 12.5 - 0.0009 * (b - a) ** 2 * t * (1 - t)
+        ts = [i / 24 for i in range(25)]
+        for t, u in zip(ts, ts[1:]):
+            p, q = seil(t), seil(u)
+            if s0 <= p[0] < s1 and abs(p[0]) < 263:
+                z.rohr(DRAHT, (p[0], -1.2, p[1]), (q[0], -1.2, q[1]), 0.02, 3)
+        for i in range(n):
+            s, y = seil((i + 0.5) / n)
+            if s0 <= s < s1 and abs(s) < 263:
+                x, _, w = z.P(s, -1.2, 0)
+                z.rohr(DRAHT, (s, -1.2, y), (s, -1.2, y - 0.75), 0.015, 3)
+                z.on(PYLON2).tube([(x, y - 0.95, w), (x, y - 0.7, w)], lambda t: lerp(0.3, 0.08, t), 10)
+                z.on(lit(LICHT, 0xfff0d2)).tube([(x, y - 1.2, w), (x, y - 1.08, w), (x, y - 0.95, w)], lambda t: lerp(0.12, 0.29, t), 10)
+
+
+def nord_ausleger(z, s, y, q, d):
+    """Schilderausleger am Pylon über der Fahrbahn auf der Seite q, lesbar für Fahrer, die in Richtung -d schauen (die Tafel zeigt nach d)."""
+    m = s + d * 1.9
+    for e in (0.0, 1.1):
+        z.kiste(PYLON2, m - 0.16, m + 0.16, min(q * 0.4, q * 13.6), max(q * 0.4, q * 13.6), y + 6.2 + e, y + 6.5 + e)
+    z.kiste(PYLON2, min(s + d * 1.4, m), max(s + d * 1.4, m), min(q * 0.4, q * 0.8), max(q * 0.4, q * 0.8), y + 6.2, y + 7.6)
+    for i in range(8):
+        v = q * (1.0 + i * 1.75)
+        z.rohr(PYLON2, (m, v, y + 6.5), (m, v + q * 0.85, y + 7.3), 0.06, 4)
+        z.rohr(PYLON2, (m, v + q * 0.85, y + 7.3), (m, v + q * 1.7, y + 6.5), 0.06, 4)
+    return m + d * 0.2
+
+
+def nord_tafel(z, x, v0, v1, y0, y1, d, farbe, rand=0xe8ecee):
+    a, b = min(v0, v1), max(v0, v1)
+    z.kiste(0x8c9296, min(x, x + d * 0.12), max(x, x + d * 0.12), a, b, y0, y1)
+    for e, f, c in ((0.0, 0.13, rand), (0.07, 0.14, farbe)):
+        z.on(c).face([z.P(x + d * f, a + e, y0 + e), z.P(x + d * f, b - e, y0 + e), z.P(x + d * f, b - e, y1 - e), z.P(x + d * f, a + e, y1 - e)], (d, 0, 0))
+
+
+def nord_pylon(m):
+    """Pylon bei m = ±140 mit seinen Seilen, darunter der Strompfeiler."""
+    def f(z):
+        h, P, v0 = z.h, z.P, -0.15
+        y = h(m)
+        ringe = [(1.7, 0.98, 0.0), (1.68, 0.97, 16.0), (1.3, 0.9, 20.5), (1.22, 0.86, 49.0)]
+        for (a, b, u), (c, e, o) in zip(ringe, ringe[1:]):
+            for d in (-1, 1):
+                z.on(PYLON2 if d > 0 else PYLON).face([P(m + d * a, v0 - b, y + u), P(m + d * a, v0 + b, y + u), P(m + d * c, v0 + e, y + o), P(m + d * c, v0 - e, y + o)], (d, 0, 0))
+                z.on(PYLON).face([P(m - a, v0 + d * b, y + u), P(m + a, v0 + d * b, y + u), P(m + c, v0 + d * e, y + o), P(m - c, v0 + d * e, y + o)], (0, 0, d))
+        z.on(PYLON2).face([P(m - 1.22, v0 - 0.86, y + 49), P(m + 1.22, v0 - 0.86, y + 49), P(m + 1.22, v0 + 0.86, y + 49), P(m - 1.22, v0 + 0.86, y + 49)], (0, 1, 0))
+        z.kiste(KAPPE, m - 2.3, m + 2.3, v0 - 1.4, v0 + 1.4, y - 0.02, y + 0.3, unten=False)
+        for d in (-1, 1):  # Schlitz mit den Seilköpfen, Tür am Fuß, Blechstöße
+            z.on(SCHLITZ).face([P(m + d * (1.3 + 0.006), v0 - 0.3, y + 22.4), P(m + d * (1.3 + 0.006), v0 + 0.3, y + 22.4), P(m + d * (1.226 + 0.006), v0 + 0.3, y + 47.2), P(m + d * (1.226 + 0.006), v0 - 0.3, y + 47.2)], (d, 0, 0))
+            for u in (4.0, 8.0, 12.0, 16.0, 20.5, 28.0, 36.0, 44.0):
+                a, b = next((lerp(p[0], q[0], (u - p[2]) / (q[2] - p[2])), lerp(p[1], q[1], (u - p[2]) / (q[2] - p[2]))) for p, q in zip(ringe, ringe[1:]) if p[2] <= u <= q[2])
+                z.on(0x99958a).face([P(m - a, v0 + d * (b + 0.006), y + u - 0.03), P(m + a, v0 + d * (b + 0.006), y + u - 0.03), P(m + a, v0 + d * (b + 0.006), y + u + 0.03), P(m - a, v0 + d * (b + 0.006), y + u + 0.03)], (0, 0, d))
+        z.on(0x6e726f).face([P(m - 0.45, v0 + 0.99, y + 0.35), P(m + 0.45, v0 + 0.99, y + 0.35), P(m + 0.45, v0 + 0.985, y + 2.4), P(m - 0.45, v0 + 0.985, y + 2.4)], (0, 0, 1))
+        for i in range(13):  # Geländer der Plattform
+            a = [(-1.3, -0.95), (0, -0.95), (1.3, -0.95), (1.3, 0), (1.3, 0.95), (0, 0.95), (-1.3, 0.95), (-1.3, 0), (-1.3, -0.95)]
+            if i < 8:
+                z.rohr(0x8d8f8c, (m + a[i][0], v0 + a[i][1], y + 49), (m + a[i][0], v0 + a[i][1], y + 50.05), 0.03, 4)
+                for e in (0.55, 1.05):
+                    z.rohr(0x8d8f8c, (m + a[i][0], v0 + a[i][1], y + 49 + e), (m + a[i + 1][0], v0 + a[i + 1][1], y + 49 + e), 0.025, 4)
+        z.on(lit(LICHT, 0xff5038)).tube([P(m, v0, y + 49), P(m, v0, y + 49.5)], 0.14, 8)
+        for d in (-1, 1):
+            for e, o in SEILE:
+                s = m + d * e
+                oben, unten = (m + d * 1.2, v0, y + o), (s, v0, h(s) + 0.05)
+                g = lambda t, a=unten, b=oben: tuple(lerp(a[i], b[i], t) for i in range(3))
+                z.rohr(SEIL, unten, oben, 0.075, 6)
+                k = 2.0 / math.dist(unten, oben)
+                z.rohr(SEILFUSS, unten, g(k), 0.15, 7)  # Hüllrohr am Fuß
+                z.rohr(SEILFUSS, g(1 - 0.45 * k), g(1 + 0.1 * k), 0.17, 7)
+                z.kiste(KAPPE, s - 0.55, s + 0.55, v0 - 0.35, v0 + 0.35, h(s) - 0.02, h(s) + 0.16, unten=False)
+        # Strompfeiler, mit Basaltquadern verkleidet
+        w, k = -1.5, y - 4.24 - 0.75
+        pfeiler(z, m, [(4.5, 12.0, w - 4), (4.4, 11.8, w - 0.2, KRANZ), (3.5, 9.9, k - 0.75, BASALT), (3.72, 10.15, k - 0.72, KRANZ), (3.72, 10.15, k, KRANZ)], 40, 2.7)
+        steinwurf(z, m, 4.9, 12.3, w - 0.1, int(m) + 600, 40)
+        for v in (-5.2, 5.2):
+            z.kiste(KRANZ, m - 1.3, m + 1.3, v - 1.0, v + 1.0, k, k + 0.35)
+            z.kiste(0x23272a, m - 0.85, m + 0.85, v - 0.7, v + 0.7, k + 0.35, k + 0.77)
+        # Schilder: am Bonner Pylon Wechselverkehrszeichen für die Fahrt nach Bonn, am Beueler die blauen Wegweiser
+        if m < 0:
+            x = nord_ausleger(z, m, y, -1, 1)
+            for a in (-2.6, -8.4):
+                nord_tafel(z, x, a, a - 4.6, y + 5.7, y + 8.0, 1, 0x1c1f22, 0x34383b)
+                for j in range(3):
+                    z.on(lit(LICHT, 0xf2d8a0)).face([P(x + 0.145, a - 0.8, y + 6.25 + j * 0.55), P(x + 0.145, a - 3.8 + 0.7 * (j % 2), y + 6.25 + j * 0.55), P(x + 0.145, a - 3.8 + 0.7 * (j % 2), y + 6.42 + j * 0.55), P(x + 0.145, a - 0.8, y + 6.42 + j * 0.55)], (1, 0, 0))
+        else:
+            x = nord_ausleger(z, m, y, 1, -1)
+            nord_tafel(z, x, 2.2, 8.6, y + 5.3, y + 8.6, -1, 0x1d5fae)
+            nord_tafel(z, x, 8.9, 13.2, y + 5.3, y + 8.6, -1, 0x1d5fae)
+            for t, v, o, g in (('Köln', 5.4, 7.85, 0.46), ('Bonn-Beuel', 5.4, 7.05, 0.42), ('1000 m', 5.4, 5.6, 0.3), ('Bonn-Beuel', 11.2, 7.75, 0.36), ('Niederkassel', 11.2, 7.1, 0.33), ('800 m', 11.2, 5.6, 0.3)):
+                schrift(z.on, 0xf4f6f7, t, lambda a, b, v=v, o=o: (x - 0.147 - z.s0, y + o + b, v + a), (-1, 0, 0), g)
+            for v in (3.1, 7.7):  # Pfeile geradeaus
+                z.on(0xf4f6f7).face([P(x - 0.147, v - 0.06, y + 5.6), P(x - 0.147, v + 0.06, y + 5.6), P(x - 0.147, v + 0.06, y + 6.5), P(x - 0.147, v - 0.06, y + 6.5)], (-1, 0, 0))
+                z.on(0xf4f6f7).face([P(x - 0.147, v - 0.24, y + 6.4), P(x - 0.147, v + 0.24, y + 6.4), P(x - 0.147, v, y + 6.8)], (-1, 0, 0))
+    return f
+
+
+def nord_trenn(z, m, d):
+    """Trennpfeiler unter der Fuge: Wand aus hellem Beton, zum Land (d) hin höher, weil die Vorlandbrücke flacher ist."""
+    y, g = z.h(m), 3.4 if m < 0 else -0.6
+    z.kiste(STUETZE, min(m, m - d * 1.5), max(m, m - d * 1.5), -15.0, 15.0, g, y - 4.75)
+    z.kiste(STUETZE, min(m, m + d * 1.3), max(m, m + d * 1.3), -15.0, 15.0, g, y - 1.12)
+    for q in (-1, 1):
+        z.kiste(0x23272a, min(m - d * 0.3, m - d * 1.2), max(m - d * 0.3, m - d * 1.2), min(q * 4, q * 5.8), max(q * 4, q * 5.8), y - 4.75, y - 4.24)
+    for v in (-10, -5, 0, 5, 10):  # Schalungsfugen
+        for e, n in ((m - d * 1.506, -d), (m + d * 1.306, d)):
+            z.on(0x908b80).face([z.P(e, v - 0.04, g), z.P(e, v + 0.04, g), z.P(e, v + 0.04, y - 4.75), z.P(e, v - 0.04, y - 4.75)], (n, 0, 0))
+
+
+def nord_feld(s0, s1):
+    def f(z):
+        nord_stahl(z, s0, s1)
+        nord_ausbau(z, s0, s1)
+        for m, d in ((-NFUGE, -1), (NFUGE, 1)):
+            if s0 <= m <= s1:
+                nord_trenn(z, m, d)
+    return f
+
+
+def _n(s0, bauten):
+    def f():
+        b = Bau()
+        bauten(Strang(b.on, s0, lambda s: lage(H_NORD, s), bogen_n))
+        return b.t.skins
+    return f
+
+
 MITTEN = {'K-W': -182.0, 'K-M': 0.0, 'K-O': 208.0, 'S-V': -292.0, 'S-W': -177.5, 'S-M': 0.0, 'S-O': 188.0}
 MODELS = {
     'Kennedybruecke-West': _k(MITTEN['K-W'], kennedy_west), 'Kennedybruecke-Mitte': _k(MITTEN['K-M'], kennedy_mitte), 'Kennedybruecke-Ost': _k(MITTEN['K-O'], kennedy_ost),
     'Suedbruecke-Vorland': _s(MITTEN['S-V'], sued_vorland), 'Suedbruecke-West': _s(MITTEN['S-W'], sued_west), 'Suedbruecke-Mitte': _s(MITTEN['S-M'], sued_mitte), 'Suedbruecke-Ost': _s(MITTEN['S-O'], sued_ost),
+    'Nordbruecke-West': _n(-200.75, nord_feld(-NFUGE, -NFELD)), 'Nordbruecke-Mitte-W': _n(-70.0, nord_feld(-NFELD, 0.0)), 'Nordbruecke-Mitte-O': _n(70.0, nord_feld(0.0, NFELD)), 'Nordbruecke-Ost': _n(200.75, nord_feld(NFELD, NFUGE)),
+    'Nordpylon-West': _n(-NFELD, nord_pylon(-NFELD)), 'Nordpylon-Ost': _n(NFELD, nord_pylon(NFELD)),
 }
 
 if __name__ == '__main__':

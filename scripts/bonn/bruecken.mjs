@@ -50,8 +50,10 @@ export function querschnitt(wege) {
     }
   }
 }
+/** Leuchten der Rheinbrücken in Spielkoordinaten: [x, z, Höhe über der Fahrbahn]. */
+export const BRUECKENLICHT = QUERSCHNITT.flatMap((q) => q.licht.map(([s, w, h]) => { const v = w + (q.mitte?.(s) ?? 0); return [q.um[0] + q.achse[0] * s - q.achse[1] * v, q.um[1] + q.achse[1] * s + q.achse[0] * v, h]; }));
 /** Liegt die Stelle auf einem Tragwerk, das ein Modell mitbringt? */
-const getragen = (x, z) => QUERSCHNITT.some((q) => { const [s, v] = achsmass(q, [x, z]); return s > q.trag[0] && s < q.trag[1] && Math.abs(v - (q.mitte?.(s) ?? 0)) < q.halb; });
+export const getragen = (x, z) => QUERSCHNITT.some((q) => { const [s, v] = achsmass(q, [x, z]); return s > q.trag[0] && s < q.trag[1] && Math.abs(v - (q.mitte?.(s) ?? 0)) < q.halb; });
 
 /** Trägt in jedes Brückenstück `w.d` ein: Punkte `[x, y, z]` des Decks samt Auslauf auf das Gelände. */
 export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
