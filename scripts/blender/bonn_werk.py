@@ -441,6 +441,13 @@ def vereint(*teile):
     return out
 
 
+def hoch(skins, k):
+    """Streckt oder staucht ein fertiges Modell in der Höhe."""
+    for s in skins.values():
+        s.verts = [(p[0], p[1] * k, p[2]) for p in s.verts]
+    return skins
+
+
 def schreibe(bauten, datei):
     """Baut alle Modelle und schreibt sie nach src/bonn/<datei>. Probe: NUR=<Name,…> wählt aus, BONN_OUT=<Pfad> leitet um."""
     sc, models, nur = scene(), {}, os.environ.get('NUR')

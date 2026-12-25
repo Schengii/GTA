@@ -16,8 +16,8 @@ import { repeated } from '../binFile';
 export const loadFacade = () => loadModels(url);
 
 type Ring = keyof typeof REACH;
-/** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell) und Leuchte die Farbe der Aufstellung an. */
-const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
+/** Baustoffe mit Muster im Shader; ohne feste Farbe (`name#rrggbb`) nehmen alle außer Glas (`halle`: vor großen Räumen, abends durchgehend hell; `spiegel…`: Scheiben der Hochhäuser, siehe `KIND`) und Leuchte die Farbe der Aufstellung an. */
+const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, ziegel: 5, schiefer: 6, blech: 7, holz: 8, halle: 9, /* Hochhausglas: abends dunkel, bis halb elf erleuchtet, die ganze Nacht erleuchtet */ spiegel: 10, spiegel2: 11, spiegel3: 12 }, FIXED: Record<string, number> = { glas: 0x26333d, halle: 0x26333d, licht: 0xffe6b4 };
 /** Vordächer, Markisen, Balkone und Erker weichen, wenn sie zwischen Kamera und Figur stehen (sonst sieht man darunter nur Stoff); Türen und Fenster bleiben. */
 const VEIL = 0.5;
 /** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`; +2 = Dreieck ragt über `VEIL` m vor die Wand und weicht der Kamera). */
@@ -41,10 +41,11 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
       vec3 n = normalize(vWN);
       if (vKind.y > 0.5 && vKind.y < 1.5 || vKind.y > 8.5) {
         vec3 V = normalize(cameraPosition - vWPos);
-        float fres = 0.1 + 0.9 * pow(1.0 - clamp(abs(dot(V, n)), 0.0, 1.0), 5.0);
+        float f0 = vKind.y > 9.5 ? min(0.3, 0.08 + 0.8 * (diffuseColor.r + diffuseColor.g + diffuseColor.b)) : 0.1, fres = f0 + (1.0 - f0) * pow(1.0 - clamp(abs(dot(V, n)), 0.0, 1.0), 5.0);
         gRefl = skyReflect(reflect(-V, n)) * fres;
         float hr = uHour < 12.0 ? uHour + 24.0 : uHour, w = lattice(ivec2(floor(vBC.xz * 2.0)) + ivec2(int(floor(vWPos.y / 3.4)) * 37, int(floor(dot(vWPos.xz, vec2(n.z, -n.x)) / 2.6)) * 53));
-        if (vKind.y > 8.5) gGlow += vec3(1.0, 0.85, 0.6) * (hr < 25.0 ? 0.5 : 0.3) * (0.8 + 0.4 * vnoise(vec2(dot(vWPos.xz, vec2(n.z, -n.x)) * 0.35, vWPos.y * 0.6)));
+        if (vKind.y > 9.5) gGlow += vec3(1.0, 0.86, 0.64) * (vKind.y > 11.5 || vKind.y > 10.5 && hr < 22.5 ? 0.34 + 0.14 * vnoise(vec2(dot(vWPos.xz, vec2(n.z, -n.x)) * 0.7, vWPos.y * 0.9)) : 0.0);
+        else if (vKind.y > 8.5) gGlow += vec3(1.0, 0.85, 0.6) * (hr < 25.0 ? 0.5 : 0.3) * (0.8 + 0.4 * vnoise(vec2(dot(vWPos.xz, vec2(n.z, -n.x)) * 0.35, vWPos.y * 0.6)));
         else if (w < (hr < 22.5 ? 0.62 : 0.2)) gGlow += mix(vec3(1.0, 0.76, 0.44), vec3(0.95, 0.9, 0.78), fract(w * 17.0)) * (0.3 + 0.3 * fract(w * 53.0));
       } else if (vKind.y > 1.5 && vKind.y < 2.5) gGlow += diffuseColor.rgb * 1.5;
       else {

@@ -6,7 +6,7 @@
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss';
+  file?: 'schloss' | 'bund';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -71,6 +71,14 @@ export const LANDMARKS: readonly Landmark[] = [
   { model: 'Kurfuerstliches-Schloss', file: 'schloss', a: [-9934.5, -163.5], b: [-9844.5, -271], y: 13.6, over: [[-9936, -258], [-9983, -206], [-9937, -176], [-9949.6, -220.2], [-9940.9, -212.5]], reach: 420 },
   { model: 'Koblenzer-Tor', file: 'schloss', open: true, solids: gateSolids(), a: [-9689.05, -308.72], b: [-9662.15, -316.48], y: 13.4, over: [[-9678.2, -322.2], [-9681, -320], [-9640, -331], [-9760, -297]], reach: 380 },
   { ...roundCourt(), model: 'Poppelsdorfer-Schloss', file: 'schloss', open: true, paved: [[0.2, -35.2, 21], ...[-1.5, -4.5, -7.5, -10.5, -13.5].map((z) => [0.1, z, 2.3] as const)], a: [-10611.3, 707.2], b: [-10664.6, 662.1], y: 14.6, over: [[-10682, 693]], reach: 420 },
+  { model: 'Langer-Eugen', file: 'bund', a: [-8186.1, 1558.7], b: [-8150.4, 1526.2], y: 6.3, over: [[-8170, 1530], [-8151, 1516]], reach: 600 },
+  { model: 'Post-Tower', file: 'bund', a: [-7971.5, 1829], b: [-8048.6, 1859.6], y: 13.3, over: [[-8011, 1844], [-8018, 1800], [-8040, 1812], [-7974.6, 1798]], reach: 700 },
+  { model: 'Museum-Koenig', file: 'bund', a: [-9117, 1106.2], b: [-9156.5, 1025.4], y: 14.4, over: [[-9150, 1080]], reach: 360 },
+  { model: 'Villa-Hammerschmidt', file: 'bund', a: [-8864.6, 1028.9], b: [-8885.3, 999.8], y: 11.9, over: [[-8881, 1018]], reach: 320 },
+  { model: 'Palais-Schaumburg', file: 'bund', a: [-8876.2, 1305.6], b: [-8900.6, 1264.8], y: 13.8, over: [[-8900, 1290], [-8880, 1297]], reach: 320 },
+  { model: 'Haus-der-Geschichte', file: 'bund', a: [-8757.4, 1624.5], b: [-8825.4, 1539.3], y: 11.4, over: [[-8800, 1600]], reach: 360 },
+  { model: 'Kunstmuseum', file: 'bund', a: [-8669.7, 1925.2], b: [-8594.8, 1871.8], y: 13.2, over: [[-8660, 1850], [-8620, 1870], [-8658, 1883]], reach: 360 },
+  { model: 'Bundeskunsthalle', file: 'bund', a: [-8568.8, 1909.8], b: [-8647.2, 1965.7], y: 15.3, over: [[-8580, 1977]], reach: 380 },
   { model: 'Beethoven-Denkmal', a: [-10140.09, -301.59], b: [-10133.91, -308.41], y: 13, over: [], reach: 220, solids: [box(-4.6, 4.6, -4.6, 4.6, 0.95), box(-1.75, 1.75, -1.75, 1.75, 8)] },
 ];
 
