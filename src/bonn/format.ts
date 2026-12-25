@@ -17,13 +17,13 @@ export type GroundKind = (typeof Ground)[keyof typeof Ground];
 export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.granit]);
 
 /** Bauweise eines Hauses (bestimmt Fenster, Farben und Schmuck). */
-export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, modern: 4, buero: 5, halle: 6, kirche: 7, prunk: 8, glas: 9, einfamilien: 10, dach: 11, treibhaus: 12 } as const;
+export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, modern: 4, buero: 5, halle: 6, kirche: 7, prunk: 8, glas: 9, einfamilien: 10, dach: 11, treibhaus: 12, fachwerk: 13 } as const;
 /** Regelgeschoss und Achsmaß der Fenster je Bauweise (m); gleiche Zahlen im Shader (`materials.ts` baut sie ein) und in `scripts/bonn/haeuser.mjs`. */
-export const STOREY = [2.6, 3.75, 3.3, 2.8, 3, 3.5, 6, 9, 4.6, 3.6, 2.75, 3, 3] as const;
-export const BAY = [2.6, 2.15, 2.3, 2.9, 3.3, 1.5, 5, 5.2, 3.1, 1.5, 3.1, 3, 1.5] as const;
+export const STOREY = [2.6, 3.75, 3.3, 2.8, 3, 3.5, 6, 9, 4.6, 3.6, 2.75, 3, 3, 2.7] as const;
+export const BAY = [2.6, 2.15, 2.3, 2.9, 3.3, 1.5, 5, 5.2, 3.1, 1.5, 3.1, 3, 1.5, 2.3] as const;
 /** Fensteröffnung je Bauweise (m): Breite, Brüstung, Höhe. Shader (`materials.ts`) und Bauteile (`fassaden.ts`) rechnen damit. */
 export const FENSTER = {
-  w: [1, 1.06, 1, 1.42, 1.9, 1.3, 4.2, 1.5, 1.2, 1.4, 1.4, 1, 1], sill: [1, 0.78, 0.86, 0.88, 0.32, 0.86, 2.9, 2.6, 0.72, 0.12, 0.9, 1, 1], h: [1, 2.05, 1.52, 1.36, 2.15, 1.75, 1.4, 5.2, 2.5, 3.2, 1.32, 1, 1],
+  w: [1, 1.06, 1, 1.42, 1.9, 1.3, 4.2, 1.5, 1.2, 1.4, 1.4, 1, 1, 0.86], sill: [1, 0.78, 0.86, 0.88, 0.32, 0.86, 2.9, 2.6, 0.72, 0.12, 0.9, 1, 1, 0.86], h: [1, 2.05, 1.52, 1.36, 2.15, 1.75, 1.4, 5.2, 2.5, 3.2, 1.32, 1, 1, 1.16],
 } as const;
 /** Art einer Fassade: fensterlose Brandwand, zur Straße, zum Hof; + 4: Innenwand einer offenen Stelle, endet an deren Decke. */
 export const Side = { blind: 0, strasse: 1, hof: 2, innen: 4 } as const;
@@ -117,7 +117,7 @@ export function writeTile(t: BonnTile): Uint8Array {
 
 export function readTile(bytes: Uint8Array): BonnTile {
   const r = new Reader(bytes), v = r.u8();
-  if (v !== VERSION && v !== 4) throw new Error(`Bonn-Kachel: Fassung ${v}, erwartet ${VERSION}`);
+  if (v !== VERSION) throw new Error(`Bonn-Kachel: Fassung ${v}, erwartet ${VERSION}`);
   const heights = new Int16Array(HN * HN);
   for (let i = 0; i < heights.length; i++) heights[i] = r.i() + (i % HN ? heights[i - 1] : i ? heights[i - HN] : 0);
   const areas = r.list(() => ({ kind: r.u8(), rings: r.list(() => r.ring()) }));
@@ -130,11 +130,11 @@ export function readTile(bytes: Uint8Array): BonnTile {
   });
   const things = r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u(), text: r.text() }));
   const houses = r.list((): House => {
-    const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), jahr = v > 4 ? r.u8() : 0, adr = r.text(), name = r.text();
+    const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), jahr = r.u8(), adr = r.text(), name = r.text();
     const solids = r.list(() => { const top = base + r.i(), u = r.u(), ring = r.ring(); return u ? { top, ring, unten: base + u - 1 } : { top, ring }; });
     const facades = r.list((): Facade => ({ x: r.i(), z: r.i(), dx: r.i(), dz: r.i(), side: r.u8(), polys: r.list(() => r.ring().map((q, i) => (i % 2 ? q + base : q))), shops: r.list((): [number, number] => [r.i(), r.u8()]) }));
     const roofs = r.list(() => ({ rings: r.list(() => r.ring(3).map((q, i) => (i % 3 === 1 ? q + base : q))) }));
-    const tore = r.list(() => ({ y: base + r.i(), rings: r.list(() => r.ring()), stuetzen: r.ring() })), gauben = v < 5 ? [] : r.list((): Gaube => ({ x: r.i(), y: base + r.i(), z: r.i(), w: r.u(), b: r.u(), h: r.u(), tan: r.u() }));
+    const tore = r.list(() => ({ y: base + r.i(), rings: r.list(() => r.ring()), stuetzen: r.ring() })), gauben = r.list((): Gaube => ({ x: r.i(), y: base + r.i(), z: r.i(), w: r.u(), b: r.u(), h: r.u(), tan: r.u() }));
     return { style, color, roofColor, base, eave, levels, seed, jahr: jahr && jahr + 1780, adr, name, solids, facades, roofs, tore, gauben };
   });
   return { heights, areas, water, lines, decks, cuts, things, houses };

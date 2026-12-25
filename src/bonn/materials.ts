@@ -222,6 +222,18 @@ export const wallMat = bonnMat('bonn-walls', {
     c *= 0.88 + 0.2 * stain;
     float wash = smoothstep(0.55, 0.9, vnoise(vec2(wp.x * 1.1, 3.0))) * vnoise(vec2(wp.x * 3.0, y * 0.35));
     c *= 1.0 - 0.16 * wash * k2;
+    if (st == 13 && y > 0.36 && !(shop && y < gh) && !(seed > 0.38 && seed < 0.52 && y < gh && cnt > 1.5)) { // Fachwerk: Schwellen, Riegel, Stiele neben den Fenstern, Streben an den Ecken; mancher Erdgeschossputz verdeckt es
+      vec3 holz = seed < 0.62 ? vec3(0.03, 0.028, 0.027) : seed < 0.86 ? vec3(0.075, 0.048, 0.03) : vec3(0.15, 0.04, 0.03);
+      float ux = min(s, L - s), dF = 0.53, sF = (row < 0.5 ? 0.2 : 0.0) + 0.86, w1 = mg + bw * 0.5 - (has ? dF : 0.0), y0 = row < 0.5 ? 0.36 : 0.0, feld = bhash(vec2(floor(seed * 255.0 + 0.5) + col, row * 3.0 + 1.0));
+      float b = min(min(abs(abs(px) - bw * 0.5) - 0.07, ux - 0.17), min(has ? abs(abs(px) - dF) - 0.07 : abs(px) - 0.07, 9.0)); // Stiele
+      b = min(b, min(fy - y0, rh - fy) - 0.13); // Schwelle und Rähm
+      b = min(b, has ? min(abs(fy - sF + 0.08), abs(fy - sF - 1.24)) - 0.06 : abs(fy - y0 - (rh - y0) * 0.52) - 0.06); // Brust- und Sturzriegel
+      if (ux < w1 && w1 > 0.45) { vec2 dir = normalize(vec2(-(w1 - 0.2), (rh - y0) * 0.86)); vec2 v = vec2(ux - w1, fy - y0 - 0.1); b = min(b, abs(v.x * dir.y - v.y * dir.x) - 0.065); } // Strebe vom Fuß der Wand zur Ecke
+      if (has && feld > 0.62 && row > 0.5 && fy < sF - 0.08 && abs(px) < dF) { float hh = (sF - 0.21) * 0.5; vec2 v = vec2(abs(px) / (dF - 0.05), abs(fy - 0.13 - hh) / hh); b = min(b, abs(v.x - v.y) * hh * 0.75 - 0.05); } // Andreaskreuz in der Brüstung
+      if (pk > 0.8 && y > H - 0.4) b = min(b, (H + pk * (1.0 - abs(s - L * 0.5) / (L * 0.5)) - y) * 0.75 - 0.2); // Ortgang
+      float af = max(fw2.x, fw2.y) * 0.8 + 0.004, m = 1.0 - smoothstep(-af, af, b);
+      c = mix(c * (1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.05, b)) * k1), holz * (0.75 + 0.5 * vnoise(wp * vec2(9.0, 7.0))) * (1.0 + 0.6 * smoothstep(-0.02, 0.0, b) * k1), m);
+    }
     bool ornate = (st == 1 || st == 8) && street;
     if (ornate) { // Gurtgesimse, Putzquader im Erdgeschoss, Ecklisenen
       if (row < 0.5 && !brick) c *= 1.0 - (1.0 - smoothstep(0.012, 0.03, abs(fract(y / 0.42) - 0.5) * 0.42)) * 0.32 * k2;
@@ -303,7 +315,7 @@ export const wallMat = bonnMat('bonn-walls', {
         if (abs(q.x) < hf.x + fr + 0.06 && q.y > -hf.y - 0.15 && q.y < -hf.y) c = trim * 1.04; if (abs(q.x) < hf.x + fr + 0.04 && q.y > -hf.y - 0.24 && q.y < -hf.y - 0.15) c *= 0.7;
         if (ornate && !arch && row > 0.5 && row < cnt - 0.5) { float v = q.y - hf.y; if (abs(q.x) < hf.x + 0.3) { if (v > 0.3 && v < 0.46) c = trim * 1.05; else if (v > 0.17 && v < 0.3) c *= v > 0.24 ? 0.66 : 0.86; } if (seed < 0.3 && row < 1.5 && v > 0.46 && v < 0.46 + (hf.x + 0.3 - abs(q.x)) * 0.45) c = trim * 0.94; }
       } else if (e < 0.0 && q.y < -hf.y && q.y > -hf.y - 0.06 && abs(q.x) < hf.x + 0.06) c = vec3(0.4, 0.4, 0.39);
-      if (st == 2 && seed > 0.55 && !isDoor && street) { float sx = abs(q.x) - hf.x - 0.14; if (sx > 0.0 && sx < ww * 0.5 && abs(q.y) < hf.y && px * sign(px) < bw * 0.5) c = (seed > 0.8 ? vec3(0.05, 0.12, 0.07) : vec3(0.16, 0.08, 0.05)) * (0.7 + 0.5 * step(0.35, fract(q.y / 0.07))); } // Klappläden
+      if ((st == 2 && seed > 0.55 || st == 13 && seed > 0.35) && !isDoor && street) { float sx = abs(q.x) - hf.x - 0.14; if (sx > 0.0 && sx < ww * 0.5 && abs(q.y) < hf.y && px * sign(px) < bw * 0.5) c = (seed > 0.8 || st == 13 ? vec3(0.05, 0.12, 0.07) : vec3(0.16, 0.08, 0.05)) * (0.7 + 0.5 * step(0.35, fract(q.y / 0.07))); } // Klappläden
       if (e > 0.0) {
         float sunk = (st == 9 ? 0.02 : st == 5 ? 0.12 : st == 7 ? 0.4 : isDoor ? 0.28 : 0.17) * (1.0 - smoothstep(60.0, 110.0, d)); vec2 v = q + sunk * eye; float e2 = EDGE(v);
         if (e2 < 0.0) c = c * (v.y > hf.y - 0.02 ? 0.42 : v.y < -hf.y ? 1.05 : 0.66); // Laibung
@@ -312,7 +324,7 @@ export const wallMat = bonnMat('bonn-walls', {
           float top = hf.y - v.y, mx = abs(abs(v.x) - hf.x * 0.5); c = dc * (0.85 + 0.3 * step(0.09, mx) * step(0.0, fract(v.y * 0.9) - 0.12)); if (e2 < 0.07 || abs(v.x) < 0.012) c = dc * 0.55; if (wh > 2.5 && top < 0.75) { glass = e2 > 0.08 && top < 0.68 ? 1.0 : 0.0; glow += vec3(1.0, 0.8, 0.55) * 0.5; } if (length(v - vec2(0.12, -hf.y + 1.05)) < 0.035) c = vec3(0.5, 0.42, 0.25);
         } else {
           vec3 fr = st == 5 || st == 9 || st == 4 ? (seed < 0.6 ? vec3(0.06, 0.063, 0.068) : vec3(0.4)) : st == 7 ? vec3(0.08) : seed < 0.12 ? vec3(0.13, 0.07, 0.035) : vec3(0.68, 0.68, 0.66); float fb = st == 9 ? 0.03 : 0.065, bar = e2; // Rahmen, Kämpfer und Sprossen
-          if (st == 1 || st == 8 || st == 2) { bar = min(bar, abs(v.x) + 0.02); if (wh > 1.6) bar = min(bar, abs(v.y - hf.y * 0.42) + 0.015); if (st == 8 || (st == 2 && seed < 0.4)) bar = min(bar, abs(fract((v.y + hf.y) / 0.5) - 0.5) * 0.5 + 0.045); }
+          if (st == 1 || st == 8 || st == 2 || st == 13) { bar = min(bar, abs(v.x) + 0.02); if (wh > 1.6) bar = min(bar, abs(v.y - hf.y * 0.42) + 0.015); if (st == 8 || st == 13 || (st == 2 && seed < 0.4)) bar = min(bar, abs(fract((v.y + hf.y) / 0.5) - 0.5) * 0.5 + 0.045); }
           else if (stair) bar = min(bar, seed < 0.5 ? min(abs(fract(v.x / 0.186) - 0.5) * 0.186, abs(fract((v.y + hf.y) / 0.187) - 0.5) * 0.187) + 0.05 : min(abs(v.x), abs(fract((v.y + hf.y) / 0.93) - 0.5) * 0.93) + 0.03);
           else if (st == 3 || st == 10 || st == 4) { if (ww > 1.2) bar = min(bar, abs(v.x - (id < 0.5 ? 0.0 : hf.x * 0.34)) + 0.02); }
           else if (st == 5) bar = min(bar, abs(v.y - hf.y * 0.45) + 0.03); else if (st == 6) bar = min(bar, abs(fract(v.x / 1.05) - 0.5) * 1.05 + 0.02); else if (st == 7) { bar = min(bar, abs(v.x) + 0.0); bar = min(bar, abs(fract(v.y / 0.55) - 0.5) * 0.55 + 0.05); }
@@ -322,7 +334,7 @@ export const wallMat = bonnMat('bonn-walls', {
           else {
             glass = 1.0 - fm; bool lit = fract(id * 13.1) < (st == 5 || st == 9 ? 0.14 : st == 7 ? 0.0 : home);
             vec2 w = v + 0.75 * eye; float cur = fract(id * 5.3), edge = abs(w.x) - hf.x * (0.35 + 0.5 * fract(id * 3.7)); vec3 cl = cur < 0.6 ? vec3(0.42, 0.4, 0.36) : cur < 0.8 ? vec3(0.35, 0.25, 0.17) : vec3(0.24, 0.29, 0.33);
-            inner = vec3(0.028, 0.027, 0.026) * (1.0 + smoothstep(-hf.y, hf.y, -w.y)); bool cloth = (st < 5 || st == 10 || st == 8) && edge > 0.0 && cur < 0.85; if (cloth) inner = cl * (0.5 + 0.18 * sin(w.x * 42.0)) * 0.5; if (st == 5 && fract(id * 9.1) < 0.35 && v.y > hf.y * (1.0 - 2.0 * fract(id * 17.0))) inner = vec3(0.3, 0.3, 0.29) * (0.6 + 0.4 * step(0.4, fract(v.y / 0.05)));
+            inner = vec3(0.028, 0.027, 0.026) * (1.0 + smoothstep(-hf.y, hf.y, -w.y)); bool cloth = (st < 5 || st == 10 || st == 8 || st == 13) && edge > 0.0 && cur < 0.85; if (cloth) inner = cl * (0.5 + 0.18 * sin(w.x * 42.0)) * 0.5; if (st == 5 && fract(id * 9.1) < 0.35 && v.y > hf.y * (1.0 - 2.0 * fract(id * 17.0))) inner = vec3(0.3, 0.3, 0.29) * (0.6 + 0.4 * step(0.4, fract(v.y / 0.05)));
             if (st == 7) { vec2 g = floor(v / 0.16); float h = bhash(g); inner = (h < 0.3 ? vec3(0.05, 0.06, 0.2) : h < 0.55 ? vec3(0.2, 0.03, 0.03) : h < 0.75 ? vec3(0.2, 0.14, 0.02) : vec3(0.03, 0.12, 0.07)) * 0.5; }
             if (lit) { vec3 lc = fract(id * 31.0) < 0.75 ? vec3(1.0, 0.72, 0.42) : fract(id * 31.0) < 0.9 ? vec3(0.95, 0.88, 0.75) : vec3(0.5, 0.62, 1.0); glow += lc * (cloth ? 0.55 : 0.85) * (0.55 + 0.45 * smoothstep(-hf.y * 1.4, hf.y, w.y)) * glass; }
             c = mix(inner, fr * (0.85 + 0.2 * smoothstep(-0.03, 0.03, v.y - hf.y + fb)), fm);

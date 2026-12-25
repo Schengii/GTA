@@ -10,15 +10,15 @@ import { solidHit } from './solids';
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
 beforeAll(() => { setBonnBase(load('basis')); });
-/** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser), zuletzt die Innenstadt mit ihren Läden. */
-const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24], [-41, -2], [-41, -3], [-42, -2], [-42, -3], [-40, -3], [-36, -3]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();
+/** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser), dann die Innenstadt mit ihren Läden, zuletzt der Ortskern von Oberkassel mit Fachwerk. */
+const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24], [-41, -2], [-41, -3], [-42, -2], [-42, -3], [-40, -3], [-36, -3], [-22, 9]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();
 const tile = (cx: number, cz: number) => { const k = `${cx}_${cz}`; let b = gebaut.get(k); if (!b) { b = buildTile(load(k), cx, cz); gebaut.set(k, b); } return b; };
 const wand = (st: number, L: number, H: number, levels: number, more: Partial<Wand> = {}): Wand => ({ st, side: Side.strasse, L, H, levels, seed: 100, low: 0, shop: false, door: true, ...more });
 const maße = new Map(NAMEN.map((m) => { const g = facadeGeometry(m); g.computeBoundingBox(); return [m, g.boundingBox!]; }));
 
 describe('Bonn: Fassadenraster', () => {
   it('Geschosse füllen die Wand, jede Öffnung passt in ihr Feld, es gibt höchstens eine Haustür', () => {
-    for (const st of [Style.gruenderzeit, Style.altbau, Style.nachkrieg, Style.modern, Style.buero, Style.prunk, Style.einfamilien]) for (const [L, H, n] of [[6.5, 13, 3], [12, 16.5, 4], [21, 9, 3], [8, 6, 2]]) {
+    for (const st of [Style.gruenderzeit, Style.altbau, Style.nachkrieg, Style.modern, Style.buero, Style.prunk, Style.einfamilien, Style.fachwerk]) for (const [L, H, n] of [[6.5, 13, 3], [12, 16.5, 4], [21, 9, 3], [8, 6, 2]]) {
       const r = raster(wand(st, L, H, n)); expect(r.gh + (r.cnt - 1) * r.up).toBeLessThanOrEqual(H); expect(r.fenster.filter((q) => q.tuer).length).toBeLessThanOrEqual(1);
       for (const q of r.fenster) { expect(q.w).toBeLessThan(r.bw); expect(q.u - q.w / 2).toBeGreaterThan(0); expect(q.u + q.w / 2).toBeLessThan(L); expect(q.y + q.h).toBeLessThan(H); if (q.tuer) expect([q.y, q.col]).toEqual([0, tuerAchse(st, r.nb, 100)]); if (q.treppe) expect([st, q.row > 0]).toEqual([Style.nachkrieg, true]); }
     }
@@ -68,6 +68,9 @@ describe('Bonn: Baujahr und Gauben im Kachelformat', () => {
   it('schmale Gauben im Altbau bekommen eine Altbaugaube, breite an der Traufe einen Ziergiebel, Nachkriegshäuser Schleppgauben', () => {
     const bau = (h: House, b: number, y = 3010) => { const s = new Sammler(); gaubenBauen(s, { ...h, gauben: [{ ...h.gauben[0], b, y }] }, [220, 210, 190], 0, 0); return NAMEN[s.done().teile[0]]; };
     expect(['Giebelgaube', 'Stichgaube', 'Mansardgaube']).toContain(bau(haus(1896), 140)); expect(bau(haus(1896), 330, 2910)).toBe('Ziergiebel'); expect(bau({ ...haus(1960), style: Style.nachkrieg }, 140)).toBe('Schleppgaube');
+  });
+  it('Fachwerkhäuser aus der Denkmalliste stehen in den Ortskernen, niedrig und mit hellen oder gelben Gefachen', () => {
+    const l = readTile(load('-22_9')).houses.filter((q) => q.style === Style.fachwerk); expect(l.length).toBeGreaterThan(3); for (const h of l) { expect(h.eave - h.base).toBeLessThan(900); expect(h.jahr).toBeGreaterThan(1700); if (h.color) expect(((h.color >> 16) & 255) * 0.3 + ((h.color >> 8) & 255) * 0.6 + (h.color & 255) * 0.1).toBeGreaterThan(105); }
   });
   it('fast jedes Haus der Südstadt kennt sein Baujahr', () => { const h = readTile(load('-40_3')).houses.filter((q) => q.style === Style.gruenderzeit); expect(h.filter((q) => q.jahr > 1840 && q.jahr < 1930).length / h.length).toBeGreaterThan(0.8); expect(LineKind.mauer).toBeDefined(); });
 });

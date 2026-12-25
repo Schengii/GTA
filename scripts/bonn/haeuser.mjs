@@ -41,6 +41,7 @@ export function styleOf(h, c) {
   if (fnr === 2740 || t.building === 'greenhouse') return Style.treibhaus;
   if (fnr === 3041 || fnr === 3043 || /church|chapel|cathedral/.test(t.building ?? '')) return Style.kirche;
   if (/garage|shed|hut|service/.test(t.building ?? '') || (foot < 45 && high < 4) || fnr === 2463 || fnr === 2723) return Style.schuppen;
+  if (h.jahr?.[4]) return Style.fachwerk;
   // Baujahr: bekannt (Karte, Denkmalliste) oder nach dem Zensus geschätzt (`baujahre.mjs`); ohne beides entscheiden die Nachbarn
   const [y = 0, fest = 0] = h.jahr ?? [], old = y ? y < 1919 && (fest || high <= 23) : high <= 23 && !rebuilt(h) && c.alt(h);
   const office = [2010, 2020, 2030, 3010, 3012, 3014, 3015, 3016, 3023, 3024, 3021, 3022, 3051, 3060, 2000, 3020].includes(fnr) || /office|commercial|public|university|school|hospital/.test(t.building ?? '');

@@ -22,7 +22,7 @@ const DRAUSSEN: Partial<Record<Art, readonly (readonly [Teil, number, number, nu
 const GEHWEG: ReadonlySet<number> = new Set([Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.naturstein, Ground.beton, Ground.grund]);
 const hex = (c: readonly number[], hell = 0) => c.reduce((a, v) => (a << 8) | Math.round(Math.min(1, v + hell) ** (1 / 2.2) * 255), 0) || 1;
 
-const HAUS: ReadonlySet<number> = new Set([Style.gruenderzeit, Style.altbau, Style.nachkrieg, Style.modern, Style.buero, Style.prunk]);
+const HAUS: ReadonlySet<number> = new Set([Style.gruenderzeit, Style.altbau, Style.nachkrieg, Style.modern, Style.buero, Style.prunk, Style.fachwerk]);
 /** Läden, wo die Karte keinen kennt: Waren einer Einkaufsstraße, häufige zuerst. */
 const ZONE: readonly Art[] = ['kleidung', 'laden', 'schuhe', 'kleidung', 'cafe', 'laden', 'gaststaette', 'technik', 'optiker', 'kleidung', 'baeckerei', 'buch', 'laden', 'juwelier', 'friseur', 'imbiss'];
 /**
@@ -52,7 +52,7 @@ export function zonenLaeden(t: BonnTile, um: Umgebung): Map<Facade, [number, num
 /** Teile einer Ladenzeile; `boden` = Geländehöhe (m) in Kachelmetern. Beginnt eine eigene Wand. */
 export function ladenfront(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wand, list: readonly Laden[], wand: readonly number[], boden: (x: number, z: number) => number) {
   if (!list.length || v.side !== Side.strasse || v.H < 3.2) return;
-  const { L, H, st } = v, r = raster(v), gh = r.gh, { px, pz, put, da, frei, luft } = werk(aus, um, h, s), farbe = stuckfarbe(st, wand), base = h.base / 100, alt = st === Style.gruenderzeit || st === Style.prunk || st === Style.altbau, nachkrieg = st === Style.nachkrieg || st === Style.buero, side = eingangSeite(L, v.door, v.seed, list.length), [la, lb] = ladenzeile(L, side);
+  const { L, H, st } = v, r = raster(v), gh = r.gh, { px, pz, put, da, frei, luft } = werk(aus, um, h, s), farbe = stuckfarbe(st, wand), base = h.base / 100, alt = st === Style.gruenderzeit || st === Style.prunk || st === Style.altbau || st === Style.fachwerk, nachkrieg = st === Style.nachkrieg || st === Style.buero, side = eingangSeite(L, v.door, v.seed, list.length), [la, lb] = ladenzeile(L, side);
   aus.wand(px(L / 2), base + gh / 2, pz(L / 2), Math.hypot(L, gh) / 2 + 1.6, s.nx, s.nz, farbe);
   const farbig = (c: number, f: () => void) => { aus.farbe = c; f(); aus.farbe = 0; }, grund = (u: number, o: number) => boden(px(u, o) - s.ox, pz(u, o) - s.oz) - base;
   const geh = (u: number, o: number) => GEHWEG.has(um.boden((px(u, o) - s.ox) * 100, (pz(u, o) - s.oz) * 100));
