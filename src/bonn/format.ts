@@ -4,7 +4,7 @@
  * Zentimetern über y = 0; Folgen von Zahlen als Unterschied zum Vorgänger (packt sich mit gzip auf rund ein Drittel).
  * Ohne Abhängigkeiten, damit Node die Datei direkt einlesen kann.
  */
-export const VERSION = 3;
+export const VERSION = 4;
 /** Höhenpunkte je Seite einer Kachel: 64 Felder zu 3,875 m, dazu ringsum ein Punkt Rand (für nahtlose Normalen). */
 export const HN = 67;
 
@@ -18,8 +18,11 @@ export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstei
 
 /** Bauweise eines Hauses (bestimmt Fenster, Farben und Schmuck). */
 export const Style = { schuppen: 0, gruenderzeit: 1, altbau: 2, nachkrieg: 3, modern: 4, buero: 5, halle: 6, kirche: 7, prunk: 8, glas: 9, einfamilien: 10, dach: 11, treibhaus: 12 } as const;
-/** Art einer Fassade: fensterlose Brandwand, zur Straße, zum Hof. */
-export const Side = { blind: 0, strasse: 1, hof: 2 } as const;
+/** Regelgeschoss und Achsmaß der Fenster je Bauweise (m); gleiche Zahlen im Shader (`materials.ts` baut sie ein) und in `scripts/bonn/haeuser.mjs`. */
+export const STOREY = [2.6, 3.75, 3.3, 2.8, 3, 3.5, 6, 9, 4.6, 3.6, 2.75, 3, 3] as const;
+export const BAY = [2.6, 2.15, 2.3, 2.9, 3.3, 1.5, 5, 5.2, 3.1, 1.5, 3.1, 3, 1.5] as const;
+/** Art einer Fassade: fensterlose Brandwand, zur Straße, zum Hof; + 4: Innenwand einer offenen Stelle, endet an deren Decke. */
+export const Side = { blind: 0, strasse: 1, hof: 2, innen: 4 } as const;
 
 /** Fläche eines Belags: Außenring und Löcher, je [x, z, x, z, …] in cm. */
 export interface Area { kind: number; rings: number[][] }
@@ -31,9 +34,10 @@ export interface House {
   style: number; /** Farbe der Wände und des Dachs (0xRRGGBB, 0 = nach Bauweise wählen) */ color: number; roofColor: number;
   /** Boden und Traufe (cm), Geschosse, Zufallszahl 0–255 */ base: number; eave: number; levels: number; seed: number;
   /** Straße und Hausnummer, Name (nur bekannte Bauten) */ adr: string; name: string;
-  /** Grundrisse der Teile für Kollision: Oberkante (cm) und Ring [x, z, …] */ solids: { top: number; ring: number[] }[];
-  facades: Facade[]; roofs: Roof[];
+  /** Grundrisse der Teile für Kollision: Oberkante (cm) und Ring [x, z, …]; `unten`: Unterkante, wenn das Haus darunter offen ist */ solids: { top: number; ring: number[]; unten?: number }[];
+  facades: Facade[]; roofs: Roof[]; /** Offene Stellen unter dem Haus (Durchfahrt, Arkade, auskragendes Geschoss): Unterkante der Decke (cm), Ringe und Stützen [x, z, …] */ tore: Tor[];
 }
+export interface Tor { y: number; rings: number[][]; stuetzen: number[] }
 /** Linienzug mit Art und bis zu drei Zahlen (Breite, Höhe … in cm). */
 export interface Line { kind: number; a: number; b: number; pts: number[]; name?: string }
 /** Einzelnes Ding: Art, Lage, Drehung (0–255 = volle Umdrehung), Zahl, Text. */
@@ -45,7 +49,7 @@ export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {
   laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11,
-  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, parkplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Nur Licht: Laterne der Nachbarkachel, mit `n` (Höhe in dm) Leuchte einer Rheinbrücke */ lichtrand: 24,
+  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, /** Stellplatz am Straßenrand oder auf einem Parkplatz (Nase nach `ry`), `n`: 0 längs, 1 quer, 2 schräg */ stellplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Nur Licht: Laterne der Nachbarkachel, mit `n` (Höhe in dm) Leuchte einer Rheinbrücke */ lichtrand: 24,
 } as const;
 
 /** Geländeeinschnitt mit senkrechten Seiten: Umriss [x, z, …], Bodenprofil [x, y, z, …] (cm, darf über die Kachel hinausreichen) und die Beläge darin. */
@@ -96,9 +100,10 @@ export function writeTile(t: BonnTile): Uint8Array {
   list(t.things, (h) => { w.u8(h.kind); w.i(h.x); w.i(h.z); w.u8(h.ry & 255); w.u(h.n); w.text(h.text ?? ''); });
   list(t.houses, (h) => {
     w.u8(h.style); w.u(h.color); w.u(h.roofColor); w.i(h.base); w.i(h.eave - h.base); w.u(h.levels); w.u8(h.seed); w.text(h.adr); w.text(h.name);
-    list(h.solids, (s) => { w.i(s.top - h.base); w.ring(s.ring); });
+    list(h.solids, (s) => { w.i(s.top - h.base); w.u(s.unten === undefined ? 0 : Math.max(0, s.unten - h.base) + 1); w.ring(s.ring); });
     list(h.facades, (f) => { w.i(f.x); w.i(f.z); w.i(f.dx); w.i(f.dz); w.u8(f.side); list(f.polys, (p) => w.ring(p.map((v, i) => (i % 2 ? v - h.base : v)))); list(f.shops, (s) => { w.i(s[0]); w.u8(s[1]); }); });
     list(h.roofs, (r) => list(r.rings, (p) => w.ring(p.map((v, i) => (i % 3 === 1 ? v - h.base : v)), 3)));
+    list(h.tore, (q) => { w.i(q.y - h.base); list(q.rings, (p) => w.ring(p)); w.ring(q.stuetzen); });
   });
   return w.done();
 }
@@ -119,10 +124,11 @@ export function readTile(bytes: Uint8Array): BonnTile {
   const things = r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u(), text: r.text() }));
   const houses = r.list((): House => {
     const style = r.u8(), color = r.u(), roofColor = r.u(), base = r.i(), eave = base + r.i(), levels = r.u(), seed = r.u8(), adr = r.text(), name = r.text();
-    const solids = r.list(() => ({ top: base + r.i(), ring: r.ring() }));
+    const solids = r.list(() => { const top = base + r.i(), u = r.u(), ring = r.ring(); return u ? { top, ring, unten: base + u - 1 } : { top, ring }; });
     const facades = r.list((): Facade => ({ x: r.i(), z: r.i(), dx: r.i(), dz: r.i(), side: r.u8(), polys: r.list(() => r.ring().map((q, i) => (i % 2 ? q + base : q))), shops: r.list((): [number, number] => [r.i(), r.u8()]) }));
     const roofs = r.list(() => ({ rings: r.list(() => r.ring(3).map((q, i) => (i % 3 === 1 ? q + base : q))) }));
-    return { style, color, roofColor, base, eave, levels, seed, adr, name, solids, facades, roofs };
+    const tore = r.list(() => ({ y: base + r.i(), rings: r.list(() => r.ring()), stuetzen: r.ring() }));
+    return { style, color, roofColor, base, eave, levels, seed, adr, name, solids, facades, roofs, tore };
   });
   return { heights, areas, water, lines, decks, cuts, things, houses };
 }

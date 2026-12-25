@@ -9,6 +9,7 @@ import { GEBIET } from '../../src/bonn/gebiet.ts';
 import { Ground, HN, Style, ThingKind as T, readTile } from '../../src/bonn/format.ts';
 import { BLOCK, FN, Fern, writeFern } from '../../src/bonn/fernFormat.ts';
 import { dachfarbe, wandfarbe } from '../../src/bonn/hausfarben.ts';
+import * as F from './flaechen.mjs';
 
 const SIZE = 248, dir = path.join(import.meta.dirname, '../../public/bonn'), out = path.join(dir, 'fern'); fs.mkdirSync(out, { recursive: true });
 /** Mittlere Farbe je Belag (linear), abgelesen aus dem Bodenshader in `materials.ts`. */
@@ -44,16 +45,21 @@ function rechteck(r) {
 function glaetten(r, tol) { let p = []; for (let i = 0; i < r.length; i += 2) p.push([r[i], r[i + 1]]); for (let weg = true; weg && p.length > 4;) { weg = false; for (let i = 0; i < p.length; i++) { const a = p[(i + p.length - 1) % p.length], b = p[i], c = p[(i + 1) % p.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 1 || Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / l < tol) { p.splice(i, 1); weg = true; break; } } } return p.flat(); }
 const ART = { [Style.schuppen]: Fern.blind, [Style.halle]: Fern.blind, [Style.kirche]: Fern.blind, [Style.buero]: Fern.buero, [Style.glas]: Fern.glas, [Style.treibhaus]: Fern.glas };
 
+/** Baukörper eines Hauses ohne die Teilung an Durchfahrten: aus der Ferne sieht man sie nicht. */
+function koerper(h) {
+  if (!h.tore.length) return h.solids; const l = new Map(); for (const s of h.solids) { if (Math.abs(flaeche(s.ring)) < 5e3) continue; const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); if (!l.has(s.top)) l.set(s.top, []); l.get(s.top).push(p); }
+  return [...l].flatMap(([top, p]) => F.groups(F.offset(F.offset(F.evenOdd(p), 0.03, 'miter'), -0.03, 'miter')).map((g) => ({ top, ring: g[0].flatMap((q) => [q.X, q.Y]) })));
+}
 function haeuser(t, ox, oz, b) {
   const dm = (v, o) => Math.round((v + o * 100) / 10);
   for (const h of t.houses) {
-    if (h.style === Style.dach) continue; const summe = h.solids.reduce((s, q) => s + Math.abs(flaeche(q.ring)), 0) / 1e4, hoch = Math.max(...h.solids.map((s) => s.top)) - h.base, art = ART[h.style] ?? Fern.wohnen, y = (v) => Math.round(v / 10), wand = wandfarbe(h);
+    if (h.style === Style.dach) continue; const solids = koerper(h), summe = solids.reduce((s, q) => s + Math.abs(flaeche(q.ring)), 0) / 1e4, hoch = Math.max(...solids.map((s) => s.top)) - h.base, art = ART[h.style] ?? Fern.wohnen, y = (v) => Math.round(v / 10), wand = wandfarbe(h);
     if (hoch > 2800 || h.style === Style.kirche || h.style === Style.prunk || (h.name && summe > 250)) { // genau: Wände und Dachflächen aus dem Gebäudemodell
       const p = []; for (const f of h.facades) for (const q of f.polys) { if (Math.abs(flaeche(q)) < 2e4) continue; const o = []; for (let i = 0; i < q.length; i += 2) o.push(dm(f.x + (f.dx * q[i]) / 1e4, ox), y(q[i + 1]), dm(f.z + (f.dz * q[i]) / 1e4, oz)); p.push(o); }
       for (const f of h.roofs) { const q = f.rings[0], o = []; for (let i = 0; i < q.length; i += 3) o.push(dm(q[i], ox), y(q[i + 1]), dm(q[i + 2], oz)); p.push(o); }
       b.fein.push({ base: y(h.base), eave: Math.max(y(h.base), y(h.eave)), top: Math.max(y(h.eave), y(h.base + hoch)), wand, dach: dachfarbe(h, 0.6), art, flaechen: p }); continue;
     }
-    for (const s of h.solids) {
+    for (const s of solids) {
       const a = Math.abs(flaeche(s.ring)) / 1e4; if (a < 35 || s.top - h.base < 300) continue; const q = rechteck(s.ring); if (!q) continue; const steil = s.top > h.eave + 120, eave = steil ? h.eave : s.top, k = { base: y(h.base) - 5, eave: y(eave), top: y(s.top), wand, dach: dachfarbe(h, steil ? 0.6 : 0), art };
       if ((a * 1e4) / q.F < 0.8) { const r = glaetten(s.ring, 90); if (steil) k.eave = k.top = y(h.eave + (s.top - h.eave) * 0.45); b.haeuser.push({ ...k, x: dm(q.x, ox), z: dm(q.z, oz), w: 0, d: 0, ang: 0, first: 0, ring: r.map((v, i) => dm(v, i % 2 ? oz : ox)) }); continue; }
       let first = 15, { w, d, ang } = q; // Richtung und Länge des Firsts aus den obersten Dachkanten

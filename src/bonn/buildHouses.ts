@@ -4,15 +4,11 @@
  */
 import { CHUNK_SIZE } from '../world/dims';
 import { freeSights, landmarkOf } from './landmarks';
-import { type BonnTile, type Facade, type House, Side, Style } from './format';
+import { type BonnTile, type Facade, type House, Side, STOREY, Style } from './format';
 import { Roofing, dachart, dachfarbe, wandfarbe } from './hausfarben';
 import { MeshOut, triangulate, type Geo } from './mesh';
 
 export { Roofing };
-
-/** Regelgeschoss und Achsmaß der Fenster je Bauweise (m); gleiche Zahlen im Shader (`materials.ts` baut sie ein). */
-export const STOREY = [2.6, 3.75, 3.3, 2.8, 3, 3.5, 6, 9, 4.6, 3.6, 2.75, 3, 3] as const;
-export const BAY = [2.6, 2.15, 2.3, 2.9, 3.3, 1.5, 5, 5.2, 3.1, 1.5, 3.1, 3, 1.5] as const;
 
 const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 
@@ -28,9 +24,9 @@ export function buildHouses(t: BonnTile, ox: number, oz: number): HousesOut {
     if (h.style === Style.dach) { openRoof(h, r, sight ? [] : posts, ox, oz); continue; } // Pfosten ersetzter Dächer entfallen: Sie stünden auch neben dem Modell
     const wall = rgb(wandfarbe(h)), H = (h.eave - h.base) / 100, levels = h.levels || Math.max(1, Math.round((H - 0.4) / STOREY[h.style]));
     // Haustür an der längsten Wand zur Straße, sonst zum Hof
-    let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side !== Side.blind) { const L = Math.max(...f.polys.map((p) => width(p))) * (f.side === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }
+    let door: Facade | null = null, best = 0; for (const f of h.facades) if (f.side & 3) { const L = Math.max(...f.polys.map((p) => width(p))) * ((f.side & 3) === Side.strasse ? 10 : 1); if (L > best) { best = L; door = f; } }
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz);
-    seams(w, h, wall, ox, oz); roofs(r, h, ox, oz);
+    seams(w, h, wall, ox, oz); roofs(r, h, ox, oz); for (const q of h.tore) ceiling(w, h, q, wall, ox, oz);
   }
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts };
@@ -41,14 +37,14 @@ function facade(w: MeshOut, r: MeshOut, h: House, f: Facade, poly: number[], wal
   const dx = f.dx / 10000, dz = f.dz / 10000, nx = -dz, nz = dx, X = ox + f.x / 100, Z = oz + f.z / 100, n = poly.length / 2;
   let s0 = Infinity, s1 = -Infinity, yb = Infinity, peak = -Infinity; for (let i = 0; i < n; i++) { s0 = Math.min(s0, poly[i * 2]); s1 = Math.max(s1, poly[i * 2]); yb = Math.min(yb, poly[i * 2 + 1]); peak = Math.max(peak, poly[i * 2 + 1]); }
   let l = -Infinity, rr = -Infinity, bl = Infinity, br = Infinity; for (let i = 0; i < n; i++) { const s = poly[i * 2], y = poly[i * 2 + 1]; if (s < s0 + 8) { l = Math.max(l, y); bl = Math.min(bl, y); } if (s > s1 - 8) { rr = Math.max(rr, y); br = Math.min(br, y); } }
-  const L = (s1 - s0) / 100, low = Math.max(0, Math.max(bl, br) > h.base + 60 ? (Math.max(bl, br) - h.base) / 100 : 0), H = Math.max(0.1, (Math.min(l, rr) - h.base) / 100), side = f.side;
+  const L = (s1 - s0) / 100, low = Math.max(0, Math.max(bl, br) > h.base + 60 ? (Math.max(bl, br) - h.base) / 100 : 0), H = Math.max(0.1, (Math.min(l, rr) - h.base) / 100), side = f.side & 3;
   // Laden: die häufigste Art an dieser Wand (0 = keiner)
   const shop = f.shops.length ? f.shops[0][1] + 1 : 0, many = Math.min(15, f.shops.length), pk = Math.min(63, Math.max(0, (peak - h.base) / 100 - H));
   // Außennormale: links → rechts von außen gesehen ist (dx, dz), oben ist +y
   const { pts, tris } = triangulate([poly]), id: number[] = [];
   for (let i = 0; i < pts.length; i += 2) { const s = pts[i] / 100, y = pts[i + 1] / 100; id.push(w.vert(X + dx * s, y, Z + dz * s, nx, 0, nz, s - s0 / 100, y - h.base / 100, L, H, h.style, side, Math.min(255, levels), h.seed, Math.min(255, low * 4), shop + (door ? 128 : 0), many, pk * 4, ...wall)); }
   for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, cr = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (cr > 0) w.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); else w.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); }
-  if (side === Side.blind || h.style === Style.treibhaus) return;
+  if (side === Side.blind || f.side & Side.innen || h.style === Style.treibhaus) return;
   // Oberkanten: Gesims, Traufe mit Rinne, Ortgang oder Attika
   const area = (() => { let a = 0; for (let i = 0, j = n - 1; i < n; j = i++) a += poly[j * 2] * poly[i * 2 + 1] - poly[i * 2] * poly[j * 2 + 1]; return a; })();
   for (let i = 0; i < n; i++) {
@@ -57,6 +53,14 @@ function facade(w: MeshOut, r: MeshOut, h: House, f: Facade, poly: number[], wal
     if (bs - as < 0.35 || Math.min(ay, by) < h.base / 100 + 1.6) continue; const flat = Math.abs(by - ay) < 0.06, top = Math.min(ay, by) > h.base / 100 + H - 0.3; if (!top) continue;
     ledge(r, h, wall, X, Z, dx, dz, nx, nz, as, ay, bs, by, flat);
   }
+}
+
+/** Decke einer Durchfahrt oder Arkade (von unten zu sehen) und die Stützen darunter. */
+function ceiling(w: MeshOut, h: House, q: House['tore'][number], wall: [number, number, number], ox: number, oz: number) {
+  const H = (h.eave - h.base) / 100, top = q.y / 100, low = h.base / 100 - 0.4, grey = wall.map((v) => v * 0.55 + 90) as [number, number, number], put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number, c: [number, number, number]) => w.vert(x, y, z, nx, ny, nz, s, y - h.base / 100, 40, H, h.style, Side.blind, 1, h.seed, 0, 0, 0, 0, ...c);
+  const { pts, tris } = triangulate(q.rings), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(put(ox + pts[i] / 100, top, oz + pts[i + 1] / 100, 0, -1, 0, pts[i] / 100, grey));
+  for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, cr = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (cr > 0) w.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); else w.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); }
+  for (let i = 0; i < q.stuetzen.length; i += 2) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = ox + q.stuetzen[i] / 100, z = oz + q.stuetzen[i + 1] / 100, R = 0.22, v = (u: number, y: number) => put(x + nx * R - nz * u * R, y, z + nz * R + nx * u * R, nx, 0, nz, u * R, wall); w.quad(v(1, low), v(-1, low), v(-1, top), v(1, top)); }
 }
 
 /**

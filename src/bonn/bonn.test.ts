@@ -72,6 +72,23 @@ describe('Bonn: gebaute Kachel', () => {
     expect(solidHit(s, x, y, z, 0.2)).toBe(true); expect(solidPush(s, x, z, 0.3)).not.toBeNull();
     expect(solidRay(s, { ox: x - 80, oy: y, oz: z, dx: 1, dy: 0, dz: 0 }, 200)).not.toBeNull();
   });
+  it('durch Durchfahrten kommt man hindurch, darüber ist das Haus fest', () => {
+    let frei = 0, n = 0;
+    for (const [cx, cz] of [[-41, -2], [-41, -3], [-40, -4], [-42, -3]]) {
+      const s = tile(cx, cz).solids; for (const h of readTile(load(`${cx}_${cz}`)).houses) for (const q of h.tore) {
+        expect(q.y - h.base).toBeGreaterThan(200); if (q.stuetzen.length) continue; const r = q.rings[0], m = r.length / 2; let x = 0, z = 0, A = 0; for (let i = 0, j = m - 1; i < m; j = i++) { const c = r[j * 2] * r[i * 2 + 1] - r[i * 2] * r[j * 2 + 1]; A += c; x += (r[j * 2] + r[i * 2]) * c; z += (r[j * 2 + 1] + r[i * 2 + 1]) * c; }
+        if (Math.abs(A) < 4e5 || m > 16) continue; x = x / (3 * A) / 100; z = z / (3 * A) / 100; if (x < 1 || z < 1 || x > CHUNK_SIZE - 1 || z > CHUNK_SIZE - 1) continue; x += cx * CHUNK_SIZE; z += cz * CHUNK_SIZE; const y = h.base / 100; n++; // Schwerpunkt der Öffnung
+        if (!solidHit(s, x, y + 1.2, z, 0.35) && !solidPush(s, x, z, 0.35, y)) frei++;
+        expect(solidHit(s, x, q.y / 100 + 0.8, z, 0.2)).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(12); expect(frei / n).toBeGreaterThan(0.9);
+    const s = tile(-40, -2).solids; for (const [x, z] of [[-9770.5, -442], [-9769, -439], [-9766.4, -433.4]]) { expect(solidPush(s, x, z, 0.35, 12), `${x},${z}`).toBeNull(); } expect(solidHit(s, -9769, 18, -439, 0.2)).toBe(true); // steht nur in der Straßenkarte, nicht im Kataster
+  });
+  it('Stellplätze liegen frei: nicht in Häusern und nicht übereinander', () => {
+    const b = tile(-43, 0), p = b.things.parking; expect(p.length).toBeGreaterThan(20); expect(new Set(p.map((q) => q.id)).size).toBe(p.length);
+    for (const q of p) { const s = Math.sin(q.heading), c = Math.cos(q.heading); for (const k of [-2, 0, 2]) expect(solidHit(b.solids, q.x + s * k, q.y! + 1, q.z + c * k, 0.3), q.id).toBe(false); for (const o of p) if (o !== q) expect(Math.hypot(o.x - q.x, o.z - q.z)).toBeGreaterThan(1.9); }
+  });
   it('Bäume, Laternen und Schilder stehen auf dem Boden, nicht in Häusern', () => {
     const b = tile(-41, -2), d = b.things; setBonnGround(-41, -2, { h: b.h, raise: b.raise }); expect(d.lamps.length).toBeGreaterThan(10); expect(d.trees.length).toBeGreaterThan(3); expect(tile(-42, -3).things.labels.length).toBeGreaterThan(3);
     for (const l of [...d.lamps, ...d.trees]) { expect(Math.abs(terrainHeight(l.x, l.z) - l.y!)).toBeLessThan(0.2); }

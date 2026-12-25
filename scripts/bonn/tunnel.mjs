@@ -28,7 +28,7 @@ export const TUNNEL = [
   { name: 'Feldweg Siegaue', weg: 23458745, offen: true, folge: true }, { name: 'Feldweg Vilich', weg: 23006652, offen: true, folge: true },
   { name: 'Rüngsdorfer Straße', weg: 5063871, neben: 2.2 },
   { name: 'Radweg Duisdorf', weg: 1279050814, mit: [18772551], offen: true, folge: true }, { name: 'Endenich Nord', weg: 252862241, offen: true, folge: true }, { name: 'Röttgener Straße', weg: 172446300, offen: true, folge: true },
-  { name: 'Vilich-Müldorf', weg: 176608450, offen: true, folge: true }, { name: 'Beuel Bahn', weg: 23372357, offen: true, folge: true }, { name: 'Duisdorf Süd', weg: 31697606, offen: true, folge: true }, { name: 'Brüser Berg', weg: 4972385, kette: [779274976], offen: true, folge: true },
+  { name: 'Vilich-Müldorf', weg: 176608450, offen: true, folge: true }, { name: 'Duisdorf Süd', weg: 31697606, offen: true, folge: true }, { name: 'Brüser Berg', weg: 4972385, kette: [779274976], offen: true, folge: true },
   { name: 'Hardt', weg: 23482955, weit: [2.4, 2.4] }, { name: 'Mehlem Bahn', weg: 28163286 }, { name: 'Mehlem Süd', weg: 36975577 }, { name: 'Duisdorf Bahn', weg: 52419607 },
 ];
 /** Lichte Höhe unter der Decke und Dicke der Decke samt Boden darüber (m), steilste Rampe in den langen Tunneln. */
@@ -90,10 +90,13 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
     von = Math.min(ende(Math.round(tor[0].a) - 1, -1), Math.round(tor[0].a) - VORFELD); bis = Math.max(ende(Math.round(tor[1].a) + 1, 1), Math.round(tor[1].a) + VORFELD);
   }
   const t0 = tor[0].a, t1 = tor[1].a, offen = (i) => i >= von && i <= bis && (i < t0 - 1.5 || i > t1 + 1.5);
-  const halb0 = (W.w ?? roadWidth(W.t, 0)) / 2 + (T.neben ?? 0), innen = (i) => i > t0 - 0.5 && i < t1 + 0.5;
+  // Breite der Fahrbahn je Meter: Jeder Weg der Kette hat seine eigene, am Übergang läuft sie über 24 m zusammen
+  const teile = [T.weg, ...(T.kette ?? [])].map((id) => alleWege.find((q) => q.id === id)).map((q) => ({ p: q.p, w: q.w ?? roadWidth(q.t, 0) })), ab = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], ex = p[i][0] - ax, ez = p[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, hyp(ax + ex * u - x, az + ez * u - z)); } return d; };
+  const roh1 = A.map(([x, z]) => teile.reduce((b, q) => { const d = ab(q.p, x, z); return d < b.d - 0.01 ? { d, w: q.w } : b; }, { d: Infinity, w: teile[0].w }).w), bahn = teile.length < 2 ? roh1 : roh1.map((_, i) => { const q = roh1.slice(Math.max(0, i - 12), i + 13); return q.reduce((s, v) => s + v, 0) / q.length; });
+  const halb0 = bahn[0] / 2 + (T.neben ?? 0), innen = (i) => i > t0 - 0.5 && i < t1 + 0.5;
   const breit = w.map((l, r) => { const roh2 = l.map((q, i) => (offen(i) ? q[0] : NaN)), m = (a, b) => fuellen(glatt(roh2.slice(a, b), 6, 3), T.neben === undefined ? 4 : halb0), k0 = Math.floor(t0), k1 = Math.ceil(t1), a = m(von, k0 - 1), b = m(k1 + 2, bis + 1), o = A.map(() => NaN); a.forEach((v, i) => (o[von + i] = v)); b.forEach((v, i) => (o[k1 + 2 + i] = v)); // zwischen den Portalen stetig von einer Weite zur anderen
     const v0 = a.at(-1), v1 = b[0]; for (let i = k0 - 1; i < k1 + 2; i++) o[i] = v0 + ((v1 - v0) * (i - k0 + 1)) / (k1 - k0 + 3);
-    if (T.neben !== undefined || T.weit) for (let i = von; i <= bis; i++) if (innen(i)) o[i] = T.weit ? T.weit[r] : Math.min(halb0, nb[r][i] - 0.12); return o; });
+    if (T.neben !== undefined || T.weit) for (let i = von; i <= bis; i++) if (innen(i)) o[i] = T.weit ? T.weit[r] : Math.min(bahn[i] / 2 + (T.neben ?? 0), nb[r][i] - 0.12); return o; });
   // Oberkanten beidseits, 1,6 m hinter der Wand; bei `offen` auf der Schulter der Böschung
   const oben = [0, 1].map((r) => A.map((_, i) => { if (i < von || i > bis) return NaN; let v = breit[r][i] + RAND; const s = r ? 1 : -1; if (T.offen && i > t0 - 1 && i < t1 + 1) { while (v < 24 && (h(i, s * (v + 2)) - h(i, s * v) > 0.35 || h(i, s * v) < boden[i] + 2.4)) v += 0.5; } return h(i, s * v); }));
   const schulter = T.offen ? [0, 1].map((r) => A.map((_, i) => { if (i < von || i > bis) return 0; let v = breit[r][i] + RAND; const s = r ? 1 : -1; while (v < 24 && (h(i, s * (v + 2)) - h(i, s * v) > 0.35 || h(i, s * v) < boden[i] + 2.4)) v += 0.5; return v; })) : null;
@@ -108,7 +111,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H) {
   // Oberes Ende: auf die Höhe des Höhenrasters (3,875 m) auslaufen, sonst bleibt dort eine Stufe
   const R = 3.875, raster = ([x, z]) => { const i = Math.floor(x / R), j = Math.floor(z / R), u = x / R - i, v = z / R - j, q = (a, b) => H((i + a) * R, (j + b) * R); return u + v <= 1 ? q(0, 0) + u * (q(1, 0) - q(0, 0)) + v * (q(0, 1) - q(0, 0)) : q(1, 1) + (1 - u) * (q(0, 1) - q(1, 1)) + (1 - v) * (q(1, 0) - q(1, 1)); };
   for (const [e, d] of [[von, 1], [bis, -1]]) { const f = raster(A[e]) - y[e]; for (let k = 0; k < 6; k++) y[e + d * k] += f * (1 - k / 6); }
-  return { name: T.name, art: isRoad(W.t) ? 1 : 2, wege: [W.id, ...mit.map((q) => q.id), ...(T.kette ?? [])], offen: !!T.offen, tief: !!T.tief, zu: T.zu ?? null, hoch: T.hoch ?? 0, nb: T.nachbar ? nb.map((l) => l.map((v) => v < 13)) : null, A, N, von, bis, tor, breit, oben, schulter, y };
+  return { name: T.name, art: isRoad(W.t) ? 1 : 2, wege: [W.id, ...mit.map((q) => q.id), ...(T.kette ?? [])], offen: !!T.offen, tief: !!T.tief, zu: T.zu ?? null, hoch: T.hoch ?? 0, nb: T.nachbar ? nb.map((l) => l.map((v) => v < 13)) : null, A, N, von, bis, tor, breit, oben, schulter, y, bahn };
 }
 /** Punkt der Achse bei `s` (auch zwischen den Schritten), `v` Meter daneben. */
 export function punkt(m, s, v) { const i = Math.max(0, Math.min(m.A.length - 2, Math.floor(s))), k = s - i, a = m.A[i], b = m.A[i + 1], n = m.N[i], o = m.N[i + 1]; return [a[0] + (b[0] - a[0]) * k + (n[0] + (o[0] - n[0]) * k) * v, a[1] + (b[1] - a[1]) * k + (n[1] + (o[1] - n[1]) * k) * v]; }
@@ -143,10 +146,11 @@ export function unterfuehrungen(strassen, alle, H) {
     let frei = 9; for (let i = t0 + Math.ceil(saum(m, 0)) + 2; i <= t1 - Math.ceil(saum(m, 1)) - 2; i++) frei = Math.min(frei, (T.offen ? Math.min(m.oben[0][i], m.oben[1][i]) : Math.min(...[-3, 0, 3].map((v) => HO(...punkt(m, i, v))))) - m.y[i]);
     const dach = Math.min(m.art === 1 ? LICHTE : 2.8, frei - 0.55), bahn = m.art === 1 ? [{ v: 0, w: W.w }] : [];
     for (const id of T.mit ?? []) { const q = strassen.find((s) => s.id === id); if (!q) continue; const M = punkt(m, (m.tor[0].a + m.tor[1].a) / 2, 0), i = Math.round((m.tor[0].a + m.tor[1].a) / 2), v = Math.min(...q.p.map((p) => Math.abs((p[0] - M[0]) * m.N[i][0] + (p[1] - M[1]) * m.N[i][1]))); bahn[0].v = -v; bahn.push({ v, w: q.w }); }
-    const halb = Math.max(0, ...bahn.map((b) => Math.abs(b.v) + b.w / 2)), streifen = (a, b) => bahn.map((q) => { const p = []; for (let s = a; s <= b; s += 2) p.push(punkt(m, s, q.v)); return { p, w: q.w }; });
+    const halb = Math.max(0, ...bahn.map((b) => Math.abs(b.v) + b.w / 2)), streifen = (a, b) => bahn.map((q) => { const p = []; for (let s = a; s <= b; s += 2) p.push(punkt(m, s, q.v)); return { p, w: q.w }; }).flatMap((q) => { // je Breite ein Stück
+      if (T.mit?.length || !T.kette) return [q]; const l = []; for (let i = 0; i < q.p.length; i++) { const w = Math.round((m.bahn[Math.min(m.bahn.length - 1, a + i * 2)] ?? q.w) * 5) / 5; if (!l.length || l.at(-1).w !== w) { if (l.length) l.at(-1).p.push(q.p[i]); l.push({ p: [q.p[i]], w }); } else l.at(-1).p.push(q.p[i]); } return l.filter((v) => v.p.length > 1); });
     const ende = (s) => [0, 1].flatMap((r) => punkt(m, s, (r ? 1 : -1) * m.breit[r][s])), offen = (a, b, k) => ({ art: 1, dach: 0, halb: 0, tore: [tore[k], ende(k ? m.bis : m.von)], ring: [...(k ? [P[1][0]] : []), ...kante(m, 0, a[0], b[0]), ...(k ? [] : [P[0][0], P[0][1]]), ...kante(m, 1, a[1], b[1]).reverse(), ...(k ? [P[1][1]] : [])], line: linie(k ? Math.max(m.von, t1 - quer) : m.von, k ? m.bis : Math.min(m.bis, t0 + quer)), belag: [] });
     cuts.push(offen([m.von, m.von], [0, 1].map((r) => seite(0, r) - 0.4), 0), offen([0, 1].map((r) => seite(1, r) + 0.4), [m.bis, m.bis], 1));
-    cuts.push({ art: 2, dach, halb: bahn.length ? halb : 99, tore, ring: [P[0][0], ...kante(m, 0, seite(0, 0) + 0.4, seite(1, 0) - 0.4), P[1][0], P[1][1], ...kante(m, 1, seite(0, 1) + 0.4, seite(1, 1) - 0.4).reverse(), P[0][1]], line: linie(t0 - quer, t1 + quer), streifen: streifen(t0 - 4, t1 + 4), wege: m.wege, weg: W.t, name: T.name, tief: m.tief });
+    cuts.push({ art: 2, dach, halb: bahn.length ? halb : 99, halbe: T.kette && !T.mit?.length ? m.A.slice(t0, t1 + 1).map((q, i) => [...q, m.bahn[t0 + i] / 2]) : null, tore, ring: [P[0][0], ...kante(m, 0, seite(0, 0) + 0.4, seite(1, 0) - 0.4), P[1][0], P[1][1], ...kante(m, 1, seite(0, 1) + 0.4, seite(1, 1) - 0.4).reverse(), P[0][1]], line: linie(t0 - quer, t1 + quer), streifen: streifen(t0 - 4, t1 + 4), wege: m.wege, weg: W.t, name: T.name, tief: m.tief });
     m.wege.forEach((id) => { ids.add(id); const w = wege.find((q) => q.id === id); if (w) for (const p of davor(m, w.p)) reste.push({ id, p }); });
   }
   hoehen.sort((a, b) => b.offen - a.offen); return { cuts, hoehen, ids, reste }; // ergänzte Überdeckungen zuerst

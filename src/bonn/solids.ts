@@ -1,19 +1,21 @@
 /** Häuser als Hindernis: Grundriss-Vielecke einer Kachel mit einem Raster (8 m) dazu. Reine Rechnung; gebaut im Hintergrund, abgefragt im Spiel. */
 import { CHUNK_SIZE } from '../world/dims';
-import { type BonnTile, Style } from './format';
+import { type BonnTile, type House, Style } from './format';
 import { landmarkOf } from './landmarks';
 
 const G = 8, GN = CHUNK_SIZE / G;
-/** `ring`: Ecken aller Körper [x, z, …] in Weltkoordinaten, `at`: Anfang je Körper, `y`: [Fuß, Oberkante] je Körper; `cell`/`list`: Körper je Rasterfeld. */
+/** Oberkanten bis so hoch (m) über den Füßen sind eine Stufe, keine Wand (Brückenkopf neben der Fahrbahn). */
+const STEP = 0.25;
+/** `ring`: Ecken aller Körper [x, z, …] in Weltkoordinaten, `at`: Anfang je Körper, `y`: [Fuß, Oberkante, ab dieser Höhe der Füße stößt man an] je Körper; `cell`/`list`: Körper je Rasterfeld. */
 export interface SolidData { ox: number; oz: number; ring: Float32Array; at: Uint32Array; y: Float32Array; cell: Uint32Array; list: Uint16Array }
 
 /** `extra`: weitere Körper in Zentimetern ab der Kachelecke (Treppen und Sockel der Wahrzeichen). */
 export function buildSolids(t: BonnTile, ox: number, oz: number, extra: readonly { base: number; top: number; ring: number[] }[] = []): SolidData {
   const ring: number[] = [], at = [0], y: number[] = [], cells: number[][] = Array.from({ length: GN * GN }, () => []);
-  for (const h of [...t.houses.filter((q) => q.style !== Style.dach && !landmarkOf(q.solids, ox, oz)?.open), ...extra.map((e) => ({ base: e.base, solids: [e] }))]) for (const s of h.solids) {
-    if (s.top - h.base < 20 || s.ring.length < 6) continue; const id = y.length / 2; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const h of [...t.houses.filter((q) => q.style !== Style.dach && !landmarkOf(q.solids, ox, oz)?.open), ...extra.map((e) => ({ base: e.base, solids: [e as House['solids'][number]] }))]) for (const s of h.solids) {
+    if (s.top - h.base < 20 || s.ring.length < 6) continue; const id = y.length / 3; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < s.ring.length; i += 2) { const x = s.ring[i] / 100, z = s.ring[i + 1] / 100; ring.push(ox + x, oz + z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    at.push(ring.length / 2); y.push(h.base / 100 - 1.5, s.top / 100);
+    at.push(ring.length / 2); if (s.unten === undefined) y.push(h.base / 100 - 1.5, s.top / 100, h.base / 100 - 4.5); else y.push(s.unten / 100, s.top / 100, s.unten / 100 - 1.4); // unter einer Durchfahrt läuft und fährt man hindurch
     for (let j = Math.max(0, Math.floor(z0 / G)); j <= Math.min(GN - 1, Math.floor(z1 / G)); j++) for (let i = Math.max(0, Math.floor(x0 / G)); i <= Math.min(GN - 1, Math.floor(x1 / G)); i++) cells[j * GN + i].push(id);
   }
   const cell = new Uint32Array(GN * GN + 1), list: number[] = []; cells.forEach((c, i) => { cell[i] = list.length; list.push(...c); }); cell[GN * GN] = list.length;
@@ -42,7 +44,7 @@ export function solidPush(s: SolidData, x: number, z: number, r: number, y?: num
   for (let pass = 0; pass < 3; pass++) { // Ecken zwischen zwei Häusern: mehrmals nachschieben
     let moved = false;
     near(s, x + px, z + pz, r, (id) => {
-      if (y !== undefined && (y > s.y[id * 2 + 1] || y < s.y[id * 2] - 3)) return; const e = edge(s, id, x + px, z + pz);
+      if (y !== undefined && (y > s.y[id * 3 + 1] - STEP || y < s.y[id * 3 + 2])) return; const e = edge(s, id, x + px, z + pz);
       if (e.inside) { px -= e.nx * (e.d + r); pz -= e.nz * (e.d + r); moved = hit = true; } else if (e.d < r) { px += e.nx * (r - e.d); pz += e.nz * (r - e.d); moved = hit = true; }
     });
     if (!moved) break;
@@ -51,7 +53,7 @@ export function solidPush(s: SolidData, x: number, z: number, r: number, y?: num
 }
 /** Steckt eine Kugel in einem Haus? */
 export function solidHit(s: SolidData, x: number, y: number, z: number, r: number): boolean {
-  let hit = false; near(s, x, z, r, (id) => { if (hit || y - r > s.y[id * 2 + 1] || y + r < s.y[id * 2]) return; const e = edge(s, id, x, z); if (e.inside || e.d < r) hit = true; }); return hit;
+  let hit = false; near(s, x, z, r, (id) => { if (hit || y - r > s.y[id * 3 + 1] || y + r < s.y[id * 3]) return; const e = edge(s, id, x, z); if (e.inside || e.d < r) hit = true; }); return hit;
 }
 /** Erster Treffer eines Strahls (Einheitsrichtung) auf Wände oder flache Dächer, oder null. */
 export function solidRay(s: SolidData, r: { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }, maxT: number): number | null {
@@ -60,7 +62,7 @@ export function solidRay(s: SolidData, r: { ox: number; oy: number; oz: number; 
   for (let q = 0; q <= n; q++) {
     const t = n ? (q / n) * maxT : 0, x = r.ox + r.dx * t, z = r.oz + r.dz * t; if (t - G > best) break; if (x < x0 || x > x1 || z < z0 || z > z1) continue;
     near(s, x, z, step, (id) => {
-      if (tested.has(id)) return; tested.add(id); const lo = s.y[id * 2], hi = s.y[id * 2 + 1], a = s.at[id], b = s.at[id + 1];
+      if (tested.has(id)) return; tested.add(id); const lo = s.y[id * 3], hi = s.y[id * 3 + 1], a = s.at[id], b = s.at[id + 1];
       for (let i = a, j = b - 1; i < b; j = i++) { const ax = s.ring[j * 2], az = s.ring[j * 2 + 1], ex = s.ring[i * 2] - ax, ez = s.ring[i * 2 + 1] - az, det = r.dx * ez - r.dz * ex; if (Math.abs(det) < 1e-9) continue; const T = ((ax - r.ox) * ez - (az - r.oz) * ex) / det, U = ((ax - r.ox) * r.dz - (az - r.oz) * r.dx) / det; if (T < 0 || T >= best || U < 0 || U > 1) continue; const y = r.oy + r.dy * T; if (y >= lo && y <= hi) best = T; }
       if (r.dy < -1e-6) { const T = (hi - r.oy) / r.dy; if (T >= 0 && T < best && edge(s, id, r.ox + r.dx * T, r.oz + r.dz * T).inside) best = T; }
     });

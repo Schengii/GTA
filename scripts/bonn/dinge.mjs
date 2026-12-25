@@ -6,6 +6,7 @@ import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { BRUECKENLICHT, getragen } from './bruecken.mjs';
 import { SIZE } from './boden.mjs';
+import { spurfrei } from './spurfrei.mjs';
 import { RANK, isBridge, isTunnel, pathWidth } from './strassen.mjs';
 
 const num = (s) => { const v = parseFloat(String(s ?? '').replace(',', '.')); return v === v ? v : 0; };
@@ -44,6 +45,8 @@ function tree(t, x, z, krone) {
   const needle = t.leaf_type === 'needleleaved' || /Picea|Pinus|Abies|Taxus|Larix|Thuja|Cedrus/.test(t.genus ?? t.species ?? ''), h = krone || num(t.height) || (num(t.circumference) ? Math.min(24, 5 + num(t.circumference) * 7) : 0) || 7 + zufall(x, z) * 8;
   return { kind: needle ? T.nadelbaum : T.laubbaum, n: Math.round(h * 10) };
 }
+/** Halbmesser (m) der Dinge, die nicht auf der Fahrbahn stehen dürfen. */
+const NEBEN = { [T.laterne]: 0.4, [T.laubbaum]: 0.6, [T.nadelbaum]: 0.6, [T.papierkorb]: 0.4, [T.hydrant]: 0.4, [T.bank]: 0.8, [T.haltestelle]: 0.35, [T.briefkasten]: 0.5, [T.litfass]: 1, [T.schaltkasten]: 0.7, [T.automat]: 0.4, [T.container]: 1.4, [T.schild]: 0.3, [T.fahne]: 0.3, [T.ampel]: 0.3, [T.fahrradstaender]: 0.5 }, WARTEHAUS = 1.1;
 const MAL = /memorial|monument|wayside|artwork|fountain/;
 const POINT = [
   [(t) => t.natural === 'tree', (t, x, z, krone) => tree(t, x, z, krone(x, z))],
@@ -65,9 +68,10 @@ const POINT = [
 
 export function things(c, cx, cz, drops) {
   const ox = cx * SIZE, oz = cz * SIZE, R = c.R, out = [], inside = (x, z) => x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE;
-  const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (kind === T.laterne && !inside(x, z) && x > ox - 14 && x < ox + SIZE + 14 && z > oz - 14 && z < oz + SIZE + 14) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: 0, text: '' }); if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 80) }); };
+  const spur = spurfrei(c.strasseI.near(ox - 30, oz - 30, ox + SIZE + 30, oz + SIZE + 30));
+  const put = (kind, x, z, ry = 0, n = 0, text = '') => { if (NEBEN[kind]) { const haus = kind === T.haltestelle && n && spur.punkt(x, z, WARTEHAUS); if (kind === T.haltestelle && n && !haus) n = 0; const q = haus || spur.punkt(x, z, NEBEN[kind]); if (!q || (q[0] !== x && R.at(q[0], q[1]) & BIT.haus)) return; [x, z] = q; if (kind === T.laterne && unterDeck(x, z, 0.4)) return; /* ragte durch die Fahrbahn der Brücke */ } if (kind === T.fahrradstaender) { const a = (ry / 128) * Math.PI, frei = (m) => [-1, 1].every((v) => !spur.tief(x + Math.cos(a) * v * m, z - Math.sin(a) * v * m, 0.35)); while (n > 4 && !frei((Math.min(12, Math.round(n / 2)) - 1) * 0.45)) n -= 2; if (!frei((Math.max(2, Math.round(n / 2)) - 1) * 0.45)) return; } if (kind === T.laterne && !inside(x, z) && x > ox - 14 && x < ox + SIZE + 14 && z > oz - 14 && z < oz + SIZE + 14) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: 0, text: '' }); if (inside(x, z)) out.push({ kind, x: F.cm(x - ox), z: F.cm(z - oz), ry, n, text: text.slice(0, 80) }); };
   for (const [x, z, h] of [...BRUECKENLICHT, ...leuchten]) { const m = (22 * h) / 6; if (x > ox - m && x < ox + SIZE + m && z > oz - m && z < oz + SIZE + m) out.push({ kind: T.lichtrand, x: F.cm(x - ox), z: F.cm(z - oz), ry: 0, n: Math.round(h * 10), text: '' }); }
-  const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI);
+  const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m), lamps = [], trees = [], kronen = near(c.kroneI), decks = near(c.deckI), unterDeck = (x, z, rand = 2) => decks.some((w) => w.p.some((p, i) => i && abstand(x, z, w.p[i - 1], p) < (w.w ?? 4) / 2 + rand));
   /** Höhe der gemessenen Krone über einem Baum der Karte (0 = keine gefunden). */
   const krone = (x, z) => { const jung = JUNGE_BAEUME.find(({ um: [a, b, r] }) => Math.hypot(a - x, b - z) < r); if (jung) return jung.h * (0.88 + 0.24 * zufall(x, z, 9)); let d = 4, h = 0; for (const k of kronen) { const q = Math.hypot(k[0] - x, k[1] - z); if (q < d && k[2] > 3) { d = q; h = k[2]; } } return h; };
   const male = []; // schon aufgestellte Denkmäler: [x, z, Form]
@@ -78,7 +82,7 @@ export function things(c, cx, cz, drops) {
     for (const [test, make] of POINT) if (test(p.t)) {
       const o = make(p.t, p.x, p.z, krone); if (!o) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
       if (o.kind === T.laterne) { if (getragen(x, z)) break; lamps.push([x, z]); const d = towardRoad(R, x, z, 12); if (d) ry = turn(d[0], d[1]); if (R.at(x, z) & BIT.haus) break; }
-      else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { if (R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.wasser)) break; trees.push([x, z]); }
+      else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { if (R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.wasser) || unterDeck(x, z)) break; trees.push([x, z]); }
       else if (blick(p.t) === blick(p.t)) { const a = (blick(p.t) * Math.PI) / 180; ry = turn(Math.sin(a), -Math.cos(a)); }
       else { const d = towardRoad(R, x, z, 7) ?? towardRoad(R, x, z, 6, BIT.dach); if (d) ry = turn(d[0], d[1]); }
       if (o.kind === T.mal) { mal(o.form, x, z, ry); break; }
@@ -88,14 +92,14 @@ export function things(c, cx, cz, drops) {
   }
   const free = (l, x, z, r) => !l.some((q) => Math.hypot(q[0] - x, q[1] - z) < r);
   // Baumreihen, in denen die Karte keine einzelnen Bäume nennt
-  for (const w of near(c.linieI)) if (w.t.natural === 'tree_row') { const l = length(w.p); for (let s = 0; s <= l; s += 8) { const [x, z] = along(w.p, s); if (free(trees, x, z, 4)) { trees.push([x, z]); const o = tree(w.t, x, z, krone(x, z)); put(o.kind, x, z, 0, o.n); } } }
+  for (const w of near(c.linieI)) if (w.t.natural === 'tree_row') { const l = length(w.p); for (let s = 0; s <= l; s += 8) { const [x, z] = along(w.p, s); if (free(trees, x, z, 4) && !unterDeck(x, z)) { trees.push([x, z]); const o = tree(w.t, x, z, krone(x, z)); put(o.kind, x, z, 0, o.n); } } }
   // Alle übrigen Bäume an ihrer gemessenen Stelle (`baeume.mjs`); eine Krone über der Straße gehört zu einem Stamm daneben
-  const decks = near(c.deckI), KEIN = BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn;
+  const KEIN = BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn;
   for (const [kx, kz, h] of kronen) {
     let x = kx, z = kz; if (R.at(x, z) & (BIT.haus | BIT.dach | BIT.wasser | BIT.bahn) || !free(trees, x, z, Math.max(3, Math.min(5, 2.2 + h * 0.13)))) continue;
     if (R.at(x, z) & BIT.fahrbahn) { let ok = false; for (let r = 1; r <= 3.5 && !ok; r += 0.5) for (let k = 0; k < 12 && !ok; k++) { const a = kx + r * Math.cos(k * 0.5236), b = kz + r * Math.sin(k * 0.5236); if (!(R.at(a, b) & KEIN) && !(R.at(a + 0.8 * Math.cos(k * 0.5236), b + 0.8 * Math.sin(k * 0.5236)) & BIT.fahrbahn)) { x = a; z = b; ok = true; } } if (!ok) continue; }
     if (h < 4.5 && !(R.at(x, z) & (BIT.gruen | BIT.wald))) continue; // niedrig und außerhalb der Gärten: meist Fahrzeug oder Möbel
-    if (decks.some((w) => w.p.some((p, i) => i && abstand(x, z, w.p[i - 1], p) < (w.w ?? 4) / 2 + 2))) continue;
+    if (unterDeck(x, z)) continue;
     trees.push([x, z]); if (h < 3.2) put(T.busch, x, z, 0, Math.round(h * 8)); else put(zufall(x, z, 7) < (R.at(x, z) & BIT.wald ? 0.12 : 0.16) ? T.nadelbaum : T.laubbaum, x, z, 0, Math.round(Math.min(34, h) * 10));
   }
   const G = 6.5; // ohne Oberflächenmodell: Wälder und Gärten nach Zufall
@@ -137,6 +141,9 @@ export function things(c, cx, cz, drops) {
   for (const q of near(c.querI, 25)) put(T.senke, q.x, q.z, 0, F.cm(q.w / 2 + 1.5));
   // Ampeln: Mast am rechten Rand vor der Kreuzung
   for (const a of near(c.ampelI, 25)) put(T.ampel, a.x, a.z, turn(-a.dx, -a.dz), a.arm ? 1 : 0);
+  // Stellplätze, auf denen nichts anderes steht
+  const fest = out.filter((o) => (NEBEN[o.kind] || o.kind === T.poller || o.kind === T.mal) && o.kind !== T.lichtrand).map((o) => [o.x / 100 + ox, o.z / 100 + oz, NEBEN[o.kind] ?? 0.25]);
+  for (const [x, z, ry, art] of near(c.platzI, 0)) { const a = (ry / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a); if (!fest.some(([px, pz, r]) => { const u = Math.abs((px - x) * dx + (pz - z) * dz), v = Math.abs((pz - z) * dx - (px - x) * dz); return u < 2.4 + Math.min(r, 0.5) && v < 0.95 + Math.min(r, 0.5); })) put(T.stellplatz, x, z, ry, art); }
   return out;
 }
 
@@ -144,12 +151,13 @@ export function lines(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, clip = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [];
   const near = (idx, m = 14) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m);
   const add = (kind, p, a, b = 0, name = '') => { for (const r of F.cutLines([F.path(p, ox, oz)], clip)) if (r.length > 1) out.push({ kind, a: Math.round(a), b: Math.round(b), pts: r.flatMap((q) => [q.X, q.Y]), name }); };
-  const height = (t, d) => Math.min(600, (num(t.height) || d) * 100);
+  const height = (t, d) => Math.min(600, (num(t.height) || d) * 100), spur = spurfrei(c.strasseI.near(ox - 30, oz - 30, ox + SIZE + 30, oz + SIZE + 30));
+  const neben = (kind, p, r, a, b) => { for (const q of spur.linie(p, r)) add(kind, q, a, b); };
   for (const w of near(c.linieI)) {
     const b = w.t.barrier; if (isTunnel(w.t)) continue;
-    if (b === 'fence' || b === 'guard_rail' || b === 'railing') add(L.zaun, w.p, height(w.t, b === 'fence' ? 1.5 : 1), /metal|chain|railing|wire/.test(w.t.fence_type ?? '') ? 1 : 0);
-    else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') add(L.mauer, w.p, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);
-    else if (b === 'hedge') add(L.hecke, w.p, height(w.t, 1.5), Math.max(40, num(w.t.width) * 100 || 80));
+    if (b === 'fence' || b === 'guard_rail' || b === 'railing') neben(L.zaun, w.p, 0.4, height(w.t, b === 'fence' ? 1.5 : 1), /metal|chain|railing|wire/.test(w.t.fence_type ?? '') ? 1 : 0);
+    else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') neben(L.mauer, w.p, 0.45, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);
+    else if (b === 'hedge') neben(L.hecke, w.p, Math.max(0.5, num(w.t.width) / 2 || 0.5), height(w.t, 1.5), Math.max(40, num(w.t.width) * 100 || 80));
     else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
   }
   for (const w of near(c.wegI)) if (w.t.highway === 'steps' && !isTunnel(w.t)) add(L.treppe, w.p, Math.max(120, num(w.t.width) * 100 || 250), 0);

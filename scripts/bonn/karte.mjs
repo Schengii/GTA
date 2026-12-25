@@ -1,10 +1,11 @@
 /** Übersichtskarte (`public/bonn/karte.bin`) aus den gesammelten Daten; wird von `kacheln.mjs` geschrieben. Ortsteilgrenzen kommen direkt aus der OSM-Datei. */
+import fs from 'node:fs';
 import path from 'node:path';
-import { Way, WayFlag, writeMap } from '../../src/bonn/mapFormat.ts';
+import { HaltKind, Way, WayFlag, writeMap } from '../../src/bonn/mapFormat.ts';
 import * as F from './flaechen.mjs';
 import { lonLatToUtm, toGame } from './geo.mjs';
 import { readPbf } from './osm.mjs';
-import { RANK, isBridge, isTunnel, pathWidth } from './strassen.mjs';
+import { RANK, isBridge, isTunnel, parkWidth, pathWidth } from './strassen.mjs';
 import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
 
 const key = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
@@ -32,16 +33,16 @@ function quarters(file) {
 }
 
 const S = 248, drin = ([x, z]) => istKachel(Math.floor(x / S), Math.floor(z / S));
-/** `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`. */
-export function buildMap(D, strassen, wege, dir) {
+/** `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`, `halte`: Haltelinien von dort. */
+export function buildMap(D, strassen, wege, halte, dir) {
   const x0 = GEBIET.cx0 * S, z0 = GEBIET.cz0 * S, x1 = (GEBIET.cx1 + 1) * S, z1 = (GEBIET.cz1 + 1) * S, dm = ([x, z]) => [Math.round((x - x0) * 10), Math.round((z - z0) * 10)], hit = (p) => p.some(drin);
   const foot = wege.filter((w) => w.t.footway !== 'sidewalk' && w.t.footway !== 'crossing' && w.t.path !== 'crossing' && w.t.highway !== 'corridor' && !(w.t.access === 'private'));
   const all = [...strassen, ...foot].filter((w) => hit(w.p) && w.id > 3), use = new Map(); for (const w of all) for (const p of w.p) { const k = key(p); use.set(k, (use.get(k) ?? 0) + 1); }
   const ways = all.map((w) => {
     const t = w.t, r = RANK[t.highway], cls = r ?? (t.highway === 'pedestrian' ? Way.zone : t.highway === 'cycleway' ? Way.rad : t.highway === 'steps' ? Way.treppe : Way.weg);
-    const flags = (t.oneway === 'yes' || t.junction === 'roundabout' || r === 0 ? WayFlag.einbahn : 0) | (isBridge(t) ? WayFlag.bruecke : 0) | (isTunnel(t) ? WayFlag.tunnel : 0) | (/private|no/.test(t.access ?? '') ? WayFlag.privat : 0);
-    const speed = parseInt(t.maxspeed) || [100, 70, 50, 50, 50, 30, 10, 10, 5, 5, 20, 5][cls], p = t.oneway === '-1' ? w.p.slice().reverse() : w.p;
-    return { cls, flags: t.oneway === '-1' ? flags | 1 : flags, lanes: Math.min(9, Math.round(parseFloat(t.lanes) || 0)), speed: Math.min(130, speed), w: Math.round((w.w ?? pathWidth(t)) * 10), name: (t.name ?? (r <= 2 ? t.ref : '') ?? '').slice(0, 60), pts: thin(p, r === undefined ? 0.8 : 0.4, (q) => use.get(key(q)) > 1).flatMap(dm) };
+    const flags = (t.oneway === 'yes' || t.junction === 'roundabout' || r === 0 ? WayFlag.einbahn : 0) | (isBridge(t) ? WayFlag.bruecke : 0) | (isTunnel(t) ? WayFlag.tunnel : 0) | (/private|no/.test(t.access ?? '') ? WayFlag.privat : 0) | (t.junction === 'roundabout' || t.junction === 'circular' ? WayFlag.kreisel : 0) | (/_link$/.test(t.highway) ? WayFlag.rampe : 0);
+    const speed = parseInt(t.maxspeed) || [100, 70, 50, 50, 50, 30, 10, 10, 5, 5, 20, 5][cls], p = t.oneway === '-1' ? w.p.slice().reverse() : w.p, [pl, pr] = r >= 2 && r < 7 && w.w > 5 ? parkWidth(t).map((v) => Math.round(v * 10)) : [0, 0];
+    return { cls, flags: t.oneway === '-1' ? flags | 1 : flags, lanes: Math.min(9, Math.round(parseFloat(t.lanes) || 0)), speed: Math.min(130, speed), w: Math.round((w.w ?? pathWidth(t)) * 10), pl, pr, name: (t.name ?? (r <= 2 ? t.ref : '') ?? '').slice(0, 60), pts: thin(p, r === undefined ? 0.8 : 0.4, (q) => use.get(key(q)) > 1).flatMap(dm) };
   });
   // Flächen, in Feldern von 992 m verschmolzen (die ganze Gegend auf einmal rechnet Clipper minutenlang)
   const T = 992, kinds = [[], [], [], [], [], []], clip = F.rect(F.cm(x0), F.cm(z0), F.cm(x1), F.cm(z1));
@@ -67,5 +68,7 @@ export function buildMap(D, strassen, wege, dir) {
     const p = r.reduce((a, b) => (Math.abs(F.area(F.path(b))) > Math.abs(F.area(F.path(a))) ? b : a)), size = Math.abs(F.area(F.path(p))); if (size < (kind ? 1500 : 200)) return [];
     const [x, z] = dm(p.reduce((a, q) => [a[0] + q[0] / p.length, a[1] + q[1] / p.length], [0, 0])); return [{ kind, name: t.name, x, z, size, rings: r.map((q) => thin(q, 0.8).flatMap(dm)) }];
   }).sort((a, b) => b.size - a.size);
-  return { map: writeMap({ ways, areas, rails, quarters: teile, spots }), info: `${ways.length} Wege, ${areas.length} Flächen, ${rails.length} Gleise, ${teile.length} Ortsteile, ${spots.length} Plätze und Parks` };
+  const gesperrt = JSON.parse(fs.readFileSync(new URL('./gesperrt.json', import.meta.url), 'utf8')).map(([x, z, r]) => ({ kind: HaltKind.zu, x, z, dx: Math.sin((r / 128) * Math.PI), dz: Math.cos((r / 128) * Math.PI) })); // Stücke mit Hindernissen (`sperren.mjs`)
+  const halts = [...halte, ...gesperrt].filter((h) => drin([h.x, h.z])).map((h) => { const [x, z] = dm([h.x, h.z]); return { kind: h.kind, x, z, ry: Math.round((Math.atan2(h.dx, h.dz) / (Math.PI * 2)) * 256) & 255 }; }).sort((a, b) => a.x - b.x || a.z - b.z);
+  return { map: writeMap({ ways, areas, rails, quarters: teile, spots, halts }), info: `${ways.length} Wege, ${areas.length} Flächen, ${rails.length} Gleise, ${teile.length} Ortsteile, ${spots.length} Plätze und Parks, ${halts.length} Haltelinien` };
 }

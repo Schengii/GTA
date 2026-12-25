@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { patch } from '../render/materials';
 import { CHUNK_SIZE } from '../world/dims';
 import { LN } from './buildLight';
-import { BAY, STOREY } from './buildHouses';
+import { BAY, STOREY } from './format';
 import { PER_KIND, SIGN_COLS, SIGN_ROWS, signTexture } from './names';
 
 /** Lichtkarten aller geladenen Kacheln: 6 × 6 Schichten, Kachel (cx, cz) liegt in `lightLayer`. */

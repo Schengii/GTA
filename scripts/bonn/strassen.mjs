@@ -11,7 +11,7 @@ export const isRoad = (t) => RANK[t.highway] !== undefined && t.area !== 'yes';
 export const isPath = (t) => ['footway', 'path', 'cycleway', 'pedestrian', 'steps', 'track', 'bridleway', 'corridor'].includes(t.highway) && t.area !== 'yes';
 
 /** Streifen zum Parken laut Karte: zusätzliche Breite links und rechts (m). */
-function parkWidth(t) {
+export function parkWidth(t) {
   const one = (side) => {
     const v = t[`parking:${side}`] ?? t['parking:both'] ?? t[`parking:lane:${side}`] ?? t['parking:lane:both'], o = t[`parking:${side}:orientation`] ?? t['parking:both:orientation'] ?? v;
     if (!v || /^(no|separate|street_side|on_kerb|half_on_kerb|no_parking|no_stopping)$/.test(v)) return 0;

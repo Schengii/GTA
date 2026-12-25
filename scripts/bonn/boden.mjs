@@ -51,7 +51,7 @@ export function osmKind(t) {
 export function ground(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, big = F.rect(F.cm(-M), F.cm(-M), F.cm(SIZE + M), F.cm(SIZE + M)), P = (r) => F.path(r, ox, oz);
   const inBig = (a) => F.cut(a, big), near = (idx, m = M) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m);
-  const houses = F.union(near(c.hausI).flatMap((h) => h.umriss.map(P)));
+  const offen = F.union(near(c.offenI).flatMap((t) => F.evenOdd(t.p.flat().map(P)))), houses = F.minus(F.union(near(c.hausI).flatMap((h) => h.umriss.map(P))), offen);
   // Straßenland und Grundnutzung
   const land = [], base = new Map();
   for (const n of near(c.nutzI)) {
@@ -102,6 +102,7 @@ export function ground(c, cx, cz) {
   const over = near(c.flaecheI).map((f) => [f, osmKind(f.t)]).filter((q) => q[1]).sort((a, b) => a[1][1] - b[1][1] || a[0].id - b[0].id);
   for (const [f, [k, rank]] of over) if (rank === 1) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const [k, a] of [...paths].sort((a, b) => a[0] - b[0])) order.push([k, F.union(a)]);
+  if (offen.length) order.push([G.pflaster, offen]); // Durchfahrten und Arkaden unter den Häusern
   for (const [f, [k, rank]] of over) if (rank > 1 && rank < 4) order.push([k, F.evenOdd(f.r.map(P))]);
   // Gehwege: Straßenland neben Fahrbahnen, der Rest des Straßenlands ist Grünstreifen
   const zone = [...(base.get(G.naturstein) ?? [])], town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);

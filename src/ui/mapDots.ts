@@ -125,7 +125,7 @@ export function bigMapDots(src: MapSource, px: number, pz: number, range: number
   if (!onMission) {
     for (const d of dots) { const sh = city.shopsNear(d.x, d.z, 1).find((q) => q.buys); if (sh) d.ring = '#ffffff'; } // Werkstatt mit Autoankauf
     const lots = new Set<string>();
-    for (const k of city.parkingNear(px, pz, R)) { const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3, kind: 'parking' }); }
+    for (const k of city.parkingNear(px, pz, R)) { if (k.id.startsWith('bonn:')) continue; const lot = k.id.split(',').slice(0, 4).join(','); if (lots.has(lot)) continue; lots.add(lot); dots.push({ x: k.x, z: k.z, color: '#6fa8ff', r: 3, kind: 'parking' }); }
   }
   for (const o of src.owned) if (!o.v.wrecked) dots.push({ x: o.v.x, z: o.v.z, color: '#4cff8a', r: 4, kind: 'owned' });
   for (const p of src.fleet) dots.push({ x: p.x, z: p.z, color: '#4cff8a', r: 4, kind: 'owned' });

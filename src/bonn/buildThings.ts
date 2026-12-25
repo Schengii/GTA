@@ -15,6 +15,8 @@ import { inCourt } from './landmarks';
 
 /** Höhe (m) der Baumform mit Maßstab 1 (`treeData.ts`). */
 const TREE_H = 5.6;
+/** So beginnt die Kennung der Stellplätze (Karte: kein Zeichen je Platz). */
+export const PARK_ID = 'bonn:';
 /** In diesen Straßen stehen Bonns Japanische Blütenkirschen. */
 const CHERRY = /^(Heerstraße|Breite Straße|Paulstraße|Maxstraße|Wolfstraße|Dorotheenstraße)$/;
 const hash = (x: number, z: number, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
@@ -64,6 +66,7 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
       case T.container: kit('Altglas', x, y, z, ry, 1.1, 1.5, (b) => { b(-0.62, 0, 0, 1.04, 1.5, 1.04, 0x2d5835, 'cyl'); b(0.62, 0, 0, 1.04, 1.5, 1.04, 0x9d9b96, 'cyl'); }); break;
       case T.schaltkasten: kit('Verteiler', x, y, z, ry, 0.5, 1.2, (b) => b(0, 0, 0, 1.0, 1.2, 0.4, 0x7d8580)); break;
       case T.automat: kit('Parkautomat', x, y, z, ry, 0.25, 1.6, (b) => b(0, 0, 0, 0.35, 1.6, 0.3, 0x4a5a6a)); break;
+      case T.stellplatz: if (hash(x, z, 3) < (o.n ? 0.62 : 0.78)) d.parking.push({ x, z, y, heading: ry, id: `${PARK_ID}${Math.round(x * 10)},${Math.round(z * 10)}`, seed: Math.floor(hash(x, z, 9) * 9973), len: 5.2 }); break;
       case T.fahne: d.props.push({ x, y, z, w: 0.12, h: 8, d: 0.12, color: 0xd8dadb, shape: 'cyl' }); col(x, z, 0.1, 8, y); break;
       case T.mal: { const { form, s } = malLesen(o.n), m = MALE[form]; male.push({ form, x, y, z, ry, s }); if (m[1]) col(x, z, m[1] * s, m[2] * s, y); break; }
     }
