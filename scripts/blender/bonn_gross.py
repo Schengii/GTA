@@ -1636,9 +1636,287 @@ def GOD(x, z):
     return lage(-24, 11.1, 0.6, 12.6)(x, z)
 
 
+# ---------------------------------------------------------------- Funkhaus (Schürmann-Bau)
+
+FUNKDUNKEL = 0x2f3336
+
+
+def feldband(w, y0, y1, h, z, erd=True, feld=7.4):
+    """Weiße Wand mit Fensterbändern, durch weiße Pfeiler in Felder geteilt; unten ein hohes Geschoss"""
+    w.q(BAUHAUS, 0, w.L, y0, y1)
+    n = max(1, round((w.L - 1) / feld))
+    y, i = y1 - 2.65, 0
+    while y > max(y0, -3) + 0.4:
+        hoch = erd and y < 3.4 and y > -0.5
+        a, c = (0.45, y + 1.6) if hoch and y0 < 0.4 else (y, y + 1.6)
+        for k in range(n):
+            u0, u1 = 0.5 + (w.L - 1) * k / n + 0.3, 0.5 + (w.L - 1) * (k + 1) / n - 0.3
+            w.q(FUNKDUNKEL, u0, u1, a, c, 0.012)
+            m = max(1, round((u1 - u0) / 1.45))
+            for j in range(m):
+                p, q = u0 + (u1 - u0) * j / m + 0.05, u0 + (u1 - u0) * (j + 1) / m - 0.05
+                w.q('halle' if hoch else GLAS, p, q, a + 0.07, c - 0.07, 0.025)
+                if not hoch and z.random() < 0.25:
+                    w.q(z.choice(JALOUSIE), p, q, c - 0.07 - 1.4 * z.choice((0.4, 0.8)), c - 0.07, 0.035)
+            w.bar(0xc9cbc8, u0 - 0.05, u1 + 0.05, a - 0.1, a, 0, 0.12, ends=False)
+        y -= 3.5
+        i += 1
+
+
+def schuessel(b, x, y, z, r, drehung):
+    """Satellitenschüssel: Hohlspiegel auf einem Mast, nach Süden geneigt"""
+    on = b.on
+    b.quader(0xa9adae, x - 0.12, x + 0.12, y - r * 1.2, y, z - 0.12, z + 0.12)
+    d = Vector((math.sin(drehung) * 0.8, 0.6, math.cos(drehung) * 0.8))
+    s = d.cross(Vector((0, 1, 0))).normalized()
+    t = s.cross(d)
+    P = lambda a, k, tief: tuple(Vector((x, y, z)) + d * tief + (s * math.cos(a) + t * math.sin(a)) * r * k)
+    for i in range(14):
+        a, c = 2 * math.pi * i / 14, 2 * math.pi * (i + 1) / 14
+        for v in (1, -1):
+            on(0xeceeec if v > 0 else 0xc4c8c8).face([P(a, 0.5, 0.12 * r), P(c, 0.5, 0.12 * r), P(c, 1, 0.42 * r), P(a, 1, 0.42 * r)], tuple(d * v))
+            on(0xeceeec if v > 0 else 0xc4c8c8).face([P(a, 0, 0), P(a, 0.5, 0.12 * r), P(c, 0.5, 0.12 * r)], tuple(d * v))
+    e = Vector((x, y, z)) + d * r * 1.1
+    b.quader(0x6d7275, e.x - 0.12, e.x + 0.12, e.y - 0.12, e.y + 0.12, e.z - 0.12, e.z + 0.12, True)
+
+
+def funkhaus():
+    b, alle, z = Bau(), koerper('FUNKHAUS'), random.Random(92)
+    on = b.on
+    for k in alle:
+        x0, x1, z0, z1 = min(p[0] for p in k.ring), max(p[0] for p in k.ring), min(p[1] for p in k.ring), max(p[1] for p in k.ring)
+        if k.art == 'vordach':  # dunkler Stahlsteg vor dem Eingang
+            b.quader(FUNKDUNKEL, x0, x1, k.y0, k.y1, z0, z1, True)
+            for zz in teile(z1 - z0 - 1, 6):
+                for x in (x0 + 0.5, x1 - 0.5):
+                    b.quader(FUNKDUNKEL, x - 0.15, x + 0.15, -0.6, k.y0, z0 + 0.5 + zz - 0.15, z0 + 0.5 + zz + 0.15)
+            continue
+        for p, q, y0 in frei(k, alle):
+            w = Wand(on, p, q)
+            y = y0 - 0.6 if y0 <= k.y0 else y0
+            if k.art == 'glas':  # verglaste Gänge und Hallen
+                w.q('halle', 0, w.L, y, k.y1 - 0.3)
+                w.q(FUNKDUNKEL, 0, w.L, k.y1 - 0.3, k.y1, 0.03)
+                if w.L > 1.5:
+                    for u in teile(w.L, 1.8):
+                        w.bar(FUNKDUNKEL, max(0, u - 0.05), min(w.L, u + 0.05), y, k.y1 - 0.3, 0, 0.14, top=False, bottom=False)
+                    v = max(y, -3) + 3.4
+                    while v < k.y1 - 1:
+                        w.bar(FUNKDUNKEL, 0, w.L, v, v + 0.25, 0, 0.12, ends=False)
+                        v += 3.5
+            elif k.art == 'scheibe' or w.L < 9:
+                w.q(BAUHAUS, 0, w.L, y, k.y1)
+            elif w.L < 18:  # Schmalseiten: überwiegend geschlossen
+                w.q(BAUHAUS, 0, w.L, y, k.y1)
+                w.q(FUNKDUNKEL, w.L * 0.45, w.L - 1.2, k.y1 - 2.65, k.y1 - 1.05, 0.012)
+                for j in range(4):
+                    s = (w.L * 0.55 - 1.2) / 4
+                    w.q(GLAS, w.L * 0.45 + s * j + 0.07, w.L * 0.45 + s * (j + 1) - 0.07, k.y1 - 2.58, k.y1 - 1.12, 0.025)
+                g = k.y1 - 6.15
+                while g > max(y, 0) + 0.6:
+                    w.q(FUNKDUNKEL, w.L - 2.9, w.L - 1.2, g, g + 1.6, 0.012)
+                    w.q(GLAS, w.L - 2.83, w.L - 1.27, g + 0.07, g + 1.53, 0.025)
+                    g -= 3.5
+            else:
+                feldband(w, y, k.y1, 0, z)
+        dach(on, b, k, alle, 'spiegel#7d9fa8' if k.art == 'glas' else 0xa9a69c, FUNKDUNKEL if k.art == 'glas' else 0xeeeee9, tief=0.12 if k.art == 'glas' else 0.35, dick=0.3)
+        if k.art == 'glas':
+            lang = x1 - x0 > z1 - z0
+            for u in teile((x1 - x0) if lang else (z1 - z0), 1.8):
+                if lang:
+                    b.quader(0xcfd5d5, x0 + u - 0.04, x0 + u + 0.04, k.y1 - 0.12, k.y1 - 0.04, z0, z1)
+                else:
+                    b.quader(0xcfd5d5, x0, x1, k.y1 - 0.12, k.y1 - 0.04, z0 + u - 0.04, z0 + u + 0.04)
+        elif k.art == 'riegel' and x1 - x0 > 25:  # Kollektoren und Lichtbänder auf dem Dach
+            for i in range(int((x1 - x0 - 6) / 2.4)):
+                x = x0 + 3 + 2.4 * i
+                if i % 13 == 12:
+                    continue
+                zz = z0 + (z1 - z0) * 0.32
+                on('blech#2b3f5c').face([(x, k.y1 - 0.2, zz + 3.8), (x + 2.1, k.y1 - 0.2, zz + 3.8), (x + 2.1, k.y1 + 0.35, zz), (x, k.y1 + 0.35, zz)], (0, 1, 0.1))
+    # Schüsseln auf dem mittleren Riegel
+    for i, r in enumerate((2.3, 1.5, 2.6, 1.4, 1.4, 2.2, 1.3, 1.3, 1.7, 1.3, 1.3, 1.8)):
+        schuessel(b, -106 + 17.4 * i + (i % 3) * 1.7, 17.4 + r * 1.2, -37.4, r, 2.4)
+    # Schrift auf der Stirnwand am Eingang, Stahlgerüst mit Sonnenblenden
+    s = next(k for k in alle if k.art == 'riegel' and 50 < min(p[0] for p in k.ring) < 60)
+    w = Wand(on, (min(p[0] for p in s.ring), -16.1), (min(p[0] for p in s.ring), 0))
+    schrift(on, 0x34383b, 'FUNKHAUS BONN', lambda a, c: w.P(w.L * 0.45 + a, 9.6 + c, 0.05), w.V(0, 0, 1), 0.95)
+    for i in range(12):
+        b.quader(0x8b9194, 40.2, 53.4, 11.6 + 0.42 * i, 11.68 + 0.42 * i, -17.4, -16.9, True)
+    for x in (40.4, 46.8, 53.2):
+        b.quader(FUNKDUNKEL, x - 0.1, x + 0.1, -0.6, 17, -17.3, -17.0)
+    return b.t.skins
+
+
+# ---------------------------------------------------------------- Kreuzkirche am Kaiserplatz
+
+ZIEGEL_, ZIEGELTURM, MASSWERK, PFANNE, HELM = 'klinker#b28863', 'klinker#967262', 'stein#d9cdb2', 'ziegel#4b3d39', 0x9aa4a8
+
+
+def spitzbogen(u, y, br, h, k=0.0, n=6):
+    """Umriss eines Spitzbogenfensters, um k nach außen versetzt; die Bogenmitten liegen auf den gegenüberliegenden Kämpfern"""
+    a, r = br / 2 + k, br + k
+    c = y + h - math.sqrt(max(0.01, br * br - (br / 2) ** 2))
+    w = math.acos((br / 2) / r)
+    links = [(u + br / 2 - r * math.cos(w * i / n), c + r * math.sin(w * i / n)) for i in range(n + 1)]
+    rechts = [(u - br / 2 + r * math.cos(w * i / n), c + r * math.sin(w * i / n)) for i in range(n, -1, -1)]
+    return [(u - a, y - k)] + links + rechts[1:] + [(u + a, y - k)]
+
+
+def masswerk(w, u, y, br, h, bahnen=3):
+    """Spitzbogenfenster mit hellem Gewände, Bleiglas, Pfosten, Querstangen und Kreis im Bogenfeld"""
+    w.poly('stein#8f6a4c', spitzbogen(u, y, br, h, 0.5), 0.015)
+    w.poly(MASSWERK, spitzbogen(u, y, br, h, 0.22), 0.03)
+    w.poly(GLAS, spitzbogen(u, y, br, h), 0.045)
+    c = y + h - br * 0.866
+    for i in range(1, bahnen):
+        x = u - br / 2 + br * i / bahnen
+        w.bar(MASSWERK, x - 0.07, x + 0.07, y, c + br * 0.25, 0.04, 0.16, top=False, bottom=False)
+    v = y + 1.1
+    while v < c:
+        w.q(0x4d5254, u - br / 2, u + br / 2, v - 0.025, v + 0.025, 0.06)
+        v += 1.1
+    m, r = (u, c + br * 0.42), br * 0.2
+    P = lambda a, s: (m[0] + math.cos(a) * s, m[1] + math.sin(a) * s)
+    for i in range(12):
+        a, e = 2 * math.pi * i / 12, 2 * math.pi * (i + 1) / 12
+        w.poly(MASSWERK, [P(a, r), P(e, r), P(e, r + 0.13), P(a, r + 0.13)], 0.1)
+    w.bar(MASSWERK, u - br / 2 - 0.4, u + br / 2 + 0.4, y - 0.4, y - 0.18, 0, 0.25)
+
+
+def strebe(w, u, y1, tief=1.9, br=1.45, mat=ZIEGEL_):
+    """Strebepfeiler: unten tiefer, zwei schräge Absätze, oben Abdeckung"""
+    for y0, yo, t, t2 in ((-0.8, y1 * 0.45, tief, tief * 0.72), (y1 * 0.45, y1, tief * 0.72, 0.15)):
+        w.bar(mat, u - br / 2, u + br / 2, y0, yo, 0, t, top=False)
+        h = 0.5 if t2 > 0.5 else 1.1
+        w.on(PFANNE).face([w.P(u - br / 2 - 0.08, yo, t + 0.1), w.P(u + br / 2 + 0.08, yo, t + 0.1), w.P(u + br / 2 + 0.08, yo + h, t2 - 0.05), w.P(u - br / 2 - 0.08, yo + h, t2 - 0.05)], w.V(0, 1, 0.4))
+        for s in (-1, 1):
+            w.on(mat).face([w.P(u + s * br / 2, yo, 0), w.P(u + s * br / 2, yo, t), w.P(u + s * br / 2, yo + h, t2), w.P(u + s * br / 2, yo + h, 0)], w.V(s, 0, 0))
+
+
+def kreuzkirche():
+    b = Bau()
+    on = b.on
+    F, T, M = 26.3, 20.8, -11.1  # First, Traufe, Mitte
+    dachseite = lambda pts, n: on(PFANNE).face(pts, n)
+
+    def wand(p, q, y1, y0=-0.8, mat=ZIEGEL_):
+        w = Wand(on, p, q)
+        w.q(mat, 0, w.L, y0, y1)
+        w.bar('stein#8f6a4c', 0, w.L, y0, 0.9, 0, 0.14, ends=False)
+        return w
+    # Schiff mit drei Achsen je Seite
+    for s, z0 in ((1, 0.0), (-1, -22.2)):
+        p, q = ((-20, z0), (13, z0)) if s > 0 else ((13, z0), (-20, z0))
+        w = wand(p, q, T)
+        U = lambda x: x + 20 if s > 0 else 13 - x
+        for x in (10.2, 4.3, -1.6):
+            strebe(w, U(x), T - 1.6)
+        for x in (7.25, 1.35, -4.5):
+            masswerk(w, U(x), 4.6, 2.3, 12.6)
+        w.bar('stein#8f6a4c', 0, w.L, T - 0.4, T, 0, 0.3, ends=False)
+        z1 = z0 + 0.6 * s
+        dachseite([(-20.3, T - 0.1, z1), (13.4, T - 0.1, z1), (13.4, F, M), (-20.3, F, M)], (0, 1, s * 0.5))
+        on(0x6f7d80).face([(-20.3, T - 0.25, z1), (13.4, T - 0.25, z1), (13.4, T - 0.1, z1), (-20.3, T - 0.1, z1)], (0, 0, s))
+    for x, s in ((-20, -1), (13, 1)):
+        on(ZIEGEL_).face([(x, -0.8, 0), (x, -0.8, -22.2), (x, T, -22.2), (x, F, M), (x, T, 0)], (s, 0, 0))
+    # Chor: vieleckig, hohe Fenster, darüber eine Attika mit kleinen Öffnungen
+    ring, TC = [(-19.9, -17.6), (-26.5, -16.9), (-29.6, -13.0), (-29.6, -9.2), (-26.5, -5.3), (-19.9, -4.6)], 23.2
+    for p, q in zip(ring, ring[1:]):
+        w = wand(p, q, TC)
+        if w.L < 5:
+            masswerk(w, w.L / 2, 3.6, 2.1, 14.8, 3)
+            w.q('stein#d9b98c', 0, w.L, TC - 3.4, TC - 0.4, 0.012)
+            w.q(0x23262a, w.L / 2 - 0.3, w.L / 2 + 0.3, TC - 2.2, TC - 1.5, 0.03)
+        for a in (0.35, w.L - 0.35) if w.L < 5 else ():
+            strebe(w, a, TC - 4.2, 1.0, 0.8)
+        a, c = w.P(-0.1, TC, 0.5), w.P(w.L + 0.1, TC, 0.5)
+        dachseite([a, c, (-20.3, F, M)], (-1, 2, 0))
+        on(0x6f7d80).face([w.P(0, TC - 0.2, 0.5), w.P(w.L, TC - 0.2, 0.5), c, a], w.V(0, 0, 1))
+    b.quader(0xb99b52, -27.0, -26.9, 24, 26.2, -11.15, -11.05)
+    b.quader(0xb99b52, -27.0, -26.9, 25.3, 25.4, -11.6, -10.6)
+    # Querhäuser mit Giebel und großem Fenster
+    for x0, x1, z0, z1, s in ((-19.9, -7.0, 0.0, 4.7, 1), (-18.6, -7.0, -22.2, -27.1, -1)):
+        m, tr, fi = (x0 + x1) / 2, 17.4, 23.2
+        g = wand((x0, z1), (x1, z1), tr) if s > 0 else wand((x1, z1), (x0, z1), tr)
+        g.poly(ZIEGEL_, [(0, tr), (g.L, tr), (g.L / 2, fi)], 0)
+        masswerk(g, g.L / 2, 4.2, 3.7, 12.2, 4)
+        for u in (0.75, g.L - 0.75):
+            strebe(g, u, tr - 3)
+        g.q(0x23262a, g.L / 2 - 0.35, g.L / 2 + 0.35, fi - 3.2, fi - 1.7, 0.03)
+        for x, t in ((x0, -1), (x1, 1)):
+            wand(*(((x, z0), (x, z1)) if (t < 0) == (s > 0) else ((x, z1), (x, z0))), tr)
+            z2 = z1 + 0.5 * s
+            tief = M  # der Dachfirst läuft bis in das Hauptdach
+            dachseite([(x + 0.4 * t, tr - 0.2, z2), (x + 0.4 * t, tr - 0.2, z0 - 1.5 * s), (m, fi, z0 - 6.5 * s), (m, fi, z2)], (t, 1, 0))
+    # Niedrige Anbauten: Taufkapelle, Sakristei
+    def anbau(ring, y1, auf, fenster=True):
+        r = W.links(ring)
+        c = (sum(p[0] for p in r) / len(r), sum(p[1] for p in r) / len(r))
+        for p, q in zip(r, r[1:] + r[:1]):
+            w = wand(p, q, y1)
+            if fenster and w.L > 3.4:
+                n = max(1, int(w.L / 3.2))
+                for i in range(n):
+                    masswerk(w, w.L * (i + 0.5) / n, 1.8, 0.9, min(3.4, y1 - 2.4), 2)
+            a, e = w.P(-0.1, y1 - 0.05, 0.35), w.P(w.L + 0.1, y1 - 0.05, 0.35)
+            dachseite([a, e, (c[0] + auf[0], y1 + auf[1], c[1] + auf[2])], (e[2] - a[2], 6, a[0] - e[0]))
+    anbau([(-20, 4.4), (-26.1, 4.4), (-27.2, 2), (-26.1, -0.5), (-26.1, -5.3), (-20, -4.6)], 8.2, (3, 2.6, -1))
+    anbau([(-26.2, -30.2), (-18.6, -30.2), (-18.6, -19), (-26.2, -19)], 7.6, (3.8, 3.4, 2))
+    anbau([(-18.6, -30.2), (-7.2, -30.2), (-7.2, -27.1), (-18.6, -27.1)], 5.2, (0, 1.4, 1.5))
+    # Turm: Unterbau mit gestuften Eckpfeilern, Achteck mit Schallöffnungen, Bleihelm
+    TX, TZ = 15.6, -11.1
+    unten = [(10.6, -5.6), (20.3, -5.6), (20.3, -16.6), (10.6, -16.6)]
+    for p, q in zip(unten, unten[1:] + unten[:1]):
+        w = wand(p, q, 28)
+        if w.V(0, 0, 1)[0] > 0.5:  # Westseite: Portal und Fenster
+            w.poly(MASSWERK, spitzbogen(w.L / 2, 0, 3.0, 5.4, 0.5), 0.1)
+            w.poly(0x4a2e1c, spitzbogen(w.L / 2, 0, 3.0, 5.4), 0.13)
+            w.q(0x2c1b10, w.L / 2 - 0.04, w.L / 2 + 0.04, 0, 4.6, 0.15)
+            masswerk(w, w.L / 2, 8.6, 2.8, 11, 3)
+            for i in range(3):
+                w.bar('stein#a9a69c', w.L / 2 - 3.2 + 0.3 * i, w.L / 2 + 3.2 - 0.3 * i, -0.8, 0.12 * (i + 1) - 0.2, 0, 2.6 - 0.5 * i)
+        elif w.V(0, 0, 1)[0] > -0.5:
+            masswerk(w, w.L / 2, 9.0, 1.5, 9, 2)
+        W.uhr(w, w.L / 2, 25.6, 1.0, 0.12, blatt=0x2f7f94, zeiger=0xe2c36a, rand=0x1d4a57, zeit=(10, 20))
+        w.bar('stein#8f6a4c', 0, w.L, 27.6, 28.05, 0, 0.3)
+    W.deckel(on, PFANNE, unten, 28)
+    for x, z, h in ((10.9, -5.0, 24.5), (19.9, -5.0, 26), (21.2, -6.4, 25), (10.9, -17.2, 24.5), (19.9, -17.2, 26), (21.2, -15.8, 25)):  # Eckpfeiler
+        for r, y0, y1 in ((1.15, -0.8, h * 0.55), (0.85, h * 0.55, h)):
+            b.quader(ZIEGEL_, x - r, x + r, y0, y1, z - r, z + r)
+            b.quader(PFANNE, x - r - 0.08, x + r + 0.08, y1, y1 + 0.18, z - r - 0.08, z + r + 0.08)
+    R, Y1 = 4.75, 51.0
+    ecke = lambda i, r: (TX + r * math.cos(math.pi / 8 + math.pi / 4 * i), TZ + r * math.sin(math.pi / 8 + math.pi / 4 * i))
+    for i in range(8):
+        w = Wand(on, ecke(i + 1, R), ecke(i, R))
+        w.q(ZIEGELTURM, 0, w.L, 28, Y1)
+        for u in (0, w.L):  # Lisenen an den Ecken
+            w.bar(ZIEGELTURM, max(0, u - 0.45), min(w.L, u + 0.45), 28, Y1 - 3.5, 0, 0.35)
+        for y, h in ((31, 5.2), (38.2, 8.6)):
+            w.poly(MASSWERK, spitzbogen(w.L / 2, y, 1.0, h, 0.2), 0.03)
+            w.poly(0x33302e, spitzbogen(w.L / 2, y, 1.0, h), 0.045)
+            for k in range(int((h - 0.9) / 0.5)):
+                w.q(0x5a544e, w.L / 2 - 0.5, w.L / 2 + 0.5, y + 0.2 + 0.5 * k, y + 0.34 + 0.5 * k, 0.06)
+        for y in (37.0, Y1 - 3.3, Y1 - 0.4):
+            w.bar('stein#8f6a4c', 0, w.L, y, y + 0.4, 0, 0.4)
+        # Helm
+        a, c, e, g = ecke(i + 1, R - 0.3), ecke(i, R - 0.3), ecke(i, R * 0.8), ecke(i + 1, R * 0.8)
+        n = w.V(0, 0.35, 1)
+        on(HELM).face([(a[0], Y1, a[1]), (c[0], Y1, c[1]), (e[0], Y1 + 1.4, e[1]), (g[0], Y1 + 1.4, g[1])], w.V(0, 1, 1))
+        on(HELM).face([(g[0], Y1 + 1.4, g[1]), (e[0], Y1 + 1.4, e[1]), (TX, 67, TZ)], n)
+        for k in (0.0, 0.33, 0.66):  # Bleibahnen
+            h0, h1 = Vector((e[0], Y1 + 1.4, e[1])).lerp(Vector((g[0], Y1 + 1.4, g[1])), k), Vector((TX, 66.6, TZ))
+            v = Vector((g[0] - e[0], 0, g[1] - e[1])).normalized() * 0.05
+            o = Vector(n) * 0.03
+            on(0x7d888c).face([tuple(h0 - v + o), tuple(h0 + v + o), tuple(h1 + o)], n)
+    b.quader(0xb99b52, TX - 0.06, TX + 0.06, 66.5, 70, TZ - 0.06, TZ + 0.06)
+    b.quader(0xb99b52, TX - 0.7, TX + 0.7, 68.7, 68.85, TZ - 0.06, TZ + 0.06, True)
+    return b.t.skins
+
+
 def innen(ring, x, z):
     return Koerper('', 0, 0, ring).drin(x, z)
 
 
 if __name__ == '__main__':
-    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum, 'Bogenhotel': bogenhotel, 'Kongresszentrum': kongresszentrum, 'Plenarsaal': plenarsaal, 'Bundeshaus': bundeshaus, 'Abgeordnetenhaus': abgeordnetenhaus, 'UNHochhaus': unhochhaus, 'Stadthalle': stadthalle}, 'gross.bin')
+    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum, 'Bogenhotel': bogenhotel, 'Kongresszentrum': kongresszentrum, 'Plenarsaal': plenarsaal, 'Bundeshaus': bundeshaus, 'Abgeordnetenhaus': abgeordnetenhaus, 'UNHochhaus': unhochhaus, 'Stadthalle': stadthalle, 'Funkhaus': funkhaus, 'Kreuzkirche': kreuzkirche}, 'gross.bin')

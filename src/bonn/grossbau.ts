@@ -164,6 +164,41 @@ export const STADTHALLE = [
   ["marmor", -1, 2.7, [-32.4, -33.4, -32.3, -46.5, -25.9, -46.4, -26.1, -33.4]]
 ] as const satisfies readonly Koerper[];
 
+/** Funkhaus im Schürmann-Bau (2002): weiße Riegel mit Fensterbändern, dazwischen verglaste Gänge; Schüsseln auf dem mittleren Riegel. Zum Rhein liegt das Gelände 3 m tiefer. */
+export const FUNKHAUS = [
+  ["riegel", 0, 17.4, [-39.3, -16.2, 39.3, 0]],
+  ["riegel", 0, 17.4, [54.3, 0, 86.1, 0, 87.1, -6.3, 77.5, -16.1, 54.3, -16.1]],
+  ["riegel", 0, 17.4, [94, 0, 164.1, 0, 164.1, -16.1, 78, -16.1]],
+  ["riegel", 0, 17.3, [194.7, -16.1, 210.9, 0]],
+  ["riegel", -1, 18, [-117.2, -39.6, -62, -23.5]],
+  ["riegel", -1, 17.4, [-62, -39.6, 109.5, -28]],
+  ["glas", -1, 14, [-31, -28, 93.4, -16.2]],
+  ["riegel", -1, 14.5, [147.9, -39.5, 210.9, -27.4]],
+  ["glas", -1, 13.6, [155, -27.4, 203.7, -16.1]],
+  ["glas", -1, 10.2, [-61.1, -28, -47, -14.5]],
+  ["vordach", 3.9, 4.6, [-58, -14.5, -50, 16.6]],
+  ["riegel", -3.4, 14.3, [-113.2, -73.8, -75, -59.8]],
+  ["glas", -3.4, 10.2, [-75, -73.8, -47, -59.8]],
+  ["glas", -3.4, 10.2, [-60, -59.8, -49, -39.6]],
+  ["riegel", -3.4, 14.3, [-47, -73.7, 121.3, -59.7]],
+  ["scheibe", -1, 12, [36.1, -59.7, 38.1, -39.6]],
+  ["scheibe", -1, 12, [55.6, -59.7, 57.6, -39.6]]
+] as const satisfies readonly Koerper[];
+
+/** Kreuzkirche am Kaiserplatz (1871): Hallenkirche aus Ziegeln mit Querhäusern, vieleckigem Chor und achteckigem Turm; die Dächer stehen im Skript. */
+export const KREUZKIRCHE = [
+  ["schiff", 0, 20.8, [-20, -22.2, 13, 0]],
+  ["first", 20.8, 24.5, [-20, -15.5, 13, -6.7]],
+  ["chor", 0, 23.2, [-19.9, -17.6, -26.5, -16.9, -29.6, -13, -29.6, -9.2, -26.5, -5.3, -19.9, -4.6]],
+  ["quer", 0, 19, [-19.9, 0, -7, 4.7]],
+  ["quer", 0, 19, [-18.6, -27.1, -7, -22.2]],
+  ["anbau", 0, 9, [-27, -4.6, -20, 4.4]],
+  ["anbau", 0, 9, [-26.2, -30.2, -18.6, -19]],
+  ["anbau", 0, 5.6, [-18.6, -30.2, -7.2, -27.1]],
+  ["turm", 0, 28, [9.8, -18.3, 22.3, -3.9]],
+  ["achteck", 28, 56, [11.4, -15.3, 19.8, -6.9]]
+] as const satisfies readonly Koerper[];
+
 const hindernis = (l: readonly Koerper[]) => l.map(([, base, top, r]) => ({ top, base: base || undefined, ring: r.length === 4 ? [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]] : r }));
 export const GROSSBAUTEN: readonly Landmark[] = [
   { model: 'Stadthaus', file: 'gross', a: [-10456.2, -568.3], b: [-10438.6, -572.3], y: 10.8, open: true, reach: 1400, solids: hindernis(STADTHAUS),
@@ -188,4 +223,8 @@ export const GROSSBAUTEN: readonly Landmark[] = [
     over: [[-8290.3, 1388.4]] },
   { model: 'Stadthalle', file: 'gross', a: [-6154, 5791.1], b: [-6129.4, 5792.6], y: 17, open: true, reach: 420, solids: hindernis(STADTHALLE),
     over: [[-6171.1, 5745], [-6163.5, 5719.5], [-6175.3, 5681]] },
+  { model: 'Funkhaus', file: 'gross', a: [-8245.9, 1616.3], b: [-8193, 1674.4], y: 10.1, open: true, reach: 800, solids: hindernis(FUNKHAUS),
+    over: [[-8238.8, 1619.3], [-8262.5, 1607.8], [-8234, 1593.9], [-8275.5, 1546], [-8211.3, 1556.7], [-8222.3, 1551.9], [-8246.8, 1597.3], [-8174.8, 1681.6], [-8163.3, 1670.2], [-8132.5, 1649.4], [-8094, 1738.4], [-8140.4, 1710], [-8086.1, 1790.4], [-8094.4, 1745.4], [-8092, 1748], [-8068.1, 1774.3], [-8065.7, 1777.4]] },
+  { model: 'Kreuzkirche', file: 'gross', a: [-9891.5, -29], b: [-9914.4, -48.3], y: 13, open: true, reach: 1200, solids: hindernis(KREUZKIRCHE),
+    over: [[-9925.3, -39.2]] },
 ];
