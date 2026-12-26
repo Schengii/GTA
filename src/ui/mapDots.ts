@@ -75,7 +75,7 @@ export function minimapDots(src: MapSource, px: number, pz: number): MapDot[] {
   if (!onMission) for (const d of decksNear(px, pz, 220)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, glyph: PARKHAUS_SYMBOL.glyph });
   if (!onMission) for (const a of city.atmsNear(px, pz, 120)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, glyph: ATM_SYMBOL.glyph });
   if (!onMission) for (const r of ramps()) if (!hasStunt(src.stuntMask, r.id) && Math.hypot(r.x - px, r.z - pz) < 260) dots.push({ x: r.x, z: r.z, color: STUNT_SYMBOL.color, glyph: STUNT_SYMBOL.glyph }); // offene Stunt-Rampen
-  for (const b of city.busStopsNear(px, pz, 200)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
+  for (const b of city.busStopsNear(px, pz, 200, true)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6 });
   for (const c of src.cams ?? []) if (Math.hypot(c.x - px, c.z - pz) < CAM_DOT_RANGE) dots.push(c.off ? { x: c.x, z: c.z, color: '#6b7078', r: 2.4, kind: 'camera' } : { x: c.x, z: c.z, color: '#2b2f36', r: 2.8, ring: '#ff5a50', kind: 'camera' });
   for (const d of tramDots(src, px, pz, 220)) dots.push(d);
   for (const d of railCarDots(src, px, pz, 220)) dots.push(d);
@@ -112,7 +112,7 @@ export function bigMapDots(src: MapSource, px: number, pz: number, range: number
   if (!onMission) for (const a of city.atmsNear(px, pz, R)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, r: 4, kind: 'bank', glyph: ATM_SYMBOL.glyph });
   if (!onMission) for (const l of SCRAP_LOTS) { const c = lotCenter(l); dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, r: 5, kind: 'scrap', glyph: SCRAP_SYMBOL.glyph }); }
   if (!onMission) for (const d of decksNear(px, pz, R)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, r: 5, kind: 'parking', glyph: PARKHAUS_SYMBOL.glyph });
-  for (const b of city.busStopsNear(px, pz, R)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
+  for (const b of city.busStopsNear(px, pz, R, true)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
   for (const d of tramDots(src, px, pz, R)) dots.push(d);
   for (const d of railCarDots(src, px, pz, R)) dots.push(d);
   for (const p of city.stationsNear(px, pz, R)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });

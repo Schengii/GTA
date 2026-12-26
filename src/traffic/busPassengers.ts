@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { createHuman, strollLook, type Human } from '../npc/human';
 import { SIDEWALK_H } from '../world/city';
-import type { TrafficAI } from './trafficAI';
 
 /** `n`: Zahl der Wartenden (sonst nach Haltestelle gewürfelt), `y`: Standhöhe (sonst Gehweg). */
-interface Stop { x: number; z: number; dx: number; dz: number; n?: number; y?: number }
+interface Stop { x: number; z: number; dx: number; dz: number; n?: number; y?: number; /** Abstand der Wartenden vom Haltepunkt (m) */ q?: number }
+/** Bus, der an einer Haltestelle hält. */
+export interface BusAnHalt { vehicle: { x: number; z: number; speed: number }; dwell: number }
 type State = 'wait' | 'board' | 'leave';
 /** `then`: was nach der Ankunft am Ziel passiert (Aussteiger verschwinden, Nachzügler warten). */
 interface Person { y: number; human: Human; state: State; x: number; z: number; tx: number; tz: number; t: number; then: 'drop' | 'wait' }
-interface StopState { key: string; stop: Stop; people: Person[]; bus: TrafficAI | null; refill: number }
+interface StopState { key: string; stop: Stop; people: Person[]; bus: BusAnHalt | null; refill: number }
 
 const hash = (a: number, b: number) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 /** Seite des Gehwegs (rechts der Fahrtrichtung, Rechtsverkehr). */
 export const sideOf = (s: { dx: number; dz: number }) => ({ x: -s.dz, z: s.dx });
 /** Wartepunkt auf dem Gehweg neben dem Haltepunkt (Spur liegt 3,5 m vor der Kante). */
-export const waitSpot = (s: Stop, k = 0) => { const r = sideOf(s), along = (k - 0.5) * 1.1; return { x: s.x + r.x * 5.1 + s.dx * along, z: s.z + r.z * 5.1 + s.dz * along }; };
+export const waitSpot = (s: Stop, k = 0) => { const r = sideOf(s), along = (k - 0.5) * 1.1, q = s.q ?? 5.1; return { x: s.x + r.x * q + s.dx * along, z: s.z + r.z * q + s.dz * along }; };
 /** Zahl der Wartenden an einer Haltestelle (0 bis 2). */
 export const waitersAt = (s: Stop) => Math.floor(hash(s.x, s.z) * 3);
 
@@ -37,7 +38,7 @@ export class BusPassengers {
 
   private drop(p: Person) { this.scene.remove(p.human.group); }
 
-  update(dt: number, px: number, pz: number, stopsNear: Stop[], buses: TrafficAI[]) {
+  update(dt: number, px: number, pz: number, stopsNear: readonly Stop[], buses: readonly BusAnHalt[]) {
     for (const s of stopsNear) {
       const key = `${Math.round(s.x)},${Math.round(s.z)}`;
       if (this.stops.has(key)) continue;

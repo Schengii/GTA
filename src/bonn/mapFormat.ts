@@ -8,7 +8,7 @@ import { Reader, Writer } from './format.ts';
 export const MAP_VERSION = 2;
 /** Klassen: 0 Autobahn … 7 Zufahrt wie `RANK` in `scripts/bonn/strassen.mjs`, dazu Fußgängerzone, Fußweg, Radweg, Treppe. */
 export const Way = { autobahn: 0, schnell: 1, bundes: 2, haupt: 3, sammel: 4, wohn: 5, spiel: 6, zufahrt: 7, zone: 8, weg: 9, rad: 10, treppe: 11 } as const;
-export const WayFlag = { einbahn: 1, bruecke: 2, tunnel: 4, privat: 8, kreisel: 16, /** Auf- und Abfahrt */ rampe: 32 } as const;
+export const WayFlag = { einbahn: 1, bruecke: 2, tunnel: 4, privat: 8, kreisel: 16, /** Auf- und Abfahrt */ rampe: 32, /** Nur für Busse */ bus: 64, /** Einbahnstraße, die Busse auch in Gegenrichtung befahren */ busgegen: 128 } as const;
 /** Ampel mit und ohne Mast (dort stünde er auf der Fahrbahn), Vorfahrt achten, Halt. */
 export const HaltKind = { ampel: 0, ohneMast: 1, vorfahrt: 2, halt: 3, /** keine Haltelinie: Der Verkehr meidet das Straßenstück in dieser Richtung (`gesperrt.json`). */ zu: 4 } as const;
 /** Haltelinie: Punkt auf der Straßenmitte und Fahrtrichtung (256stel, `atan2(dx, dz)`), für die sie gilt. */

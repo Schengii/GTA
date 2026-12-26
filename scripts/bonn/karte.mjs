@@ -33,6 +33,9 @@ function quarters(file) {
 }
 
 const S = 248, drin = ([x, z]) => istKachel(Math.floor(x / S), Math.floor(z / S));
+const JA = /^(yes|designated|official)$/;
+/** Busstraßen (für andere gesperrt) und Einbahnstraßen, in die Busse von beiden Seiten hineindürfen. */
+const busflags = (t) => { const zu = /^(private|no)$/.test(t.access ?? '') || /^no$/.test(t.motor_vehicle ?? '') || /^no$/.test(t.vehicle ?? '') || t.highway === 'pedestrian'; return ((JA.test(t.bus ?? '') || JA.test(t.psv ?? '')) && zu ? WayFlag.bus : 0) | (t['oneway:bus'] === 'no' || t['oneway:psv'] === 'no' || /opposite/.test(t.busway ?? '') ? WayFlag.busgegen : 0); };
 /** `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`, `halte`: Haltelinien von dort. */
 export function buildMap(D, strassen, wege, halte, dir) {
   const x0 = GEBIET.cx0 * S, z0 = GEBIET.cz0 * S, x1 = (GEBIET.cx1 + 1) * S, z1 = (GEBIET.cz1 + 1) * S, dm = ([x, z]) => [Math.round((x - x0) * 10), Math.round((z - z0) * 10)], hit = (p) => p.some(drin);
@@ -40,7 +43,7 @@ export function buildMap(D, strassen, wege, halte, dir) {
   const all = [...strassen, ...foot].filter((w) => hit(w.p) && w.id > 3), use = new Map(); for (const w of all) for (const p of w.p) { const k = key(p); use.set(k, (use.get(k) ?? 0) + 1); }
   const ways = all.map((w) => {
     const t = w.t, r = RANK[t.highway], cls = r ?? (t.highway === 'pedestrian' ? Way.zone : t.highway === 'cycleway' ? Way.rad : t.highway === 'steps' ? Way.treppe : Way.weg);
-    const flags = (t.oneway === 'yes' || t.junction === 'roundabout' || r === 0 ? WayFlag.einbahn : 0) | (isBridge(t) ? WayFlag.bruecke : 0) | (isTunnel(t) ? WayFlag.tunnel : 0) | (/private|no/.test(t.access ?? '') ? WayFlag.privat : 0) | (t.junction === 'roundabout' || t.junction === 'circular' ? WayFlag.kreisel : 0) | (/_link$/.test(t.highway) ? WayFlag.rampe : 0);
+    const flags = (t.oneway === 'yes' || t.junction === 'roundabout' || r === 0 ? WayFlag.einbahn : 0) | (isBridge(t) ? WayFlag.bruecke : 0) | (isTunnel(t) ? WayFlag.tunnel : 0) | (/private|no/.test(t.access ?? '') ? WayFlag.privat : 0) | (t.junction === 'roundabout' || t.junction === 'circular' ? WayFlag.kreisel : 0) | (/_link$/.test(t.highway) ? WayFlag.rampe : 0) | busflags(t);
     const speed = parseInt(t.maxspeed) || [100, 70, 50, 50, 50, 30, 10, 10, 5, 5, 20, 5][cls], p = t.oneway === '-1' ? w.p.slice().reverse() : w.p, [pl, pr] = r >= 2 && r < 7 && w.w > 5 ? parkWidth(t).map((v) => Math.round(v * 10)) : [0, 0];
     return { cls, flags: t.oneway === '-1' ? flags | 1 : flags, lanes: Math.min(9, Math.round(parseFloat(t.lanes) || 0)), speed: Math.min(130, speed), w: Math.round((w.w ?? pathWidth(t)) * 10), pl, pr, name: (t.name ?? (r <= 2 ? t.ref : '') ?? '').slice(0, 60), pts: thin(p, r === undefined ? 0.8 : 0.4, (q) => use.get(key(q)) > 1).flatMap(dm) };
   });

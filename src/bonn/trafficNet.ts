@@ -30,7 +30,7 @@ export class TrafficNet {
   constructor(readonly graph: RoadGraph, readonly rules: Crossings) {
     const E = graph.edges, N = graph.nodes, n = E.length * 2, use = new Uint8Array(n);
     for (let e = 0; e < E.length; e++) {
-      const q = E[e], w = graph.ways[q.way], a = N[q.a], b = N[q.b]; if (w.cls > Way.spiel || q.len < 0.3 || q.a === q.b || (!inBonn(a.x, a.z) && !inBonn(b.x, b.z))) continue;
+      const q = E[e], w = graph.ways[q.way], a = N[q.a], b = N[q.b]; if (w.cls > Way.spiel || w.flags & WayFlag.bus || q.len < 0.3 || q.a === q.b || (!inBonn(a.x, a.z) && !inBonn(b.x, b.z))) continue;
       if (!(w.flags & WayFlag.einbahn) && w.w - w.pl - w.pr < 42 && (w.cls > Way.sammel || q.len > 30)) continue; // zu schmal für Gegenverkehr; kurze Engstellen auf größeren Straßen zählen nicht
       if (q.go < Infinity && !rules.shut.has(e * 2)) use[e * 2] = 1; if (q.back < Infinity && !rules.shut.has(e * 2 + 1)) use[e * 2 + 1] = 1;
     }
@@ -40,6 +40,8 @@ export class TrafficNet {
     if (from >= 0) { const rein = [from], raus = [from]; for (let l = 0; l < n; l++) if (use[l]) { if (this.open(this.start(l))) rein.push(l); if (this.open(this.end(l))) raus.push(l); } const a = reach(rein, true), b = reach(raus, false); for (let i = 0; i < n; i++) a[i] &= b[i]; core = a; } // dazu die Straßen aus der Stadt heraus und in sie hinein
     this.good = core;
   }
+  /** Darf ein Linienbus dort fahren? Auch über Busstraßen, in Gegenrichtung freigegebene Einbahnstraßen, Betriebswege und Straßen, die für Gegenverkehr zu eng sind. */
+  bus(l: Lane): boolean { const e = this.graph.edges[l >> 1], w = this.way(l); return e.len > 0.3 && e.a !== e.b && (w.cls <= Way.zufahrt || !!(w.flags & WayFlag.bus)) && (!(l & 1) || !(w.flags & WayFlag.einbahn) || !!(w.flags & WayFlag.busgegen)) && w.w - w.pl - w.pr >= 28; }
   /** Knoten am Stadtrand: Hier kommt der Verkehr an und verschwindet wieder. */
   open(node: number) { const { x, z } = this.graph.nodes[node]; return [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].some(([a, b]) => !inBonn(x + a, z + b)); }
   end(l: Lane) { const e = this.graph.edges[l >> 1]; return l & 1 ? e.a : e.b; }

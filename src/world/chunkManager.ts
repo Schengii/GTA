@@ -926,8 +926,11 @@ export class ChunkManager {
     return out;
   }
 
-  busStopsNear(x: number, z: number, r: number) {
-    const out: ChunkData['busStops'] = [];
+  /** Haltestellen der Bonner Buslinien (`bonn/busse.ts`), sobald geladen. */
+  bonnStops: ((x: number, z: number, r: number) => ChunkData['busStops']) | null = null;
+  /** `alle`: auch die in Bonn (ohne sie nur Haltestellen mit Wartehäuschen aus dem Straßenbau). */
+  busStopsNear(x: number, z: number, r: number, alle = false) {
+    const out: ChunkData['busStops'] = alle && this.bonnStops ? [...this.bonnStops(x, z, r)] : [];
     for (const c of this.chunks.values()) for (const b of c.busStops) if (Math.hypot(b.x - x, b.z - z) < r) out.push(b);
     return out;
   }

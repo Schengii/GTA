@@ -1156,9 +1156,11 @@ let farHint = { text: '', t: 0 };
 
 /** Zeitraffer im Bus (Y halten): so viele Spielschritte je Bild. */
 const FAST_RIDE = 5;
+/** Linienbusse in Bonn. */
+const bonnBusse = () => bonnGate.traffic?.busse?.fahrer ?? [];
 /** Haltender Linienbus in Reichweite zum Mitfahren. */
 function nearestBus(): Vehicle | null {
-  for (const b of traffic.buses) {
+  for (const b of [...traffic.buses, ...bonnBusse()]) {
     const v = b.vehicle;
     if (!v.wrecked && v.speed < 3 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 6) return v;
   }
@@ -1170,7 +1172,7 @@ let ride: ReturnType<typeof import('./playKit').createRiding> | null = null;
 void kitLoad.then((m) => { ride = m.createRiding({
   trains: trainList, get trams() { return trams!; }, city, stats, player: () => player, keys, pressed, banner,
   hint: (t) => { hintEl.textContent = t; },
-  stop: () => { player.visible = true; riding = null; },
+  stop: () => { player.visible = true; riding = null; }, buslinie: (v) => bonnGate.traffic?.busse?.info(v) ?? null,
 }); }).catch(() => {});
 
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
@@ -1268,7 +1270,7 @@ let footActions: ReturnType<typeof import('./playKit').createFootActions> | null
 void kitLoad.then((m) => { footActions = m.createFootActions({
   city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
   driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => (bonnGate.bahn && inBonn(player.position.x, player.position.z) ? bonnGate.bahn : trams),
-  ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null) ?? bonnGate.bahn?.prompt(x, z) ?? null,
+  ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null) ?? bonnGate.bahn?.prompt(x, z) ?? bonnGate.traffic?.busse?.prompt(x, z) ?? null,
   nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
   setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), burglary: () => burglary, saveGame,
   shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
@@ -2668,7 +2670,7 @@ function stepTraffic(dt: number) {
   traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles());
   // Der vom Spieler gefahrene Linienbus zählt wie ein Verkehrsbus: hält er an einer Haltestelle, steigen Fahrgäste ein und aus
   const playerBus = driving && driving.spec.kind === 'bus' && !driving.wrecked ? playerBusStub(driving) : null;
-  busPassengers?.update(dt, player.position.x, player.position.z, [...city.busStopsNear(player.position.x, player.position.z, 110), ...ZOB_BAY_STOPS.filter((q) => Math.hypot(q.x - player.position.x, q.z - player.position.z) < 110)], playerBus ? [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a)), playerBus] : [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a))]);
+  busPassengers?.update(dt, player.position.x, player.position.z, [...city.busStopsNear(player.position.x, player.position.z, 110, true), ...ZOB_BAY_STOPS.filter((q) => Math.hypot(q.x - player.position.x, q.z - player.position.z) < 110)], [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a)), ...bonnBusse(), ...(playerBus ? [playerBus] : [])]);
   buildingFire?.update(dt, player.position.x, player.position.z);
   refuse?.update(dt, player.position.x, player.position.z, traffic.garbage, city);
   taxiFares?.update(dt, player.position.x, player.position.z, traffic.taxis, timeOfDay * 600);

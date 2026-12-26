@@ -22,6 +22,8 @@ export interface RidingEnv {
   pressed: Set<string>;
   banner: (text: string) => void;
   hint: (text: string) => void;
+  /** Linienbus mit festem Fahrplan (Bonn): Linie und nächster Halt. */
+  buslinie?: (v: Vehicle) => { label: string; name: string; d: number; steht: boolean; letzter: boolean } | null;
   /** Mitfahrt beenden (Spieler sichtbar, `riding` leer). */
   stop: () => void;
 }
@@ -105,6 +107,12 @@ export function createRiding(env: RidingEnv) {
   function bus(b: Vehicle) {
     checkWindow();
     env.player().position.set(b.x, b.group.position.y, b.z);
+    const aussteigen = () => { const s = Math.sin(b.heading), c = Math.cos(b.heading); getOut(b.x - c * (b.spec.width / 2 + 1.5), b.z + s * (b.spec.width / 2 + 1.5), b.heading); }, linie = env.buslinie?.(b); // Türen rechts
+    if (linie) {
+      if (linie.name !== lastNextAnnounced && !linie.steht && linie.d < 180) { lastNextAnnounced = linie.name; env.banner(`${linie.letzter ? 'ENDSTATION' : 'NÄCHSTE HALTESTELLE'} ${linie.name.toUpperCase()}`); }
+      env.hint(`${linie.steht ? `B: aussteigen (${linie.name})` : `${linie.label} – ${linie.letzter ? 'letzter' : 'nächster'} Halt ${linie.name} in ${Math.round(linie.d)} m${b.speed < 3 ? ' · B: aussteigen' : ''}`} · Y: Zeitraffer (halten) · V: Fensterblick`);
+      if (pressed.has('KeyB') && b.speed < 3) aussteigen(); return;
+    }
     const stop = nextBusStop(b);
     const stopTxt = stop ? ` · Haltestelle ${stopName(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
     if (stop && stop.d >= 9 && stop.d < 150) { // Ansage vor der Haltestelle
@@ -117,8 +125,7 @@ export function createRiding(env: RidingEnv) {
     }
     env.hint((b.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten) · V: Fensterblick' + stopTxt);
     if (pressed.has('KeyB') && b.speed < 3) {
-      const s = Math.sin(b.heading), c = Math.cos(b.heading);
-      getOut(b.x + c * (b.spec.width / 2 + 1.5), b.z - s * (b.spec.width / 2 + 1.5), b.heading);
+      aussteigen();
     }
   }
 
