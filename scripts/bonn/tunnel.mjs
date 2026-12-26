@@ -47,6 +47,7 @@ export const TUNNEL = [
   { name: 'Bahn Ramersdorf West', weg: 177220145, mit: [4470216], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ramersdorf Ost', weg: 27365824, mit: [177272835], paar: true, gleis: true, blind: 0 },
   { name: 'Bahn Hochkreuz', weg: 26685882, mit: [178152073], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Bonn West', weg: 27365822, mit: [170213989], paar: true, gleis: true, blind: 0 },
   { name: 'Bahn Schießbergweg Süd', weg: 23374937, gleis: true, blind: 0 }, { name: 'Bahn Schießbergweg Nord', weg: 35390433, gleis: true, blind: 1 },
+  { name: 'Landgrabenweg Einfahrt', weg: 45776099, blind: 0 }, { name: 'Landgrabenweg Ausfahrt', weg: 45776103, blind: 1 }, // Rampen der Tiefgarage zu beiden Seiten der Fahrbahn
   { name: 'Eisenbahn Ramersdorf', weg: 23384658, mit: [111586239], paar: true, gleis: true, offen: true, hoch: 6.4 },
 ];
 /** Lichte Höhe unter der Decke und Dicke der Decke samt Boden darüber (m), steilste Rampe in den langen Tunneln. */

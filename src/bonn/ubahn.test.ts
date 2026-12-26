@@ -4,7 +4,7 @@ import { buildTile, type BonnBuilt } from './build';
 import { deckAt } from './buildParts';
 import { bonnSurface, setBonnBase, setBonnGround } from './region';
 import { solidPush } from './solids';
-import { ABGAENGE, AUFZUEGE, tiefe } from './ubahn';
+import { ABGAENGE, AUFZUEGE, UBAHN, tiefe } from './ubahn';
 
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`))), kacheln = new Map<string, BonnBuilt>();
@@ -30,6 +30,9 @@ describe('Bonn: Zugänge der U-Bahn', () => {
       for (let x = 0.5; x < a.ende; x += 2) for (const z of [a.innen[0] - 0.1, a.innen[1] + 0.1]) for (const h of [0.1, 0.1 - tiefe(a, x)]) if (!halt(x, z, a.y + h + (h > 0 && a.rand ? 1.2 : 0))) fehler.push(`${a.model} ${x}/${z.toFixed(1)}: Brüstung offen bei ${h.toFixed(1)}`);
     }
     expect(fehler).toEqual([]);
+  });
+  it('wo ein Modell ein Haus der amtlichen Daten ersetzt, fehlt dieses in der Nähe', () => {
+    for (const l of UBAHN) for (const [x, z] of l.over) expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => kachel(x + i * CHUNK_SIZE, z + j * CHUNK_SIZE).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true);
   });
   it('die Aufzüge stehen auf dem Gehweg', () => {
     const fehler: string[] = []; for (const { at: [x, z], y, u, art } of AUFZUEGE) { kachel(x, z); kachel(x + u[0] * 2, z + u[1] * 2); const d = bonnSurface(x + u[0] * 1.6, z + u[1] * 1.6) - y; if (Math.abs(d) > 0.14) fehler.push(`${art} ${x}/${z}: ${d.toFixed(2)}`); } expect(fehler).toEqual([]);
