@@ -6,6 +6,9 @@
 - Brücken in Bonn liegen auf ihrer echten Höhe, mit Rampen, Treppen und Gleisen. Rund 40 Tunnel und Unterführungen führen mit Trog, Portalen und Lampen unter Bahn, Straßen und Häusern hindurch, darunter der 1,6 km lange Bad Godesberger Tunnel und der Tunnel Oberkassel. Bäume stehen dort, wo sie in den Luftdaten stehen.
 - Bahnanlagen in Bonn: Die Gleise der Stadtbahn führen über Rampen und Portale in den Untergrund, über den Strecken hängt die Fahrleitung an rund 2 300 Masten, und die Haltestellen haben Bahnsteige mit weißer Kante auf Höhe der Wagentüren. Bahnen fahren noch nicht.
 - Straßen in Bonn sind eben: Fahrbahnen folgen einem glatten Höhenprofil, statt an Böschungen, Mauern und Kreuzungen zu kippen oder Wellen zu schlagen.
+- Die Haltestellen der Stadtbahn an der B9 sehen aus wie dort: gläserne Tonnendächer über den Bahnsteigen zwischen Mauern an Ollenhauerstraße, Max-Löbner-Straße und Hochkreuz, der Mittelbahnsteig auf der Brücke an der Olof-Palme-Allee.
+- 28 Zugänge der U-Bahn zwischen Universität und Bad Godesberg mit Treppen, Rolltreppen, Dächern, Aufzügen und leuchtendem U. Hinunter geht es bis zum Rollgitter.
+- Der Busbahnhof vor dem Bonner Hauptbahnhof hat Bussteige, Wartehallen mit Gründach, Pavillons mit Ladenzeile und Fahrplansäulen, und die geschwungene Fußgängerbrücke über die B9 steht mit Treppen, Aufzugtürmen und Glasgeländer.
 - Der Bad Godesberger Tunnel hat jetzt alle Abzweigungen: Einfahrt und Ausfahrt Friesdorf, die sich im Berg kreuzen, und die Rampen am Heiderhof.
 - Karte, Minikarte, Ortsanzeige und Navi kennen in Bonn alle Straßen, Plätze und Ortsteile. Aufträge, Fahrgäste und Einsatzwagen benutzen dort die echten Straßen.
 - In Bonn sind Passanten unterwegs: auf den Gehwegen, in der Fußgängerzone, auf Plätzen und in den Parks. Sie warten an Ampeln und Überwegen, bis frei ist, und am Markt ist mehr los als am Stadtrand. Polizisten verfolgen dich dort auch zu Fuß durch Straßen und Gassen.

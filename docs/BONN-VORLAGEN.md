@@ -13,6 +13,7 @@ Woran sich Fassaden, Farben, Baujahre und Gauben der Bonner Häuser und die Auss
 | Belag vor dem Haus (Vorgarten, Gehweg) | Kataster ALKIS, OpenStreetMap | dl-de/zero-2-0, ODbL | `scripts/bonn/boden.mjs` |
 | Leuchten, Verkehrszeichen, Haltestellen, Wegweiser, Fahrstreifen | OpenStreetMap (Standorte, `traffic_sign`, `maxspeed`, `turn:lanes`, Buslinien); Bauform der Leuchte nach Mastangabe und Viertel | ODbL | `leuchtenwahl.mjs`, `zeichen.mjs`, `bodenzeichen.mjs`, `wegweiser.mjs` |
 | Rote Radfurten und Radstreifen | digitales Orthophoto, Geobasis NRW, ausgemessen | dl-de/zero-2-0 | `radrot.mjs` |
+| Haltestellen und U-Bahn-Zugänge an der B9, Busbahnhof, Fußgängerbrücke | Lage, Umrisse, Dächer: digitales Orthophoto und Oberflächenmodell, Geobasis NRW, ausgemessen; Zahl der Läufe und Stufen: OpenStreetMap | dl-de/zero-2-0, ODbL | `halte.ts`, `ubahn.ts`, `bushof.ts`, `steg.ts` (`src/bonn`) |
 | Grundstücksgrenzen | Flurstücke aus ALKIS, Geobasis NRW | dl-de/zero-2-0 | `scripts/bonn/flur.mjs` |
 | Einfahrten, Terrassen, Hecken, Schwimmbecken | Infrarot-Orthophoto und Oberflächenmodell, Geobasis NRW, ausgemessen | dl-de/zero-2-0 | `gruen.mjs`, `gaerten.mjs` |
 | Zaunart, Gartenmöbel | nicht verzeichnet, je Grundstück gewürfelt nach Baujahr und Nachbarn | – | `gaerten.mjs` |
