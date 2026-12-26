@@ -77,7 +77,7 @@ export class ZugBild {
   readonly group = new THREE.Group(); readonly wagen: WagenBild[] = []; readonly cars: TramCar[] = []; zug: Zug | null = null; private schild = new DestSign();
   constructor(readonly art: Bauart, readonly seed: number, tram: TramCar['tram']) {
     for (const w of art.wagen) {
-      const s = saetze.get(artVon(w, seed))!, g = new THREE.Group(), mesh = (geo: Geo, mat: THREE.Material) => { const m = new THREE.Mesh(geo, mat); g.add(m); return m; }; g.rotation.order = 'YXZ';
+      const s = saetze.get(artVon(w, seed))!, g = new THREE.Group(), mesh = (geo: Geo, mat: THREE.Material) => { const m = new THREE.Mesh(geo, mat); g.add(m); return m; }; g.rotation.order = 'YXZ'; g.userData.view = { y: w.boden + 1.42, z: w.tueren.length > 1 ? (w.tueren[0] + w.tueren[1]) / 2 : w.tueren.length ? w.tueren[0] - 2.4 : 0, side: w.breit / 2 - 0.62 };
       const lack = mesh(s.lack, lackMat); lack.castShadow = true; const blatt = s.blatt.map((b) => mesh(b, lackMat)); for (const b of blatt) b.visible = false;
       const car: TramCar = { x: 0, z: 0, heading: 0, speed: 0, wrecked: false, group: g, spec: { name: art.name, length: w.lang, width: w.breit, kind: 'tram' }, tram };
       this.wagen.push({ w, car, lack, innen: mesh(s.innen, innenMat), licht: mesh(s.licht, lichtMat), glas: mesh(s.glas, glasMat), zu: mesh(s.zu, lackMat), blatt, schild: mesh(s.schild, this.schild.material), satz: s, fern: false, hoch: [0, 0] });

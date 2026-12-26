@@ -39,6 +39,8 @@ const LUFT = 8;
 const FOLGE = 3200;
 /** So lange (s) wartet ein Zug vor belegtem Gleis höchstens, dann verschwindet er außer Sicht. */
 const GEDULD = 90;
+/** Wer so lange (s) vor einer Fahrstraße steht, bekommt sie als Nächster: Kein anderer Zug fährt mehr davor hinein. */
+const VORRANG = 20;
 
 export function readBahn(b: Uint8Array): BahnDaten {
   const r = new Reader(b); if (r.u8() !== 2) throw new Error('bahn.bin: unbekanntes Format');
@@ -116,8 +118,10 @@ const brems = (d: number, b: number) => (d <= 0 ? 0 : Math.sqrt(2 * b * d) + (d 
 export class BahnBetrieb {
   readonly zuege: Zug[] = [];
   private belegt: Int32Array;
+  /** Je Stück der Zug, der am längsten darauf wartet (0 = keiner). */
+  private vorgemerkt: Int32Array;
   constructor(readonly daten: BahnDaten, private rnd: () => number = Math.random) {
-    this.belegt = new Int32Array(daten.nah.length);
+    this.belegt = new Int32Array(daten.nah.length); this.vorgemerkt = new Int32Array(daten.nah.length);
     for (const k of daten.kurse) for (let n = k.bauart.zug ? 1 : Math.max(1, Math.round(k.lang / FOLGE)), i = 0; i < n; i++) {
       const z: Zug = { nr: this.zuege.length + 1, kurs: k, s: 0, v: 0, halt: 0, warte: 0, tueren: 0, signal: false, pause: 5 + this.rnd() * 60, ende: 0, stau: 0, frei: Infinity, von: 0, bis: -1 }; this.zuege.push(z);
       for (let t = 0; t < 6 && z.pause > 0; t++) this.stelleAuf(z, k.bauart.lang + ((i + this.rnd()) / n) * Math.max(0, k.lang - k.bauart.lang - 60));
@@ -135,13 +139,21 @@ export class BahnBetrieb {
   private nimm(z: Zug): boolean {
     const { stuecke, bis } = z.kurs, a = z.bis + 1, e = bis[a], frei = (q: number) => !this.belegt[q] || this.belegt[q] === z.nr;
     for (let i = a; i <= e; i++) if (!frei(stuecke[i]) || !this.daten.nah[stuecke[i]].every(frei)) return false;
-    for (let i = a; i <= e; i++) this.belegt[stuecke[i]] = z.nr; z.bis = e; return true;
+    if (e > a) for (let i = a; i <= e; i++) for (const q of [stuecke[i], ...this.daten.nah[stuecke[i]]]) { const w = this.vorgemerkt[q]; if (w && w !== z.nr && this.zuege[w - 1].stau > z.stau && !this.imWeg(z, this.zuege[w - 1])) return false; }
+    if (z.stau > VORRANG) this.merke(z, z.nr, 0); for (let i = a; i <= e; i++) this.belegt[stuecke[i]] = z.nr; z.bis = e; return true;
   }
+  /** Hält `z` selbst etwas, worauf `w` wartet, oder steht dort ein anderer, der auch nicht weiterkommt? Dann muss er weiterfahren dürfen, sonst warten alle aufeinander. */
+  private imWeg(z: Zug, w: Zug): boolean {
+    const { stuecke, bis } = w.kurs, a = w.bis + 1; const klemmt = (q: number) => { const o = this.belegt[q]; return o === z.nr || (o > 0 && o !== w.nr && this.zuege[o - 1].stau > 0); };
+    for (let i = a; i <= bis[a]; i++) if (klemmt(stuecke[i]) || this.daten.nah[stuecke[i]].some(klemmt)) return true; return false;
+  }
+  /** Merkt die nächste Fahrstraße vor oder löscht den Vermerk (`alt` → `neu`). */
+  private merke(z: Zug, alt: number, neu: number) { const { stuecke, bis } = z.kurs, a = z.bis + 1; for (let i = a; i <= bis[a]; i++) if (this.vorgemerkt[stuecke[i]] === alt) this.vorgemerkt[stuecke[i]] = neu; }
   /** Gibt die Stücke vor `bis` frei. */
   private gib(z: Zug, bis: number) {
     const { stuecke } = z.kurs; while (z.von < bis && z.von <= z.bis) { const q = stuecke[z.von++]; if (this.belegt[q] === z.nr && stuecke[z.von] !== q) this.belegt[q] = 0; }
   }
-  private raus(z: Zug) { this.gib(z, z.bis + 1); z.v = 0; z.warte = z.tueren = 0; z.pause = z.kurs.bauart.zug ? 70 + this.rnd() * 150 : 12 + this.rnd() * 40; }
+  private raus(z: Zug) { if (z.stau > VORRANG) this.merke(z, z.nr, 0); z.stau = 0; this.gib(z, z.bis + 1); z.v = 0; z.warte = z.tueren = 0; z.pause = z.kurs.bauart.zug ? 70 + this.rnd() * 150 : 12 + this.rnd() * 40; }
   /** Erlaubtes Tempo an der Spitze. */
   tempo(z: Zug) { const k = z.kurs, s = Math.max(0, Math.min(k.lang, z.s)), { i } = stelle(k, s), u = (s - k.s[i - 1]) / (k.s[i] - k.s[i - 1] || 1); return k.v[i - 1] + (k.v[i] - k.v[i - 1]) * u; }
   /** Ist der Zug in der Stadt unterwegs? */
@@ -160,7 +172,7 @@ export class BahnBetrieb {
       let v = this.tempo(z); if (z.halt < h.length) v = Math.min(v, brems(this.ziel(z) - z.s, a.brems * 0.85)); v = Math.min(v, brems(z.frei, a.brems * 1.3));
       // Gleis voraus belegen, so weit der Bremsweg reicht; was ein anderer hat, bleibt zu
       const weit = Math.min(k.stuecke.length - 1, Math.ceil((z.s + (z.v * z.v) / (2 * a.brems * 0.8) + z.v * 1.5 + LUFT + STUECK) / STUECK)); let zu = false; while (z.bis < weit) if (!this.nimm(z)) { zu = true; break; }
-      if (zu) { v = Math.min(v, brems((z.bis + 1) * STUECK - LUFT - z.s, a.brems)); if (z.v < 0.3 && (z.stau += dt) > GEDULD) { z.stau = GEDULD - 5; const p = stelle(k, z.s); if (!sicht(p.x, p.z)) { this.raus(z); continue; } } } else z.stau = 0;
+      if (zu) { v = Math.min(v, brems((z.bis + 1) * STUECK - LUFT - z.s, a.brems)); if (z.v < 0.3 && (z.stau += dt) > VORRANG) this.merke(z, 0, z.nr); if (z.v < 0.3 && z.stau > GEDULD) { z.stau = GEDULD - 5; const p = stelle(k, z.s); if (!sicht(p.x, p.z)) { this.raus(z); continue; } } } else z.stau = 0;
       z.v = Math.max(0, z.v + Math.max(-2.4 * dt, Math.min(a.an * Math.max(0.35, 1 - z.v / 60) * dt, v - z.v))); z.s += z.v * dt; this.gib(z, Math.max(0, Math.floor((z.s - a.lang - 3) / STUECK)));
       if (z.halt < h.length && this.ziel(z) - z.s < 0.4 && z.v < 0.8) { z.v = 0; z.warte = a.halt * (0.85 + this.rnd() * 0.3); z.signal = false; meldet?.(z, 'auf'); }
       if (z.s - a.lang > k.lang) this.raus(z);

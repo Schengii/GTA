@@ -1480,7 +1480,7 @@ function updateCameraBase(dt: number) {
   const cn = cineCtl.current, dramatic = cn && dramaticKinds.has(cn.kind) ? Math.min(1, cn.t / cn.dur) : 0;
   if (!riding && ride?.windowView) ride.windowView = false;
   const r = cameraRig.update(dt, {
-    window: !!riding && !!ride?.windowView, ego: settings.ego && !riding && !(cn && dramaticKinds.has(cn.kind)), headless: (on) => playerHuman.headless(on),
+    window: !!riding && (!!ride?.windowView || !!bonnGate.bahn?.unten), ego: settings.ego && !riding && !(cn && dramaticKinds.has(cn.kind)), headless: (on) => playerHuman.headless(on),
     yaw, pitch, free: mouse.dragging || padLookT > 0 || mouse.lookT > 0 || carAiming(), zoom: cineCtl.current?.kind === 'wake' ? 1 - dramatic : dramatic, interior, flying,
     follow: driving ?? riding, driving, player, aim: aiming() || carAiming(), carAim: carAiming(), scope: scopeDeg(), crouchK,
     speedFov: driving && !carAiming() ? speedFovFor(driving.speed, prefersReducedMotion()) : 0, // Tempogefühl
@@ -2656,7 +2656,7 @@ function stepTraffic(dt: number) {
   const bahn = bonnGate.bahn;
   if (bahn && player.position.x < BONN_EAST + 600) { // Straßen-, Stadt- und Regionalbahnen in Bonn
     const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, y: player.position.y, z: player.position.z } : null;
-    bahn.update(dt, { vehicles, peds: obstacles, foot, px: player.position.x, pz: player.position.z, cx: camera.position.x, cz: camera.position.z, night: nightUniform.value, mit: riding && isTramCar(riding) && riding.tram.sys ? riding : null });
+    bahn.update(dt, { vehicles, peds: obstacles, foot, px: player.position.x, py: player.position.y, pz: player.position.z, cx: camera.position.x, cz: camera.position.z, night: nightUniform.value, mit: riding && isTramCar(riding) && riding.tram.sys ? riding : null });
     bahn.collide(vehicles, foot, (hit) => { if (hit && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(TRAM_HIT_DAMAGE, 0.6); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(10); banner('VON DER BAHN ERFASST'); } });
     if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
     obstacles.push(...bahn.obstaclePoints());
@@ -2849,7 +2849,7 @@ function stepWeather(dt: number) {
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
   if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
-  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85, rainCover(player.position.x, player.position.y + 1.7, player.position.z));
+  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85, bonnGate.bahn?.unten ? 1e3 : rainCover(player.position.x, player.position.y + 1.7, player.position.z));
   if (interior) rain.mesh.visible = false;
   updateSandstorm(dt);
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
@@ -3271,7 +3271,7 @@ function frame() {
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {
     updateAirView(); updateLandmarks(); city.specialReach = specialReach * city.treeReach / 55; city.cull(camera); facadeScene?.update(city.lots, camera, city.treeReach / 55); bonnGate.town?.cull(camera, city.treeReach / 55); specialScene?.update(city.nearSpecials, state === 'playing' ? dt : 0); overpassScene?.showNear(city.nearSpecials); bridgeArches.showNear(city.nearSpecials); renderer.info.reset(); // mehrere Durchgänge je Bild (Nachbearbeitung): Zähler selbst zurücksetzen
-    if (drawing) { if (postFx) postFx.render(); else renderer.render(scene, camera); phoneKit?.afterRender(renderer.domElement); }
+    if (drawing) { const zurueck = bonnGate.bahn?.unterErde(scene); if (postFx) postFx.render(); else renderer.render(scene, camera); zurueck?.(); phoneKit?.afterRender(renderer.domElement); }
   }
   frames++;
   perfT += dt;

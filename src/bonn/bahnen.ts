@@ -11,6 +11,7 @@ import { ZugBild, bereite, setzeNacht } from './bahnModell';
 import { BahnBetrieb, type BahnDaten, Gleis, type Hindernis, type Kurs, type Zug, freieStrecke, stelle } from './bahnNetz';
 
 import { bonnTown } from './region';
+import { Roehre } from './roehre';
 import { ABGAENGE } from './ubahn';
 import type { Uebergaenge } from './uebergang';
 
@@ -22,19 +23,20 @@ const GEDULD = 20;
 const STEIG = 7, TREPPE = 11, STATION = 320;
 
 /** Umgebung je Bild. `foot`: Spieler zu Fuß (sonst null), `mit`: Wagen, in dem er sitzt. */
-export interface BahnUmfeld { vehicles: readonly Vehicle[]; peds: readonly { x: number; z: number }[]; foot: { x: number; y: number; z: number } | null; px: number; pz: number; cx: number; cz: number; night: number; mit: TramCar | null }
+export interface BahnUmfeld { vehicles: readonly Vehicle[]; peds: readonly { x: number; z: number }[]; foot: { x: number; y: number; z: number } | null; px: number; py: number; pz: number; cx: number; cz: number; night: number; mit: TramCar | null }
 interface Halteplatz { kurs: Kurs; h: number; x: number; z: number; /** Fahrtrichtung */ dx: number; dz: number; tief: boolean }
 /** Eine sichtbare Bahn; `Tram` ist die Sicht des übrigen Spiels darauf. */
 interface BonnTram extends Tram { bild: ZugBild | null; blockT: number }
 
 export class BonnBahn implements TramSys {
   readonly betrieb: BahnBetrieb; readonly plaetze: Halteplatz[] = [];
+  private roehre: Roehre; /** Fährt der Spieler gerade unter der Erde? */ unten = false;
   private bilder: { tram: BonnTram; bild: ZugBild }[] = []; private takt = 0; private suche = 0;
   /** Klingel (Straßen- und Stadtbahn) oder Hupe, Türsignal. */
   onHorn: ((x: number, z: number, zug: boolean) => void) | null = null; onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
   /** Schranken und Lichtzeichen (setzt `bahnStart.ts`). */ uebergaenge: Uebergaenge | null = null;
   constructor(private scene: THREE.Object3D, daten: BahnDaten, rnd: () => number = Math.random) {
-    this.betrieb = new BahnBetrieb(daten, rnd);
+    this.betrieb = new BahnBetrieb(daten, rnd); this.roehre = new Roehre(scene);
     for (const kurs of daten.kurse) kurs.halte.forEach((q, h) => { const p = stelle(kurs, q.s), a = stelle(kurs, q.s - 2), b = stelle(kurs, q.s + 2), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; this.plaetze.push({ kurs, h, x: p.x, z: p.z, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, tief: !!(kurs.art[p.i] & Gleis.tunnel) }); });
   }
   /** Sichtbare Bahnen, für Ton und Karte getrennt nach Eisenbahn und Bahn der Stadt. */
@@ -50,8 +52,12 @@ export class BonnBahn implements TramSys {
     betrieb.step(dt, (x, z) => Math.hypot(x - u.px, z - u.pz) < 330, (z, was) => { const p = this.mitte(z); if (p && !(z.kurs.art[p.i] & Gleis.tunnel && !u.mit)) this.onDoors?.(was === 'auf', p.x, p.z); if (was === 'zu' && !z.kurs.bauart.zug && p && this.bilder.some((b) => b.bild.zug === z)) this.onHorn?.(p.x, p.z, false); });
     this.uebergaenge?.update(dt, u.px, u.pz);
     if ((this.suche -= dt) <= 0) { this.suche = 0.2; this.verteile(u); } else this.baue({ n: 1 });
-    for (const { tram, bild } of this.bilder) { const z = bild.zug; if (!z) continue; if (!betrieb.da(z)) { bild.nimm(null); continue; } tram.s = z.s; tram.speed = z.v; tram.dwell = z.warte; tram.doors = z.tueren; tram.nextStop = z.halt; tram.hornCd = Math.max(0, tram.hornCd - dt); bild.stelle(dt, u.cx, u.cz, !!u.mit && bild.cars.includes(u.mit)); }
+    for (const { tram, bild } of this.bilder) { const z = bild.zug; if (!z) continue; if (!betrieb.da(z)) { bild.nimm(null); continue; } tram.s = z.s; tram.speed = z.v; tram.dwell = z.warte; tram.doors = z.tueren; tram.nextStop = z.halt; tram.hornCd = Math.max(0, tram.hornCd - dt); bild.stelle(dt, u.cx, u.cz, this.unten || (!!u.mit && bild.cars.includes(u.mit))); }
+    const mit = u.mit && this.bilder.find((b) => b.bild.cars.includes(u.mit!))?.bild; this.unten = this.roehre.update(mit?.zug?.kurs ?? null, mit?.zug ? mit.zug.s - mit.art.wagen[mit.cars.indexOf(u.mit!)].ab : 0, mit?.art.wagen[0].boden);
   }
+
+  /** Unter der Erde: nur Röhre und Bahnen zeichnen; null, wenn die Stadt zu sehen ist. Der Rückgabewert stellt alles wieder her. */
+  unterErde(szene: THREE.Object3D): (() => void) | null { return this.roehre.tief ? this.roehre.allein(szene, this.bilder.map((b) => b.bild.group)) : null; }
 
   /** Züge, die ein Bild brauchen, der nächste zuerst. */
   private bedarf: Zug[] = [];
@@ -62,7 +68,7 @@ export class BonnBahn implements TramSys {
     this.bedarf = l.sort((a, b) => a.d - b.d).map((q) => q.z); this.baue({ n: 1 });
   }
   /** Abstand zum nächsten Zugende außerhalb eines Tunnels, sonst unendlich. */
-  private abstand(z: Zug, u: BahnUmfeld) { let d = Infinity; const { kurs: k } = z; for (const f of [0, 0.5, 1]) { const s = Math.max(0, Math.min(k.lang, z.s - k.bauart.lang * f)), p = stelle(k, s); if (!(k.art[p.i] & Gleis.tunnel)) d = Math.min(d, Math.hypot(p.x - u.px, p.z - u.pz)); } return d; }
+  private abstand(z: Zug, u: BahnUmfeld) { let d = Infinity; const { kurs: k } = z; for (const f of [0, 0.5, 1]) { const s = Math.max(0, Math.min(k.lang, z.s - k.bauart.lang * f)), p = stelle(k, s); if (this.unten ? Math.abs(p.y - u.py) < 7 && Math.hypot(p.x - u.px, p.z - u.pz) < 170 : !(k.art[p.i] & Gleis.tunnel)) d = Math.min(d, Math.hypot(p.x - u.px, p.z - u.pz)); } return d; }
   private baue(budget: { n: number }) {
     for (const z of this.bedarf) {
       if (!this.betrieb.da(z) || this.bilder.some((b) => b.bild.zug === z)) continue; const art = z.kurs.bauart, seed = art.zug ? 0 : z.nr % 2; let b = this.bilder.find((q) => !q.bild.zug && q.bild.art === art && q.bild.seed === seed);
@@ -122,6 +128,12 @@ export class BonnBahn implements TramSys {
     for (const p of l) { if (p.h >= p.kurs.halte.length - 1) continue; let t0 = Infinity; for (const b of this.betrieb.zuege) if (b.kurs === p.kurs) t0 = Math.min(t0, this.wartezeit(b, p.h)); if (t0 < Infinity) an.push({ text: `${p.kurs.linie} nach ${p.kurs.nach} ${t0 < 8 ? 'fährt ein' : `in etwa ${t0 < 90 ? `${Math.max(10, Math.round(t0 / 10) * 10)} s` : `${Math.round(t0 / 60)} min`}`}`, t: t0 }); }
     an.sort((a, b) => a.t - b.t); return { hint: `${l[0].kurs.halte[l[0].h].name}${an.length ? ` · ${an.slice(0, 2).map((q) => q.text).join(' · ')}` : ' · zurzeit keine Bahn'}`, car: null };
   }
-  /** Geschätzte Sekunden bis zum Halt `h`. */
-  private wartezeit(z: Zug, h: number): number { const k = z.kurs, weg = !this.betrieb.da(z), ab = weg ? 0 : z.s, naechster = weg ? 0 : z.halt; if (naechster > h) return Infinity; if (!weg && z.halt === h && z.warte > 0) return z.warte > 1.8 ? 0 : Infinity; let t = weg ? z.pause : z.warte; for (let i = naechster + (!weg && z.warte > 0 ? 1 : 0); i < h; i++) t += k.bauart.halt + 9; const d = Math.max(0, this.betrieb.ziel(z, h) - ab); let m = 0, n = 0; for (let s = ab; s < ab + d; s += 40) { m += 1 / k.v[stelle(k, Math.max(0, Math.min(k.lang, s))).i]; n++; } return t + (n ? (d * m) / n : 0) + 4; }
+  /** Geschätzte Sekunden bis zum Halt `h`; ist der Zug schon vorbei, zählt seine nächste Runde. */
+  private wartezeit(z: Zug, h: number): number {
+    const k = z.kurs, da = this.betrieb.da(z), auf = k.bauart.halt + 9;
+    /** Fahrzeit zwischen zwei Stellen samt der Halte dazwischen. */
+    const fahrt = (von: number, bis: number, halte: number) => { let m = 0, n = 0; for (let s = von; s < bis; s += 40) { m += 1 / k.v[stelle(k, Math.max(0, Math.min(k.lang, s))).i]; n++; } return (n ? ((bis - von) * m) / n : 0) + halte * auf + 4; };
+    if (da && z.halt === h && z.warte > 0) return z.warte > 1.8 ? 0 : Infinity; if (da && z.halt <= h) return z.warte + fahrt(z.s, this.betrieb.ziel(z, h), h - z.halt);
+    return (da ? fahrt(z.s, k.lang, k.halte.length - Math.min(z.halt, k.halte.length)) + (k.bauart.zug ? 145 : 32) : z.pause) + fahrt(0, this.betrieb.ziel(z, h), h);
+  }
 }

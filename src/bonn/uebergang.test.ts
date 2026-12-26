@@ -61,7 +61,7 @@ describe('Bahnübergänge in Bonn', () => {
 });
 
 describe('Bahnen im Spiel', () => {
-  const umfeld = (o: Partial<BahnUmfeld>): BahnUmfeld => ({ vehicles: [], peds: [], foot: null, px: 0, pz: 0, cx: 0, cz: 0, night: 0, mit: null, ...o });
+  const umfeld = (o: Partial<BahnUmfeld>): BahnUmfeld => ({ vehicles: [], peds: [], foot: null, px: 0, py: 0, pz: 0, cx: 0, cz: 0, night: 0, mit: null, ...o });
   it('sehen Autos und Menschen im Gleis, nicht daneben und nicht auf der Brücke darüber', () => {
     const k = daten.kurse.find((q) => q.linie === '61')!, i = [...k.art].findIndex((a, j) => j > 20 && a === Gleis.eben), s = k.s[i], p = stelle(k, s + 20), a = stelle(k, s + 19), h = Math.atan2(p.x - a.x, p.z - a.z), auto = (quer: number, y = p.y, o: Partial<Hindernis> = {}): Hindernis => ({ x: p.x + Math.cos(h) * quer, z: p.z - Math.sin(h) * quer, y, heading: h, l: 2.2, b: 0.9, v: 0, wer: 'auto', ...o });
     expect(freieStrecke(k, s, 60, 1.2, [auto(0)]).d).toBeCloseTo(17.8, 0); expect(freieStrecke(k, s, 60, 1.2, [auto(3)]).d).toBe(Infinity); expect(freieStrecke(k, s, 60, 1.2, [auto(3, p.y, { heading: h + Math.PI / 2 })]).d).toBeLessThan(25); expect(freieStrecke(k, s, 60, 1.2, [auto(0, p.y + 6)]).d).toBe(Infinity); expect(freieStrecke(k, s, 10, 1.2, [auto(0)]).d).toBe(Infinity);

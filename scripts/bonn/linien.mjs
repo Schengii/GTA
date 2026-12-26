@@ -69,8 +69,21 @@ function uebergaenge(D, kurse, strassen, fuss) {
   return out;
 }
 
-/** Baut die Datei. `H`: Geländehöhe, `deckWege`: Brücken mit gemessenen Punkten `d`, `D`: Wege und Punkte der Karte, `strassen`/`fuss`: Wege mit Breiten. */
-export function bahnlinien(dir, D, H, deckWege, strassen, fuss) {
+/** Boden der Einschnitte (Tröge, Röhren, Gleisbetten) an einer Stelle, null außerhalb: Dort liegt die Schiene, nicht auf dem Gelände darüber. */
+function bodenDer(cuts) {
+  const l = cuts.filter((c) => c.line?.length > 1).map((c) => ({ c, x0: Math.min(...c.ring.map((p) => p[0])), x1: Math.max(...c.ring.map((p) => p[0])), z0: Math.min(...c.ring.map((p) => p[1])), z1: Math.max(...c.ring.map((p) => p[1])) }));
+  const drin = (r, x, z) => { let o = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) o = !o; return o; };
+  return (x, z, tunnel) => {
+    let y = null, best = Infinity; for (const { c, x0, x1, z0, z1 } of l) {
+      if (x < x0 || x > x1 || z < z0 || z > z1 || (c.art === 2 && !tunnel && !(c.tore ?? []).some(([ax, az, bx, bz]) => abstand([[ax, az], [bx, bz]], x, z) < 12)) || !drin(c.ring, x, z)) continue; // über der Decke fährt die Straße, darunter die Bahn; schräge Portale beginnen früher als der Tunnel in der Karte
+      for (let i = 1; i < c.line.length; i++) { const [ax, ay, az] = c.line[i - 1]; if (ay < -900 || c.line[i][1] < -900) continue; const ex = c.line[i][0] - ax, ez = c.line[i][2] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), d = hyp(ax + ex * u - x, az + ez * u - z); if (d < best) { best = d; y = ay + (c.line[i][1] - ay) * u; } }
+    } return best < 6 ? y : null;
+  };
+}
+
+/** Baut die Datei. `H`: Geländehöhe, `cuts`: Einschnitte ins Gelände, `deckWege`: Brücken mit gemessenen Punkten `d`, `D`: Wege und Punkte der Karte, `strassen`/`fuss`: Wege mit Breiten. */
+export function bahnlinien(dir, D, H, deckWege, strassen, fuss, cuts = []) {
+  const unten = bodenDer(cuts);
   const wege = new Map(D.wege.map((w) => [w.id, w])), decks = new Map(deckWege.map((w) => [w.id, w])), knoten = new Map(), drin = (p) => istKachel(Math.floor(p[0] / SIZE), Math.floor(p[1] / SIZE));
   for (const w of D.wege) if (w.t.railway) w.kn?.forEach((k, i) => knoten.set(k, w.p[i] ?? w.p.at(-1)));
   const steige = [...D.wege.filter((w) => w.p.length > 1).map((w) => ({ t: w.t, r: w.p })), ...D.flaechen.map((f) => ({ t: f.t, r: f.aussen[0] }))].filter((f) => f.t.railway === 'platform' || (f.t.public_transport === 'platform' && !f.t.bus));
@@ -81,16 +94,16 @@ export function bahnlinien(dir, D, H, deckWege, strassen, fuss) {
       const w = wege.get(id); if (!w) { p.push(null); continue; } const d = decks.get(id)?.d, art = (isTunnel(w.t) ? 1 : 0) | (isBridge(w.t) && d ? 2 : 0) | (w.t.embedded === 'yes' || w.t.railway === 'tram' ? 4 : 0), q = um ? w.p.slice().reverse() : w.p, v = Math.min(160, parseFloat(w.t.maxspeed) || a.tempo) / 3.6;
       const hoch = (x, z) => { let b = Infinity, y = 0; for (let i = 1; i < d.length; i++) { const [ax, ay, az] = d[i - 1], ex = d[i][0] - ax, ez = d[i][2] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), e = hyp(ax + ex * u - x, az + ez * u - z); if (e < b) { b = e; y = ay + (d[i][1] - ay) * u; } } return y; };
       for (let i = 0; i < q.length; i++) { // alle 20 m ein Punkt
-        const o = q[i - 1], [x, z] = q[i], n = o ? Math.max(1, Math.ceil(hyp(x - o[0], z - o[1]) / 20)) : 1; for (let k = o ? 1 : n; k <= n; k++) { const X = o ? o[0] + ((x - o[0]) * k) / n : x, Z = o ? o[1] + ((z - o[1]) * k) / n : z, l = p.at(-1); if (l && hyp(l.x - X, l.z - Z) < 0.3) { l.art |= art & 2; l.v = Math.min(l.v, v); continue; } p.push({ x: X, z: Z, art, v, y: art & 2 ? hoch(X, Z) : H(X, Z) }); }
+        const o = q[i - 1], [x, z] = q[i], n = o ? Math.max(1, Math.ceil(hyp(x - o[0], z - o[1]) / 20)) : 1; for (let k = o ? 1 : n; k <= n; k++) { const X = o ? o[0] + ((x - o[0]) * k) / n : x, Z = o ? o[1] + ((z - o[1]) * k) / n : z, l = p.at(-1); if (l && hyp(l.x - X, l.z - Z) < 0.3) { l.art |= art & 2; l.v = Math.min(l.v, v); continue; } const tief = art & 2 ? null : unten(X, Z, art & 1); p.push({ x: X, z: Z, art, v, fest: tief !== null, y: art & 2 ? hoch(X, Z) : tief ?? H(X, Z), oben: H(X, Z) }); }
       }
     }
     // längstes zusammenhängendes Stück in Bonn
     let best = [], on = []; for (const q of [...p, null]) { if (q && drin([q.x, q.z]) && (!on.length || hyp(q.x - on.at(-1).x, q.z - on.at(-1).z) < 60)) { on.push(q); continue; } if (on.length > best.length) best = on; on = q && drin([q.x, q.z]) ? [q] : []; } if (best.length < 20) continue; const s = [0]; for (let i = 1; i < best.length; i++) s.push(s[i - 1] + hyp(best[i].x - best[i - 1].x, best[i].z - best[i - 1].z));
     // Tunnel: hinter dem Portal mit 4 % hinab, dann in gleichbleibender Tiefe unter dem Gelände
     for (let i = 0; i < best.length; ) {
-      if (!(best[i].art & 1)) { i++; continue; } let j = i; while (best[j + 1]?.art & 1) j++; const v = best[i - 1], b = best[j + 1], L = s[j] - s[i];
+      if (!(best[i].art & 1) || best[i].fest) { i++; continue; } let j = i; while (best[j + 1]?.art & 1 && !best[j + 1].fest) j++; /* gebaute Stücke hinter den Portalen haben ihre Höhe schon */ const v = best[i - 1], b = best[j + 1], L = s[j] - s[i];
       if (L < 60 && v && b) { for (let k = i; k <= j; k++) best[k].y = v.y + ((b.y - v.y) * (s[k] - s[i - 1])) / (s[j + 1] - s[i - 1]); i = j + 1; continue; }
-      const tief = best.slice(i, j + 1).map((q) => q.y - TIEFE), weich = tief.map((_, k) => { const l = tief.slice(Math.max(0, k - 6), k + 7); return l.reduce((c, w) => c + w, 0) / l.length; });
+      const tief = best.slice(i, j + 1).map((q) => q.oben - TIEFE), weich = tief.map((_, k) => { const l = tief.slice(Math.max(0, k - 6), k + 7); return l.reduce((c, w) => c + w, 0) / l.length; });
       for (let k = i; k <= j; k++) best[k].y = Math.max(weich[k - i], v ? v.y - GEFAELLE * (s[k] - s[i - 1]) : -99, b ? b.y - GEFAELLE * (s[j + 1] - s[k]) : -99); i = j + 1;
     }
     const roh = best.map((q) => q.y); glatt(roh, s, wagen > 1 ? 0.025 : STEIGUNG, wagen > 1 ? 60 : 25).forEach((y, i) => { best[i].y = y; }); tempo(best, s, a).forEach((v, i) => { best[i].v = v; });
