@@ -203,7 +203,7 @@ if (isMainThread) {
         const i = houseInfo(h.l, h.t); Object.assign(i, { x: h.x, z: h.z, laeden: h.laeden, seed: Math.floor(zufall(h.x, h.z) * 256), x0: Math.min(...h.l.map((p) => p.x0)), x1: Math.max(...h.l.map((p) => p.x1)), z0: Math.min(...h.l.map((p) => p.z0)), z1: Math.max(...h.l.map((p) => p.z1)) });
         return ueberDemTunnel(house(i, c, cx, cz), c.unter.cuts, ox, oz);
       });
-      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: ohneTrograender([...b.lines, ...lines(c, cx, cz)], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops), cuts, spurfrei(c.strasseI.near(ox - 5, oz - 5, ox + SIZE + 5, oz + SIZE + 5)), ox, oz), houses };
+      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: ohneTrograender([...b.lines, ...lines(c, cx, cz)], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops, b.areas), cuts, spurfrei(c.strasseI.near(ox - 5, oz - 5, ox + SIZE + 5, oz + SIZE + 5)), ox, oz), houses };
       lap('tDinge'); sum.n++; sum.areas += b.areas.length; sum.houses += houses.length; sum.things += tile.things.length; sum.facades += houses.reduce((s, h) => s + h.facades.length, 0); sum.bytes += save(path.join(out, `${cx}_${cz}.bin`), writeTile(tile));
     }
     parentPort.postMessage(sum);
@@ -284,13 +284,13 @@ function ueberDemTunnel(h, cuts, ox, oz) {
   if (y <= h.base) return h; const auf = (v) => Math.max(v, y);
   return { ...h, base: auf(h.base), eave: auf(h.eave), facades: h.facades.map((f) => ({ ...f, polys: f.polys.map((p) => p.map((v, i) => (i % 2 ? auf(v) : v))).filter((p) => p.some((v, i) => i % 2 && v > y)) })).filter((f) => f.polys.length) };
 }
-/** Bäume, Büsche und Laternen stehen oben neben dem Trog, nicht auf der Fahrbahn darin; Straßenschilder dort entfallen. */
+/** Laternen und Möbel stehen oben neben dem Trog, nicht auf der Fahrbahn darin; Bäume, Büsche und Straßenschilder dort entfallen. */
 function ausDemTrog(things, cuts, spur, ox, oz) {
   const troege = cuts.filter((c) => c.art === 1); if (!troege.length) return things;
   return things.flatMap((o) => {
     if (o.kind === T.senke) return [o]; for (const { ring: r, tore } of troege) {
       let d = Infinity, x = 0, z = 0, on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const dx = r[i] - r[j], dz = r[i + 1] - r[j + 1], l = dx * dx + dz * dz || 1, quer = tore.some((t) => { const L = Math.hypot(t[2] - t[0], t[3] - t[1]) || 1; return [j, i].every((e) => Math.abs((r[e] - t[0]) * (t[3] - t[1]) - (r[e + 1] - t[1]) * (t[2] - t[0])) / L < 12); }), /* Portal oder Ende: nicht dorthin schieben */ k = Math.max(0, Math.min(1, ((o.x - r[j]) * dx + (o.z - r[j + 1]) * dz) / l)), q = Math.hypot(r[j] + dx * k - o.x, r[j + 1] + dz * k - o.z); if (q < d && !quer) { d = q; x = r[j] + dx * k; z = r[j + 1] + dz * k; } if (r[i + 1] > o.z !== r[j + 1] > o.z && o.x < (dx * (o.z - r[j + 1])) / dz + r[j]) on = !on; }
-      if (!on && d > 90) continue; if (o.kind === T.schild || o.kind === T.ampel) return []; const l = (on ? -1 : 1) / (d || 1), nx = Math.round(x + (o.x - x) * l * 110), nz = Math.round(z + (o.z - z) * l * 110); if (troege.some(({ ring: q }) => { let on2 = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if (q[i + 1] > nz !== q[j + 1] > nz && nx < ((q[j] - q[i]) * (nz - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) on2 = !on2; return on2; })) return []; /* über die Mitte in den Nachbartrog geschoben */ if (spur.tief(ox + nx / 100, oz + nz / 100, 0.4)) return []; /* oder auf die Straße daneben */ return [{ ...o, x: nx, z: nz }];
+      if (!on && d > 90) continue; if (o.kind === T.schild || o.kind === T.ampel || (on && (o.kind === T.laubbaum || o.kind === T.nadelbaum || o.kind === T.busch))) return []; const l = (on ? -1 : 1) / (d || 1), nx = Math.round(x + (o.x - x) * l * 110), nz = Math.round(z + (o.z - z) * l * 110); if (troege.some(({ ring: q }) => { let on2 = false; for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if (q[i + 1] > nz !== q[j + 1] > nz && nx < ((q[j] - q[i]) * (nz - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) on2 = !on2; return on2; })) return []; /* über die Mitte in den Nachbartrog geschoben */ if (spur.tief(ox + nx / 100, oz + nz / 100, 0.4)) return []; /* oder auf die Straße daneben */ return [{ ...o, x: nx, z: nz }];
     } return [o];
   });
 }

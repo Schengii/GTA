@@ -15,6 +15,7 @@
 - In Bonn fahren jetzt Autos: rechts auf ihrem Streifen, mit Ampeln, Vorfahrt, Stoppschildern, Kreiseln und Einbahnstraßen, auf der Autobahn, über die Rheinbrücken und durch die Tunnel, und sie kommen auch von außerhalb und verlassen die Stadt wieder. Am Straßenrand, in Parkbuchten und auf Parkplätzen stehen abgestellte Wagen, die man nehmen kann.
 - Hausdurchfahrten, Arkaden und auskragende Geschosse in Bonn sind offen: Durch rund 2 100 Torbögen und Laubengänge kann man laufen und fahren.
 - In Bonn reicht der Blick jetzt bis zum Horizont: Von den Rheinbrücken sieht man das Siebengebirge, vom Venusberg die ganze Stadt, nachts mit erleuchteten Fenstern und Laternen. Bei Regen und Nebel schließt sich die Sicht. Rings um die Stadt stehen die echten Wälder, Weinberge und Wiesen statt der Äcker der Spielwelt.
+- In Bonn stehen keine Bäume mehr auf Straßen, Gleisen und Wegen und deutlich weniger am Bürgersteig: Straßenbäume stehen in Reihen am Bordstein, die übrigen in Gärten, Parks und Wäldern.
 - Behoben: Das Schnellreise-Menü war rechts abgeschnitten.
 - Behoben: Abschlepp- und Einsatzwagen fahren um stehende Wagen herum, statt dagegen zu schieben und dann ein Stück zu springen. Steht der Abschleppwagen nach dem Aufladen quer, fährt er direkt in Richtung Schrottplatz los und wendet nicht erst an der falschen Kreuzung.
 - Behoben: Die Taxifahrt aus dem Handy beginnt wieder sofort.
