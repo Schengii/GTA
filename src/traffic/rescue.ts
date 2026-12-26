@@ -714,7 +714,7 @@ export class RescueService {
   /** Nach den Zusammenstößen eines Schritts: Wurde ein Abschleppwagen verschoben, rückt das Wrack am Haken mit (sonst ragt es ein Bild lang in ihn hinein). */
   private playTow(rig: HookScene) { for (const s of rig.takeSounds()) this.hooks.sound?.(s.kind, s.x, s.z); }
 
-  settleTow() { for (const inc of this.incidents) if (inc.phase === 'haul') { inc.rig?.haulUpdate(0); inc.rig2?.haulUpdate(0); } }
+  settleTow() { for (const inc of this.incidents) if (inc.phase === 'haul' || (inc.phase === 'drop' && inc.t < 4 && (inc.tow?.v.speed ?? 0) > 0.05)) { inc.rig?.haulUpdate(0); inc.rig2?.haulUpdate(0); } }
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
@@ -911,6 +911,7 @@ export class RescueService {
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         this.flashLights(r);
+        if (r.v.speed > 0.05 && inc.t < 4) { inc.rig.haulUpdate(dt); inc.rig2?.haulUpdate(dt); continue; } // erst ausrollen: Das Wrack hängt noch in der Gabel und fährt mit
         const rig2 = inc.rig2, p = inc.partner;
         if (rig2) { // zuerst das Wrack an der Hubbrille: Dahinter braucht die Ladefläche Platz zum Kippen
           const done = rig2.dropUpdate(dt * CREW_PACE);
