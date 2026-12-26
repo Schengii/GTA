@@ -54,17 +54,10 @@ jobs:
       # Die E2E-Tests nutzen das installierte Chrome (playwright.config.ts: channel 'chrome').
       - run: npx playwright install --with-deps chrome
       - run: npx playwright test --shard=${{ matrix.shard }}/6
-      # Wackelige Szenarien (erst im zweiten Versuch bestanden) sichtbar machen, statt sie still zu wiederholen.
-      - name: Wackelige Tests melden
+      # Fehlgeschlagene und wackelige Szenarien (erst im zweiten Versuch bestanden) mit Namen und Meldung am Lauf anzeigen.
+      - name: Bericht der Szenarien
         if: always()
-        run: |
-          node -e "
-            const fs = require('fs'), f = 'test-results/results.json';
-            if (!fs.existsSync(f)) { console.log('kein Bericht'); process.exit(0); }
-            const s = JSON.parse(fs.readFileSync(f, 'utf8')).stats;
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### E2E Teil ${{ matrix.shard }}/6\n- bestanden: ' + s.expected + '\n- wackelig: ' + s.flaky + '\n- fehlgeschlagen: ' + s.unexpected + '\n');
-            if (s.flaky > 0) console.log('::warning::' + s.flaky + ' E2E-Szenario(s) erst im zweiten Versuch bestanden (wackelig)');
-          "
+        run: node scripts/ci-bericht.mjs ${{ matrix.shard }}/6
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
