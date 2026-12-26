@@ -14,6 +14,7 @@ import type { Geo } from './mesh';
 import type { Mal } from './mal';
 import { type ParkTeil, parkTeile } from './park';
 import type { FassadenDaten } from './fassaden';
+import { freizeitBauen, freizeitLeute, orteAnwenden, type OrteKachel } from './freizeit';
 import type { BonnCut } from './region';
 import { tunnelSolids } from './tunnel';
 
@@ -21,11 +22,12 @@ export interface BonnBuilt {
   cx: number; cz: number; geos: { ground: Geo; marks: Geo; walls: Geo; roofs: Geo; parts: Geo }; /** Einfache Fassung der Wahrzeichen dieser Kachel */ far: FarHouse[]; light: Uint8Array; h: Float32Array; raise: Uint8Array;
   decks: Deck[]; cuts: BonnCut[]; solids: SolidData; things: ChunkData; male: Mal[]; fassaden: FassadenDaten; /** Kleinteile der Rheinaue (`park.ts`) */ park: ParkTeil[];
 }
-export function buildTile(bytes: Uint8Array, cx: number, cz: number): BonnBuilt {
-  const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE; clearThings(t, ox, oz);
-  const f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), art: c.art, dach: c.dach / 100, halb: c.halb / 100 })), Y = groundAt(f.h, g.raise, cuts), hs = buildHouses(t, ox, oz, Y), sights = sightParts(ox, oz, CHUNK_SIZE); const male: Mal[] = []; durchgaenge(t, hs.garten.luecken); t.lines.push(...hs.garten.lines); t.things.push(...hs.garten.things); clearCourts(g.raise, RN, ox, oz);
-  const park = parkTeile(t, ox, oz, CHUNK_SIZE, Y), things = buildThings(t, f.h, g.raise, cuts, cx, cz, male); if (park.leute.length) things.people = park.leute;
-  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks], cuts, solids: buildSolids(t, ox, oz, [...sights.solids, ...park.solids, ...(t.cuts.some((c) => c.art) ? tunnelSolids(t, Y) : []), ...zaunkoerper(t, Y)]), things, male, fassaden: hs.fassaden, park: park.teile };
+/** `orte`: Zusätze der Kachel aus `orte.bin` (`freizeit.ts`). */
+export function buildTile(bytes: Uint8Array, cx: number, cz: number, orte?: OrteKachel): BonnBuilt {
+  const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE; if (orte) orteAnwenden(t, orte); clearThings(t, ox, oz); let frei: ReturnType<typeof freizeitBauen> = { solids: [], decks: [] };
+  const f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), art: c.art, dach: c.dach / 100, halb: c.halb / 100 })), Y = groundAt(f.h, g.raise, cuts), hs = buildHouses(t, ox, oz, Y, orte && ((teile) => { frei = freizeitBauen(orte, teile, Y, ox, oz); })), sights = sightParts(ox, oz, CHUNK_SIZE); const male: Mal[] = []; durchgaenge(t, hs.garten.luecken); t.lines.push(...hs.garten.lines); t.things.push(...hs.garten.things); clearCourts(g.raise, RN, ox, oz);
+  const park = parkTeile(t, ox, oz, CHUNK_SIZE, Y), things = buildThings(t, f.h, g.raise, cuts, cx, cz, male); const leute = orte ? [...park.leute, ...freizeitLeute(orte, Y, ox, oz)] : park.leute; if (leute.length) things.people = leute;
+  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks, ...frei.decks], cuts, solids: buildSolids(t, ox, oz, [...sights.solids, ...park.solids, ...frei.solids, ...(t.cuts.some((c) => c.art) ? tunnelSolids(t, Y) : []), ...zaunkoerper(t, Y)]), things, male, fassaden: hs.fassaden, park: park.teile };
 }
 /** Speicherblöcke, die beim Versand ans Hauptprogramm übergehen statt kopiert zu werden. */
 export function transfers(b: BonnBuilt): ArrayBuffer[] {

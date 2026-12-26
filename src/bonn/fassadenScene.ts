@@ -8,12 +8,15 @@ import url from './fassaden.bin?url';
 import ladenUrl from './laeden.bin?url';
 import wohnUrl from './wohnhaus.bin?url';
 import gartenUrl from './garten.bin?url';
+import freizeitUrl from './freizeit.bin?url';
+import { FREIZEIT } from './freizeit';
 
 /** Sichtweiten (m): Fenster und Kleinteile, Gliederung und Balkone, Erker und Gauben. */
 export const REACH = { fine: 55, mid: 105, wide: 190 } as const;
 const CASTS: ReadonlySet<Teil> = new Set<Teil>(['Steinbalkon', 'Eisenbalkon', 'Stuckerker', 'Stuckerker-Fuss', 'Stuckerker-Haube', 'Ziergiebel', 'Mansardgaube', 'Giebelgaube', 'Stichgaube', 'Schleppgaube', 'Stuckportal-Treppe', 'Stuckportal-Rundtreppe', 'Betonbalkon', 'Brettbalkon', 'Stabbalkon', 'Glasbalkon', 'Vordach-Beton', 'Vordach-Ziegel', 'Wohnmarkise', 'Terrasse', 'Ladenvordach', 'Ladenmarkise-Weit', 'Ausleger-Fahne', 'Kleiderstaender', 'Blumentreppe', 'Obstauslage', 'Strassencafe', 'Stehtisch-Imbiss', 'Buecherwagen', 'Buchskuebel',
-  'Gartensitzgruppe', 'Sonnenschirm-Garten', 'Trampolin', 'Gartenschaukel', 'Kinderturm', 'Hochbeet', 'Gewaechshaus-Garten', 'Kompost', 'Holzstapel', 'Gartentor', 'Rundbecken']);
-export const loadFassaden = () => Promise.all([loadModels(url), loadModels(wohnUrl), loadModels(ladenUrl), loadModels(gartenUrl)]);
+  'Gartensitzgruppe', 'Sonnenschirm-Garten', 'Trampolin', 'Gartenschaukel', 'Kinderturm', 'Hochbeet', 'Gewaechshaus-Garten', 'Kompost', 'Holzstapel', 'Gartentor', 'Rundbecken',
+  ...FREIZEIT.filter((f) => 'wirft' in f).map((f) => f.name)]);
+export const loadFassaden = () => Promise.all([loadModels(url), loadModels(wohnUrl), loadModels(ladenUrl), loadModels(gartenUrl), loadModels(freizeitUrl)]);
 
 /** Zahlenfeld einer Kachel → Wände mit Instanzmatrizen. */
 export function tafeln({ waende, teile }: FassadenDaten): Panel<Teil>[] {

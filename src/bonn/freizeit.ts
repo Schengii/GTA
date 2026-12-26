@@ -3,8 +3,10 @@
  * ganze Stadt), `orteAnwenden` ergänzt damit beim Bau im Hintergrund die gelesene Kachel, `freizeitBauen` stellt die Modelle auf (`freizeit.bin` aus
  * `scripts/blender/bonn_freizeit.py`). So bleiben die Kacheldateien unverändert. Node liest diese Datei direkt, deshalb ohne Abhängigkeiten außer `format.ts`.
  */
-import type { BonnTile, Line, Thing } from './format.ts';
-import { Reader, Writer } from './format.ts';
+import type { BeachPerson } from '../world/city';
+import type { Sammler } from './fassaden';
+import type { BonnTile, Deck, Line, Thing } from './format.ts';
+import { Reader, Side, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
 export type Kasten = readonly [number, number, number, number, number, number?];
@@ -107,13 +109,19 @@ export const KENNUNG = FREIZEIT.reduce((h, f) => { for (let i = 0; i < f.name.le
 
 /** Ein aufgestelltes Modell: Lage in cm ab der Kachelecke, Drehung 0–255, Länge und Breite in Zehntelmetern (0 = wie gebaut), Farbe 0xRRGGBB (0 = zufällig), `y` in cm (null = auf dem Boden). */
 export interface Ort { n: number; x: number; z: number; ry: number; l: number; b: number; farbe: number; y: number | null }
-/** Zusätze einer Kachel: Modelle, Markierungen auf Plätzen, gewöhnliche Möbel, Fassaden mit Schaufenstern [x, z, Art] und Kreise [x, z, r], in denen Bäume und Büsche entfallen (cm). */
-export interface OrteKachel { orte: Ort[]; lines: Line[]; things: Thing[]; laeden: [number, number, number][]; frei: [number, number, number][] }
-export const leer = (): OrteKachel => ({ orte: [], lines: [], things: [], laeden: [], frei: [] });
+/** Mensch auf einem Platz: Lage wie bei `Ort`, `spiel` = Nummer der Ballrunde in der Kachel (0 = keine). */
+export interface OrtPerson { pose: number; x: number; z: number; ry: number; y: number | null; spiel: number }
+export const POSEN = ['stand', 'lie', 'sit', 'swim', 'play'] as const satisfies readonly BeachPerson['pose'][];
+/** Zusätze einer Kachel: Modelle, Markierungen auf Plätzen, gewöhnliche Möbel, Fassaden mit Schaufenstern [x, z, Art], Kreise [x, z, r], in denen Bäume und Büsche entfallen (cm), und Menschen. */
+export interface OrteKachel { orte: Ort[]; lines: Line[]; things: Thing[]; laeden: [number, number, number][]; frei: [number, number, number][]; leute: OrtPerson[] }
+export const leer = (): OrteKachel => ({ orte: [], lines: [], things: [], laeden: [], frei: [], leute: [] });
+const winkel = (ry: number) => ((Math.round((ry / (Math.PI * 2)) * 256) % 256) + 256) % 256;
 export function ort(name: FreizeitTeil, x: number, z: number, ry: number, mehr: { l?: number; b?: number; farbe?: number; y?: number } = {}): Ort {
   const n = NR.get(name); if (n === undefined) throw new Error(`Freizeitding ${name} fehlt`);
-  return { n, x: Math.round(x * 100), z: Math.round(z * 100), ry: ((Math.round((ry / (Math.PI * 2)) * 256) % 256) + 256) % 256, l: Math.round((mehr.l ?? 0) * 10), b: Math.round((mehr.b ?? 0) * 10), farbe: mehr.farbe ?? 0, y: mehr.y === undefined ? null : Math.round(mehr.y * 100) };
+  return { n, x: Math.round(x * 100), z: Math.round(z * 100), ry: winkel(ry), l: Math.round((mehr.l ?? 0) * 10), b: Math.round((mehr.b ?? 0) * 10), farbe: mehr.farbe ?? 0, y: mehr.y === undefined ? null : Math.round(mehr.y * 100) };
 }
+
+export const person = (pose: (typeof POSEN)[number], x: number, z: number, ry: number, spiel = 0, y?: number): OrtPerson => ({ pose: POSEN.indexOf(pose), x: Math.round(x * 100), z: Math.round(z * 100), ry: winkel(ry), y: y === undefined ? null : Math.round(y * 100), spiel });
 
 export function writeOrte(m: ReadonlyMap<string, OrteKachel>): Uint8Array {
   const w = new Writer(), list = <T>(l: readonly T[], f: (v: T) => void) => { w.u(l.length); l.forEach(f); }, farben = [...new Set([...m.values()].flatMap((k) => k.orte.map((o) => o.farbe)))]; w.u(KENNUNG); list(farben, (f) => w.u(f));
@@ -122,6 +130,7 @@ export function writeOrte(m: ReadonlyMap<string, OrteKachel>): Uint8Array {
     list(k.orte, (o) => { w.u8(o.n); w.i(o.x); w.i(o.z); w.u8(o.ry); w.u(o.l); w.u(o.b); w.u(farben.indexOf(o.farbe)); w.i(o.y ?? -1e6); });
     list(k.lines, (l) => { w.u8(l.kind); w.u(l.a); w.u(l.b); w.ring(l.pts); }); list(k.things, (t) => { w.u8(t.kind); w.i(t.x); w.i(t.z); w.u8(t.ry & 255); w.u(t.n); });
     list(k.laeden, (q) => q.forEach((v) => w.i(v))); list(k.frei, (q) => q.forEach((v) => w.i(v)));
+    list(k.leute, (p) => { w.u8(p.pose); w.i(p.x); w.i(p.z); w.u8(p.ry); w.i(p.y ?? -1e6); w.u(p.spiel); });
   });
   return w.done();
 }
@@ -130,5 +139,38 @@ export function readOrte(b: Uint8Array): Map<string, OrteKachel> {
   return new Map(r.list((): [string, OrteKachel] => [`${r.i()}_${r.i()}`, {
     orte: r.list(() => { const o = { n: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), l: r.u(), b: r.u(), farbe: farben[r.u()], y: r.i() as number | null }; if (o.y === -1e6) o.y = null; return o; }),
     lines: r.list(() => ({ kind: r.u8(), a: r.u(), b: r.u(), pts: r.ring(), name: '' })), things: r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u() })), laeden: r.list(drei), frei: r.list(drei),
+    leute: r.list(() => { const p = { pose: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), y: r.i() as number | null, spiel: r.u() }; if (p.y === -1e6) p.y = null; return p; }),
   }]));
 }
+
+const hash = (x: number, z: number, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
+/** Farben der Geräte, Sitze und Tore, wenn `orte.mjs` keine vorgibt (0..1). */
+const FARBEN: readonly (readonly [number, number, number])[] = [[0.5, 0.06, 0.04], [0.04, 0.16, 0.42], [0.07, 0.28, 0.09], [0.62, 0.36, 0.03], [0.5, 0.2, 0.03]];
+const HAUT = [0xe0b48c, 0xd2a078, 0xc08a62, 0x8a5a3c, 0xf0c8a4], STOFF = [0x2f80c8, 0xd0443a, 0xf0ede2, 0x3f8a52, 0xe2a93a, 0x6b4a8c, 0x26303c, 0xd98aa8];
+
+/** Ergänzt eine gelesene Kachel um Markierungen, Möbel und Schaufenster und nimmt Bäume von Spielfeldern. */
+export function orteAnwenden(t: Pick<BonnTile, 'lines' | 'things' | 'houses'>, o: OrteKachel) {
+  const gruen: ReadonlySet<number> = new Set([ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch]); if (o.frei.length) t.things = t.things.filter((q) => !gruen.has(q.kind) || !o.frei.some(([x, z, r]) => Math.hypot(q.x - x, q.z - z) < r));
+  t.lines.push(...o.lines); t.things.push(...o.things);
+  for (const [x, z, art] of o.laeden) { // die Wand, deren Mitte der Stelle am nächsten liegt
+    let best = 1200, wahl: (typeof t.houses)[number]['facades'][number] | null = null, mitte = 0;
+    for (const h of t.houses) for (const f of h.facades) { let a = Infinity, b = -Infinity; for (const p of f.polys) for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } if (b - a < 300) continue; const m = (a + b) / 2, d = Math.hypot(f.x + (f.dx / 10000) * m - x, f.z + (f.dz / 10000) * m - z); if (d < best) { best = d; wahl = f; mitte = m; } }
+    if (wahl) { wahl.side = (wahl.side & ~3) | Side.strasse; if (!wahl.shops.length) wahl.shops.push([mitte, art]); }
+  }
+}
+
+/** Stellt die Modelle einer Kachel auf; Hindernisse und begehbare Flächen in Zentimetern ab ihrer Ecke. `boden(x, z)` in Kachelmetern. */
+export function freizeitBauen(o: OrteKachel, aus: Sammler, boden: (x: number, z: number) => number, ox: number, oz: number) {
+  const solids: { base: number; top: number; ring: number[]; unten?: number }[] = [], decks: Deck[] = [];
+  for (const q of o.orte) {
+    const f: Freizeitding = FREIZEIT[q.n], x = q.x / 100, z = q.z / 100, y = q.y === null ? boden(x, z) : q.y / 100, ry = (q.ry / 256) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry), sx = q.l && f.mass?.[0] ? q.l / 10 / f.mass[0] : 1, sz = q.b && f.mass?.[1] ? q.b / 10 / f.mass[1] : 1, cm = (a: number, b: number) => [Math.round((x + a * c + b * s) * 100), Math.round((z - a * s + b * c) * 100)];
+    aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, Math.max(f.r, q.l / 20, q.b / 20) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);
+    for (const [x0, x1, z0, z1, h, base] of f.hart ?? []) solids.push({ base: Math.round((y + (base ?? -0.3)) * 100), top: Math.round((y + h) * 100), ring: [cm(x0 * sx, z0 * sz), cm(x1 * sx, z0 * sz), cm(x1 * sx, z1 * sz), cm(x0 * sx, z1 * sz)].flat(), ...(base !== undefined && { unten: Math.round((y + base) * 100) }) });
+    for (const d of f.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [a, b] = cm(d.pts[i] * sx, d.pts[i + 2] * sz); pts.push(a, Math.round((y + d.pts[i + 1]) * 100), b); } decks.push({ kind: 0, w: Math.round(d.w * 100), pts }); }
+  }
+  aus.farbe = 0; return { solids, decks };
+}
+/** Badegäste, Spieler und Wartende einer Kachel, nur am Tag. */
+export const freizeitLeute = (o: OrteKachel, boden: (x: number, z: number) => number, ox: number, oz: number): BeachPerson[] => o.leute.map((p) => {
+  const x = p.x / 100, z = p.z / 100; return { tags: true, pose: POSEN[p.pose], x: ox + x, y: p.y === null ? boden(x, z) : p.y / 100, z: oz + z, ry: (p.ry / 256) * Math.PI * 2, skin: HAUT[Math.floor(hash(ox + x, oz + z, 41) * HAUT.length)], cloth: STOFF[Math.floor(hash(ox + x, oz + z, 42) * STOFF.length)], br: [0, 0], ...(p.spiel && { team: `${ox}:${oz}:${p.spiel}` }) };
+});

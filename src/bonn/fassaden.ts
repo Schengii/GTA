@@ -4,6 +4,7 @@
  * (`wallMat` in `materials.ts`) nach: Wer dort daran dreht, muss es hier ebenso tun (`fassaden.test.ts`). In der Ferne bleibt die gemalte Fassade.
  */
 import type { Ring } from '../world/partField';
+import { FREIZEIT, type FreizeitTeil } from './freizeit';
 import { GARTENDINGE, type GartenTeil } from './gartendinge';
 import { BAY, type BonnTile, FENSTER, Ground, type House, LOW, type Line, LineKind, STOREY, Side, Style, type Thing, ThingKind } from './format';
 
@@ -24,6 +25,8 @@ export const TEILE = {
   Kundenstopper: 'fine', Kleiderstaender: 'mid', Postkartenstaender: 'mid', Blumentreppe: 'fine', Obstauslage: 'fine', Strassencafe: 'mid', Cafeschirm: 'wide', 'Stehtisch-Imbiss': 'mid', Buecherwagen: 'fine', Pressestaender: 'mid', Buchskuebel: 'mid', 'Geldautomat-Wand': 'mid', Speisekarte: 'fine',
   // Gärten (`gartendinge.ts`)
   ...(Object.fromEntries(GARTENDINGE.map((g) => [g.name, g.ring])) as Record<GartenTeil, Ring>),
+  // Tankstellen, Spiel- und Sportplätze, Freibäder, Schulhöfe (`freizeit.ts`)
+  ...(Object.fromEntries(FREIZEIT.map((f) => [f.name, f.ring])) as Record<FreizeitTeil, Ring>),
 } as const satisfies Record<string, Ring>;
 export type Teil = keyof typeof TEILE;
 export const NAMEN = Object.keys(TEILE) as Teil[];

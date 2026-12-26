@@ -21,8 +21,8 @@ const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) 
 export interface FarHouse { model: string; walls: Geo; roofs: Geo }
 export interface HousesOut { walls: Geo; roofs: Geo; far: FarHouse[]; /** Pfosten offener Dächer: x, y0, z, Höhe */ posts: number[]; /** Bauteile an den Fassaden (`fassaden.ts`) */ fassaden: FassadenDaten; garten: Vorgaerten }
 
-/** `boden(x, z)`: Geländehöhe (m) in Kachelmetern. */
-export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: number, z: number) => number): HousesOut {
+/** `boden(x, z)`: Geländehöhe (m) in Kachelmetern; `mehr` stellt weitere Modelle auf. */
+export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: number, z: number) => number, mehr?: (teile: Sammler) => void): HousesOut {
   // aWall: Lage entlang der Wand, Höhe über dem Boden, Breite und Traufhöhe der Fläche (m)
   const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [], teile = new Sammler(), um = new Umgebung(t), neueLaeden = zonenLaeden(t, um), garten: Vorgaerten = { lines: [], things: [], luecken: [] };
   for (const amt of t.houses) {
@@ -33,7 +33,7 @@ export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: numb
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, neueLaeden.has(f) ? { ...f, shops: neueLaeden.get(f)! } : f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz, sight ? null : { teile, um, boden, garten });
     seams(w, h, wall, ox, oz); roofs(r, h, ox, oz); for (const q of h.tore) ceiling(w, amt, q, wall, ox, oz); if (!sight) gaubenBauen(teile, h, wall, ox, oz);
   }
-  gartenBauen(t, teile, boden, ox, oz);
+  gartenBauen(t, teile, boden, ox, oz); mehr?.(teile);
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts, fassaden: teile.done(), garten };
 }
