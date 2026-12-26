@@ -126,7 +126,7 @@ export class StreetRace {
 
   /** Ein Fahrschritt zum Punkt: im Gelände direkt (Zwischenpunkte ohne Anhalten), sonst über das Straßennetz. */
   private drive(r: Rival, x: number, z: number, stop: number, dt: number, world: ChunkManager | null, pass: boolean) {
-    return this.offroad ? driveTo(r.v, r.st, x, z, stop, dt, world, pass ? OFFROAD_PASS : undefined) : driveRoute(r.v, r.st, x, z, stop, dt, world);
+    return this.offroad ? driveTo(r.v, r.st, x, z, stop, dt, world, pass ? OFFROAD_PASS : undefined) : driveRoute(r.v, r.st, x, z, stop, dt, world, undefined, this.vehicles);
   }
 
   /** Platz des Spielers bei `cp` erreichten Checkpoints und `dist` Metern bis zum nächsten. */
