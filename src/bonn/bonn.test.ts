@@ -12,7 +12,8 @@ import { BONN_BOX, bonnCoarse, bonnGrass, bonnSurface, bonnTown, inBonn, cutAt, 
 import { SIGHTS, bonnSpots } from './sights';
 import { collectibles } from '../world/collectibles';
 import { deckAt } from './buildParts';
-import { LANDMARKS, frame, toWorld } from './landmarks';
+import { BAUTEN } from './bauten';
+import { LANDMARKS, frame, inRing, landmarkOf, toWorld } from './landmarks';
 import { MALE, malLesen, malZahl } from './mal';
 import { solidHit, solidPush, solidRay } from './solids';
 import { generateMission } from '../gameplay/missions';
@@ -22,6 +23,7 @@ import { BonnTown, bonnDrive, bonnSpawn, bonnSpot } from './town';
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array; readdirSync(p: string): string[] }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
 const built = new Map<string, BonnBuilt>(), tile = (cx: number, cz: number) => { const k = `${cx}_${cz}`; let b = built.get(k); if (!b) { b = buildTile(load(k), cx, cz); built.set(k, b); } return b; };
+const bekannt = new Set(fs.readdirSync('public/bonn').map((f) => f.replace('.bin', '')));
 beforeAll(() => { setBonnBase(load('basis')); });
 
 describe('Bonn: Dateien', () => {
@@ -170,7 +172,12 @@ describe('Bonn: gebaute Kachel', () => {
 
 describe('Bonn: Wahrzeichen', () => {
   it('jedes Modell ersetzt mindestens ein Haus der Karte und steht mit der Front davor', () => { // Zugänge der U-Bahn: `ubahn.test.ts`
-    for (const l of LANDMARKS) if (l.file !== 'ubahn') for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
+    // Bauten aus `bauten.ts`: nur nachsehen, ob unter jedem Punkt ein Haus steht (ganze Kacheln bauen dauert dafür zu lange), Stichprobe unten
+    const roh = new Map<string, ReturnType<typeof readTile> | null>(), haus = (cx: number, cz: number) => { const k = `${cx}_${cz}`; if (!roh.has(k)) roh.set(k, bekannt.has(k) ? readTile(load(k)) : null); return roh.get(k); };
+    const eigen = new Set(BAUTEN.slice(2).map((l) => l.model));
+    for (const l of LANDMARKS) if (l.file !== 'ubahn') for (const [x, z] of l.over) if (eigen.has(l.model)) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+      expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => haus(cx + i, cz + j)?.houses.some((h) => landmarkOf(h.solids, (cx + i) * CHUNK_SIZE, (cz + j) * CHUNK_SIZE) === l && h.solids.some((s) => inRing(s.ring, (x - (cx + i) * CHUNK_SIZE) * 100, (z - (cz + j) * CHUNK_SIZE) * 100))))), `${l.model} ${x} ${z}`).toBe(true);
+    } else { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
   });
   it('durch das Koblenzer Tor kommt man auf beiden Fahrbahnen und beiden Fußwegen, daneben steht Mauer', () => {
     const l = LANDMARKS.find((q) => q.model === 'Koblenzer-Tor')!, f = frame(l), stuck = (x: number, z: number, r: number) => { const [wx, wz] = toWorld(f, x, z), cx = Math.floor(wx / CHUNK_SIZE), cz = Math.floor(wz / CHUNK_SIZE); return solidPush(tile(cx, cz).solids, wx, wz, r, l.y + 0.2) !== null; };
