@@ -1,0 +1,39 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { carModel } from '../vehicles/carData';
+import { CHUNK_SIZE } from '../world/dims';
+import { facadeGeometry } from '../world/facadeScene';
+import { buildTile, type BonnBuilt } from './build';
+import { deckAt } from './buildParts';
+import { klarGeometry } from './durchsicht';
+import { HALTE, HALTESTELLEN, STEIG, schiene } from './halte';
+import { bonnSurface, setBonnBase, setBonnGround } from './region';
+import { solidPush } from './solids';
+
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
+const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`))), kacheln = new Map<string, BonnBuilt>();
+const kachel = (x: number, z: number) => {
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), k = `${cx}_${cz}`; let b = kacheln.get(k); if (b) return b; b = buildTile(load(k), cx, cz); kacheln.set(k, b);
+  const { decks } = b, ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE; setBonnGround(cx, cz, { h: b.h, raise: b.raise, ...(b.cuts.length && { cuts: b.cuts }), ...(decks.length && { deck: (px: number, pz: number, y: number) => deckAt(decks, px - ox, pz - oz, y) }) }); return b;
+};
+beforeAll(() => setBonnBase(load('basis')));
+
+describe('Bonn: Haltestellen an der B9', () => {
+  it('von der Straße führt über Übergang und Rampe ein freier Weg bis ans Ende jedes Bahnsteigs', () => {
+    const fehler: string[] = [];
+    for (const h of HALTE) for (const seite of [-1, 1]) {
+      const r = Math.sign(h.rampe), ende = r > 0 ? h.steig[0] : h.steig[1]; let y = NaN;
+      for (let s = h.rampe + r * 3; r > 0 ? s > ende + 0.6 : s < ende - 0.6; s -= r * 0.5) {
+        const v = 4.6 * seite, x = h.at[0] + h.u[0] * s - h.u[1] * v, z = h.at[1] + h.u[1] * s + h.u[0] * v, b = kachel(x, z), g = bonnSurface(x, z, Number.isNaN(y) ? Infinity : y + 0.4);
+        if (Math.abs(g - y) > 0.12) fehler.push(`${h.model} Stufe ${(g - y).toFixed(2)} bei ${s.toFixed(1)}`); if (solidPush(b.solids, x, z, 0.35, g + 0.1)) fehler.push(`${h.model} versperrt bei ${s.toFixed(1)}/${v}`); y = g;
+      }
+      expect(y - h.y - schiene(h, ende)).toBeCloseTo(STEIG, 1);
+    }
+    expect(fehler).toEqual([]);
+  });
+  it('die Scheiben sind durchsichtig und fehlen in der gemeinsamen Szene', () => {
+    for (const l of HALTESTELLEN) {
+      const klar = klarGeometry(l.model)!, rest = facadeGeometry(l.model), alle = carModel(l.model)!.parts.reduce((s, p) => s + p.g.attributes.position.count, 0);
+      expect(klar.attributes.position.count).toBeGreaterThan(300); expect(klar.attributes.position.count + rest.attributes.position.count).toBe(alle);
+    }
+  });
+});

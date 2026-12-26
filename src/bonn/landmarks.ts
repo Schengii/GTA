@@ -6,13 +6,14 @@
 import { AUE } from './aue.ts';
 import { AUSSEN } from './aussen.ts';
 import { BRUECKEN } from './bruecken.ts';
+import { HALTESTELLEN } from './halte.ts';
 import { ZOLL } from './zoll.ts';
 import { type BonnTile, LineKind, ThingKind } from './format.ts';
 
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -29,7 +30,7 @@ export interface Landmark {
   paved?: readonly (readonly [number, number, number])[];
   /** Kreise (Mitte und Halbmesser im Maß des Modells), in denen Mauern, Zäune, Hecken, Treppen, Brunnen, Denkmäler und Bäume der Karte entfallen: Das Modell bringt sie mit.
    * Mit einer 1 am Ende entfallen nur Zäune und Mauern, und zwar genau das Stück im Kreis, sowie Brücken, die ganz darin liegen. */
-  clear?: readonly (readonly [number, number, number, 1?])[];
+  clear?: readonly (readonly [number, number, number, (1 | 2)?])[];
   /** Begehbare Rampen und Podeste im Maß des Modells: Breite und Mittellinie [x, y, z, …]. */
   decks?: readonly { w: number; pts: readonly number[] }[];
 }
@@ -130,6 +131,7 @@ export const LANDMARKS: readonly Landmark[] = [
   ...ZOLL,
   ...BRUECKEN,
   ...AUSSEN,
+  ...HALTESTELLEN,
 ];
 
 /** Lage des Modells in der Welt. */
@@ -169,7 +171,11 @@ function cutLine(p: readonly number[], weg: (x: number, z: number) => boolean): 
 }
 /** Nimmt Mauern, Hecken, Treppen und Brunnen aus der Kachel, die das Modell eines Wahrzeichens schon enthält (`clear`). */
 export function clearThings(t: Pick<BonnTile, 'lines' | 'things' | 'decks'>, ox: number, oz: number) {
-  const c: [number, number, number][] = [], nur: [number, number, number][] = []; for (const l of LANDMARKS) for (const [px, pz, r, linie] of l.clear ?? []) { const [x, z] = toWorld(frame(l), px, pz); if (x > ox - 300 && x < ox + 600 && z > oz - 300 && z < oz + 600) (linie ? nur : c).push([(x - ox) * 100, (z - oz) * 100, r * 100]); }
+  const c: [number, number, number][] = [], nur: [number, number, number][] = [], alles: [number, number, number][] = []; for (const l of LANDMARKS) for (const [px, pz, r, linie] of l.clear ?? []) { const [x, z] = toWorld(frame(l), px, pz); if (x > ox - 300 && x < ox + 600 && z > oz - 300 && z < oz + 600) (linie === 2 ? alles : linie ? nur : c).push([(x - ox) * 100, (z - oz) * 100, r * 100]); }
+  if (alles.length) { // Bahnsteige mit eigenem Modell: Mauern, Geländer und Möbel der Karte weichen, Verkehrszeichen bleiben
+    const da = (x: number, z: number) => alles.some(([a, b, r]) => Math.hypot(x - a, z - b) < r), art: number[] = [LineKind.mauer, LineKind.zaun, LineKind.hecke, LineKind.treppe], bleibt: number[] = [ThingKind.zeichen, ThingKind.bodenzeichen, ThingKind.ampel, ThingKind.senke, ThingKind.lichtrand, ThingKind.wegweiser, ThingKind.stellplatz];
+    t.lines = t.lines.flatMap((l) => (art.includes(l.kind) ? cutLine(l.pts, da).filter((p) => p.length > 2 && !p.every((_, i) => i % 2 || da(p[i], p[i + 1]))).map((pts) => ({ ...l, pts })) : [l])); t.things = t.things.filter((o) => bleibt.includes(o.kind) || !da(o.x, o.z));
+  }
   if (nur.length) {
     const da = (x: number, z: number) => nur.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
     t.lines = t.lines.flatMap((l) => (l.kind === LineKind.zaun || l.kind === LineKind.mauer ? cutLine(l.pts, da).map((pts) => ({ ...l, pts })) : [l]));

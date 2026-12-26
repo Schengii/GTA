@@ -20,6 +20,7 @@ import { solidHit, solidPush, solidRay } from './solids';
 import { carModel, loadModels } from '../vehicles/carData';
 import type { Special } from '../world/specials';
 import { SpecialScene } from '../world/specialScene';
+import { Scheiben, klarMat } from './durchsicht';
 import marktUrl from './markt.bin?url';
 import schlossUrl from './schloss.bin?url';
 import bundUrl from './bund.bin?url';
@@ -28,9 +29,10 @@ import malUrl from './mal.bin?url';
 import zollUrl from './zoll.bin?url';
 import brueckenUrl from './bruecken.bin?url';
 import aussenUrl from './aussen.bin?url';
+import halteUrl from './halte.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, halte: halteUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
 interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[] }
@@ -51,7 +53,7 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
 export function sampleMeshes(): THREE.Group {
   const g = new THREE.Group(), sizes: Record<string, number> = { position: 3, normal: 3, color: 3, aKind: 4, aMark: 2, aWall: 4, aLook: 4, aMore: 4, aRoof: 2, aSort: 4, aPart: 4, aUv: 2 };
   const b = new THREE.BufferGeometry(); for (const [n, s] of Object.entries(sizes)) b.setAttribute(n, new THREE.Float32BufferAttribute(new Array(3 * s).fill(0), s));
-  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; if (m === partMat) { q.castShadow = true; q.customDepthMaterial = partDepth; } g.add(q); } g.add(...fernMuster()); return g;
+  for (const m of [...bonnMaterials, klarMat]) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; if (m === partMat) { q.castShadow = true; q.customDepthMaterial = partDepth; } g.add(q); } g.add(...fernMuster()); return g;
 }
 
 export class BonnScene {
@@ -62,7 +64,7 @@ export class BonnScene {
   private waiting: BonnBuilt[] = [];
   private worker: TileWorker;
   /** Modelle der Wahrzeichen: gemeinsame Szene, bestellte Dateien, gerade gezeigte. */
-  private models: SpecialScene | null = null; private files = new Set<string>(); private shown: Special[] = [];
+  private models: SpecialScene | null = null; private scheiben: Scheiben | null = null; private files = new Set<string>(); private shown: Special[] = [];
   /** Stuck, Balkone, Erker und Gauben, sobald die Modelle geladen sind. */
   private fassaden: BonnFassaden | null = null;
   /** Leuchten und Haltestellen sind geladen: Vorher steht keine Kachel, ihre Dinge kämen sonst ohne Modell. */
@@ -100,7 +102,8 @@ export class BonnScene {
     const all = [...this.tiles.values()].flatMap((t) => t.sights); if (!all.length && !this.shown.length) return;
     for (const { file } of all) if (!this.files.has(file)) { this.files.add(file); loadModels(FILES[file]).catch((e) => { this.files.delete(file); if (import.meta.env.DEV) console.warn('Bonner Wahrzeichen:', e); }); }
     const near = new Map<string, Special>(); let nr = 0; for (const q of all) { const on = Math.hypot(q.s.x - px, q.s.z - pz) < q.reach && !!carModel(q.s.model); for (const m of q.far) m.visible = !on; const k = q.file === 'mal' ? `${nr++}` : q.s.model; if (on && !near.has(k)) near.set(k, q.s); }
-    const list = [...near.values()]; if (list.length !== this.shown.length || list.some((s, i) => s !== this.shown[i])) this.shown = list; if (list.length) this.models ??= new SpecialScene(this.group); this.models?.update(this.shown);
+    const list = [...near.values()]; if (list.length) this.models ??= new SpecialScene(this.group);
+    if (list.length !== this.shown.length || list.some((s, i) => s !== this.shown[i])) { this.shown = list; (this.scheiben ??= new Scheiben(this.group)).update(list); } this.models?.update(this.shown);
   }
   private place(d: BonnBuilt) {
     const k = keyOf(d.cx, d.cz); if (this.tiles.has(k)) return; const group = new THREE.Group(), g = d.geos;

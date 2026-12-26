@@ -303,7 +303,7 @@ function einschneiden(b, cx, cz, c) {
       const clip = [rand], drin = new Map(), rest = [], put = (k, a) => { if (a.length) drin.set(k, [...(drin.get(k) ?? []), ...a]); };
       for (const a of b.areas) { const p = F.evenOdd(a.rings.map(area)); let i = F.cut(p, clip); if (!i.length) { rest.push(a); continue; } for (const g of F.groups(F.minus(p, clip))) if (Math.abs(F.area(g[0])) > 0.08) rest.push({ kind: a.kind, rings: g.map(flach) }); for (const q of e.belag) { const r = F.evenOdd([F.path(q.ring, ox, oz)]); put(q.kind, F.cut(i, r)); i = F.minus(i, r); } put(e.steig ? Ground.platten : e.gleis ? Ground.schotter : e.art && GRUEN.has(a.kind) ? Ground.platten : a.kind, i); }
       if (e.gleis) for (const q of F.cutLines(e.gleis.map((p) => F.path(p, ox, oz)), clip)) if (q.length > 1) for (const kind of [L.gleis, L.draht]) kopf.lines.push({ kind, a: 0, b: 0, pts: flach(q), name: '' });
-      b.areas = rest; if (!e.art) b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
+      b.areas = rest; if (!e.art && !e.bett) b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
       if (e.steig) for (const p of F.cutLines(e.kanten.map((p) => F.path(p, ox, oz)), clip)) if (p.length > 1) b.lines.push({ kind: L.weiss, a: e.breit, b: 0, pts: flach(p), name: '' });
       out.push({ ...kopf, gleis: !!e.gleis, areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
     }

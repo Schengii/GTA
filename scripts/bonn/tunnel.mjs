@@ -12,7 +12,7 @@ import { isPath, isRail, isRoad, isTunnel, roadWidth } from './strassen.mjs';
  * `nachbar`: Wege der Röhre daneben (Wand auf halbem Weg), `tief`: Der Boden folgt dem Gelände mit genug Abstand für die Decke, `zu`: Lichtschlitz zwischen zwei Röhren
  * schließen, fester Boden liegt so weit [links, rechts] neben der Achse, `hoch`: So viel Meter über der Fahrbahn liegt das Gelände (bei `offen` die Überdeckung) darüber mindestens.
  * `gleis`: Bahntunnel mit Schotter statt Fahrbahn (`mit` und `paar`: zweites Gleis, die Achse liegt dazwischen), `blind`: Mündung am Anfang (0) oder Ende (1) des Wegs,
- * gebaut wird nur das erste Stück der Röhre (`STUMPF`), dahinter ist es schwarz.
+ * gebaut wird nur das erste Stück der Röhre (`STUMPF`), dahinter ist es schwarz; `halt`: Hier endet der offene Trog [x, z, y], weil ein Bahnsteig mit eigenen Mauern anschließt.
  * Verzweigungen unter der Erde: `innen` [Anfang, Ende]: Dort hat der Weg kein Portal, sondern mündet in die weiter oben genannten Tunnel `an` (Fahrbahn auf gleicher Höhe, keine
  * Wand dazwischen); `unter`: führt unter diesem Tunnel hindurch, `hoechstens`: höchste Lage der Fahrbahn an einzelnen Stellen [x, z, y], `steil`, `lichte`: eigene Werte statt
  * `STEIL` und `LICHTE`, `rampen`, `daneben`: Wege offener Rampen dicht daneben, deren Trog die Decke dieses Tunnels nicht drücken soll (`daneben`: nie darüber, bis 2,5 m näher).
@@ -42,7 +42,7 @@ export const TUNNEL = [
   { name: 'Vilich-Müldorf', weg: 176608450, offen: true, folge: true }, { name: 'Duisdorf Süd', weg: 31697606, offen: true, folge: true }, { name: 'Brüser Berg', weg: 4972385, kette: [779274976], offen: true, folge: true },
   { name: 'Hardt', weg: 23482955, weit: [2.4, 2.4] }, { name: 'Mehlem Bahn', weg: 28163286 }, { name: 'Mehlem Süd', weg: 36975577 }, { name: 'Duisdorf Bahn', weg: 52419607 },
   // Stadtbahn, Straßenbahn und Eisenbahn
-  { name: 'Bahn Stadthaus', weg: 170213966, mit: [170213965], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ollenhauerstraße', weg: 170213967, mit: [171056957], paar: true, gleis: true, blind: 0 },
+  { name: 'Bahn Stadthaus', weg: 170213966, mit: [170213965], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ollenhauerstraße', weg: 170213967, mit: [171056957], paar: true, gleis: true, blind: 0, halt: [-8264, 2294.8, 12.13] },
   { name: 'Bahn Robert-Schuman-Platz', weg: 171056976, mit: [171056944], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Rheinaue', weg: 26728348, mit: [171056960], paar: true, gleis: true, blind: 0 },
   { name: 'Bahn Ramersdorf West', weg: 177220145, mit: [4470216], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ramersdorf Ost', weg: 27365824, mit: [177272835], paar: true, gleis: true, blind: 0 },
   { name: 'Bahn Hochkreuz', weg: 26685882, mit: [178152073], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Bonn West', weg: 27365822, mit: [170213989], paar: true, gleis: true, blind: 0 },
@@ -115,7 +115,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
     if (T.nachbar) for (const r of [0, 1]) w[r] = w[r].map(([v, st], i) => (nb[r][i] < 13 && (st < 0.8 || v > nb[r][i]) ? [nb[r][i] + 0.1, 0] : [v, st])); // knapp überlappend, damit zwischen den Fahrbahnen keine Fuge bleibt
     const ende = (i, d) => { let leer = 0; while (i > 1 && i < n - 1 && leer < 5) { i += d; leer = w[0][i][1] < 0.8 && w[1][i][1] < 0.8 ? leer + 1 : 0; } return i - d * leer; };
     von = Math.min(ende(Math.round(tor[0].a) - 1, -1), Math.round(tor[0].a) - VORFELD); bis = Math.max(ende(Math.round(tor[1].a) + 1, 1), Math.round(tor[1].a) + VORFELD);
-    if (T.blind !== undefined) bis = i1; if (tor[0].innen) von = tor[0].a; if (tor[1].innen) bis = tor[1].a;
+    if (T.blind !== undefined) bis = i1; if (T.halt) von = Math.max(von, A.reduce((b, p, i) => (hyp(p[0] - T.halt[0], p[1] - T.halt[1]) < hyp(A[b][0] - T.halt[0], A[b][1] - T.halt[1]) ? i : b), 0)); if (tor[0].innen) von = tor[0].a; if (tor[1].innen) bis = tor[1].a;
   }
   const t0 = tor[0].a, t1 = tor[1].a, offen = (i) => i >= von && i <= bis && (i < t0 - 1.5 || i > t1 + 1.5);
   // Breite der Fahrbahn je Meter: Jeder Weg der Kette hat seine eigene, am Übergang läuft sie über 24 m zusammen
@@ -148,7 +148,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
   { const ab = A.map((_, i) => (fest[i] === fest[i] ? fest[i] - y[i] : NaN)); for (let i = von; i <= bis; i++) { let d = 0, k = 99; for (let j = Math.max(von, i - 14); j <= Math.min(bis, i + 14); j++) if (ab[j] === ab[j] && Math.abs(j - i) < k) { k = Math.abs(j - i); d = ab[j]; } if (k < 99) y[i] += d * (1 - k / 15); } }
   // Oberes Ende: auf die Höhe des Höhenrasters (3,875 m) auslaufen, sonst bleibt dort eine Stufe
   const R = 3.875, raster = ([x, z]) => { const i = Math.floor(x / R), j = Math.floor(z / R), u = x / R - i, v = z / R - j, q = (a, b) => eben((i + a) * R, (j + b) * R); return u + v <= 1 ? q(0, 0) + u * (q(1, 0) - q(0, 0)) + v * (q(0, 1) - q(0, 0)) : q(1, 1) + (1 - u) * (q(0, 1) - q(1, 1)) + (1 - v) * (q(1, 0) - q(1, 1)); };
-  for (const [e, d] of [[von, 1], [bis, -1]].filter(([, r]) => (r > 0 ? !tor[0].innen : T.blind === undefined && !tor[1].innen))) { const f = raster(A[e]) - y[e]; for (let k = 0; k < 6; k++) y[e + d * k] += f * (1 - k / 6); }
+  for (const [e, d] of [[von, 1], [bis, -1]].filter(([, r]) => (r > 0 ? !tor[0].innen : T.blind === undefined && !tor[1].innen))) { const f = (T.halt && d > 0 ? T.halt[2] : raster(A[e])) - y[e]; for (let k = 0; k < 6; k++) y[e + d * k] += f * (1 - k / 6); }
   return { name: T.name, rampen, neben: T.neben, innen: T.innen, art: isRoad(W.t) || T.gleis ? 1 : 2, wege: [W.id, ...mit.map((q) => q.id), ...(T.kette ?? [])], offen: !!T.offen, tief: !!T.tief, zu: T.zu ?? null, hoch: T.hoch ?? 0, nb: T.nachbar ? nb.map((l) => l.map((v) => v < 13)) : null, A, N, von, bis, tor, breit, oben, schulter, y, bahn };
 }
 /** Liegt die Stelle, `v` Meter neben der Achse, im Trog einer offenen Rampe daneben? */

@@ -22,7 +22,7 @@ const KIND: Record<string, number> = { glas: 1, licht: 2, klinker: 3, stein: 4, 
 const VEIL = 0.5;
 /** Modell als eine Geometrie: Vertexfarbe und `aKind` (nimmt die Aufstellungsfarbe an, Nummer aus `KIND`; +2 = Dreieck ragt über `VEIL` m vor die Wand und weicht der Kamera). */
 export function facadeGeometry(model: string): THREE.BufferGeometry {
-  return mergeGeometries(carModel(model)!.parts.map((p) => {
+  return mergeGeometries(carModel(model)!.parts.filter((p) => !String(p.mat).startsWith('klar')).map((p) => { // durchsichtiges Glas: `bonn/durchsicht.ts`
     const [name, hex] = String(p.mat).split('#'), fixed = typeof p.mat === 'number' ? p.mat : hex ? parseInt(hex, 16) : FIXED[name], g = p.g.clone(), n = g.attributes.position.count, rgb = new THREE.Color(fixed ?? 0xffffff).toArray(), kind = repeated(n, [fixed === undefined ? 1 : 0, KIND[name] ?? 0]), z = g.attributes.position;
     for (let i = 0; i < n; i += 3) if (Math.max(z.getZ(i), z.getZ(i + 1), z.getZ(i + 2)) > VEIL) for (let k = 0; k < 3; k++) kind[(i + k) * 2] += 2;
     g.deleteAttribute('uv');

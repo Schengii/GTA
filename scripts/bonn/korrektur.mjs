@@ -3,6 +3,7 @@
  * kennen, und Pflasterlinien. Angaben im Maß eines Wahrzeichens (siehe `landmarks.ts`), damit sie zum Modell passen. Flächen liegen über allem außer Inseln.
  */
 import { Ground } from '../../src/bonn/format.ts';
+import { HALTE, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 
 const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
@@ -111,7 +112,7 @@ export function hausmass(h) {
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
-export const BRUECKENHOEHE = { 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
+export const BRUECKENHOEHE = { 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
 /**
  * Rheinbrücken: Die Karte kennt nur Achsen, die echte Aufteilung der Fahrbahn stammt aus dem Luftbild. `um` ist die Brückenmitte, `achse` die Richtung, s = Meter
  * längs, v = Meter quer. `quer` verschiebt die Lage der Wege (v der Karte → v im Luftbild), `breit` ist ihre Breite. Zwischen `trag` bringt das Modell aus
@@ -133,8 +134,21 @@ const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatM
 const an = (model) => { const f = frame(LANDMARKS.find((l) => l.model === model)); return ([x, z]) => toWorld(f, x, z); };
 /** Flächen wie aus der Karte: `t.belag` nennt den Belag aus `Ground`. */
 export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.belag }, r: [k.ring.map(an(k.an))] }));
-export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; });
-export const hoehen = HOEHEN.map((h) => ({ y: h.y, ring: h.ring.map(an(h.an)) }));
+export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; }).concat(HALTE.map((h) => { // Gleisbett der Haltestellen an der B9 (20 cm unter der Schiene): Zwischen Bahnsteigen und Straßen ist es zu schmal für das Raster, unter den Dächern ist das Geländemodell nur überbrückt
+  const f = an(h.model), r = bettring(h), x = r.map((p) => p[0]), a = Math.min(...x), b = Math.max(...x), l = [a, ...(h.eben ? [h.eben] : []), b]; return { bett: true, ring: r.map(f), belag: [], line: l.map((s) => { const [e, n] = f([s, 0]); return [e, h.y + schiene(h, s) - 0.2, n]; }) };
+}));
+export const hoehen = HOEHEN.map((h) => { return { y: h.y, ring: h.ring.map(an(h.an)) }; });
+/** Bahnsteige der Haltestellen mit eigenem Modell: Umriss samt Rampe, Länge der Rampe an beiden Enden (in Richtung der Achse `u`); Kante und Streifen bringt das Modell mit. */
+export const steige = new Map([[44673619, 0, -1], [44673621, 0, 1], [44331756, 1, -1], [44331755, 1, 1], [34038295, 2, -1], [34038294, 2, 1]].map(([id, i, s]) => { const h = HALTE[i], l = Math.abs(h.rampe - h.steig[h.rampe > 0 ? 1 : 0]); return [id, { u: h.u, ring: steigring(h, s).map(an(h.model)), rampe: h.rampe > 0 ? [0, l] : [l, 0], hoehe: (x, z) => h.y + steighoehe(h, imHalt(h, x, z)[0]) + 0.01 }]; }));
+const imHalt = (h, x, z) => { const a = x - h.at[0], b = z - h.at[1]; return [a * h.u[0] + b * h.u[1], b * h.u[0] - a * h.u[1]]; };
+/** Mast der Fahrleitung auf einem dieser Bahnsteige: rückt an die Mauer (neben die Leuchten), unter dem Dach entfällt er (null). */
+export function mastplatz(x, z) {
+  for (const h of HALTE) {
+    let [s, v] = imHalt(h, x, z); if (Math.abs(v) > 6.4 || Math.abs(v) < 2.9 || s < Math.min(h.steig[0], h.rampe) || s > Math.max(h.steig[1], h.rampe)) continue;
+    if (s > h.halle[0] - 1.5 && s < h.halle[1] + 1.5) return null; if (h.lampen.some((l) => Math.abs(l - s) < 1)) s += 1.6; const q = Math.sign(v) * 5.72; return [h.at[0] + h.u[0] * s - h.u[1] * q, h.at[1] + h.u[1] * s + h.u[0] * q];
+  }
+  return [x, z];
+}
 export const leuchten = LEUCHTEN.flatMap((l) => l.at.map(([x, z, h]) => [...an(l.an)([x, z]), h]));
 /** Weiße Pflasterlinien (Mittellinie), 45 cm breit. */
 export const pflasterlinien = WELLEN.map((p) => rund(p).map(an('Kunstmuseum')));
