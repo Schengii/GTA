@@ -64,8 +64,9 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
       }
       case LineKind.hecke: {
         const p = split(raw, 2), y = H(p), h = l.a / 100, w = Math.max(0.3, l.b / 200), c: C3 = HECKE[Math.floor(seed * 97) % HECKE.length];
-        k.sweep(world(p), y, [{ o: [w, -0.1], q: [w * 0.92, h], n: [1, 0.1], col: c, kind: Part.hecke }, { o: [-w * 0.92, h], q: [-w, -0.1], n: [-1, 0.1], col: c, kind: Part.hecke }, { o: [w * 0.92, h], q: [-w * 0.92, h], n: [0, 1], col: c, kind: Part.hecke, v: [0, 2 * w] }]);
-        ends(k, world(p), y, w * 0.95, h, c, Part.hecke); break;
+        const o = w * 0.93, f = Math.min(0.11, h * 0.2), e = h - f, u = o - f; // geschnittene Hecke: unten breiter, Kanten gebrochen
+        k.sweep(world(p), y, [{ o: [w, -0.1], q: [o, e], n: [1, 0.1], col: c, kind: Part.hecke }, { o: [-o, e], q: [-w, -0.1], n: [-1, 0.1], col: c, kind: Part.hecke }, { o: [o, e], q: [u, h], n: [0.7, 0.7], col: c, kind: Part.hecke }, { o: [-u, h], q: [-o, e], n: [-0.7, 0.7], col: c, kind: Part.hecke }, { o: [u, h], q: [-u, h], n: [0, 1], col: c, kind: Part.hecke, v: [h, h + 2 * u] }]);
+        ends(k, world(p), y, o, h, c, Part.hecke, f); break;
       }
       case LineKind.zaun: case LineKind.gelaender: {
         const p = split(raw, 3), y = H(p), h = l.a / 100, art = l.kind === LineKind.gelaender || l.b === 1 || (!l.b && seed < 0.82) ? Part.stabzaun : [Part.lattenzaun, 0, Part.maschen, Part.matte, Part.sichtschutz, Part.jaeger, Part.streifen, Part.lattenzaun][l.b] ?? Part.stabzaun;
@@ -92,8 +93,10 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
   return k.m.done();
 }
 
-function ends(k: Kit, p: number[], y: number[], w: number, h: number, c: C3, kind: number) {
-  const n = p.length / 2; for (const [i, j] of [[0, 1], [n - 1, n - 2]]) { const dx = p[i * 2] - p[j * 2], dz = p[i * 2 + 1] - p[j * 2 + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, x = p[i * 2], z = p[i * 2 + 1]; k.quad([x + uz * w, y[i] - 0.3, z - ux * w], [x - uz * w, y[i] - 0.3, z + ux * w], [x - uz * w, y[i] + h, z + ux * w], [x + uz * w, y[i] + h, z - ux * w], [ux, 0, uz], c, kind, [0, -0.3, 2 * w, h]); }
+/** Stirnseiten eines Linienzugs, `fase` = gebrochene Kante oben. */
+function ends(k: Kit, p: number[], y: number[], w: number, h: number, c: C3, kind: number, fase = 0) {
+  const n = p.length / 2; for (const [i, j] of [[0, 1], [n - 1, n - 2]]) { const dx = p[i * 2] - p[j * 2], dz = p[i * 2 + 1] - p[j * 2 + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, x = p[i * 2], z = p[i * 2 + 1]; const e = h - fase, u = w - fase; k.quad([x + uz * w, y[i] - 0.3, z - ux * w], [x - uz * w, y[i] - 0.3, z + ux * w], [x - uz * w, y[i] + e, z + ux * w], [x + uz * w, y[i] + e, z - ux * w], [ux, 0, uz], c, kind, [0, -0.3, 2 * w, e]);
+    if (fase) k.quad([x + uz * w, y[i] + e, z - ux * w], [x - uz * w, y[i] + e, z + ux * w], [x - uz * u, y[i] + h, z + ux * u], [x + uz * u, y[i] + h, z - ux * u], [ux, 0, uz], c, kind, [0, e, 2 * w, h]); }
 }
 
 /** Treppe entlang einer Linie: Stufen folgen dem Hang, 16 cm hoch; flache Stücke bleiben Podest. */

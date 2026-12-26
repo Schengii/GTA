@@ -13,6 +13,9 @@ Woran sich Fassaden, Farben, Baujahre und Gauben der Bonner Häuser und die Auss
 | Belag vor dem Haus (Vorgarten, Gehweg) | Kataster ALKIS, OpenStreetMap | dl-de/zero-2-0, ODbL | `scripts/bonn/boden.mjs` |
 | Leuchten, Verkehrszeichen, Haltestellen, Wegweiser, Fahrstreifen | OpenStreetMap (Standorte, `traffic_sign`, `maxspeed`, `turn:lanes`, Buslinien); Bauform der Leuchte nach Mastangabe und Viertel | ODbL | `leuchtenwahl.mjs`, `zeichen.mjs`, `bodenzeichen.mjs`, `wegweiser.mjs` |
 | Rote Radfurten und Radstreifen | digitales Orthophoto, Geobasis NRW, ausgemessen | dl-de/zero-2-0 | `radrot.mjs` |
+| Grundstücksgrenzen | Flurstücke aus ALKIS, Geobasis NRW | dl-de/zero-2-0 | `scripts/bonn/flur.mjs` |
+| Einfahrten, Terrassen, Hecken, Schwimmbecken | Infrarot-Orthophoto und Oberflächenmodell, Geobasis NRW, ausgemessen | dl-de/zero-2-0 | `gruen.mjs`, `gaerten.mjs` |
+| Zaunart, Gartenmöbel | nicht verzeichnet, je Grundstück gewürfelt nach Baujahr und Nachbarn | – | `gaerten.mjs` |
 
 Der Zensus nennt nur, wie viele Häuser einer Zelle aus welchem Jahrzehnt stammen. Welches Haus welches Jahrzehnt bekommt, entscheiden Geschosshöhe, Dachform, Reihe und Nachbarn. Zur Kontrolle wurden bekannte Baujahre verdeckt und neu geschätzt: Alt oder neu (vor oder nach 1919) stimmte bei 72 von 100.
 
@@ -32,4 +35,5 @@ Aus diesen Bildern stammen Formen und Maße von `scripts/blender/bonn_fassaden.p
 - **Haltestellen**: weiße Tafel mit gelb-grünem H, Name und Liniennummern, gelbe Fahrplankästen, Wartehallen anthrazit mit Glas.
 - **Radverkehr**: Rot eingefärbt sind meist nur die Furten an Einmündungen, die Streifen selbst sind grau mit weißer Linie.
 - **Einfamilienhäuser** (Friesdorf, Buchholzstraße): Satteldach mit dunklen Pfannen, helle Putze, Sockel und einzelne Wandflächen in Riemchen, Haustür mit Vordach, Glasbausteine oder schmale Fenster mit Gitter daneben, Garage am Haus, niedrige Hecke.
+- **Gärten** (Luftbild Duisdorf, Bad Godesberg, Endenich, Nordstadt): lange schmale Grundstücke, fast immer mit geschnittenen Hecken eingefasst, dazwischen Maschendraht, Stabmatten und Sichtschutz. Terrasse am Haus mit Tisch und Schirm, Einfahrt aus grauem oder rotem Rechteckpflaster, hinten Beete, Kompost und Spielgeräte. Zwischen Mietshäusern der Nachkriegszeit bleibt der Rasen offen. In der Innenstadt trennen Mauern die Höfe. Becken sind oft rund und stehen auf dem Rasen.
 - **Ladenstraßen der Innenstadt** (Sternstraße, Remigiusstraße, Friedrichstraße, Wenzelgasse): dunkle Metallrahmen auf niedrigem Sockel, Scheiben bis unter das Schild, Eingänge oft einen Meter zurückgesetzt, Einzelbuchstaben oder flache Schilder, viele Ausleger. Markisen nur vereinzelt, Kragdächer an Häusern der Nachkriegszeit. Die Haustür zu den Wohnungen liegt schmal neben dem Laden. Zum Pflaster siehe unten.
