@@ -97,6 +97,20 @@ export function stelle(k: Kurs, s: number, i = 0): Stelle {
   const n = k.s.length; if (!i) { let a = 1, b = n - 1; while (a < b) { const m = (a + b) >> 1; if (k.s[m] < s) a = m + 1; else b = m; } i = a; }
   const u = (s - k.s[i - 1]) / (k.s[i] - k.s[i - 1] || 1); return { x: k.x[i - 1] + (k.x[i] - k.x[i - 1]) * u, y: k.y[i - 1] + (k.y[i] - k.y[i - 1]) * Math.max(0, Math.min(1, u)), z: k.z[i - 1] + (k.z[i] - k.z[i - 1]) * u, i };
 }
+/** Etwas im Gleis: Mitte, Höhe (null = unbekannt), Drehung, halbe Länge und Breite, Tempo. */
+export interface Hindernis { x: number; z: number; y: number | null; heading: number; l: number; b: number; v: number; wer: unknown }
+/** Freie Meter vor der Spitze bis zum ersten Hindernis (höchstens `weit`, sonst unendlich) und wer dort steht. `halb`: halbe Zugbreite. */
+export function freieStrecke(k: Kurs, s: number, weit: number, halb: number, liste: readonly Hindernis[]): { d: number; wer: unknown } {
+  const o = { d: Infinity, wer: null as unknown }, p0 = stelle(k, s), nah = liste.filter((h) => Math.abs(h.x - p0.x) < weit + 12 && Math.abs(h.z - p0.z) < weit + 12); if (!nah.length) return o; const DS = 2.5;
+  for (let m = 0, i = p0.i; m <= weit && m < o.d + 8 && s + m <= k.lang; m += DS) {
+    while (i < k.s.length - 1 && k.s[i] < s + m) i++; const p = stelle(k, s + m, i); if (k.art[i] & Gleis.tunnel) break; const ex = k.x[i] - k.x[i - 1], ez = k.z[i] - k.z[i - 1], l = Math.hypot(ex, ez) || 1, tx = ex / l, tz = ez / l;
+    for (const h of nah) {
+      const dx = h.x - p.x, dz = h.z - p.z, laengs = dx * tx + dz * tz; if (Math.abs(laengs) > DS / 2 + 0.05) continue; const c = Math.abs(Math.sin(h.heading) * tx + Math.cos(h.heading) * tz), q = Math.sqrt(Math.max(0, 1 - c * c)), frei = halb + h.l * q + h.b * c + (h.wer ? 0.22 : 0.08); if (Math.abs(dx * tz - dz * tx) > frei) continue;
+      if (h.y === null ? k.art[i] & Gleis.bruecke : Math.abs(h.y - p.y) > 2.4) continue; const tief = h.l * c + h.b * q, d = m + laengs - tief; if (d + 2 * tief < 0.2 || (d > 45 && (h.v > 2 || !h.wer))) continue; if (d < o.d) { o.d = Math.max(0, d); o.wer = h.wer; } // was noch in Bewegung ist, räumt das Gleis meist selbst
+    }
+  }
+  return o;
+}
 const brems = (d: number, b: number) => (d <= 0 ? 0 : Math.sqrt(2 * b * d) + (d > 0.3 ? 0.25 : 0));
 
 export class BahnBetrieb {

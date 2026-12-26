@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
 import { ChunkFeed } from './world/chunkFeed';
 import { createBonnGate } from './bonn/gate';
-import { inBonn } from './bonn/region';
+import { BONN_EAST, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -317,6 +317,7 @@ function railSound(): RailAudio | null {
   return railAudio;
 }
 transitEvents.busDoors = (open, x, z) => railAudio?.busDoors(open, x, z, player.position.x, player.position.z);
+bonnGate.onBahn = (b) => { b.onDoors = doorSound; b.onHorn = (x, z, zug) => { const d = Math.hypot(x - player.position.x, z - player.position.z); if (zug) sfx.horn(hornGain(d)); else railAudio?.tramBell(Math.max(0, 1 - d / 90) ** 1.3); }; };
 const doorSound = (open: boolean, x: number, z: number) => railAudio?.doorChime(open, x, z, player.position.x, player.position.z);
 /** Abfahrtstafeln und Ausfahrsignale an den Bahnhöfen (world/stationFixtures.ts, nachgeladen). */
 let stationFx: StationFixtures | null = null;
@@ -1091,7 +1092,7 @@ let hideSpotNow: HideSpot | null = null;
 /** Quellen der Kartenpunkte (ui/mapDots.ts). */
 const mapSource = (period: number): MapSource => ({
   city, police, vehicles, owned, driving, trainXs: trainList.map((t) => t.x), stuntMask: progress.stuntMask, wantedStars: wanted.stars,
-  railCars: [...(ringTrain ? [ringTrain, ...(ringTrain.twin ? [ringTrain.twin] : [])].map((t) => ({ x: t.cars[1].x, z: t.cars[1].z, color: '#f2c200' })) : [])],
+  railCars: [...(bonnGate.bahn && inBonn(player.position.x, player.position.z) ? bonnGate.bahn.punkte() : []), ...(ringTrain ? [ringTrain, ...(ringTrain.twin ? [ringTrain.twin] : [])].map((t) => ({ x: t.cars[1].x, z: t.cars[1].z, color: '#f2c200' })) : [])],
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: (trams?.cars ?? []).map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
@@ -1266,8 +1267,8 @@ const burglaryReady = retryLoad(() => import('./gameplay/burglaryWiring')).then(
 let footActions: ReturnType<typeof import('./playKit').createFootActions> | null = null;
 void kitLoad.then((m) => { footActions = m.createFootActions({
   city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
-  driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => trams,
-  ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null),
+  driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => (bonnGate.bahn && inBonn(player.position.x, player.position.z) ? bonnGate.bahn : trams),
+  ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null) ?? bonnGate.bahn?.prompt(x, z) ?? null,
   nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
   setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), burglary: () => burglary, saveGame,
   shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
@@ -2652,6 +2653,14 @@ function stepTraffic(dt: number) {
     }
     obstacles.push(...trams.obstaclePoints());
   }
+  const bahn = bonnGate.bahn;
+  if (bahn && player.position.x < BONN_EAST + 600) { // Straßen-, Stadt- und Regionalbahnen in Bonn
+    const foot = !driving && !riding && !flying && !interior && state === 'playing' ? { x: player.position.x, y: player.position.y, z: player.position.z } : null;
+    bahn.update(dt, { vehicles, peds: obstacles, foot, px: player.position.x, pz: player.position.z, cx: camera.position.x, cz: camera.position.z, night: nightUniform.value, mit: riding && isTramCar(riding) && riding.tram.sys ? riding : null });
+    bahn.collide(vehicles, foot, (hit) => { if (hit && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(TRAM_HIT_DAMAGE, 0.6); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(10); banner('VON DER BAHN ERFASST'); } });
+    if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
+    obstacles.push(...bahn.obstaclePoints());
+  }
   if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
   for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || vans?.aimedAt(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   if (!driving && !flying && !interior && !riding && gunDown() && pedestrians.intimidate(player.position.x, player.position.z, player.rotation.y) > 0) banner('ZEUGE EINGESCHÜCHTERT');
@@ -2783,7 +2792,7 @@ function stepRail(dt: number) {
   lotScene?.update(city.lots, camera.position.x, camera.position.y, camera.position.z);
   riverScene?.update(player.position.x, player.position.z, waterTime.value);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub) }; }, signalBox?.aspects);
-  railSound()?.tick(dt, player.position.x, player.position.z, { trains: trainList, trams: trams?.trams ?? [], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
+  railSound()?.tick(dt, player.position.x, player.position.z, { trains: bonnGate.bahn ? [...trainList, ...bonnGate.bahn.sichtbar(true)] : trainList, trams: [...(trams?.trams ?? []), ...(bonnGate.bahn?.sichtbar(false) ?? [])], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   if (platformPax && ringTrain?.twin) platformPax.update(dt, player.position.x, player.position.z, [ringTrain.twin]); // der reine Ring; der Abstecherzug hält an denselben Bahnsteigen
   {
@@ -3257,7 +3266,7 @@ function frame() {
   if (look && state === 'playing' && (look.lookX || look.lookY)) { // rechter Stick dreht die Kamera
     yaw -= look.lookX * 2.8 * Math.min(dt, 0.05); pitch = THREE.MathUtils.clamp(pitch + look.lookY * 1.8 * Math.min(dt, 0.05), pitchMin(), PITCH_MAX); padLookT = 1.2;
   }
-  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && (trams.nextStop(riding).dist > 60 || trams.atStop(riding)) : isRingCar(riding) ? riding.train.nextStop.dist > 200 || riding.train.atStation !== null : !((ride?.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
+  if (state === 'playing') { const fast = riding && keys.has('KeyY') && (isTrainCar(riding) ? !trainList[riding.track].manual && (trainList[riding.track].nextStop.dist > 150 || trainList[riding.track].atStation !== null) : isTramCar(riding) ? !!trams && ((riding.tram.sys ?? trams).nextStop(riding).dist > 60 || (riding.tram.sys ?? trams).atStop(riding)) : isRingCar(riding) ? riding.train.nextStop.dist > 200 || riding.train.atStation !== null : !((ride?.nextBusStop(riding)?.d ?? 999) < 45)) ? FAST_RIDE : 1; // Zeitraffer endet vor der Haltestelle
        if (!manualTime) { const st = frameSteps(dt); for (let k = 0; k < fast; k++) for (let j = 0; j < st.n; j++) update(st.h); } } else frozenFrame(dt); // Y im Bus: Zeitraffer
   const seen = driving ?? player.position; crownFocus.value.set(seen.x, (driving ? driving.group.position.y : player.position.y) + 1.5, seen.z);
   if (!noRender) {

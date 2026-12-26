@@ -53,7 +53,7 @@ export interface FootActionsEnv {
   home(): ReturnType<typeof emptyHome>;
   trainList: readonly TrainSystem[];
   findTrainCar(): typeof boardableCar | null;
-  trams(): TramSystem | null;
+  trams(): Pick<TramSystem, 'boardable'> | null;
   ringPrompt(x: number, z: number): { hint: string; car: RingCar | null } | null;
   nearestVehicle(): Vehicle | null;
   nearestAircraft(): Aircraft | null;
@@ -97,7 +97,7 @@ export function createFootActions(env: FootActionsEnv) {
     const tramCar = !bus && !trainCar ? env.trams()?.boardable(p.x, p.z) ?? null : null;
     const door = city.shopNear(p.x, p.z, 1.6);
     const forSale = door && door.kind === 'home' && door.prop && !env.home().properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-    hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${env.trainList[trainCar.track].service.code} → ${serviceDest(env.trainList[trainCar.track].service, env.trainList[trainCar.track].dir)}` : tramCar ? `B: mit der Straßenbahn fahren (${money(TRAM_FARE)})` : '';
+    hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${env.trainList[trainCar.track].service.code} → ${serviceDest(env.trainList[trainCar.track].service, env.trainList[trainCar.track].dir)}` : tramCar ? `B: mit ${tramCar.tram.label ? `der ${tramCar.tram.label}` : 'der Straßenbahn'} fahren (${money(tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE)})` : '';
     const ringStop = !door && !near && !bus && !trainCar && !tramCar ? env.ringPrompt(p.x, p.z) : null;
     if (ringStop) hintEl.textContent = ringStop.hint;
     if (env.farHint().t > 0 && !near && !door) hintEl.textContent = env.farHint().text;
@@ -191,7 +191,7 @@ export function createFootActions(env: FootActionsEnv) {
     if (ringCar && pressed.has('KeyB') && ride(ringCar, TRAIN_FARE, 'FAHRKARTE', 'FAHRKARTE -$' + TRAIN_FARE)) return;
     if (bus && pressed.has('KeyB') && ride(bus, BUS_FARE, 'FAHRSCHEIN', 'FAHRSCHEIN -$' + BUS_FARE)) return;
     if (trainCar && pressed.has('KeyB') && ride(trainCar, TRAIN_FARE, 'FAHRKARTE', 'FAHRKARTE -$' + TRAIN_FARE)) return;
-    if (tramCar && pressed.has('KeyB') && ride(tramCar, TRAM_FARE, 'FAHRSCHEIN', 'STRASSENBAHN -$' + TRAM_FARE)) return;
+    if (tramCar && pressed.has('KeyB') && ride(tramCar, tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE, 'FAHRSCHEIN', tramCar.tram.label ? tramCar.tram.label.toUpperCase() : 'STRASSENBAHN -$' + TRAM_FARE)) return;
     if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
     if (plane && pressed.has('KeyF') && !door) { env.setFlying(plane); env.player().visible = false; env.mouse.dragging = false; env.banner(plane.name.toUpperCase()); return; }
     if (!near && !plane && !door && pressed.has('KeyF')) { // F ins Leere: sagen, welcher Wagen gemeint und wie weit er weg ist

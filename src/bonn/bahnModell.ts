@@ -86,8 +86,8 @@ export class ZugBild {
   }
   /** Übernimmt einen Zug (null = wird nicht mehr gebraucht). */
   nimm(z: Zug | null) { this.zug = z; this.group.visible = !!z; if (z) for (const b of this.wagen) b.hoch[0] = b.hoch[1] = NaN; }
-  /** Stellt alle Wagen auf ihr Gleis. `cx`/`cz`: Kamera. */
-  stelle(dt: number, cx: number, cz: number) {
+  /** Stellt alle Wagen auf ihr Gleis. `cx`/`cz`: Kamera, `mit`: Der Spieler fährt mit, der Zug bleibt auch im Tunnel sichtbar. */
+  stelle(dt: number, cx: number, cz: number, mit = false) {
     const z = this.zug!, k = z.kurs, glatt = Math.min(1, (z.v * dt) / 2.5); this.schild.set(k.linie, k.nach, z.halt < k.halte.length ? k.halte[z.halt].name : '');
     for (const b of this.wagen) {
       const { w, car } = b, g = car.group, m = z.s - w.ab, p = [m + w.vorn, m - w.hinten].map((s, i) => {
@@ -95,7 +95,7 @@ export class ZugBild {
         b.hoch[i] = Number.isNaN(o) || Math.abs(h - o) > 1.5 ? h : o + (h - o) * glatt; return { x: q.x, y: b.hoch[i], z: q.z, art };
       }), [v, h] = p, dx = v.x - h.x, dy = v.y - h.y, dz = v.z - h.z, l = Math.hypot(dx, dz) || 1, f = w.hinten / (w.vorn + w.hinten);
       car.x = h.x + dx * f; car.z = h.z + dz * f; car.heading = Math.atan2(dx, dz); car.speed = z.v; g.position.set(car.x, h.y + dy * f, car.z); g.rotation.y = car.heading; g.rotation.x = -Math.atan2(dy, l);
-      g.visible = m > 0 && m < k.lang && !(v.art & h.art & Gleis.tunnel); if (!g.visible) continue;
+      g.visible = m > 0 && m < k.lang && (mit || !(v.art & h.art & Gleis.tunnel)); if (!g.visible) continue;
       const d = Math.hypot(car.x - cx, car.z - cz), fern = d > (b.fern ? FERN - HYST : FERN);
       if (fern !== b.fern) { b.fern = fern; b.lack.geometry = fern ? b.satz.fern : b.satz.lack; b.lack.castShadow = !fern; b.innen.visible = b.glas.visible = !fern; }
       const auf = z.tueren > 0 && !fern, seite = z.halt < k.halte.length && k.halte[z.halt].rechts ? 0 : 2; b.zu.visible = !auf && !fern;
