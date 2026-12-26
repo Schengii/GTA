@@ -63,7 +63,8 @@ function build(buf: ArrayBuffer, starts: number[], name: string, head: Head) {
     at += at % 2;
     const index = new Uint16Array(buf, at, indices), g = new THREE.BufferGeometry(); // ohne Index wie die erzeugten Karosserien, damit sie sich zusammenfassen lassen
     g.setAttribute('position', new THREE.BufferAttribute(scaled(position, head.scale ?? 5000, index), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(scaled(normal, 127, index), 3));
+    const n = scaled(normal, 127, index); for (let k = 0; k < n.length; k += 3) if (!n[k] && !n[k + 1] && !n[k + 2]) n[k + 1] = 1; // ohne Normale rechnet die Grafikkarte NaN, das Leuchten macht daraus ein schwarzes Bild
+    g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(indices * 2), 2)); // ohne Textur, aber `mergeGeometries` verlangt gleiche Attribute
     if (rgb) g.setAttribute('color', new THREE.BufferAttribute(looked(rgb, SRGB, index), 3));
     if (mat === 'brake' || mat === 'blinkL' || mat === 'blinkR') named.set(mat, [...named.get(mat) ?? [], { g, part }]);

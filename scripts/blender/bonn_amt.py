@@ -73,7 +73,7 @@ def abstand(ring, x, y):
 class Feld:
     """Sichtbare Fläche einer amtlichen Wand. u läuft von außen gesehen nach rechts, y über Gelände des Modells."""
 
-    def __init__(s, amt, haus, h, w, poly):
+    def __init__(s, amt, h, haus, w, poly):
         s.amt, s.h, s.haus, s.side, s.on = amt, h, haus, w['side'], amt.on
         s0, s1 = min(p[0] for p in poly), max(p[0] for p in poly)
         at, d = w['at'], w['d']
@@ -86,7 +86,7 @@ class Feld:
         s.eck = min(max(li), max(re))
         s.n = (s.w.n[0], s.w.n[2])
         s.m = (s.w.a[0] + s.w.d[0] * s.L / 2, s.w.a[1] + s.w.d[1] * s.L / 2)
-        s.loch, s.mat, s.danach = [], None, []
+        s.loch, s.mat, s.danach, s.marke = [], None, [], ''
 
     def richtung(s, x, z, grad=35):
         """Schaut die Wand (auf `grad` genau) nach (x, z)? +z ist die Schauseite, +x rechts."""
@@ -466,8 +466,8 @@ def kreis(w, mat, u, y, r, br, o, n=12):
 class Dach:
     """Dachfläche: Ring (x, y, z), Neigung `steil` (tan), Mitte, tiefste Kante."""
 
-    def __init__(s, haus, h, ring):
-        s.haus, s.h, s.ring = haus, h, ring
+    def __init__(s, h, haus, ring):
+        s.haus, s.h, s.ring, s.marke = haus, h, ring, ''
         n = Vector((0, 0, 0))
         for a, b in zip(ring, ring[1:] + ring[:1]):  # Newell
             n += Vector(((a[1] - b[1]) * (a[2] + b[2]), (a[2] - b[2]) * (a[0] + b[0]), (a[0] - b[0]) * (a[1] + b[1])))
@@ -491,6 +491,66 @@ class Amt:
         s.felder = [Feld(s, i, h, w, p) for i, h in enumerate(s.haus) for w in h['walls'] for p in w['polys'] if max(q[0] for q in p) - min(q[0] for q in p) > 0.08 and max(q[1] for q in p) - min(q[1] for q in p) > 0.1]
         s.dach = [Dach(i, h, [tuple(p) for p in r]) for i, h in enumerate(s.haus) for q in h['roofs'] for r in q if len(r) > 2]
         s.dach = [d for d in s.dach if d.flaeche > 0.05 and d.n.y > 0.02]
+
+    def leer(s):
+        """Amtliche Wände und Dächer verwerfen, wenn das Modell nur eine Hülle kennt; danach mit `koerper` und `vieleck` neu setzen"""
+        s.felder, s.dach = [], []
+
+    def ring(s, ring, y0, y1, marke='', side=2, ohne=(), giebel=None):
+        """Wände über einem Umriss (von oben gesehen gegen den Uhrzeigersinn außen, also wie `Wand`); `giebel`: {Kante: Firsthöhe}"""
+        for i, a in enumerate(ring):
+            b = ring[(i + 1) % len(ring)]
+            l = math.dist(a, b)
+            if i in ohne or l < 0.02:
+                continue
+            p = [(0, y0), (l, y0), (l, y1)] + ([(l / 2, giebel[i])] if giebel and i in giebel else []) + [(0, y1)]
+            f = Feld(s, 0, s.haus[0], {'side': side, 'at': a, 'd': ((b[0] - a[0]) / l, (b[1] - a[1]) / l)}, p)
+            f.marke = marke
+            s.felder.append(f)
+
+    def dachflaeche(s, *p, marke=''):
+        d = Dach(0, s.haus[0], list(p))
+        d.marke = marke
+        s.dach.append(d)
+
+    def koerper(s, x0, x1, z0, z1, y0, yt, h=0.0, first='z', art='sattel', marke='', side=2, ohne=''):
+        """Rechteckiger Baukörper; `art`: sattel, walm, zelt, pult (steigt nach `first`: 'l', 'r', 'v' oder 'h' an), flach, offen (ohne Dach). `ohne`: verdeckte Seiten v, r, h, l"""
+        r = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)]  # Kanten: vorn, rechts, hinten, links
+        g, X, Z = yt + h, (x0 + x1) / 2, (z0 + z1) / 2
+        weg = ['vrhl'.index(c) for c in ohne]
+        s.ring(r, y0, yt, marke, side, weg, ({0: g, 2: g} if first == 'z' else {1: g, 3: g}) if art == 'sattel' and h else None)
+        D = lambda *p: s.dachflaeche(*p, marke=marke)
+        a, b, c, d = [(p[0], yt, p[1]) for p in r]
+        if art == 'sattel' and first == 'z':
+            D(b, c, (X, g, z0), (X, g, z1))
+            D(d, a, (X, g, z1), (X, g, z0))
+        elif art == 'sattel':
+            D(a, b, (x1, g, Z), (x0, g, Z))
+            D(c, d, (x0, g, Z), (x1, g, Z))
+        elif art == 'zelt':
+            for p, q in ((a, b), (b, c), (c, d), (d, a)):
+                D(p, q, (X, g, Z))
+        elif art == 'walm':
+            k = min(x1 - x0, z1 - z0) / 2
+            if x1 - x0 > z1 - z0:
+                e, f = (x0 + k, g, Z), (x1 - k, g, Z)
+                D(a, b, f, e), D(b, c, f), D(c, d, e, f), D(d, a, e)
+            else:
+                e, f = (X, g, z1 - k), (X, g, z0 + k)
+                D(a, b, e), D(b, c, f, e), D(c, d, f), D(d, a, e, f)
+        elif art == 'pult':
+            D(*[(x, yt + (h if {'l': x == x0, 'r': x == x1, 'h': z == z0, 'v': z == z1}[first] else 0), z) for x, y, z in (a, b, c, d)])
+        elif art == 'flach':
+            D(a, b, c, d)
+
+    def vieleck(s, x, z, r, n, y0, yt, h=0.0, marke='', side=2, wende=None, ohne=(), von=0, bis=None, rk=None):
+        """Regelmäßiges Vieleck (Vierungsturm, Apsis, Treppenturm) mit Zeltdach der Höhe h; `von`/`bis`: nur ein Teil der Ecken; `rk`: Halbmesser oben (Kegelstumpf)"""
+        w = math.pi / n if wende is None else wende
+        ps = [(x + r * math.sin(w + TAU * i / n), z + r * math.cos(w + TAU * i / n)) for i in range(von, (n if bis is None else bis) + 1)]
+        for a, b in zip(ps, ps[1:]):
+            s.ring([a, b], y0, yt, marke, side, (1, *ohne))
+            if h:
+                s.dachflaeche((a[0], yt, a[1]), (b[0], yt, b[1]), (x, yt + h, z), marke=marke)
 
     def waende(s, regel):
         """`regel(f)` setzt `f.mat` und trägt Öffnungen ein; ohne `f.mat` bleibt die Wand weg."""

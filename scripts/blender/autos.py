@@ -1902,6 +1902,8 @@ def pack(me, scale):
     ids, pos, nor, idx, rgb = {}, [], [], [], bytearray()
     colors = me.color_attributes[0].data if me.color_attributes else None
     for tri in me.loop_triangles:
+        if tri.area < 1e-7 or any(normals[i].vector.length < 0.5 for i in tri.loops):
+            continue  # hauchdünn: Normale (0, 0, 0) ergibt in der Grafikkarte NaN, das Leuchten verteilt ihn über das ganze Bild
         for loop in tri.loops:
             vi = me.loops[loop].vertex_index
             n = tuple(round(c * 127) for c in normals[loop].vector)
