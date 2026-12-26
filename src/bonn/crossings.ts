@@ -10,6 +10,9 @@ import type { RoadGraph } from './roadGraph';
 export type Lane = number;
 export interface Stop { /** Meter ab Beginn des Stücks in Fahrtrichtung */ s: number; kind: number; /** Ampelgruppe */ axis: Axis; /** Kreuzung, zu der die Ampel gehört (Ampeln derselben Kreuzung haben dieselbe Nummer) */ hub: number }
 
+/** Haltelinie vor einem Bahnübergang: Lage auf dem Stück, Länge bis hinter die Gleise, gerade gesperrt? */
+export interface BahnHalt { s: number; weit: number; readonly zu: boolean }
+
 /** So weit (m) sucht eine Ampel ihre Kreuzung, und so nah liegen die Knoten einer großen Kreuzung beieinander. */
 const REACH = 60, SAME = 30;
 
@@ -48,8 +51,14 @@ export class Crossings {
     const z = u[p][0] >= u[q][0] ? p : q, x = z === p ? q : p; l.forEach((o, i) => { o.stop.axis = dot(u[i], u[z]) >= dot(u[i], u[x]) ? 'z' : 'x'; });
   }
 
+  /** Bahnübergänge in der Nähe des Spielers, je Fahrstreifen (`uebergang.ts`). */
+  private gleise = new Map<Lane, BahnHalt[]>();
+  sperre(lane: Lane, h: BahnHalt) { const l = this.gleise.get(lane); if (l) { l.push(h); l.sort((p, q) => p.s - q.s); } else this.gleise.set(lane, [h]); }
+  frei(lane: Lane, h: BahnHalt) { const l = this.gleise.get(lane)?.filter((q) => q !== h); if (l?.length) this.gleise.set(lane, l); else this.gleise.delete(lane); }
+  bahn(lane: Lane): readonly BahnHalt[] { return this.gleise.get(lane) ?? KEINE; }
+
   /** Straßenstück unter einem Punkt der Mitte, das in Richtung (dx, dz) befahren werden darf. */
-  private laneAt(x: number, z: number, dx: number, dz: number): { lane: Lane; s: number } | null {
+  laneAt(x: number, z: number, dx: number, dz: number): { lane: Lane; s: number } | null {
     const g = this.graph; let best: { lane: Lane; s: number } | null = null, d0 = 3;
     for (const e of g.near(x, z, 4)) {
       const p = g.project(e, x, z), q = g.edges[e]; if (p.d >= d0) continue; const t = tangent(q.pts, p.s), c = t.x * dx + t.z * dz; if (Math.abs(c) < 0.7 || (c > 0 ? q.go : q.back) === Infinity) continue;
@@ -87,7 +96,7 @@ export class Crossings {
     return (w.cls <= Way.sammel ? w.cls : w.cls === Way.wohn ? 6 : 8) + (w.flags & WayFlag.rampe ? 0.5 : 0) + (sign ? 10 : 0);
   }
 }
-const NONE: readonly Stop[] = [];
+const NONE: readonly Stop[] = [], KEINE: readonly BahnHalt[] = [];
 /** Richtung einer Linie [x, z, …] bei `s` Metern. */
 export function tangent(p: ArrayLike<number>, s: number): { x: number; z: number } {
   let x = 0, z = 1; for (let k = 2; k < p.length; k += 2) { const dx = p[k] - p[k - 2], dz = p[k + 1] - p[k - 1], l = Math.hypot(dx, dz); if (l < 1e-6) continue; x = dx / l; z = dz / l; if (s <= l) break; s -= l; }

@@ -50,6 +50,7 @@ export interface RailWorld {
   trains: readonly { speed: number; cars: readonly RailCarish[] }[];
   trams: readonly { speed: number; cars: readonly RailCarish[] }[];
   rings: readonly { speed: number; cars: readonly RailCarish[] }[];
+  /** Weitere läutende Übergänge (Bonn) */ bells?: readonly Crossing[];
 }
 
 /** Der dem Hörer nächste Wagen eines Systems als Klangquelle (Bahnen sind lang: der nächste Wagen zählt, nicht der erste). */
@@ -222,7 +223,7 @@ export class RailAudio {
 
   /** Je Bild aus der Spielwelt: sammelt Quellen und geschlossene Übergänge, dann `update`. */
   tick(dt: number, px: number, pz: number, w: RailWorld, inside: boolean) {
-    const crossings: Crossing[] = [];
+    const crossings: Crossing[] = [...(w.bells ?? [])];
     for (let k = RAIL_I0; k <= RAIL_I1; k++) if (railState.closed.has(k)) crossings.push({ x: gapX(k), z: RAIL_Z + RAIL_SPAN / 2, closed: true });
     this.update(dt, px, pz, railSources(w, px, pz, dt), crossings, inside);
     for (const t of w.trains) for (const c of t.cars) { // Räder gehen über einen Bahnübergang: Rumpeln

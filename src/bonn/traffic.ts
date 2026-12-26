@@ -91,7 +91,7 @@ export class BonnDriver extends PathDriver {
       for (const l of legs) if (l.turn && l.s0 > this.s - 12 && l.s0 < this.s + 45) { blink = l.turn > 0 ? 1 : -1; break; }
       if (Math.abs(this.goal - this.shift) > 0.6) blink = this.goal < this.shift ? -1 : 1; v.setIndicator(blink, this.blinkT);
     }
-    this.lights(fs, front, time, limit);
+    this.lights(fs, front, time, limit); this.gleise(fs, front, limit);
     if (gate && toGate - front < 34) this.junction(dt, others, gate, toGate - front, fs, limit);
     if (this.yieldT > 0) { this.yieldT -= dt; if (!inside) limit(Math.abs(this.goal - this.shift) > 0.2 && fs > 0.5 ? 3 : 0, 'yield', true); } // Blaulicht: rechts ran und stehen bleiben, nie mitten auf der Kreuzung
     if (this.ignoreT > 0) this.ignoreT -= dt;
@@ -116,6 +116,16 @@ export class BonnDriver extends PathDriver {
         if (grid.out) { limit(Math.max(CAUTION_SPEED, brakeTo(gap, CAUTION_SPEED))); if (gap < 0) { this.hub = -1; } continue; }
         const green = signalState(time, q.axis) === 'green'; if (green || (Math.abs(fs) > 1.5 && gap < (fs * fs) / 16 - 0.5)) { if (gap < 0.5 || !green) { this.hub = q.hub; this.hubAt = at; } if (green && gap > 0.5) return; continue; }
         this.redAt = at; limit(brakeTo(gap), 'signal', true); return;
+      }
+    }
+  }
+  /** Bahnübergang: bei Gelb und Rot vor der Haltelinie stehen; nur hinüber, wenn dahinter Platz ist. */
+  private gleise(fs: number, front: number, limit: Limit) {
+    for (const l of this.route.legs) {
+      if (l.s0 > this.s + 70) return;
+      for (const q of this.net.rules.bahn(l.lane)) {
+        const gap = l.s0 + q.s - this.s - front; if (gap < -1.2 || gap > 60) continue; if (q.zu) { if (Math.abs(fs) > 1.5 && gap < (fs * fs) / 16 - 0.5) continue; limit(brakeTo(gap), 'rail', true); return; }
+        const o = this.leader; if (o && gap < 14 && o.speed < 1.2) { const d = Math.hypot(o.x - this.vehicle.x, o.z - this.vehicle.z) - front - o.spec.length / 2; if (d > gap && d < gap + q.weit + front * 2 + 1) { limit(brakeTo(gap), 'box', true); return; } } // sonst bliebe er auf den Gleisen stehen
       }
     }
   }

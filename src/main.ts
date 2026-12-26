@@ -2792,7 +2792,7 @@ function stepRail(dt: number) {
   lotScene?.update(city.lots, camera.position.x, camera.position.y, camera.position.z);
   riverScene?.update(player.position.x, player.position.z, waterTime.value);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub) }; }, signalBox?.aspects);
-  railSound()?.tick(dt, player.position.x, player.position.z, { trains: bonnGate.bahn ? [...trainList, ...bonnGate.bahn.sichtbar(true)] : trainList, trams: [...(trams?.trams ?? []), ...(bonnGate.bahn?.sichtbar(false) ?? [])], rings: railRiders() }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
+  railSound()?.tick(dt, player.position.x, player.position.z, { trains: bonnGate.bahn ? [...trainList, ...bonnGate.bahn.sichtbar(true)] : trainList, trams: [...(trams?.trams ?? []), ...(bonnGate.bahn?.sichtbar(false) ?? [])], rings: railRiders(), bells: bonnGate.bahn?.uebergaenge?.glocken }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   if (platformPax && ringTrain?.twin) platformPax.update(dt, player.position.x, player.position.z, [ringTrain.twin]); // der reine Ring; der Abstecherzug hält an denselben Bahnsteigen
   {

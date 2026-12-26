@@ -853,6 +853,7 @@ export class PedestrianManager {
         if ((p.waitT = (p.waitT ?? 0) + dt) > 25) { this.reanchor(p); p.waitT = 0; }
         this.steer(p, dt); p.human.animate(0, dt); continue;
       }
+      if (p.track && p.panic <= 0 && bonnTown.bahn?.wartet(p.x, p.z, p.track.pts[1].x, p.track.pts[1].z)) { this.steer(p, dt); p.human.animate(0, dt); continue; } // Schranken in Bonn sind zu
       if (!p.track && p.t < 0.02 && p.panic <= 0 && Number.isFinite(time)) {
         const di = p.ti - p.ni, dj = p.tj - p.nj;
         const crossing = di !== 0 ? isCrossing(p.ni, di as 1 | -1) : isCrossing(p.nj, dj as 1 | -1);

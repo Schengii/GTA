@@ -12,6 +12,7 @@ import { BahnBetrieb, type BahnDaten, Gleis, type Hindernis, type Kurs, type Zug
 
 import { bonnTown } from './region';
 import { ABGAENGE } from './ubahn';
+import type { Uebergaenge } from './uebergang';
 
 /** Bis zu diesem Abstand (m) sind Bahnen zu sehen, im Tunnel nur, wenn man mitfährt. */
 const SICHT = 460, HYST = 60;
@@ -31,6 +32,7 @@ export class BonnBahn implements TramSys {
   private bilder: { tram: BonnTram; bild: ZugBild }[] = []; private takt = 0; private suche = 0;
   /** Klingel (Straßen- und Stadtbahn) oder Hupe, Türsignal. */
   onHorn: ((x: number, z: number, zug: boolean) => void) | null = null; onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
+  /** Schranken und Lichtzeichen (setzt `bahnStart.ts`). */ uebergaenge: Uebergaenge | null = null;
   constructor(private scene: THREE.Object3D, daten: BahnDaten, rnd: () => number = Math.random) {
     this.betrieb = new BahnBetrieb(daten, rnd);
     for (const kurs of daten.kurse) kurs.halte.forEach((q, h) => { const p = stelle(kurs, q.s), a = stelle(kurs, q.s - 2), b = stelle(kurs, q.s + 2), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; this.plaetze.push({ kurs, h, x: p.x, z: p.z, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l, tief: !!(kurs.art[p.i] & Gleis.tunnel) }); });
@@ -46,6 +48,7 @@ export class BonnBahn implements TramSys {
     const { betrieb } = this; setzeNacht(u.night);
     if ((this.takt -= dt) <= 0) { this.takt = 0.1; this.schau(u, 0.1); }
     betrieb.step(dt, (x, z) => Math.hypot(x - u.px, z - u.pz) < 330, (z, was) => { const p = this.mitte(z); if (p && !(z.kurs.art[p.i] & Gleis.tunnel && !u.mit)) this.onDoors?.(was === 'auf', p.x, p.z); if (was === 'zu' && !z.kurs.bauart.zug && p && this.bilder.some((b) => b.bild.zug === z)) this.onHorn?.(p.x, p.z, false); });
+    this.uebergaenge?.update(dt, u.px, u.pz);
     if ((this.suche -= dt) <= 0) { this.suche = 0.2; this.verteile(u); } else this.baue({ n: 1 });
     for (const { tram, bild } of this.bilder) { const z = bild.zug; if (!z) continue; if (!betrieb.da(z)) { bild.nimm(null); continue; } tram.s = z.s; tram.speed = z.v; tram.dwell = z.warte; tram.doors = z.tueren; tram.nextStop = z.halt; tram.hornCd = Math.max(0, tram.hornCd - dt); bild.stelle(dt, u.cx, u.cz, !!u.mit && bild.cars.includes(u.mit)); }
   }
@@ -120,5 +123,5 @@ export class BonnBahn implements TramSys {
     an.sort((a, b) => a.t - b.t); return { hint: `${l[0].kurs.halte[l[0].h].name}${an.length ? ` · ${an.slice(0, 2).map((q) => q.text).join(' · ')}` : ' · zurzeit keine Bahn'}`, car: null };
   }
   /** Geschätzte Sekunden bis zum Halt `h`. */
-  private wartezeit(z: Zug, h: number): number { const k = z.kurs; if (!this.betrieb.da(z) || z.halt > h) return Infinity; if (z.halt === h && z.warte > 0) return z.warte > 1.8 ? 0 : Infinity; let t = z.warte; for (let i = z.halt + (z.warte > 0 ? 1 : 0); i < h; i++) t += k.bauart.halt + 9; const d = this.betrieb.ziel(z, h) - z.s; let m = 0, n = 0; for (let s = z.s; s < z.s + d; s += 40) { m += 1 / k.v[stelle(k, Math.max(0, Math.min(k.lang, s))).i]; n++; } return t + (n ? (d * m) / n : 0) + 4; }
+  private wartezeit(z: Zug, h: number): number { const k = z.kurs, weg = !this.betrieb.da(z), ab = weg ? 0 : z.s, naechster = weg ? 0 : z.halt; if (naechster > h) return Infinity; if (!weg && z.halt === h && z.warte > 0) return z.warte > 1.8 ? 0 : Infinity; let t = weg ? z.pause : z.warte; for (let i = naechster + (!weg && z.warte > 0 ? 1 : 0); i < h; i++) t += k.bauart.halt + 9; const d = Math.max(0, this.betrieb.ziel(z, h) - ab); let m = 0, n = 0; for (let s = ab; s < ab + d; s += 40) { m += 1 / k.v[stelle(k, Math.max(0, Math.min(k.lang, s))).i]; n++; } return t + (n ? (d * m) / n : 0) + 4; }
 }
