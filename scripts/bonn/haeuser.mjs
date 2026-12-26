@@ -105,7 +105,7 @@ function oeffnungen(h, c, ox, oz, levels) {
     const a = F.cut(F.evenOdd(t.p.flat().map((r) => F.path(r, ox, oz))), fuss), gross = a.reduce((s, r) => s + F.area(r), 0); if (gross < 1 || !F.offset(a, -0.3).length) continue;
     // Decke unter dem niedrigsten Teil darüber, Boden aus dem Geländemodell
     let dach = Infinity; for (const p of h.parts) if (F.cut(p.umriss.map((r) => F.path(r, ox, oz)), a).reduce((s, r) => s + Math.abs(F.area(r)), 0) > gross * 0.2) dach = Math.min(dach, p.traufe);
-    const boden = Math.max(...t.p.flat(2).map(([x, z]) => c.hoehe(x, z)).filter((v) => v === v), h.base - 1), strasse = c.strasseI.near(t.x0, t.z0, t.x1, t.z1).some((w) => RANK[w.t.highway] < 7 && F.cutLines([F.path(w.p, ox, oz)], a).length), will = Math.max(OFFEN[t.art], strasse ? 4.1 : 0), max = dach - 0.3;
+    const boden = Math.max(...t.p.flat(2).map(([x, z]) => c.boden(x, z)).filter((v) => v === v), h.base - 1), strasse = c.strasseI.near(t.x0, t.z0, t.x1, t.z1).some((w) => RANK[w.t.highway] < 7 && F.cutLines([F.path(w.p, ox, oz)], a).length), will = Math.max(OFFEN[t.art], strasse ? 4.1 : 0), max = dach - 0.3;
     const y = Math.min(max, stock.map((v) => h.base + v + 0.08).find((v) => v > boden + will) ?? boden + will); if (y < boden + 2) continue; out.push({ art: t.art, y: F.cm(y), a });
   }
   return out;
@@ -172,7 +172,7 @@ export function house(h, c, cx, cz) {
     for (const f of facades) { if (f.side !== Side.strasse || f.L < 2.5) continue; const d = Math.abs(p.x * f.q.nx + p.z * f.q.nz - f.q.c), s = (p.x * f.dx + p.z * f.dz) * 100, o = Math.max(f.s0 - s, 0, s - f.s1) / 100; if (d + o * 2 < bd) { bd = d + o * 2; best = f; } }
     if (best) { const s = (p.x * best.dx + p.z * best.dz) * 100; if (!shops.has(best)) shops.set(best, []); shops.get(best).push([Math.round(Math.max(best.s0, Math.min(best.s1, s)) - best.s0), kind]); }
   }
-  const lowGround = Math.min(...h.parts.flatMap((p) => p.umriss.flat()).map(([x, z]) => c.hoehe(x, z)).filter((v) => v === v), 1e4), low = Math.min(lowGround, h.base);
+  const lowGround = Math.min(...h.parts.flatMap((p) => p.umriss.flat()).map(([x, z]) => c.boden(x, z)).filter((v) => v === v), 1e4), low = Math.min(lowGround, h.base);
   // Der amtliche Fußpunkt liegt manchmal tief im Boden (Krypta, Tiefhof): Erdgeschoss dann ab dem Gelände
   const bottom = F.cm(Math.min(low - 0.4, h.base - 0.3)), foot = F.cm(h.base), base = F.cm(Math.min(h.base + Math.max(0, h.eave - 2.4), Math.max(h.base, lowGround - 0.15)));
   const levels = +(h.t['building:levels'] ?? 0) | 0, tore = h.style === Style.dach ? [] : oeffnungen(h, c, ox, oz, levels > 0 && levels < 60 ? levels : 0), innen = [];
