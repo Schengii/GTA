@@ -15,6 +15,8 @@ from autos import make, scene  # noqa: E402
 BLICK = {'Kaskade': (0.25, 1, 0.12)}
 # Bodenhöhe und Bildausschnitt (halbe Breite um die Mitte) für Modelle mit Teilen weit unter y = 0
 TIEF = {'Kaskade': (-5.52, 8.0)}
+# Baustoffe, die ihre Farbe erst im Spiel bekommen
+GRUND = {'ziegel': 0x7C4A3B, 'putz': 0xEAE4D4, 'glas': 0x26333D, 'halle': 0x26333D, 'licht': 0xFFE6B4, 'holz': 0x5A2F24}
 RAUH = {'glas': 0.08, 'wasser': 0.06, 'blech': 0.35, 'spiegel1': 0.05}
 
 
@@ -26,7 +28,7 @@ def farbe(rgb):
 def stoff(name):
     """Farbe des Baustoffs, bei Holz, Fels und Laub mit leichtem Farbrauschen."""
     art, _, rgb = str(name).partition('#') if '#' in str(name) else ('', '', '')
-    rgb = int(rgb, 16) if rgb else name if isinstance(name, int) else 0x808080
+    rgb = int(rgb, 16) if rgb else name if isinstance(name, int) else GRUND.get(str(name), 0x808080)
     m = bpy.data.materials.new(str(name))
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links

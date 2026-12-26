@@ -13,6 +13,7 @@ import { BonnFern, fernMuster } from './fern';
 import { LANDMARKS, frame } from './landmarks';
 import { MALE } from './mal';
 import { FORMEN, TAGS } from './park';
+import { hausMuster, HausScene } from './hausScene';
 import { nightUniform } from '../render/daynight';
 import { Rheinschiffe } from './rhein';
 import type { Geo } from './mesh';
@@ -31,9 +32,10 @@ import brueckenUrl from './bruecken.bin?url';
 import aussenUrl from './aussen.bin?url';
 import parkUrl from './park.bin?url';
 import rheinUrl from './rhein.bin?url';
+import friesdorfUrl from './friesdorf.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, park: parkUrl, rhein: rheinUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, park: parkUrl, rhein: rheinUrl, friesdorf: friesdorfUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
 interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[]; /** Eins von vielen gleichen Stücken */ viele?: true; /** Nur am Tag (Picknick, Boote) */ tags?: boolean; /** Erscheint erst ab diesem Abstand (einfache Fassung für die Ferne) */ ab?: number }
@@ -54,7 +56,7 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
 export function sampleMeshes(): THREE.Group {
   const g = new THREE.Group(), sizes: Record<string, number> = { position: 3, normal: 3, color: 3, aKind: 4, aMark: 2, aWall: 4, aLook: 4, aMore: 4, aRoof: 2, aSort: 4, aPart: 4, aUv: 2 };
   const b = new THREE.BufferGeometry(); for (const [n, s] of Object.entries(sizes)) b.setAttribute(n, new THREE.Float32BufferAttribute(new Array(3 * s).fill(0), s));
-  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; g.add(q); } g.add(...fernMuster()); return g;
+  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; g.add(q); } g.add(hausMuster(b), ...fernMuster()); return g;
 }
 
 export class BonnScene {
@@ -68,6 +70,8 @@ export class BonnScene {
   private models: SpecialScene | null = null; private files = new Set<string>(); private shown: Special[] = [];
   /** Schiffe und Tonnen auf dem Rhein, unabhängig von den Kacheln: Man sieht sie weiter, als diese reichen. */
   readonly schiffe = new Rheinschiffe();
+  /** Gauben, Balkone, Vorgärten der Wohnhäuser. */
+  readonly haus = new HausScene(this.group);
   /** Fernsicht (`fern.ts`), ab dem ersten Bedarf. */
   fern: BonnFern | null = null;
   constructor(private scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
@@ -91,7 +95,7 @@ export class BonnScene {
     this.waiting = this.waiting.filter((d) => wanted.has(keyOf(d.cx, d.cz)));
     this.waiting.sort((a, b) => list.findIndex((l) => l[0] === a.cx && l[1] === a.cz) - list.findIndex((l) => l[0] === b.cx && l[1] === b.cz));
     for (let n = 0; n < builds && this.waiting.length; n++) this.place(this.waiting.shift()!);
-    this.swap(px, pz, dt);
+    this.swap(px, pz, dt); this.haus.update(px, pz, [...this.tiles.values()].map((t) => ({ x: t.cx * CHUNK_SIZE, z: t.cz * CHUNK_SIZE, size: CHUNK_SIZE, teile: t.built.haus })));
     for (const [cx, cz] of list) { const k = keyOf(cx, cz); if (this.asked.size >= OPEN) break; if (this.tiles.has(k) || this.asked.has(k) || (this.failed.get(k) ?? 0) > 2 || this.waiting.some((d) => d.cx === cx && d.cz === cz)) continue; this.asked.add(k); this.worker.postMessage([this.url(cx, cz), cx, cz]); }
   }
   /** Wahrzeichen: in der Nähe das Modell, sonst das einfache Haus. */
@@ -108,10 +112,10 @@ export class BonnScene {
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
     for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [], viele: true }); }
     for (const m of d.park) { const [model, reach, , , ab] = FORMEN[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff, ...(m.drift && { drift: m.drift }) }, file: 'park', reach, far: [], viele: true, ab, tags: TAGS.has(m.form) }); }
-    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false });
+    setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false }); this.haus.auffrischen();
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }
-  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); }
+  private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); this.haus.auffrischen(); }
 
   /** Fernsicht fortführen; `has` = Chunk steht mit allen Dingen. */
   far(x: number, z: number, weite: number, has: (key: string) => boolean, url: (name: string) => string): BonnFern {
