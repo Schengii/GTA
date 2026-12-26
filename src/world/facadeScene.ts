@@ -95,7 +95,7 @@ export function facadeMaterial(reach: { value: number } | null, batched = false)
           else c *= (0.8 + 0.36 * tone) * mix(0.45, 1.0, smoothstep(0.004, 0.012, e.x)) * (0.93 + 0.12 * vnoise(vec2(q.x * 40.0, q.y * 2.0)));
           diffuseColor.rgb = mix(diffuseColor.rgb * (vKind.y < 3.5 ? 0.97 : vKind.y > 4.5 && vKind.y < 5.5 ? 0.85 : 0.96), c, near);
         }
-        diffuseColor.rgb *= 0.9 + 0.16 * vnoise(vec2(dot(vWPos.xz, vec2(0.9, 0.7)) * 1.3, vWPos.y * 0.9)) - (n.y > 0.6 ? 0.1 : n.y < -0.6 ? 0.22 : 0.0);
+        diffuseColor.rgb *= 0.9 + 0.16 * vnoise(abs(n.y) > 0.6 ? P * 0.45 : vec2(dot(vWPos.xz, vec2(0.9, 0.7)) * 1.3, vWPos.y * 0.9)) - (n.y > 0.6 ? 0.1 : n.y < -0.6 ? 0.22 : 0.0);
         if (uNight > 0.02 && vWPos.y < 12.0) gGlow += diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * lampPoolWide(vWPos.xz) * exp(-(vWPos.y - 2.75) * (vWPos.y - 2.75) / 22.0) * (1.0 - smoothstep(110.0, 160.0, d));
       }
       diffuseColor.rgb *= mix(1.0, 0.86, uWet);
