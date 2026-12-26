@@ -1,0 +1,51 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { facadeGeometry } from '../world/facadeScene';
+import { buildTile } from './build';
+import { NAMEN, TEIL } from './fassaden';
+import { FREIZEIT, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
+import { Ground, beckenZu, readTile } from './format';
+import { setBonnBase } from './region';
+
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
+const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+let orte: Map<string, OrteKachel>; beforeAll(() => { setBonnBase(load('basis')); orte = readOrte(load('orte')); });
+const inRing = (r: readonly number[], x: number, z: number) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
+/** Alle Kacheln mit Freibecken, siehe `scripts/bonn/baeder.mjs`. */
+const BAEDER = [[-58, 10], [-58, 11], [-57, 10], [-57, 11], [-27, -3], [-26, -3], [-20, 23], [-19, 23], [-42, -11], [-41, -11], [-42, -10], [-41, -10], [-45, 7], [-44, 7], [-35, 15], [-34, 15]] as const;
+
+describe('Bonn: Freizeitanlagen', () => {
+  it('jedes Modell liegt vor, passt zu seinem Hindernis und steht irgendwo in Bonn', () => {
+    const da = new Set([...orte.values()].flatMap((k) => k.orte.map((o) => FREIZEIT[o.n].name as string)));
+    for (const f of FREIZEIT) {
+      const g = facadeGeometry(f.name); g.computeBoundingBox(); const b = g.boundingBox!; expect(b.max.x - b.min.x + b.max.z - b.min.z, f.name).toBeGreaterThan(0.05);
+      for (const [x0, x1, z0, z1, h] of 'hart' in f ? (f.hart as readonly (readonly number[])[]) : []) { expect(x0 >= b.min.x - 0.3 && x1 <= b.max.x + 0.3 && z0 >= b.min.z - 0.3 && z1 <= b.max.z + 0.3, f.name).toBe(true); expect(h, f.name).toBeLessThanOrEqual(b.max.y + 0.3); }
+    }
+    expect(FREIZEIT.map((f) => f.name as string).filter((n) => !da.has(n))).toEqual([]);
+  });
+  it('Orte überstehen Schreiben und Lesen; eine Liste in anderer Reihenfolge fällt auf', () => {
+    const k = leer(); k.orte.push(ort('Rutsche', 12.34, 200.5, 1, { farbe: 0x112233 }), ort('Sandkasten-Bonn', 1, 2, 0, { l: 3.5, b: 3, y: -1.25 })); k.leute.push(person('swim', 5, 6, 2, 3, 4.5)); k.laeden.push([1, 2, 3]); k.frei.push([4, 5, 6]);
+    const b = writeOrte(new Map([['-3_4', k]])); expect(readOrte(b).get('-3_4')).toEqual(k); b[0] ^= 1; expect(() => readOrte(b)).toThrow(/orte\.mjs/);
+  });
+  it('gebaute Kacheln zeigen genau die Modelle aus orte.bin', () => {
+    const [cx, cz] = BAEDER[9], o = orte.get(`${cx}_${cz}`)!, { teile } = buildTile(load(`${cx}_${cz}`), cx, cz, o).fassaden, n = (m: FreizeitTeil) => { let s = 0; for (let i = 0; i < teile.length; i += TEIL) if (NAMEN[teile[i]] === m) s++; return s; };
+    for (const m of ['Startblock', 'Schwimmleine', 'Beckenleiter'] as const) { const soll = o.orte.filter((q) => FREIZEIT[q.n].name === m).length; expect(soll, m).toBeGreaterThan(0); expect(n(m), m).toBe(soll); }
+  });
+  it('Zapfinseln stehen nie ineinander', () => {
+    const l = [...orte].flatMap(([key, k]) => { const [cx, cz] = key.split('_').map(Number); return k.orte.filter((o) => FREIZEIT[o.n].name === 'Zapfinsel').map((o) => [cx * 248 + o.x / 100, cz * 248 + o.z / 100]); }); expect(l.length).toBeGreaterThan(40);
+    l.forEach(([x, z], i) => l.slice(i + 1).forEach(([a, b]) => expect(Math.hypot(a - x, b - z), `${x} ${z}`).toBeGreaterThan(4)));
+  });
+});
+
+describe('Bonn: Freibecken', () => {
+  it('Wasser steht in einem gefliesten Einschnitt, Schwimmende sind im Wasser, Liegen daneben', () => {
+    let becken = 0, schwimmer = 0, liegen = 0;
+    for (const [cx, cz] of BAEDER) {
+      const t = readTile(load(`${cx}_${cz}`)), o = orte.get(`${cx}_${cz}`), nass = t.water.filter((w) => beckenZu(t.cuts, w)), im = (x: number, z: number) => nass.some((w) => inRing(w.rings[0], x, z)); becken += nass.length;
+      for (const w of nass) { const c = beckenZu(t.cuts, w)!; expect(c.areas.every((a) => a.kind === Ground.becken)).toBe(true); const tief = w.y - c.line[1]; expect(tief).toBeGreaterThan(30); expect(tief).toBeLessThan(400); }
+      for (const p of o?.leute ?? []) if (POSEN[p.pose] === 'swim') { schwimmer++; expect(im(p.x, p.z), `${cx}_${cz} ${p.x} ${p.z}`).toBe(true); }
+      for (const q of o?.orte ?? []) if (FREIZEIT[q.n].name === 'Badeliege') { liegen++; expect(im(q.x, q.z)).toBe(false); }
+      for (const d of t.things) expect(im(d.x, d.z), `Ding ${d.kind} in ${cx}_${cz}`).toBe(false);
+    }
+    expect(becken).toBeGreaterThanOrEqual(22); expect(schwimmer).toBeGreaterThan(60); expect(liegen).toBeGreaterThan(80);
+  });
+});

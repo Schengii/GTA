@@ -3,7 +3,7 @@
  * liegt eine Bordsteinhöhe tiefer. Dazu Bordsteine, Rinne, Fahrbahnmarkierungen und eine Karte der Aufhöhung (`raise`) für Füße und Räder.
  */
 import { CHUNK_SIZE } from '../world/dims';
-import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind, ZONE } from './format';
+import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind, ZONE, beckenZu } from './format';
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
@@ -82,7 +82,7 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   const NOR = (x: number, z: number): [number, number, number] => { const i = Math.max(0, Math.min(N, Math.round(x / CELL))), j = Math.max(0, Math.min(N, Math.round(z / CELL))), k = (j * (N + 1) + i) * 2, l = Math.hypot(nor[k], 1, nor[k + 1]); return [nor[k] / l, 1 / l, nor[k + 1] / l]; };
   const vert = (x: number, z: number, y: number, kind: number, a = 0, b = 0, eben = false, tief = 0) => { const q = eben ? OBEN : NOR(x, z); if (kind === Ground.steinwurf) a = Math.min(255, Math.round((1 - q[1]) * 1700)); /* Steigung: steil = Steinschüttung, flach = Kiesstrand */ return g.vert(ox + x, y, oz + z, q[0], q[1], q[2], kind, a, b, tief); };
   // Teiche: Ihr Grund bleibt unter dem Spiegel, auch wo das 4-m-Raster des Geländes am Ufer schon ansteigt; eine senkrechte Kante schließt die Lücke
-  const pools = t.water.filter((w) => w.y > 0).map((w) => ({ y: w.y / 100, rings: w.rings.map((r) => r.map((v) => v / 100)) })), dry = (rings: readonly number[][], x: number, z: number) => !rings.reduce((o, r) => o !== inside(r, x, z), false);
+  const pools = t.water.filter((w) => w.y > 0 && !beckenZu(t.cuts, w)).map((w) => ({ y: w.y / 100, rings: w.rings.map((r) => r.map((v) => v / 100)) })), dry = (rings: readonly number[][], x: number, z: number) => !rings.reduce((o, r) => o !== inside(r, x, z), false);
   const bedOf = (rings: readonly number[][]) => { let best: (typeof pools)[number] | undefined, bd = 1; for (const w of pools) for (const r of w.rings) for (let i = 0; i < r.length; i += 2) { const d = Math.hypot(r[i] - rings[0][0], r[i + 1] - rings[0][1]); if (d < bd) { bd = d; best = w; } } return best ? best.y - 0.14 : Infinity; };
   const lay = layAngles(t), state = new Uint8Array(N * N); // 1 = Rand des Vielecks in diesem Feld, 2 = ganz innen
   const cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), areas: c.areas, art: c.art, halb: c.halb / 100, lines: c.lines, tief: c.art === 2 ? tiefe(c.tore.map((q) => q.map((v) => v / 100))) : (_x: number, _z: number) => 0 }));
@@ -122,12 +122,12 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
     }
   }
   // Senkrechte Kanten: Ufer der Teiche und Seiten der Einschnitte (niedrige aus Erde, hohe aus Beton)
-  const steps = [...pools.flatMap((w) => w.rings.map((r) => ({ r, rings: w.rings, floor: (_x: number, _z: number) => w.y - 0.4, beton: false }))), ...cuts.filter((c) => !c.art).map((c) => ({ r: c.ring, rings: [c.ring], floor: (x: number, z: number) => profile(c.line, x, z) - (steig(c.areas) ? 0 : 0.05), beton: steig(c.areas) }))];
-  for (const { r, rings, floor, beton } of steps) {
+  const steps = [...pools.flatMap((w) => w.rings.map((r) => ({ r, rings: w.rings, floor: (_x: number, _z: number) => w.y - 0.4, beton: false, fliesen: false }))), ...cuts.filter((c) => !c.art).map((c) => ({ r: c.ring, rings: [c.ring], floor: (x: number, z: number) => profile(c.line, x, z) - (steig(c.areas) ? 0 : 0.05), beton: steig(c.areas), fliesen: c.areas.some((a) => a.kind === Ground.becken) }))];
+  for (const { r, rings, floor, beton, fliesen } of steps) {
     const p = split([...r, r[0], r[1]], 2), e = CHUNK_SIZE - 0.02;
     for (let i = 2; i < p.length; i += 2) {
       const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.01 || (ax < 0.02 && bx < 0.02) || (az < 0.02 && bz < 0.02) || (ax > e && bx > e) || (az > e && bz > e) || muendung(ox + (ax + bx) / 2, oz + (az + bz) / 2)) continue;
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2, under = floor(mx, mz) > Y(mx, mz) + KERB, s = dry(rings, mx + (bz - az) / l * 0.05, mz - (bx - ax) / l * 0.05) !== under ? -1 : 1, nx = ((bz - az) / l) * s, nz = (-(bx - ax) / l) * s, kind = beton || Y(mx, mz) - floor(mx, mz) > 0.7 ? Ground.beton : Ground.erde;
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, under = floor(mx, mz) > Y(mx, mz) + KERB, s = dry(rings, mx + (bz - az) / l * 0.05, mz - (bx - ax) / l * 0.05) !== under ? -1 : 1, nx = ((bz - az) / l) * s, nz = (-(bx - ax) / l) * s, kind = fliesen ? Ground.becken : beton || Y(mx, mz) - floor(mx, mz) > 0.7 ? Ground.beton : Ground.erde;
       const top = (x: number, z: number) => Math.max(floor(x, z), Y(x, z) + KERB + 0.01), low = (x: number, z: number) => Math.min(floor(x, z), Y(x, z) + KERB - 0.05);
       const v = (x: number, z: number, y: number) => g.vert(ox + x, y, oz + z, nx * 0.8, 0.6, nz * 0.8, kind, 0, 0, 0), q = [v(ax, az, top(ax, az)), v(bx, bz, top(bx, bz)), v(bx, bz, low(bx, bz)), v(ax, az, low(ax, az))]; if (s > 0) g.quad(q[3], q[2], q[1], q[0]); else g.quad(q[0], q[1], q[2], q[3]);
     }

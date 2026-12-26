@@ -25,6 +25,7 @@ import { buildMap } from './karte.mjs';
 import { HaltKind } from '../../src/bonn/mapFormat.ts';
 import { spurfrei } from './spurfrei.mjs';
 import { baujahre, hausKey } from './baujahre.mjs';
+import { becken, weiter } from './baeder.mjs';
 import { MODELLSTEGE, einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
@@ -209,6 +210,7 @@ if (isMainThread) {
   const { dir, out, shared, gelaende, box, V, bekannt, jahre } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmFeld(dir, KM, gelaende);
   const c = { R, dom: dgmReader(path.join(dir, 'dom'), 9), dgm: g, gruen: gruenLeser(dir, 12), jahre, hoehe: heightFn(g, R), boden: bodenFn(heightFn(g, R), V.unter, V.planum), unter: V.unter, planum: V.planum, steige: V.steige, mastI: new Index(V.masten, (m) => [m[0], m[1], m[0], m[1]]) }, spalten = new Map();
   const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t.highway ? { ...f.t, area: 'yes' } : f.t, r: [...f.aussen, ...f.innen] })), ...korrektur, ...V.inseln];
+  c.becken = becken(D, c.hoehe); hoehen.push(...c.becken.hoehen); flaechen.push(...c.becken.flaechen);
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.tramUnten = D.wege.filter((w) => w.t.railway === 'tram' && isTunnel(w.t)); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   const kasten = (t) => [t.x0, t.z0, t.x1, t.z1], offen = D.teile.filter((t) => OFFEN[t.art]).map((t) => { const [x0, z0, x1, z1] = boxOf(t.p.flat(2)); return { ...t, x0, z0, x1, z1 }; }), offenI = new Index(offen, kasten);
   c.platzI = new Index(V.platz, (p) => [p[0], p[1], p[0], p[1]]);
@@ -232,13 +234,14 @@ if (isMainThread) {
     const sum = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, tGarten: 0, zaun: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }; let t = performance.now(); const lap = (k) => { const n = performance.now(); sum[k] += n - t; t = n; };
     for (let cz = z0; cz <= z1; cz++) {
       if (!istKachel(cx, cz)) continue;
-      t = performance.now(); const spur = spurfrei(c.strasseI.near(cx * SIZE - 30, cz * SIZE - 30, (cx + 1) * SIZE + 30, (cz + 1) * SIZE + 30)); c.garten = gartenfeld(c, cx, cz); const hof = gaerten(c.garten, spur); lap('tGarten'); const b = ground(c, cx, cz); b.drops.push(...hof.drops); const cuts = einschneiden(b, cx, cz, c); lap('tBoden'); const heights = new Int16Array(HN * HN), ox = cx * SIZE, oz = cz * SIZE;
+      t = performance.now(); const spur = spurfrei(c.strasseI.near(cx * SIZE - 30, cz * SIZE - 30, (cx + 1) * SIZE + 30, (cz + 1) * SIZE + 30)); c.garten = gartenfeld(c, cx, cz); const hof = gaerten(c.garten, spur); lap('tGarten'); const b = ground(c, cx, cz); b.wasser = []; b.drops.push(...hof.drops); const cuts = einschneiden(b, cx, cz, c); lap('tBoden'); const heights = new Int16Array(HN * HN), ox = cx * SIZE, oz = cz * SIZE;
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = Math.round(tileHeight(c, ox + ((i - 1) * SIZE) / 64, oz + ((j - 1) * SIZE) / 64) * 100);
       lap('tHoehe'); const houses = alle.filter((h) => h.x >= ox && h.x < ox + SIZE && h.z >= oz && h.z < oz + SIZE).map((h) => {
         const i = houseInfo(h.l, h.t); Object.assign(i, { x: h.x, z: h.z, laeden: h.laeden, jahr: jahre.get(hausKey(h)), seed: Math.floor(zufall(h.x, h.z) * 256), x0: Math.min(...h.l.map((p) => p.x0)), x1: Math.max(...h.l.map((p) => p.x1)), z0: Math.min(...h.l.map((p) => p.z0)), z1: Math.max(...h.l.map((p) => p.z1)) });
         return ueberDemTunnel(house(i, c, cx, cz), c.unter.cuts, ox, oz);
       });
-      lap('tHaus'); const tile = { heights, areas: b.areas, water: water(c, cx, cz), lines: ohneTrograender([...b.lines, ...lines(c, cx, cz), ...hof.lines], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops, b.areas, hof), cuts, spurfrei(c.strasseI.near(ox - 5, oz - 5, ox + SIZE + 5, oz + SIZE + 5)), ox, oz), houses };
+      lap('tHaus'); const tile = { heights, areas: b.areas, water: [...water(c, cx, cz), ...b.wasser], lines: ohneTrograender([...b.lines, ...lines(c, cx, cz), ...hof.lines], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops, b.areas, hof), cuts, spurfrei(c.strasseI.near(ox - 5, oz - 5, ox + SIZE + 5, oz + SIZE + 5)), ox, oz), houses };
+      if (b.wasser.length) tile.things = tile.things.filter((o) => !c.becken.imBecken(ox + o.x / 100, oz + o.z / 100));
       lap('tDinge'); sum.n++; sum.zaun += hof.lines.length; sum.areas += b.areas.length; sum.houses += houses.length; sum.things += tile.things.length; sum.facades += houses.reduce((s, h) => s + h.facades.length, 0); sum.bytes += save(path.join(out, `${cx}_${cz}.bin`), writeTile(tile));
     }
     parentPort.postMessage(sum);
@@ -290,7 +293,7 @@ function tileHeight(c, x, z) {
 const GRUEN = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.erde]);
 function einschneiden(b, cx, cz, c) {
   const ox = cx * SIZE, oz = cz * SIZE, kachel = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [], flach = (r) => r.flatMap((q) => [q.X, q.Y]), area = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push({ X: r[i], Y: r[i + 1] }); return p; };
-  for (const e of [...einschnitte, ...c.unter.cuts, ...c.steige]) {
+  for (const e of [...einschnitte, ...c.unter.cuts, ...c.steige, ...c.becken.cuts]) {
     const x = e.ring.map((q) => q[0]), z = e.ring.map((q) => q[1]); if (Math.max(...x) < ox || Math.min(...x) > ox + SIZE || Math.max(...z) < oz || Math.min(...z) > oz + SIZE) continue;
     const da = e.line.map(([px, , pz], i, l) => [i - 1, i, i + 1].some((j) => l[j] && l[j][0] > ox - 30 && l[j][0] < ox + SIZE + 30 && l[j][2] > oz - 30 && l[j][2] < oz + SIZE + 30)), linie0 = e.tief && da.some(Boolean) ? e.line.slice(da.indexOf(true), da.lastIndexOf(true) + 1) : e.line; // lange Tunnel: nur das Stück dieser Kachel
     for (const [rand] of F.groups(F.cut(e.ohne ? F.minus(F.evenOdd([F.path(e.ring, ox, oz)]), e.ohne.map((r) => F.path(r, ox, oz))) : F.evenOdd([F.path(e.ring, ox, oz)]), kachel))) {
@@ -309,6 +312,7 @@ function einschneiden(b, cx, cz, c) {
       if (e.gleis) for (const q of F.cutLines(e.gleis.map((p) => F.path(p, ox, oz)), clip)) if (q.length > 1) for (const kind of [L.gleis, L.draht]) kopf.lines.push({ kind, a: 0, b: 0, pts: flach(q), name: '' });
       b.areas = rest; if (!e.art && !e.bett) b.lines = b.lines.flatMap((l) => F.minusLines([area(l.pts)], clip).map((p) => ({ ...l, pts: flach(p) })));
       if (e.steig) for (const p of F.cutLines(e.kanten.map((p) => F.path(p, ox, oz)), clip)) if (p.length > 1) b.lines.push({ kind: L.weiss, a: e.breit, b: 0, pts: flach(p), name: '' });
+      if (e.becken) { b.wasser.push({ y: F.cm(e.spiegel), rings: [kopf.ring] }); b.lines.push(...F.cutLines([[...F.path(weiter(e.ring, 0.2), ox, oz), F.path(weiter(e.ring, 0.2), ox, oz)[0]]], kachel).filter((p) => p.length > 1).map((p) => ({ kind: L.weiss, a: 34, b: 0, pts: flach(p), name: '' }))); } // heller Beckenkopf
       out.push({ ...kopf, gleis: !!e.gleis, areas: [...drin].flatMap(([kind, a]) => F.groups(F.union(a)).filter((g) => Math.abs(F.area(g[0])) > 0.08).map((g) => ({ kind, rings: g.map(flach) }))) });
     }
   }

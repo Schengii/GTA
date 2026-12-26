@@ -4,6 +4,7 @@ import { buildTile } from './build';
 import { GARTEN, NAMEN, NENN, Sammler, TEIL, TEILE, type Teil, Umgebung, WAND, type Wand, garagen, gaubenBauen, istKlinker, raster, tuerAchse } from './fassaden';
 import { REACH, tafeln } from './fassadenScene';
 import { type BonnTile, FENSTER, type House, LineKind, Side, Style, readTile, writeTile } from './format';
+import { FREIZEIT } from './freizeit';
 import { setBonnBase } from './region';
 import { solidHit } from './solids';
 
@@ -33,9 +34,10 @@ describe('Bonn: Fassadenraster', () => {
 
 describe('Bonn: Bauteile an den Häusern', () => {
   it('jedes Modell hat Fläche, liegt um seine Achse und wird in den Probekacheln gebraucht', () => {
-    const da = new Set<Teil>(); for (const [cx, cz] of ORTE) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) da.add(NAMEN[teile[i]]); }
-    for (const m of NAMEN) { const b = maße.get(m)!; const g = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); expect(g, m).toBeGreaterThan(0.05); expect(g, m).toBeLessThan(m === 'Schwimmbecken' ? 9 : m === 'Schildkasten' ? 6.2 : 5); expect(REACH[TEILE[m]], m).toBeGreaterThan(0); }
-    expect(NAMEN.filter((m) => !da.has(m))).toEqual([]);
+    const frei = new Set<string>(FREIZEIT.map((f) => f.name)), da = new Set<Teil>(); // Sport- und Spielgeräte stehen nicht an Häusern (freizeit.test.ts)
+    for (const [cx, cz] of ORTE) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) da.add(NAMEN[teile[i]]); }
+    for (const m of NAMEN.filter((n) => !frei.has(n))) { const b = maße.get(m)!; const g = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); expect(g, m).toBeGreaterThan(0.05); expect(g, m).toBeLessThan(m === 'Schwimmbecken' ? 9 : m === 'Schildkasten' ? 6.2 : 5); expect(REACH[TEILE[m]], m).toBeGreaterThan(0); }
+    expect(NAMEN.filter((m) => !da.has(m) && !frei.has(m))).toEqual([]);
   });
   it('Zahlenfelder und Tafeln passen zusammen, keine Zahl ist kaputt', () => {
     for (const [cx, cz] of ORTE) {

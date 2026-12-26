@@ -142,6 +142,8 @@ export const groundMat = bonnMat('bonn-ground', {
       vec3 a = mix(vec3(0.27, 0.255, 0.225), vec3(0.44, 0.415, 0.365), v.z) * (0.84 + 0.2 * big + 0.12 * mid) * mix(0.8, mix(0.24, 1.12, smoothstep(0.02, 0.2, v.y)) * (1.1 - 0.35 * v.x * v.x), k2) * (1.0 + (fine - 0.5) * 0.35 * k1);
       vec3 b = vec3(0.36, 0.32, 0.25) * (0.82 + 0.2 * big + 0.16 * mid) * mix(0.95, (0.7 + 0.55 * w.z) * (0.7 + 0.4 * smoothstep(0.0, 0.25, w.y)), k1);
       c = mix(b, a, steil); float nass = 1.0 - smoothstep(-1.45, -0.7, vWPos.y + (mid - 0.5) * 0.5); c = mix(c, c * vec3(0.5, 0.52, 0.42), nass); c = mix(c, vec3(0.12, 0.15, 0.06), smoothstep(0.6, 0.85, vnoise(p * 0.7 + 3.0)) * 0.45 * steil * smoothstep(1.0, 3.0, vWPos.y)); slick = 0.3 + 0.5 * nass;
+    } else if (kind == 39) { // Fliesen im Freibecken
+      c = vec3(0.2, 0.5, 0.58) * (0.9 + 0.14 * bhash(floor(p / 0.25))); slick = 0.6;
     } else if (kind == 25) { // Schlamm unter Teichen
       c = vec3(0.1, 0.092, 0.06) * (0.7 + 0.5 * mid + 0.2 * fine); slick = 0.4;
     } else if (kind == 15) { // Gleisschotter
@@ -428,6 +430,13 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
       float feld = smoothstep(0.56, 0.74, vnoise(p * 0.035 + 7.0) * 0.7 + vnoise(p * 0.11) * 0.3);
       if (feld > 0.01) { kraut = feld * smoothstep(0.5, 0.62, vnoise(p * vec2(0.9, 2.3)) * 0.55 + vnoise(p * 5.5) * 0.3 + vnoise(p * 17.0) * 0.15 * k1); c = mix(c, mix(vec3(0.13, 0.16, 0.06), vec3(0.24, 0.23, 0.12), vnoise(p * 9.0)), kraut * 0.85); }
       gRefl += bild * fr * (1.0 - 0.75 * kraut); slick = 0.0;
+    }
+    else if (kd == 25) { // Freibecken: gefliester Boden durch das bewegte Wasser gesehen, in der Tiefe versetzt wie bei echter Brechung
+      vec3 V = normalize(vWPos - cameraPosition); float tief = mod(vPart.y, 128.0) / 20.0, nah = 1.0 - smoothstep(30.0, 90.0, d); vec2 wl = vec2(vnoise(p * 2.1 + uTime * 0.7) - 0.5, vnoise(p * 2.3 - uTime * 0.6 + 40.0) - 0.5) * 0.09 + vec2(vnoise(p * 7.0 + uTime * 1.3) - 0.5, vnoise(p * 6.0 - uTime * 1.1) - 0.5) * 0.04 * k1; vec3 wn = normalize(vec3(wl.x, 1.0, wl.y)), B = refract(V, wn, 0.752);
+      vec2 dir = pow(vColor.rg, vec2(0.4545)) * 2.008 - 1.008, o = B.xz / max(-B.y, 0.4) * tief, q = vec2(u, v) + vec2(dot(o, dir), dot(o, vec2(-dir.y, dir.x))); float weg = tief * (1.0 + 1.0 / max(-B.y, 0.4)); vec2 f = abs(fract(q / 0.25) - 0.5);
+      c = vec3(0.33, 0.55, 0.6) * (1.0 + (bhash(floor(q / 0.25)) - 0.5) * 0.12 * k2) * (1.0 - step(0.465, max(f.x, f.y)) * 0.22 * k1); if (vPart.y > 127.5) c = mix(c, vec3(0.03, 0.07, 0.16), 1.0 - smoothstep(0.12, 0.15, abs(fract(q.y / 2.5) - 0.5) * 2.5));
+      float netz = 1.0 - abs(vnoise(q * 1.5 + uTime * 0.35) + vnoise(q * 1.9 - uTime * 0.3 + 9.0) - 1.0) * 5.0; c *= 1.0 + 0.5 * max(0.0, netz) * nah; c *= exp(-weg * vec3(0.3, 0.05, 0.035));
+      gRefl += skyReflect(reflect(V, wn)) * (0.03 + 0.97 * pow(1.0 - clamp(dot(-V, wn), 0.0, 1.0), 5.0)) * 0.8; slick = 0.0;
     }
     else if (kd == 12) { c *= 0.86 + 0.2 * vnoise(p * 0.4) + (vnoise(p * 23.0) - 0.5) * 0.3 * k1; slick = 1.0; }
     else if (kd == 13) { vec3 b = laid(p, vec2(0.3, 0.3), 0.5); c *= mix(1.0, 0.85 + 0.3 * bhash(b.yz), k2) * (1.0 - (1.0 - smoothstep(0.003, 0.009, b.x)) * 0.4 * k1); slick = 0.8; }

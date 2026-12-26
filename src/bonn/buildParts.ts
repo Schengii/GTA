@@ -2,13 +2,13 @@
  * Bauteile einer Bonner Kachel als ein Netz: Mauern, Zäune, Hecken, Treppen, Gleise, Brücken, Teiche und Pfosten offener Dächer. Reine
  * Rechnung, läuft im Hintergrund. `aPart` = Art, Zahl, 0, 0; `aUv` = Lage entlang und quer oder hoch (m), daraus zeichnet der Shader Muster.
  */
-import { type BonnTile, type Deck, Ground, LineKind } from './format';
+import { type BonnTile, type Deck, Ground, LineKind, beckenZu } from './format';
 import { scan, split } from './buildGround';
 import { MeshOut, triangulate, type Geo } from './mesh';
 import { profile } from './region';
 import { buildTunnel } from './tunnel';
 
-export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15, /** Unterführungen: Betonwand mit Fugen (Zahl = Höhe · 20), Wand und Decke unter der Decke, Leuchte */ trogwand: 16, tunnel: 17, leuchte: 18, /** Zäune nach `LineKind.zaun` und Lärmschutzwand (Zahl = Höhe · 40) */ maschen: 19, matte: 20, sichtschutz: 21, jaeger: 22, streifen: 23, laerm: 24 } as const;
+export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15, /** Unterführungen: Betonwand mit Fugen (Zahl = Höhe · 20), Wand und Decke unter der Decke, Leuchte */ trogwand: 16, tunnel: 17, leuchte: 18, /** Zäune nach `LineKind.zaun` und Lärmschutzwand (Zahl = Höhe · 40) */ maschen: 19, matte: 20, sichtschutz: 21, jaeger: 22, streifen: 23, laerm: 24, /** Wasser eines Freibeckens (Zahl = Tiefe · 20, + 128: Bahnen auf dem Boden; Farbe = Längsrichtung) */ freibad: 25 } as const;
 type C3 = [number, number, number];
 type V3 = [number, number, number];
 
@@ -88,7 +88,9 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
       k.stein(ox + x, y - 0.06, oz + z, g, g * (0.55 + 0.4 * w(26)), w, [178 * s * nass, 170 * s * nass, 154 * s * nass]);
     }
   });
-  for (const w of t.water) { const { pts, tris } = triangulate(w.rings.map((r) => r.map((v) => v / 100))), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(k.m.vert(ox + pts[i], w.y / 100, oz + pts[i + 1], 0, 1, 0, 60, 84, 78, Part.wasser, 0, 0, 0, pts[i], pts[i + 1])); for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, s = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (s > 0) k.m.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); else k.m.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); } }
+  for (const w of t.water) {
+    const bad = beckenZu(t.cuts, w), l = bad?.line ?? [], e = l.length - 3, len = bad ? Math.hypot(l[e] - l[0], l[e + 2] - l[2]) : 1, ax = bad ? (l[e] - l[0]) / len : 1, az = bad ? (l[e + 2] - l[2]) / len : 0, tief = bad ? (w.y - l[1]) / 100 : 0, zahl = Math.round(tief * 20) + (e > 3 ? 128 : 0), uv = (x: number, z: number): [number, number] => (bad ? [(x - l[0] / 100) * ax + (z - l[2] / 100) * az, (z - l[2] / 100) * ax - (x - l[0] / 100) * az] : [x, z]);
+    const { pts, tris } = triangulate(w.rings.map((r) => r.map((v) => v / 100))), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(k.m.vert(ox + pts[i], w.y / 100, oz + pts[i + 1], 0, 1, 0, ...(bad ? [Math.round(ax * 127) + 128, Math.round(az * 127) + 128, 128, Part.freibad, zahl] : [60, 84, 78, Part.wasser, 0]) as [number, number, number, number, number], 0, 0, ...uv(pts[i], pts[i + 1]))); for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, s = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (s > 0) k.m.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); else k.m.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); } }
   for (let i = 0; i < posts.length; i += 4) { const y = Math.min(posts[i + 1], Y(posts[i] - ox, posts[i + 2] - oz)) - 0.1; k.box(posts[i], y, posts[i + 2], 0.07, posts[i + 1] + posts[i + 3] - y, 0.07, 1, 0, [120, 124, 127], Part.glatt); }
   return k.m.done();
 }
