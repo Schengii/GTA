@@ -6,7 +6,7 @@ import { groundHeight } from '../world/city';
 import { RAIL_H, STATIONS, platformZ, serviceDest, stationX } from '../world/rail';
 import { stopName } from '../world/names';
 import type { TrainCar, TrainSystem } from '../trains/train';
-import type { TramCar, TramSystem } from '../trains/tram';
+import type { TramCar, TramSys, TramSystem } from '../trains/tram';
 import type { RingCar, RingLike } from '../trains/ringTrain';
 import type { PlayerStats } from './health';
 
@@ -22,6 +22,8 @@ export interface RidingEnv {
   pressed: Set<string>;
   banner: (text: string) => void;
   hint: (text: string) => void;
+  /** Linienbus mit festem Fahrplan (Bonn): Linie und nächster Halt. */
+  buslinie?: (v: Vehicle) => { label: string; name: string; d: number; steht: boolean; letzter: boolean; ende: boolean } | null;
   /** Mitfahrt beenden (Spieler sichtbar, `riding` leer). */
   stop: () => void;
 }
@@ -34,9 +36,9 @@ export function createRiding(env: RidingEnv) {
   let windowView = false;
   const checkWindow = () => { if (pressed.has('KeyV')) windowView = !windowView; };
   /** Aussteigen an (x, z) mit Blickrichtung. */
-  const getOut = (x: number, z: number, heading: number) => {
+  const getOut = (x: number, z: number, heading: number, y = groundHeight(x, z)) => {
     const p = env.player();
-    p.position.set(x, groundHeight(x, z), z);
+    p.position.set(x, y, z);
     p.rotation.y = heading;
     windowView = false;
     env.stop();
@@ -87,18 +89,17 @@ export function createRiding(env: RidingEnv) {
 
   /** Mitfahrt in der Straßenbahn: Anzeige der nächsten Haltestelle, Aussteigen am Halt auf den Gehweg (Türseite). */
   function tram(car: TramCar) {
-    if (car.tram.netz) { checkWindow(); car.tram.netz.ride(car, { player: env.player(), pressed, hint: env.hint, banner: env.banner, getOut, get window() { return windowView; }, set window(v: boolean) { windowView = v; } }); return; }
     checkWindow();
-    env.player().position.set(car.x, 0.3, car.z);
-    const trams = env.trams, at = trams.atStop(car), nx = trams.nextStop(car), name = stopName(nx.x, nx.z);
+    env.player().position.set(car.x, car.tram.sys ? car.group.position.y : 0.3, car.z);
+    const trams: TramSys = car.tram.sys ?? env.trams, at = trams.atStop(car), nx = trams.nextStop(car), name = nx.name ?? stopName(nx.x, nx.z), ende = !!trams.letzter?.(car);
     if (at) {
       const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
       if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + name.toUpperCase()); }
     }
-    env.hint((at ? `B: aussteigen (${name})` : `In der Straßenbahn – nächster Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten) · V: Fensterblick');
-    if (pressed.has('KeyB') && at) {
-      const sp = trams.stopSpot(car.tram), along = 1.2;
-      getOut(sp.x + Math.sin(sp.heading) * along, sp.z + Math.cos(sp.heading) * along, sp.heading);
+    env.hint((at ? `${ende ? 'Endstation – ' : ''}B: aussteigen (${name})` : `${car.tram.label ?? 'In der Straßenbahn'} – ${ende ? 'letzter' : 'nächster'} Halt ${name} in ${Math.round(nx.dist)} m`) + ' · Y: Zeitraffer (halten) · V: Fensterblick');
+    if (at && (pressed.has('KeyB') || (ende && car.tram.dwell < 3))) { // an der Endstation müssen alle aussteigen
+      const sp = trams.stopSpot(car.tram, car), along = 1.2;
+      getOut(sp.x + Math.sin(sp.heading) * along, sp.z + Math.cos(sp.heading) * along, sp.heading, sp.y);
     }
   }
 
@@ -106,6 +107,12 @@ export function createRiding(env: RidingEnv) {
   function bus(b: Vehicle) {
     checkWindow();
     env.player().position.set(b.x, b.group.position.y, b.z);
+    const aussteigen = () => { const s = Math.sin(b.heading), c = Math.cos(b.heading); getOut(b.x - c * (b.spec.width / 2 + 1.5), b.z + s * (b.spec.width / 2 + 1.5), b.heading); }, linie = env.buslinie?.(b); // Türen rechts
+    if (linie) {
+      if (linie.name !== lastNextAnnounced && !linie.steht && linie.d < 180) { lastNextAnnounced = linie.name; env.banner(`${linie.letzter ? 'ENDSTATION' : 'NÄCHSTE HALTESTELLE'} ${linie.name.toUpperCase()}`); }
+      env.hint(`${linie.steht ? `${linie.letzter ? 'Endstation – ' : ''}B: aussteigen (${linie.name})` : `${linie.label} – ${linie.letzter ? 'letzter' : 'nächster'} Halt ${linie.name} in ${Math.round(linie.d)} m${b.speed < 3 ? ' · B: aussteigen' : ''}`} · Y: Zeitraffer (halten) · V: Fensterblick`);
+      if ((pressed.has('KeyB') || linie.ende) && b.speed < 3) aussteigen(); return; // an der Endstation müssen alle aussteigen
+    }
     const stop = nextBusStop(b);
     const stopTxt = stop ? ` · Haltestelle ${stopName(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
     if (stop && stop.d >= 9 && stop.d < 150) { // Ansage vor der Haltestelle
@@ -118,8 +125,7 @@ export function createRiding(env: RidingEnv) {
     }
     env.hint((b.speed < 3 ? 'B: aussteigen' : 'Im Bus – aussteigen, sobald er hält') + ' · Y: Zeitraffer (halten) · V: Fensterblick' + stopTxt);
     if (pressed.has('KeyB') && b.speed < 3) {
-      const s = Math.sin(b.heading), c = Math.cos(b.heading);
-      getOut(b.x + c * (b.spec.width / 2 + 1.5), b.z - s * (b.spec.width / 2 + 1.5), b.heading);
+      aussteigen();
     }
   }
 

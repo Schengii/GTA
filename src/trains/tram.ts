@@ -11,7 +11,6 @@ import { stopName } from '../world/names';
 import { tramState, TRAM_JOINT, TRAM_LENGTH, TRAM_SECTIONS, TRAM_SEGS, TRAM_SIGNALS, TRAM_STOPS, TRAM_STOP_SPOTS, TRAM_HALF_W, TRAM_TOTAL, tramPoint } from '../world/tramRoute';
 import { DestSign, signPlane } from './destSign';
 import { driverGeos, insideMaterial, modelGeos, seatHash, sitterGeos } from './carParts';
-import { pushOut } from './pushOut';
 import { TramTrack, trackColliders } from './tramTrack';
 
 /**
@@ -42,11 +41,14 @@ export interface Tram {
   cars: TramCar[];
   /** Hupe bereit (Sekunden bis zur nächsten), gerade blockiert. */
   hornCd: number; blocked: boolean;
-  /** Bahn eines anderen Netzes (Bonn, `bonn/bahn.ts`): Mitfahrt und Halte regelt sie selbst. */
-  netz?: TramNetz;
+  /** Bahnen in Bonn (`bonn/bahnen.ts`): eigenes Netz, Linie und Ziel, Regionalzug */
+  sys?: TramSys; label?: string; regio?: boolean;
 }
-export interface TramNetz { atStop(c: TramCar): boolean; nextStop(c: TramCar): { dist: number }; title(c: TramCar): string; ride(c: TramCar, env: RideEnv): void }
-export interface RideEnv { player: THREE.Object3D; pressed: ReadonlySet<string>; hint(text: string): void; banner(text: string): void; getOut(x: number, z: number, heading: number): void; window: boolean }
+/** Was die Mitfahrt von einem Netz wissen will. */
+export interface TramSys {
+  atStop(c: TramCar): boolean; nextStop(c: TramCar): { x: number; z: number; dist: number; name?: string };
+  stopSpot(t: Tram, c?: TramCar): { x: number; z: number; heading: number; y?: number }; /** letzter Halt: alle steigen aus */ letzter?(c: TramCar): boolean;
+}
 /** Umgebung je Bild: Ampelzeit, Hindernisse (Autos, Fußgänger, Spieler), Dunkelheit. */
 export interface TramCtx { time: number; blockers: readonly { x: number; z: number }[]; night: number; /** Standort für das Nachladen der Strecke. */ px?: number; pz?: number; /** Kamera (Fernstufe). */ cx?: number; cz?: number }
 
@@ -285,5 +287,32 @@ export class TramSystem {
   }
 
   /** Fahrzeuge und den Spieler zu Fuß aus den Wagenkästen schieben; Treffer bei Fahrt. */
-  collide(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null, onPlayer: (hit: boolean) => void) { pushOut(this.cars, W, vehicles, foot, onPlayer); }
+  collide(vehicles: readonly Vehicle[], foot: { x: number; z: number } | null, onPlayer: (hit: boolean) => void) { stosse(this.cars, vehicles, foot, onPlayer); }
+}
+/** Schiebt Fahrzeuge und den Spieler zu Fuß aus den Wagenkästen (auch für Bonn); was auf einer anderen Höhe ist (Brücke), bleibt, wo es ist. */
+export function stosse(cars: readonly TramCar[], vehicles: readonly Vehicle[], foot: { x: number; z: number; y?: number } | null, onPlayer: (hit: boolean) => void) {
+  const push = (px: number, pz: number, c: TramCar, hw: number) => {
+    const s = Math.sin(c.heading), co = Math.cos(c.heading), dx = px - c.x, dz = pz - c.z;
+    const along = dx * s + dz * co, across = dx * co - dz * s;
+    if (Math.abs(along) > c.spec.length / 2 || Math.abs(across) >= hw) return null;
+    const side = across >= 0 ? 1 : -1, need = side * hw - across;
+    return { x: px + co * need, z: pz - s * need, side, along };
+  };
+  for (const v of vehicles) {
+    for (const c of cars) {
+      if (Math.abs(v.x - c.x) > 18 || Math.abs(v.z - c.z) > 18 || Math.abs(v.group.position.y - c.group.position.y) > 3) continue;
+      const r = push(v.x, v.z, c, c.spec.width / 2 + v.spec.width * 0.45);
+      if (!r) continue;
+      v.x = r.x; v.z = r.z;
+      const tv = { x: Math.sin(c.heading) * c.speed, z: Math.cos(c.heading) * c.speed }, rel = Math.hypot(v.vx - tv.x, v.vz - tv.z);
+      if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (c.speed > 2 ? 6 : 0));
+      v.vx += (tv.x - v.vx) * 0.4; v.vz += (tv.z - v.vz) * 0.4;
+      break;
+    }
+  }
+  if (foot) for (const c of cars) {
+    if (foot.y !== undefined && Math.abs(foot.y - c.group.position.y) > 3) continue;
+    const r = push(foot.x, foot.z, c, c.spec.width / 2 + 0.35);
+    if (r) { foot.x = r.x; foot.z = r.z; onPlayer(c.speed > 2 && c === c.tram.cars[0] && r.along > c.spec.length / 2 - 2); break; } // nur die Front erfasst, seitlich nur wegschieben
+  }
 }

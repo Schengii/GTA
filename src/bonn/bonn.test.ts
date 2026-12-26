@@ -169,8 +169,8 @@ describe('Bonn: gebaute Kachel', () => {
 });
 
 describe('Bonn: Wahrzeichen', () => {
-  it('jedes Modell ersetzt mindestens ein Haus der Karte und steht mit der Front davor', () => {
-    for (const l of LANDMARKS) for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
+  it('jedes Modell ersetzt mindestens ein Haus der Karte und steht mit der Front davor', () => { // Zugänge der U-Bahn: `ubahn.test.ts`
+    for (const l of LANDMARKS) if (l.file !== 'ubahn') for (const [x, z] of l.over) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
   });
   it('durch das Koblenzer Tor kommt man auf beiden Fahrbahnen und beiden Fußwegen, daneben steht Mauer', () => {
     const l = LANDMARKS.find((q) => q.model === 'Koblenzer-Tor')!, f = frame(l), stuck = (x: number, z: number, r: number) => { const [wx, wz] = toWorld(f, x, z), cx = Math.floor(wx / CHUNK_SIZE), cz = Math.floor(wz / CHUNK_SIZE); return solidPush(tile(cx, cz).solids, wx, wz, r, l.y + 0.2) !== null; };

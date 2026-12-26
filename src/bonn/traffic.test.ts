@@ -24,6 +24,8 @@ describe('Bonn: Verkehrsnetz', () => {
   it('Fahrstreifen liegen rechts der Mitte, in Einbahnstraßen auf der ganzen Breite und neben Parkstreifen', () => {
     expect(laneOffsets(way({}), false)).toEqual([1.5]); expect(laneOffsets(way({}), true)).toEqual([1.5]);
     expect(laneOffsets(way({ flags: WayFlag.einbahn, lanes: 2, w: 70 }), false)).toEqual([-1.75, 1.75]);
+    const bus = WayFlag.einbahn | WayFlag.busgegen; expect(laneOffsets(way({ flags: bus }), false)).toEqual([1.5]); expect(laneOffsets(way({ flags: bus }), true)).toEqual([1.5]); // der Bus kommt entgegen
+    expect(laneOffsets(way({ flags: bus, lanes: 3, w: 90 }), false)).toEqual([0, 3]); expect(laneOffsets(way({ flags: bus, w: 40 }), false)).toEqual([0]);
     expect(laneOffsets(way({ lanes: 4, w: 140, cls: Way.haupt }), false)).toEqual([1.75, 5.25]);
     expect(laneOffsets(way({ w: 80, pr: 20 }), false)[0]).toBeCloseTo(0.5); expect(laneOffsets(way({ w: 80, pr: 20 }), true)[0]).toBeCloseTo(2.5); // rechts parken Autos: beide Spuren rücken nach links
     expect(cruiseOf(way({ w: 45 }))).toBeLessThan(cruiseOf(way({ w: 70 }))); expect(cruiseOf(way({ cls: Way.spiel }))).toBeLessThan(4);

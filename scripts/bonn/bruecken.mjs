@@ -5,7 +5,7 @@
  * meisten Punkte der Brücke liegen. An den Enden läuft das Deck auf der anschließenden Straße weiter, bis es das Gelände erreicht.
  */
 import { H0, toUtm } from './geo.mjs';
-import { BRUECKENHOEHE, QUERSCHNITT, ROTE_GELAENDER } from './korrektur.mjs';
+import { BRUECKENHOEHE, QUERSCHNITT, ROTE_GELAENDER, handhoehe } from './korrektur.mjs';
 import { BIT } from './raster.mjs';
 import { isPath, isRoad, isTunnel, pathWidth } from './strassen.mjs';
 
@@ -57,9 +57,9 @@ export const getragen = (x, z) => QUERSCHNITT.some((q) => { const [s, v] = achsm
 
 /** Trägt in jedes Brückenstück `w.d` ein: Punkte `[x, y, z]` des Decks samt Auslauf auf das Gelände. */
 export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
-  const boden = (x, z) => { const h = g.at(...toUtm(x, z)); return (h === h ? h : 55) - H0; }, flaechen = koerper.flatMap((p) => p.f.filter((f) => f.t === 'R').map((f) => ({ r: f.r[0], x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1 })));
+  const boden = (x, z) => { const q = handhoehe(x, z); if (q !== null) return q; const h = g.at(...toUtm(x, z)); return (h === h ? h : 55) - H0; }, flaechen = koerper.flatMap((p) => p.f.filter((f) => f.t === 'R').map((f) => ({ r: f.r[0], x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1 })));
   const amt = (x, z, y) => { let b = null; for (const f of flaechen) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && drin(f.r, x, z)) { const h = ebene(f.r, x, z); if (b === null || Math.abs(h - y) < Math.abs(b - y)) b = h; } return b; };
-  const luft = (x, z) => { const [e, n] = toUtm(x, z), h = dom.cell(Math.floor(e), Math.floor(n)); return h === h ? h - H0 : null; };
+  const luft = (x, z) => { const q = handhoehe(x, z); if (q !== null) return q; const [e, n] = toUtm(x, z), h = dom.cell(Math.floor(e), Math.floor(n)); return h === h ? h - H0 : null; };
   const grob = netz(deckWege, boden), knoten = new Map(), log = { amtlich: 0, luft: 0, geschaetzt: 0, rampen: 0, haengend: [] };
   for (const w of deckWege) {
     const s = schritte(w.p, 3); let t = 0; s.forEach((o, i) => { if (i) t += Math.hypot(o.p[0] - s[i - 1].p[0], o.p[1] - s[i - 1].p[1]); o.t = t; });

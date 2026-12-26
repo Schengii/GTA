@@ -8,11 +8,13 @@ import { MeshOut, triangulate, type Geo } from './mesh';
 import { profile } from './region';
 import { buildTunnel } from './tunnel';
 
-export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15, /** Unterführungen: Betonwand mit Fugen (Zahl = Höhe · 20), Wand und Decke unter der Decke, Leuchte */ trogwand: 16, tunnel: 17, leuchte: 18 } as const;
+export const Part = { glatt: 0, putz: 1, klinker: 2, bruchstein: 3, hecke: 4, stabzaun: 5, lattenzaun: 6, beton: 7, schiene: 8, schwellen: 9, rille: 10, wasser: 11, asphalt: 12, weg: 13, schotter: 14, bohlen: 15, /** Unterführungen: Betonwand mit Fugen (Zahl = Höhe · 20), Wand und Decke unter der Decke, Leuchte */ trogwand: 16, tunnel: 17, leuchte: 18, /** Zäune nach `LineKind.zaun` und Lärmschutzwand (Zahl = Höhe · 40) */ maschen: 19, matte: 20, sichtschutz: 21, jaeger: 22, streifen: 23, laerm: 24 } as const;
 type C3 = [number, number, number];
 type V3 = [number, number, number];
 
 const OHNE = [0, 0, 0, 0];
+/** Laub der Hecken (Liguster, Hainbuche, Thuja, Kirschlorbeer, Eibe, Feldahorn) und Holz der Zäune (braun lasiert, verwittert, grau, hell). */
+const HECKE: readonly C3[] = [[74, 98, 48], [84, 106, 50], [58, 84, 40], [54, 88, 44], [46, 70, 38], [70, 94, 44], [88, 110, 56], [50, 80, 40], [64, 90, 50]], HOLZ: readonly C3[] = [[122, 92, 62], [104, 78, 56], [132, 122, 108], [148, 116, 78], [92, 70, 54]];
 /** Sammler mit den üblichen Formen. */
 export class Kit {
   readonly m = new MeshOut({ color: ['u8n', 3], aPart: ['u8', 4], aUv: ['f', 2] });
@@ -53,21 +55,23 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
     const raw = l.pts.map((v) => v / 100); if (raw.length < 4) continue; const seed = hash(raw[0], raw[1]);
     switch (l.kind) {
       case LineKind.mauer: {
-        const p = split(raw, 3), y = H(p), h = l.a / 100, w = l.b === 2 ? 0.22 : 0.13, kind = l.b === 2 ? Part.bruchstein : l.b === 1 ? Part.klinker : seed < 0.3 ? Part.bruchstein : Part.putz;
-        const c: C3 = kind === Part.klinker ? [128, 72, 56] : kind === Part.bruchstein ? [150, 140, 122] : seed < 0.6 ? [205, 198, 182] : [186, 182, 172], cap: C3 = [138, 134, 126], q = w + 0.05;
+        const p = split(raw, 3), y = H(p), h = l.a / 100, laut = l.b === 4, w = laut ? 0.09 : l.b === 2 ? 0.22 : 0.13, kind: number = laut ? Part.laerm : l.b === 3 ? Part.beton : l.b === 2 ? Part.bruchstein : l.b === 1 ? Part.klinker : seed < 0.3 ? Part.bruchstein : Part.putz;
+        const c: C3 = laut ? (seed < 0.55 ? [92, 112, 88] : seed < 0.8 ? [150, 152, 148] : [128, 104, 78]) : kind === Part.beton ? (seed < 0.5 ? [168, 158, 138] : [150, 148, 142]) : kind === Part.klinker ? [128, 72, 56] : kind === Part.bruchstein ? [150, 140, 122] : seed < 0.6 ? [205, 198, 182] : [186, 182, 172], cap: C3 = [138, 134, 126], q = w + 0.05;
         k.sweep(world(p), y, [
-          { o: [w, -0.3], q: [w, h], n: [1, 0], col: c, kind }, { o: [-w, h], q: [-w, -0.3], n: [-1, 0], col: c, kind },
+          { o: [w, -0.3], q: [w, h], n: [1, 0], col: c, kind, k: Math.min(255, Math.round(h * 40)) }, { o: [-w, h], q: [-w, -0.3], n: [-1, 0], col: c, kind, k: Math.min(255, Math.round(h * 40)) },
           { o: [q, h], q: [q, h + 0.07], n: [1, 0], col: cap, kind: Part.beton }, { o: [-q, h + 0.07], q: [-q, h], n: [-1, 0], col: cap, kind: Part.beton }, { o: [q, h + 0.07], q: [-q, h + 0.07], n: [0, 1], col: cap, kind: Part.beton, v: [0, 2 * q] },
         ]); ends(k, world(p), y, w, h, c, kind); break;
       }
       case LineKind.hecke: {
-        const p = split(raw, 2), y = H(p), h = l.a / 100, w = Math.max(0.3, l.b / 200), c: C3 = seed < 0.5 ? [58, 84, 40] : [74, 98, 48];
-        k.sweep(world(p), y, [{ o: [w, -0.1], q: [w * 0.92, h], n: [1, 0.1], col: c, kind: Part.hecke }, { o: [-w * 0.92, h], q: [-w, -0.1], n: [-1, 0.1], col: c, kind: Part.hecke }, { o: [w * 0.92, h], q: [-w * 0.92, h], n: [0, 1], col: c, kind: Part.hecke, v: [0, 2 * w] }]);
-        ends(k, world(p), y, w * 0.95, h, c, Part.hecke); break;
+        const p = split(raw, 2), y = H(p), h = l.a / 100, w = Math.max(0.3, l.b / 200), c: C3 = HECKE[Math.floor(seed * 97) % HECKE.length];
+        const o = w * 0.93, f = Math.min(0.11, h * 0.2), e = h - f, u = o - f; // geschnittene Hecke: unten breiter, Kanten gebrochen
+        k.sweep(world(p), y, [{ o: [w, -0.1], q: [o, e], n: [1, 0.1], col: c, kind: Part.hecke }, { o: [-o, e], q: [-w, -0.1], n: [-1, 0.1], col: c, kind: Part.hecke }, { o: [o, e], q: [u, h], n: [0.7, 0.7], col: c, kind: Part.hecke }, { o: [-u, h], q: [-o, e], n: [-0.7, 0.7], col: c, kind: Part.hecke }, { o: [u, h], q: [-u, h], n: [0, 1], col: c, kind: Part.hecke, v: [h, h + 2 * u] }]);
+        ends(k, world(p), y, o, h, c, Part.hecke, f); break;
       }
       case LineKind.zaun: case LineKind.gelaender: {
-        const p = split(raw, 3), y = H(p), h = l.a / 100, metal = l.kind === LineKind.gelaender || l.b === 1 || seed < 0.82, c: C3 = metal ? (seed < 0.25 ? [52, 74, 58] : [58, 62, 66]) : [122, 92, 62];
-        k.sweep(world(p), y, [{ o: [0, 0], q: [0, h], n: [1, 0], col: c, kind: metal ? Part.stabzaun : Part.lattenzaun, k: Math.round(h * 40) }]); break;
+        const p = split(raw, 3), y = H(p), h = l.a / 100, art = l.kind === LineKind.gelaender || l.b === 1 || (!l.b && seed < 0.82) ? Part.stabzaun : [Part.lattenzaun, 0, Part.maschen, Part.matte, Part.sichtschutz, Part.jaeger, Part.streifen, Part.lattenzaun][l.b] ?? Part.stabzaun;
+        const c: C3 = art === Part.stabzaun ? (seed < 0.25 ? [52, 74, 58] : [58, 62, 66]) : art === Part.maschen ? (seed < 0.7 ? [62, 88, 66] : [150, 154, 154]) : art === Part.matte || art === Part.streifen ? (seed < 0.45 ? [48, 70, 54] : [54, 58, 62]) : HOLZ[Math.floor(seed * 89) % HOLZ.length];
+        k.sweep(world(p), y, [{ o: [0, 0], q: [0, h], n: [1, 0], col: c, kind: art, k: Math.min(255, Math.round(h * 40)) }]); break;
       }
       case LineKind.treppe: stairs(k, raw, l.a / 200, Y, ox, oz); break;
       case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz); break;
@@ -89,8 +93,10 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
   return k.m.done();
 }
 
-function ends(k: Kit, p: number[], y: number[], w: number, h: number, c: C3, kind: number) {
-  const n = p.length / 2; for (const [i, j] of [[0, 1], [n - 1, n - 2]]) { const dx = p[i * 2] - p[j * 2], dz = p[i * 2 + 1] - p[j * 2 + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, x = p[i * 2], z = p[i * 2 + 1]; k.quad([x + uz * w, y[i] - 0.3, z - ux * w], [x - uz * w, y[i] - 0.3, z + ux * w], [x - uz * w, y[i] + h, z + ux * w], [x + uz * w, y[i] + h, z - ux * w], [ux, 0, uz], c, kind, [0, -0.3, 2 * w, h]); }
+/** Stirnseiten eines Linienzugs, `fase` = gebrochene Kante oben. */
+function ends(k: Kit, p: number[], y: number[], w: number, h: number, c: C3, kind: number, fase = 0) {
+  const n = p.length / 2; for (const [i, j] of [[0, 1], [n - 1, n - 2]]) { const dx = p[i * 2] - p[j * 2], dz = p[i * 2 + 1] - p[j * 2 + 1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, x = p[i * 2], z = p[i * 2 + 1]; const e = h - fase, u = w - fase; k.quad([x + uz * w, y[i] - 0.3, z - ux * w], [x - uz * w, y[i] - 0.3, z + ux * w], [x - uz * w, y[i] + e, z + ux * w], [x + uz * w, y[i] + e, z - ux * w], [ux, 0, uz], c, kind, [0, -0.3, 2 * w, e]);
+    if (fase) k.quad([x + uz * w, y[i] + e, z - ux * w], [x - uz * w, y[i] + e, z + ux * w], [x - uz * u, y[i] + h, z + ux * u], [x + uz * u, y[i] + h, z - ux * u], [ux, 0, uz], c, kind, [0, e, 2 * w, h]); }
 }
 
 /** Treppe entlang einer Linie: Stufen folgen dem Hang, 16 cm hoch; flache Stücke bleiben Podest. */

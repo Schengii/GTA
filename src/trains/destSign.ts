@@ -38,6 +38,7 @@ export class DestSign {
     for (let y = 0; y < H; y += 4) c.fillRect(0, y, W, 1);
     this.tex!.needsUpdate = true;
   }
+  dispose() { this.tex?.dispose(); this.material.dispose(); }
 }
 
 /** Anzeigefläche mit Textur-Ausschnitt: `half` 0 = Frontfeld, 1 = Seitenfeld; `ry` = Blickrichtung wie bei einer Ebene nach +z. */

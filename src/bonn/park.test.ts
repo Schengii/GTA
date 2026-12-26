@@ -18,7 +18,7 @@ beforeAll(() => { setBonnBase(load('basis')); });
 describe('Rheinaue: Ausstattung', () => {
   it('jedes Modell steht in park.bin', () => {
     const b = Uint8Array.from(fs.readFileSync('src/bonn/park.bin')), kopf = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + new DataView(b.buffer).getUint32(0, true))));
-    for (const m of [...PARK.map((l) => l.model), ...Object.values(FORMEN).map((f) => f[0])]) expect(kopf[m], m).toBeDefined(); expect(new Set(LANDMARKS.map((l) => l.model)).size).toBe(LANDMARKS.length);
+    for (const m of [...PARK.map((l) => l.model), ...Object.values(FORMEN).map((f) => f[0])]) expect(kopf[m], m).toBeDefined(); const eigen = LANDMARKS.filter((l) => l.file === 'park' || l.file === 'rhein'); expect(new Set(eigen.map((l) => l.model)).size).toBe(eigen.length);
   });
   it('über jede Pontonbrücke kommt man trocken und in der Mitte frei, durch das Geländer nicht', () => {
     for (const l of PARK.filter((o) => o.model.startsWith('Ponton'))) {

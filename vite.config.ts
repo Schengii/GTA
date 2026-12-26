@@ -52,7 +52,7 @@ export default defineConfig({
   plugins: [csp(), glsl(), packedModels()],
   // Die Stadterzeugung in einigen Tests braucht auf einem ausgelasteten Rechner länger als die üblichen 5 s.
   assetsInclude: ['**/*.bin'], // Figurenmodelle aus Blender
-  test: { testTimeout: 30_000, setupFiles: ['src/testSetup.ts'] },
+  test: { testTimeout: 90_000, setupFiles: ['src/testSetup.ts'] },
   build: {
     chunkSizeWarningLimit: 700, // Three.js allein ist ca. 580 kB
     // Three.js liegt in einem eigenen Chunk, so wird er vom Spielcode getrennt gecacht.

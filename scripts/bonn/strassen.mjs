@@ -19,6 +19,14 @@ export function parkWidth(t) {
   };
   return [one('left'), one('right')];
 }
+/** Zwischen zwei Parkstreifen muss ein Bus oder Lkw durchkommen (m). Bleibt weniger, steht in Wirklichkeit eine Reihe halb auf dem Gehweg, wenn nötig beide. */
+const DURCH = 3.2;
+export function parkreihen(strassen) {
+  const neu = []; for (const w of strassen) {
+    const k = RANK[w.t.highway]; if (k < 2 || k > 6 || w.w <= 5) continue; const p = parkWidth(w.t); if (w.w - p[0] - p[1] >= DURCH) continue; const t = { ...w.t };
+    for (const i of [0, 1]) if (p[i] && w.w - p[0] - p[1] < DURCH) { t[`parking:${['left', 'right'][i]}`] = 'half_on_kerb'; p[i] = 0; } w.t = t; neu.push(w); }
+  return neu;
+}
 /** Breite der Fahrbahn (m); `land` = Breite des Straßenlands an dieser Straße (Median, 0 = unbekannt). */
 export function roadWidth(t, land) {
   const k = RANK[t.highway], w = num(t.width); if (w > 2 && w < 40) return w;
@@ -29,7 +37,7 @@ export function roadWidth(t, land) {
   const want = lanes * LANE[k] + l + r;
   if (land > 4 && k >= 4) { // Straßenland begrenzt: beidseits bleibt ein Gehweg
     const walk = land < 7 ? 1.4 : land < 10 ? 2.6 : Math.min(7, land * 0.34), room = land - walk;
-    return Math.max(3, num(t.lanes) || l + r ? Math.min(want, land - 1.6) : Math.min(k === 4 ? 10 : one ? 6 : 8.4, Math.max(room, 3)));
+    return Math.max(3, num(t.lanes) || l + r ? Math.min(want, land - 1.6) : Math.min(one ? (k === 4 ? 6.4 : 6) : k === 4 ? 10 : 8.4, Math.max(room, 3)));
   }
   return want;
 }
@@ -46,7 +54,7 @@ export function landWidth(way, R) {
 /** Belag einer Fahrbahn bzw. eines Wegs (Nummern aus `src/bonn/format.ts`). */
 export function surface(t, G) {
   const s = t.surface ?? '', road = isRoad(t);
-  if (/sett|cobble|unhewn/.test(s)) return road ? G.kopfstein : G.kopfstein;
+  if (/sett|cobble|unhewn/.test(s)) return road ? G.kopfstein : G.kleinpflaster;
   if (/paving_stones|concrete:plates|grass_paver|metal_grid|tiles/.test(s)) return road ? G.fahrpflaster : /tiles/.test(s) ? G.naturstein : G.platten;
   if (road) return G.asphalt;
   if (/asphalt|^concrete$|paved/.test(s)) return G.gehasphalt;

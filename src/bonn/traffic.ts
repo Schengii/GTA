@@ -19,7 +19,8 @@ import { HaltKind, Way, WayFlag } from './mapFormat';
 import { ParkedFar } from './parkedFar';
 import { bonnGround, inBonn } from './region';
 import type { BonnTown } from './town';
-import { type Gate, Route, type RoutePt, TrafficNet } from './trafficNet';
+import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets, zweiSpur } from './trafficNet';
+import type { BonnBusse } from './busse';
 import { WalkNet } from './walkNet';
 import { BonnWalk } from './walkers';
 import { townColor } from '../vehicles/parkedCars';
@@ -38,6 +39,8 @@ export class BonnDriver extends PathDriver {
   private prev: RoutePt;
   /** Wegmeter der Wagenmitte. */
   s = 0;
+  /** Der Wagen verschwindet: eigene Texturen freigeben. */
+  ende() {}
   /** Persönliches Tempo im Verhältnis zum erlaubten. */
   private readonly pace = 0.88 + Math.random() * 0.18;
   /** Wegmeter der roten Ampel, vor der er hält. */
@@ -48,7 +51,7 @@ export class BonnDriver extends PathDriver {
   private rowT = 0;
   private flow: Dir = { dx: 0, dz: 1 };
 
-  constructor(vehicle: Vehicle, readonly net: TrafficNet, lane: Lane, from: number, rnd: () => number = Math.random, pick?: (l: Lane) => Lane) {
+  constructor(vehicle: Vehicle, readonly net: TrafficNet, lane: Lane, from: number, rnd: () => number = Math.random, pick?: (l: Lane) => Lane | undefined) {
     super(vehicle, SAMPLES);
     this.route = new Route(net, lane, from, vehicle.spec.length > LONG, rnd, pick); this.route.extend(AHEAD); this.prev = this.route.pts.shift()!;
   }
@@ -80,10 +83,10 @@ export class BonnDriver extends PathDriver {
 
     // Seitenversatz: rechts ran für Blaulicht, sonst Spurmitte; auf Straßen mit Gegenverkehr zählt die linke Hälfte als Gegenspur
     const { way, off, lane } = this.leg, half = way.w / 20, gate = this.gate, toGate = gate ? gate.stop - this.s : Infinity, inside = toGate < front + 1 || this.route.gates.some((g) => g.go && g.end > this.s - 4 && g.stop < this.s + 2);
-    const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn) lim.soft = -Infinity;
+    const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn && !zweiSpur(way)) lim.soft = -Infinity;
     if (inside) { lim.max = Math.min(lim.max, 0.9); lim.min = Math.max(lim.min, -1.2); }
     lim.max = Math.max(0, lim.max); lim.min = Math.min(0, lim.min);
-    this.avoid(dt, world, others, peds, lim, this.yieldT > 0 && !inside ? clamp(lim.max, 0, 1.9) : 0, off, half, fs);
+    this.avoid(dt, world, others, peds, lim, this.yieldT > 0 && !inside ? clamp(lim.max, 0, 1.9) : this.ran && !inside ? clamp(lim.max, 0, this.ran) : 0, off, half, fs);
     this.passing(dt, fs, limit);
 
     { // Blinker: vor dem Abbiegen und im Bogen, beim Aus- und Einscheren
@@ -91,7 +94,7 @@ export class BonnDriver extends PathDriver {
       for (const l of legs) if (l.turn && l.s0 > this.s - 12 && l.s0 < this.s + 45) { blink = l.turn > 0 ? 1 : -1; break; }
       if (Math.abs(this.goal - this.shift) > 0.6) blink = this.goal < this.shift ? -1 : 1; v.setIndicator(blink, this.blinkT);
     }
-    this.lights(fs, front, time, limit);
+    this.lights(fs, front, time, limit); this.gleise(fs, front, limit); this.halte(dt, fs, limit);
     if (gate && toGate - front < 34) this.junction(dt, others, gate, toGate - front, fs, limit);
     if (this.yieldT > 0) { this.yieldT -= dt; if (!inside) limit(Math.abs(this.goal - this.shift) > 0.2 && fs > 0.5 ? 3 : 0, 'yield', true); } // Blaulicht: rechts ran und stehen bleiben, nie mitten auf der Kreuzung
     if (this.ignoreT > 0) this.ignoreT -= dt;
@@ -102,6 +105,10 @@ export class BonnDriver extends PathDriver {
     this.unstick(desired); this.drive(dt, world, fs, desired, hold);
   }
 
+  /** Wie weit (m) er vor einer Haltestelle nach rechts rückt. */
+  protected ran = 0;
+  /** Haltestellen (nur Linienbusse, `busse.ts`). */
+  protected halte(_dt: number, _fs: number, _limit: Limit) {}
   private faceT = 0;
   /** Steht er Nase an Nase mit dem Gegenverkehr? Wer dabei auf der Gegenspur steht, setzt zurück; hilft das nicht, verschwindet er außer Sicht. */
   private nose(fs: number): boolean { const o = this.leader, v = this.vehicle; return !!o && Math.abs(fs) < 0.3 && o.speed < 0.3 && drivers.get(o)?.['leader'] === v && Math.cos(o.heading - v.heading) < -0.3; }
@@ -116,6 +123,16 @@ export class BonnDriver extends PathDriver {
         if (grid.out) { limit(Math.max(CAUTION_SPEED, brakeTo(gap, CAUTION_SPEED))); if (gap < 0) { this.hub = -1; } continue; }
         const green = signalState(time, q.axis) === 'green'; if (green || (Math.abs(fs) > 1.5 && gap < (fs * fs) / 16 - 0.5)) { if (gap < 0.5 || !green) { this.hub = q.hub; this.hubAt = at; } if (green && gap > 0.5) return; continue; }
         this.redAt = at; limit(brakeTo(gap), 'signal', true); return;
+      }
+    }
+  }
+  /** Bahnübergang: bei Gelb und Rot vor der Haltelinie stehen; nur hinüber, wenn dahinter Platz ist. */
+  private gleise(fs: number, front: number, limit: Limit) {
+    for (const l of this.route.legs) {
+      if (l.s0 > this.s + 70) return;
+      for (const q of this.net.rules.bahn(l.lane)) {
+        const gap = l.s0 + q.s - this.s - front; if (gap < -1.2 || gap > 60) continue; if (q.zu) { if (Math.abs(fs) > 1.5 && gap < (fs * fs) / 16 - 0.5) continue; limit(brakeTo(gap), 'rail', true); return; }
+        const o = this.leader; if (o && gap < 14 && o.speed < 1.2) { const d = Math.hypot(o.x - this.vehicle.x, o.z - this.vehicle.z) - front - o.spec.length / 2; if (d > gap && d < gap + q.weit + front * 2 + 1) { limit(brakeTo(gap), 'box', true); return; } } // sonst bliebe er auf den Gleisen stehen
       }
     }
   }
@@ -179,12 +196,16 @@ export class BonnTraffic {
   get count() { return this.list.length; }
   get drivers(): readonly BonnDriver[] { return this.list; }
   get aiVehicles() { return this.list.map((d) => d.vehicle); }
+  /** Linienbusse, sobald geladen. */
+  busse: BonnBusse | null = null;
+  /** Mitte des rechten Fahrstreifens (m rechts der Straßenmitte). */
+  mitte(lane: Lane) { const o = laneOffsets(this.roads.way(lane), (lane & 1) === 1); return o[o.length - 1]; }
   /** Netz des Verkehrs, einmal gebaut (rund 50 ms). */
   get roads() { return (this.net ??= new TrafficNet(this.town.drive, this.town.crossings)); }
 
   /** Spieler oder Polizei übernimmt den Wagen: Die KI endet, das Auto bleibt stehen. */
   release(v: Vehicle) { const i = this.list.findIndex((d) => d.vehicle === v); if (i < 0) return false; this.list.splice(i, 1); v.aiControlled = false; v.disposable = true; return true; }
-  private remove(d: BonnDriver) { this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
+  private remove(d: BonnDriver) { d.ende(); this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
 
   /**
    * @param target gewünschte Zahl der Wagen, @param night Dunkelheit 0..1 (mehr Streifen)
@@ -198,7 +219,16 @@ export class BonnTraffic {
       for (const e of emergency) if (e !== v && mustClear(v, d.dir, e)) { d.yieldT = Math.max(d.yieldT, 1.4); break; }
       d.step(dt, world, this.vehicles, peds, time);
     }
-    if (!inBonn(px, pz) || (this.timer -= dt) > 0 || this.list.length >= target) return; this.timer = 0.3; this.spawn(px, pz, night, seen);
+    if (!inBonn(px, pz)) return; this.busse?.update(dt, px, pz, night, seen);
+    if ((this.timer -= dt) > 0 || this.list.length >= target) return; this.timer = 0.3; this.spawn(px, pz, night, seen);
+  }
+
+  /** Setzt einen Wagen auf den Streifen, falls dort Boden geladen und Platz ist. */
+  einsetzen<D extends BonnDriver>(spec: VehicleSpec, lane: Lane, from: number, fahrer: (v: Vehicle) => D): D | null {
+    const net = this.roads, at = net.at(lane, from), w = net.way(lane); if (!bonnGround(Math.floor(at.x / CHUNK_SIZE), Math.floor(at.z / CHUNK_SIZE)) || w.flags & (WayFlag.tunnel | WayFlag.kreisel) || this.vehicles.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 9 + spec.length)) return null;
+    const low = groundHeight(at.x, at.z, -50), top = groundHeight(at.x, at.z); if (!(w.flags & WayFlag.bruecke) && top - low > 0.6) return null; // unter oder auf einer Brücke: dort nicht einsetzen, die Höhe wäre geraten
+    const v = new Vehicle(spec, at.x, at.z, Math.atan2(at.tx, at.tz)), d = fahrer(v), l = d.route.legs[0].off; v.x = at.x - at.tz * l; v.z = at.z + at.tx * l; v.group.position.set(v.x, top, v.z); v.sync(); const go = d.route.legs[0].v * 0.7; v.vx = at.tx * go; v.vz = at.tz * go;
+    this.scene.add(v.group); this.vehicles.push(v); this.list.push(d); return d;
   }
 
   private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean) {
@@ -207,13 +237,9 @@ export class BonnTraffic {
       const a = Math.random() * Math.PI * 2, r = NEAR + Math.random() * (FAR - NEAR), qx = px + Math.sin(a) * r, qz = pz + Math.cos(a) * r, big = Math.random() < 0.7; let best = -1, d0 = 45, s = 0;
       for (const e of g.near(qx, qz, 45)) { if (!(net.good[e * 2] || net.good[e * 2 + 1]) || (big && g.ways[g.edges[e].way].cls > Way.sammel) || g.edges[e].len < 12) continue; const q = g.project(e, qx, qz); if (q.d < d0) { d0 = q.d; best = e; s = q.s; } } if (best < 0) continue;
       const e = g.edges[best], w = g.ways[e.way], fwd = net.good[best * 2] && (!net.good[best * 2 + 1] || Math.random() < 0.5), lane = best * 2 + (fwd ? 0 : 1), from = clamp(fwd ? s : e.len - s, 1, e.len - 8), at = net.at(lane, from);
-      if (Math.hypot(at.x - px, at.z - pz) < NEAR - 10 || seen(at.x, at.z, 215) || !bonnGround(Math.floor(at.x / CHUNK_SIZE), Math.floor(at.z / CHUNK_SIZE)) || w.flags & (WayFlag.tunnel | WayFlag.kreisel)) continue;
+      if (Math.hypot(at.x - px, at.z - pz) < NEAR - 10 || seen(at.x, at.z, 215)) continue;
       const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => d.vehicle.spec === POLICE_SPEC).length < 2, base = police ? POLICE_SPEC : SPECS[Math.floor(Math.random() * SPECS.length)]; if (base.length > LONG && w.cls > Way.sammel) continue;
-      if (this.vehicles.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 9 + base.length)) continue;
-      const low = groundHeight(at.x, at.z, -50), top = groundHeight(at.x, at.z); if (!(w.flags & WayFlag.bruecke) && top - low > 0.6) continue; // unter oder auf einer Brücke: dort nicht einsetzen, die Höhe wäre geraten
-      const v = new Vehicle(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, at.x, at.z, Math.atan2(at.tx, at.tz)), d = new BonnDriver(v, net, lane, from), l = d.route.legs[0].off;
-      v.x = at.x - at.tz * l; v.z = at.z + at.tx * l; v.group.position.set(v.x, top, v.z); v.sync(); const go = d.route.legs[0].v * 0.7; v.vx = at.tx * go; v.vz = at.tz * go;
-      this.scene.add(v.group); this.vehicles.push(v); this.list.push(d); return;
+      if (this.einsetzen(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, lane, from, (v) => new BonnDriver(v, net, lane, from))) return;
     }
   }
 }

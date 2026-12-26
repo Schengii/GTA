@@ -45,7 +45,7 @@ export interface DutyEnv {
 export function createDutyRunner(env: DutyEnv) {
   const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt, Math.random, (x, z) => scrapGateNear(x, z), (x, z) => {
     // nächste Haltestelle 150 bis 520 m entfernt
-    const c = env.city.busStopsNear(x, z, 520).filter((b) => Math.hypot(b.x - x, b.z - z) > 150);
+    const c = env.city.busStopsNear(x, z, 520, true).filter((b) => Math.hypot(b.x - x, b.z - z) > 150);
     const b = c[Math.floor(Math.random() * c.length)];
     return b ? { x: b.x, z: b.z } : null;
   });

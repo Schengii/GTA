@@ -24,7 +24,7 @@ function bruecke(nr: number): Landmark {
   const [w, x0, z0, p] = BRUECKEN[nr], pts = p.map((v, i) => (i % 3 === 0 ? v - x0 : i % 3 === 1 ? v - SEE : v - z0)), solids: Solid[] = []; let r = 0;
   for (let i = 0; i < pts.length; i += 3) r = Math.max(r, Math.hypot(pts[i], pts[i + 2]));
   for (const s of [-1, 1]) for (let i = 3; i < pts.length; i += 3) { const dx = pts[i] - pts[i - 3], dz = pts[i + 2] - pts[i - 1], l = Math.hypot(dx, dz), q = (s * (w / 2 + 0.08)) / l; solids.push(...zug(Math.max(pts[i + 1], pts[i - 2]) + 1.12, 0.05, [pts[i - 3] - dz * q, pts[i - 1] + dx * q], [pts[i] - dz * q, pts[i + 2] + dx * q]).map((o) => ({ ...o, base: Math.min(pts[i + 1], pts[i - 2]) - 0.3 }))); }
-  return at(x0, z0, SEE, `Pontonbruecke-${nr + 1}`, 250, { file: 'park', decks: [{ w, pts }], solids, clear: [[0, 0, r + 1.5, 2]] });
+  return at(x0, z0, SEE, `Pontonbruecke-${nr + 1}`, 250, { file: 'park', decks: [{ w, pts }], solids, clear: [[0, 0, r + 1.5, 3]] });
 }
 
 /** Teil im eigenen Maß, um `w` gedreht an (x, z) gestellt (`an` in `bonn_ufer.py`). */

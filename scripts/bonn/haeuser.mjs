@@ -4,6 +4,7 @@ import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { SIZE } from './boden.mjs';
 import { AUFGESTAENDERT } from './korrektur.mjs';
+import { gauben } from './gauben.mjs';
 import { RANK, isPassage, isTunnel } from './strassen.mjs';
 
 /** Wände eines Gebäudeteils: Ebene (Außennormale n, Abstand c) und Umriss in der Ebene als Clipper-Ring (s, y) in cm. */
@@ -23,7 +24,7 @@ export function walls(part) {
 const profile = (p, dx, dz) => { const r = []; for (let i = 0; i < p.length; i += 3) r.push({ X: F.cm(p[i] * dx + p[i + 2] * dz), Y: F.cm(p[i + 1]) }); return r; };
 const oriented = (r) => (F.area(r) < 0 ? r.slice().reverse() : r);
 
-const NAMED = { white: 0xf0eee8, grey: 0x9a9a98, gray: 0x9a9a98, black: 0x2e2e30, red: 0x9c3b2c, brown: 0x6e4a33, yellow: 0xe6cf86, orange: 0xd08a4a, beige: 0xe0d2b4, blue: 0x7d98b8, green: 0x7f9a78, pink: 0xdcb2ac, silver: 0xb4b8bc, darkgrey: 0x55565a, darkgray: 0x55565a, lightgrey: 0xc6c6c2, lightgray: 0xc6c6c2, maroon: 0x6c2f26, cream: 0xefe5c8, darkred: 0x7a2c22, ivory: 0xefe9d6, terracotta: 0xb4603f, sandstone: 0xcdb98c, anthracite: 0x3a3c40 };
+const NAMED = { white: 0xf0eee8, grey: 0x9a9a98, gray: 0x9a9a98, black: 0x2e2e30, red: 0xa0634d, brown: 0x6e4a33, yellow: 0xe6cf86, orange: 0xd08a4a, beige: 0xe0d2b4, blue: 0x7d98b8, green: 0x7f9a78, pink: 0xdcb2ac, silver: 0xb4b8bc, darkgrey: 0x55565a, darkgray: 0x55565a, lightgrey: 0xc6c6c2, lightgray: 0xc6c6c2, maroon: 0x7a4034, cream: 0xefe5c8, darkred: 0x864638, ivory: 0xefe9d6, terracotta: 0xb4603f, sandstone: 0xcdb98c, anthracite: 0x3a3c40 };
 const color = (s) => { if (!s) return 0; const k = s.toLowerCase().trim(); if (/^#[0-9a-f]{6}$/.test(k)) return parseInt(k.slice(1), 16) || 1; if (/^#[0-9a-f]{3}$/.test(k)) return parseInt([...k.slice(1)].map((c) => c + c).join(''), 16) || 1; return NAMED[k.replace(/[\s_-]/g, '')] ?? 0; };
 
 /** Kein Altbau: Flachdächer in der Mitte und das am 18. Oktober 1944 zerstörte Rheinviertel (dort nur einzelne alte Häuser), Mitte des Hauses in Spielmetern. */
@@ -32,7 +33,7 @@ const rebuilt = (h) => { const x = (h.x0 + h.x1) / 2, z = (h.z0 + h.z1) / 2, mit
 export const keinHaus = (teil) => /^(51009_1750|51002_1251)/.test(teil.fn);
 /** Türme, Silos, Schornsteine, Mauern, Tribünen: fensterlos, Farbe nach Baustoff. */
 const BAUWERK = [[/^51002_1290/, 0x8a5a48], [/^51003/, 0xb9bcbc], [/^51001_1001/, 0xa9a294], [/^51007|^51009_17/, 0x8d8472], [/^510(01|02|06)|^51009_9999/, 0xb4b1a9]];
-const RESI = /Wohn|Mischnutzung/, year = (s) => { const m = /(\d{4})/.exec(s ?? ''); return m ? +m[1] : 0; };
+const OHNEGAUBEN = new Set([Style.dach, Style.schuppen, Style.kirche, Style.halle, Style.treibhaus]);
 /** Bauweise eines Hauses aus Nutzung, Dachform, Höhe und dem Baujahr bekannter Nachbarn. */
 export function styleOf(h, c) {
   const { fn, art, t, eave, foot } = h, fnr = +(fn.split('_')[1] ?? 0), high = eave;
@@ -40,17 +41,19 @@ export function styleOf(h, c) {
   if (fnr === 2740 || t.building === 'greenhouse') return Style.treibhaus;
   if (fnr === 3041 || fnr === 3043 || /church|chapel|cathedral/.test(t.building ?? '')) return Style.kirche;
   if (/garage|shed|hut|service/.test(t.building ?? '') || (foot < 45 && high < 4) || fnr === 2463 || fnr === 2723) return Style.schuppen;
-  const y = year(t.start_date), old = y ? y < 1919 : high <= 23 && !rebuilt(h) && c.alt(h);
+  if (h.jahr?.[4]) return Style.fachwerk;
+  // Baujahr: bekannt (Karte, Denkmalliste) oder nach dem Zensus geschätzt (`baujahre.mjs`); ohne beides entscheiden die Nachbarn
+  const [y = 0, fest = 0] = h.jahr ?? [], old = y ? y < 1919 && (fest || high <= 23) : high <= 23 && !rebuilt(h) && c.alt(h);
   const office = [2010, 2020, 2030, 3010, 3012, 3014, 3015, 3016, 3023, 3024, 3021, 3022, 3051, 3060, 2000, 3020].includes(fnr) || /office|commercial|public|university|school|hospital/.test(t.building ?? '');
   if (/castle|palace/.test(t.historic ?? t.building ?? '') || (h.name && /Schloß|Schloss|Rathaus|Villa/.test(h.name))) return Style.prunk;
   if (high > 34) return Style.glas;
   if (/industrial|warehouse|hangar|manufacture/.test(t.building ?? '') || (foot > 900 && high < 11 && [2100, 2110, 2120, 2140, 2050, 2054, 2300, 1310, 2000].includes(fnr))) return Style.halle;
-  if (y && y < 1919 && office) return high > 9 && foot > 350 ? Style.prunk : Style.gruenderzeit;
-  if (office && !(old && high > 8)) return Style.buero;
-  if (old && high > 7.5) return high > 10 && h.party > 0 ? Style.gruenderzeit : Style.altbau;
-  if (y && y < 1945) return Style.altbau;
+  if (fest && old && office) return high > 9 && foot > 350 ? Style.prunk : Style.gruenderzeit;
+  if (office && !(old && high > 8 && (fest || h.pitched))) return Style.buero;
+  if (old && high > 7.5) return fest ? (y >= 1858 || high > 12.5 ? Style.gruenderzeit : Style.altbau) : h.party > 0 && (high > 10 || (y && !h.flat)) ? Style.gruenderzeit : Style.altbau;
+  if (y && (y < 1919 || (y < 1945 && (fest || high > 7.2)))) return Style.altbau;
   if (high < 7.2 && foot < 260 && h.pitched) return Style.einfamilien;
-  if (y >= 1985 || (h.flat && high > 7 && h.seed % 3 === 0)) return Style.modern;
+  if (y >= 1985 || (!y && h.flat && high > 7 && h.seed % 3 === 0)) return Style.modern;
   return high < 7.2 && h.pitched ? Style.einfamilien : Style.nachkrieg;
 }
 
@@ -102,7 +105,7 @@ function oeffnungen(h, c, ox, oz, levels) {
     const a = F.cut(F.evenOdd(t.p.flat().map((r) => F.path(r, ox, oz))), fuss), gross = a.reduce((s, r) => s + F.area(r), 0); if (gross < 1 || !F.offset(a, -0.3).length) continue;
     // Decke unter dem niedrigsten Teil darüber, Boden aus dem Geländemodell
     let dach = Infinity; for (const p of h.parts) if (F.cut(p.umriss.map((r) => F.path(r, ox, oz)), a).reduce((s, r) => s + Math.abs(F.area(r)), 0) > gross * 0.2) dach = Math.min(dach, p.traufe);
-    const boden = Math.max(...t.p.flat(2).map(([x, z]) => c.hoehe(x, z)).filter((v) => v === v), h.base - 1), strasse = c.strasseI.near(t.x0, t.z0, t.x1, t.z1).some((w) => RANK[w.t.highway] < 7 && F.cutLines([F.path(w.p, ox, oz)], a).length), will = Math.max(OFFEN[t.art], strasse ? 4.1 : 0), max = dach - 0.3;
+    const boden = Math.max(...t.p.flat(2).map(([x, z]) => c.boden(x, z)).filter((v) => v === v), h.base - 1), strasse = c.strasseI.near(t.x0, t.z0, t.x1, t.z1).some((w) => RANK[w.t.highway] < 7 && F.cutLines([F.path(w.p, ox, oz)], a).length), will = Math.max(OFFEN[t.art], strasse ? 4.1 : 0), max = dach - 0.3;
     const y = Math.min(max, stock.map((v) => h.base + v + 0.08).find((v) => v > boden + will) ?? boden + will); if (y < boden + 2) continue; out.push({ art: t.art, y: F.cm(y), a });
   }
   return out;
@@ -169,7 +172,7 @@ export function house(h, c, cx, cz) {
     for (const f of facades) { if (f.side !== Side.strasse || f.L < 2.5) continue; const d = Math.abs(p.x * f.q.nx + p.z * f.q.nz - f.q.c), s = (p.x * f.dx + p.z * f.dz) * 100, o = Math.max(f.s0 - s, 0, s - f.s1) / 100; if (d + o * 2 < bd) { bd = d + o * 2; best = f; } }
     if (best) { const s = (p.x * best.dx + p.z * best.dz) * 100; if (!shops.has(best)) shops.set(best, []); shops.get(best).push([Math.round(Math.max(best.s0, Math.min(best.s1, s)) - best.s0), kind]); }
   }
-  const lowGround = Math.min(...h.parts.flatMap((p) => p.umriss.flat()).map(([x, z]) => c.hoehe(x, z)).filter((v) => v === v), 1e4), low = Math.min(lowGround, h.base);
+  const lowGround = Math.min(...h.parts.flatMap((p) => p.umriss.flat()).map(([x, z]) => c.boden(x, z)).filter((v) => v === v), 1e4), low = Math.min(lowGround, h.base);
   // Der amtliche Fußpunkt liegt manchmal tief im Boden (Krypta, Tiefhof): Erdgeschoss dann ab dem Gelände
   const bottom = F.cm(Math.min(low - 0.4, h.base - 0.3)), foot = F.cm(h.base), base = F.cm(Math.min(h.base + Math.max(0, h.eave - 2.4), Math.max(h.base, lowGround - 0.15)));
   const levels = +(h.t['building:levels'] ?? 0) | 0, tore = h.style === Style.dach ? [] : oeffnungen(h, c, ox, oz, levels > 0 && levels < 60 ? levels : 0), innen = [];
@@ -186,12 +189,13 @@ export function house(h, c, cx, cz) {
     return [...F.groups(F.minus(a, alleTore)).filter((g) => Math.abs(F.area(g[0])) > 0.05).map((g) => ({ top, ring: flach(g[0]) })), ...tore.flatMap((o) => F.groups(F.cut(a, o.a)).filter((g) => Math.abs(F.area(g[0])) > 0.05).map((g) => ({ top: Math.max(top, o.y + 30), unten: o.y, ring: flach(g[0]) })))];
   };
   return {
-    style: h.style, color: color(h.t['building:colour']) || (bau?.[1] ?? 0), roofColor: color(h.t['roof:colour']), base, eave: F.cm(h.base + h.eave), levels: levels > 0 && levels < 60 ? levels : 0, seed: h.seed, adr: h.adr.split(';')[0].slice(0, 60), name: h.name.slice(0, 60),
+    style: h.style, jahr: bau ? 0 : (h.jahr?.[0] ?? 0), color: h.jahr?.[2] || color(h.t['building:colour']) || (bau?.[1] ?? 0), roofColor: color(h.t['roof:colour']), base, eave: F.cm(h.base + h.eave), levels: levels > 0 && levels < 60 ? levels : 0, seed: h.seed, adr: h.adr.split(';')[0].slice(0, 60), name: h.name.slice(0, 60),
     solids: [...h.parts.flatMap((p) => p.umriss.flatMap((r) => koerper(p, r))), ...tore.flatMap((o) => o.stuetzen.map(([x, z]) => ({ top: o.y, ring: [[-22, -22], [22, -22], [22, 22], [-22, 22]].flatMap(([a, b]) => [F.cm(x) + a, F.cm(z) + b]) })))],
     facades: [...facades.filter((f) => f.polys.length).map((f) => { // Ursprung am linken Ende der Wand
       const s = f.s0 / 100, x = f.q.nx * f.q.c + f.dx * s, z = f.q.nz * f.q.c + f.dz * s;
       return { x: gx(x), z: gz(z), dx: f.dx * 10000, dz: f.dz * 10000, side: f.side, polys: f.polys.map((r) => r.flatMap((p) => [p.X - f.s0, p.Y <= foot + 6 ? bottom : p.Y])), shops: f.shops };
     }), ...innen],
+    gauben: OHNEGAUBEN.has(h.style) || !c.dom ? [] : gauben(h.parts, c.dom).map((g) => ({ x: gx(g.x), y: F.cm(g.y), z: gz(g.z), w: Math.round((Math.atan2(g.nx, g.nz) * 1800) / Math.PI + 3600) % 3600, b: F.cm(g.b), h: F.cm(g.h), tan: Math.round(g.tan * 100) })),
     tore: tore.map((o) => ({ y: o.y, rings: o.a.map((r) => r.flatMap((p) => [p.X, p.Y])), stuetzen: o.stuetzen.flatMap(([x, z]) => [F.cm(x), F.cm(z)]) })),
     roofs: h.parts.flatMap((p) => p.f.filter((f) => f.t === 'R').map((f) => ({ rings: f.r.map((r) => { const o = []; for (let i = 0; i < r.length; i += 3) o.push(gx(r[i]), F.cm(r[i + 1]), gz(r[i + 2])); return o; }) }))),
   };

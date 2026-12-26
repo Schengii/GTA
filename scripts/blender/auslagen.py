@@ -695,13 +695,15 @@ def feld(name):
 FELDER = {'v0': (v0, 0, 1), 'v1': (v1, 1, 1), 'v2': (v2, 2, 1), 'v3': (v3, 3, 1), 'r0': (r0, 0, 0), 'r1': (r1, 1, 0), 'r2': (r2, 2, 0), 'r3': (r3, 3, 0)}
 
 
-def main():
+def main(felder=FELDER, zeilen=2, hinten=1, datei=('render', 'wares.webp')):
+    """Rendert die Felder (Bau, Spalte, Zeile ab unten; die untersten `hinten` Zeilen sind Rückwände) und schreibt den Atlas mit vier Spalten."""
     nur = os.environ.get('NUR')
-    atlas = np.zeros((2 * FELD, 4 * FELD, 4), dtype=np.float32)  # Zeile 0 unten: unten Rückwände, oben Auslagen
-    for name, (bau, spalte, zeile) in FELDER.items():
+    atlas = np.zeros((zeilen * FELD, 4 * FELD, 4), dtype=np.float32)
+    for name, (bau, spalte, zeile) in felder.items():
         if nur and name not in nur.split(','):
             continue
-        szene(bau, 7 + spalte, 2.4 if zeile else 3.2, 0.5 if zeile else 0.0, 0.0 if zeile else 0.4)
+        vorn = zeile >= hinten
+        szene(bau, 7 + spalte, 2.4 if vorn else 3.2, 0.5 if vorn else 0.0, 0.0 if vorn else 0.4)
         a = feld(name)
         for _ in range(12):  # durchsichtige Bildpunkte nehmen die Farbe ihrer Nachbarn an, sonst Säume in den Verkleinerungsstufen
             leer = a[..., 3] < 0.02
@@ -716,13 +718,14 @@ def main():
         print('FELD', name, float(a[..., 3].mean()), [round(float(v), 3) for v in a[..., :3][a[..., 3] > 0.5].mean(0)])
     if nur:
         return
-    img = bpy.data.images.new('fertig', 4 * FELD, 2 * FELD, alpha=True)
+    img = bpy.data.images.new('fertig', 4 * FELD, zeilen * FELD, alpha=True)
     img.colorspace_settings.name = 'Non-Color'
     img.pixels = atlas.ravel()
-    path = os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'render', 'wares.webp'))
+    path = os.path.normpath(os.path.join(HERE, '..', '..', 'src', *datei))
     img.file_format, img.filepath_raw = 'WEBP', path
     img.save(quality=86)
     print('AUSLAGEN', os.path.getsize(path))
 
 
-main()
+if __name__ == '__main__':
+    main()

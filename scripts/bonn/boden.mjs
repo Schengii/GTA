@@ -1,6 +1,9 @@
 /** Bodenbeläge einer Kachel: teilt sie lückenlos in Flächen (Fahrbahn, Gehweg, Platz, Rasen …) auf und liefert dazu die Bordsteine. */
-import { Ground as G, LineKind, LOW } from '../../src/bonn/format.ts';
+import { Ground as G, LineKind, LOW, ZONE } from '../../src/bonn/format.ts';
 import * as F from './flaechen.mjs';
+import { bahnen, beuel, zonenBelag } from './belag.mjs';
+import { hofbelag } from './gaerten.mjs';
+import { INNENSTADT } from './leuchtenwahl.mjs';
 import { RANK, isBridge, isPassage, isPath, isRoad, isTunnel, pathWidth, surface } from './strassen.mjs';
 
 export const SIZE = 248;
@@ -53,11 +56,12 @@ export function ground(c, cx, cz) {
   const inBig = (a) => F.cut(a, big), near = (idx, m = M) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m);
   const offen = F.union(near(c.offenI).flatMap((t) => F.evenOdd(t.p.flat().map(P)))), houses = F.minus(F.union(near(c.hausI).flatMap((h) => h.umriss.map(P))), offen);
   // Straßenland und Grundnutzung
-  const land = [], base = new Map();
+  const land = [], base = new Map(), hoefe = { wohn: [], rasen: [], hof: [] }; // Höfe und Gärten, deren Pflaster das Infrarotbild zeigt
   for (const n of near(c.nutzI)) {
-    const k = baseKind(n), a = n.p.flatMap((rings) => F.evenOdd(rings.map(P)));
+    const k = zonenBelag(baseKind(n), ...n.p[0][0][0]), a = n.p.flatMap((rings) => F.evenOdd(rings.map(P)));
     if (k === -1 || n.art === 'Platz' || n.bez === 'Fußgängerzone') land.push(...a);
     if (!base.has(k)) base.set(k, []); base.get(k).push(...a);
+    if (n.art === 'Wohnbaufläche' || n.art === 'Fläche gemischter Nutzung') hoefe.wohn.push(...a); else if (/^(Fläche besonderer|Industrie)/.test(n.art)) (k === G.rasen ? hoefe.rasen : hoefe.hof).push(...a);
   }
   const strasse = inBig(F.union(land));
   // Fahrbahnen je Belag, nach Rang geordnet
@@ -85,6 +89,8 @@ export function ground(c, cx, cz) {
   const order = []; // [Belag, Fläche], oben zuerst
   if (islands.length) order.push([G.platten, F.union(islands)]);
   for (const f of near(c.flaecheI)) if (f.t.belag) order.push([G[f.t.belag], F.evenOdd(f.r.map(P))]); // Berichtigungen, siehe korrektur.mjs
+  const rot = (bahn) => F.union(near(c.rotI, 1).filter((q) => q.bahn === bahn).flatMap((q) => F.offset([P(q.p)], q.b / 2, 'miter', 'butt'))); // aus dem Luftbild: eingefärbte Furten auf der Fahrbahn, gepflasterte Radwege daneben
+  order.push([G.radrot, F.cut(rot(true), F.minus(roads, F.union(islands)))]);
   low.sort((a, b) => a.k - b.k || a.kind - b.kind);
   for (const l of low) { const q = order.at(-1); if (q && q[0] === l.kind && LOW.has(l.kind)) q[1].push(...l.area); else order.push([l.kind, [...l.area]]); }
   if (fillet.length) order.push([G.asphalt, fillet]);
@@ -94,21 +100,27 @@ export function ground(c, cx, cz) {
   if (fluss.length) { const u = F.union(fluss); schuettung = F.offset(u, 5); order.push([G.steinwurf, F.minus(u, F.offset(u, -16))]); }
   if (base.has(G.teichgrund)) order.push([G.teichgrund, F.union(base.get(G.teichgrund))]); // vor Parks und Wiesen, die über Gewässer hinweg gezeichnet sind
   // Wege: im Straßenland liegt schon der Gehweg
-  const paths = new Map();
+  const paths = new Map(), gassen = [];
   for (const w of near(c.wegI)) {
     if (isTunnel(w.t) || (isBridge(w.t) && w.deck) || w.t.footway === 'sidewalk' || w.t.footway === 'crossing' || w.t.path === 'crossing') continue;
-    const k = surface(w.t, G); if (!paths.has(k)) paths.set(k, []); paths.get(k).push(...F.offset([P(w.p)], pathWidth(w.t) / 2, 'round', 'round'));
+    bahnen(w.t).forEach(([k, b], i) => gassen.push([i, k, F.offset([P(w.p)], b / 2, 'round', 'round')]));
+    const k = zonenBelag(surface(w.t, G), ...w.p[w.p.length >> 1], w.t); if (!paths.has(k)) paths.set(k, []); paths.get(k).push(...F.offset([P(w.p)], pathWidth(w.t) / 2, 'round', 'round'));
   }
-  const over = near(c.flaecheI).map((f) => [f, osmKind(f.t)]).filter((q) => q[1]).sort((a, b) => a[1][1] - b[1][1] || a[0].id - b[0].id);
+  const over = near(c.flaecheI).map((f) => [f, osmKind(f.t)]).filter((q) => q[1]).map(([f, [k, rank]]) => [f, [rank === 1 || rank === 3 ? zonenBelag(k, ...(f.r[0]?.[0] ?? [0, 0]), f.t) : k, rank]]).sort((a, b) => a[1][1] - b[1][1] || a[0].id - b[0].id);
+  for (const [, k, a] of gassen.sort((a, b) => a[0] - b[0] || a[1] - b[1])) order.push([k, a]); // Bahnen in der Mitte der Gassen, innere zuerst
   for (const [f, [k, rank]] of over) if (rank === 1) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const [k, a] of [...paths].sort((a, b) => a[0] - b[0])) order.push([k, F.union(a)]);
   if (offen.length) order.push([G.pflaster, offen]); // Durchfahrten und Arkaden unter den Häusern
   for (const [f, [k, rank]] of over) if (rank > 1 && rank < 4) order.push([k, F.evenOdd(f.r.map(P))]);
   // Gehwege: Straßenland neben Fahrbahnen, der Rest des Straßenlands ist Grünstreifen
-  const zone = [...(base.get(G.naturstein) ?? [])], town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
-  if (zone.length) order.push([G.naturstein, F.union(zone)]);
+  const zone = [...ZONE].map((k) => [k, base.get(k) ?? []]), town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
+  for (const [k, a] of zone) if (a.length) order.push([k, F.union(a)]);
+  order.push([G.radpflaster, F.cut(rot(false), strasse)]);
+  if (town.length) order.push([G.klinker, F.cut(F.cut(strasse, F.offset(F.union(town), 1.7)), beuel(P))]); // Klinkerband am Bordstein
   if (town.length) order.push([G.platten, F.minus(F.cut(strasse, F.offset(F.union(town), 7)), F.union(base.get(G.rasen) ?? []))]);
+  order.push([G.platten, F.minus(F.cut(strasse, [P(INNENSTADT)]), F.union(base.get(G.rasen) ?? []))]); // in der Innenstadt gibt es im Straßenland keine Grünstreifen
   if (schuettung) order.push([G.steinwurf, schuettung]);
+  if (c.garten) order.push(...hofbelag(c.garten, P, houses, hoefe));
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const k of [G.schotter, G.platten, G.gehasphalt, G.pflaster, G.beton, G.wald, G.gebuesch, G.acker, G.wiese, G.rasen, G.garten]) if (base.has(k)) order.push([k, F.union(base.get(k))]);
   if (base.has(-1)) order.push([G.rasen, F.union(base.get(-1))]);

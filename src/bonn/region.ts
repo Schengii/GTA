@@ -36,7 +36,7 @@ export const bonnNah = (x: number, z: number) => x < BONN_EAST && bonnFade(x, z)
 export const Land = { wiese: 0, ort: 1, feld: 2, wein: 3, wald: 4, wasser: 5 } as const;
 
 /** Karte und Straßennetz (`town.ts`), sobald nachgeladen; Minikarte, Navi und Ortsanzeige fragen hier. */
-export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null } = { map: null, drive: null, spawn: null, spot: null, walk: null };
+export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null; /** Bahnübergänge: Fußgänger warten vor geschlossenen Schranken */ bahn: Pick<import('./uebergang').Uebergaenge, 'wartet'> | null } = { map: null, drive: null, spawn: null, spot: null, walk: null, bahn: null };
 
 /** Grobes Höhenraster (31 m) der Stadt und `UMLAND` Kacheln ringsum; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
 export const UMLAND = 10;
@@ -87,15 +87,26 @@ export function profile(l: readonly number[], x: number, z: number): number {
 /** Offener Einschnitt an dieser Stelle (oder mit `unter` der überdeckte), sonst null. */
 export function cutAt(cuts: readonly BonnCut[], x: number, z: number, unter = false): BonnCut | null {
   x = Math.max(0.02, Math.min(CHUNK_SIZE - 0.02, x)); z = Math.max(0.02, Math.min(CHUNK_SIZE - 0.02, z)); // Umrisse enden an der Kachelgrenze
-  for (const c of cuts) { if ((c.art === 2) !== unter) continue; const r = c.ring; let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; if (on) return c; }
+  for (const c of cuts) if ((c.art === 2) === unter && imRing(c.ring, x, z)) return c;
   return null;
 }
+function imRing(r: readonly number[], x: number, z: number): boolean { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }
 /** Boden eines offenen Einschnitts an dieser Stelle, sonst null. */
 export function cutFloor(cuts: readonly BonnCut[], x: number, z: number): number | null { const c = cutAt(cuts, x, z); return c && profile(c.line, x, z); }
-/** Boden unter der Decke einer Unterführung, neben der Fahrbahn um den Bordstein höher. */
-function tunnelFloor(c: BonnCut, x: number, z: number): number {
+/** Boden unter der Decke einer Unterführung, neben der Fahrbahn um den Bordstein höher (nicht, wo dort die Fahrbahn einer Abzweigung liegt). */
+function tunnelFloor(c: BonnCut, x: number, z: number, cuts: readonly BonnCut[]): number {
+  const y = profile(c.line, x, z); return y + (neben(c, x, z) && cuts.every((q) => q === c || q.art !== 2 || neben(q, x, z) || Math.abs(profile(q.line, x, z) - y) > 1) ? KERB : 0);
+}
+/** Liegt die Stelle neben der Fahrbahn des Tunnels? */
+function neben(c: BonnCut, x: number, z: number): boolean {
   const l = c.line; let d = Infinity; for (let i = 3; i < l.length; i += 3) { const ax = l[i - 3], az = l[i - 1], dx = l[i] - ax, dz = l[i + 2] - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(ax + dx * u - x, az + dz * u - z)); }
-  return profile(l, x, z) + (d > (c.halb ?? 99) ? KERB : 0);
+  return d > (c.halb ?? 99);
+}
+/** Unterirdischer Boden für etwas in Höhe `y`; liegen zwei Röhren übereinander, der höchste, den es noch erreicht. Null, wenn es über den Decken ist. */
+function unterBoden(cuts: readonly BonnCut[], x: number, z: number, y: number): number | null {
+  let best: number | null = null; x = Math.max(0.02, Math.min(CHUNK_SIZE - 0.02, x)); z = Math.max(0.02, Math.min(CHUNK_SIZE - 0.02, z));
+  for (const c of cuts) { if (c.art !== 2 || !imRing(c.ring, x, z)) continue; const f = tunnelFloor(c, x, z, cuts); if (y < f + (c.dach ?? 0) && (best === null || (f <= y + 1.5 ? f > best || best > y + 1.5 : f < best))) best = f; }
+  return best;
 }
 export interface BonnGround { cuts?: readonly BonnCut[]; /** 65 × 65 Höhen (m) */ h: Float32Array; /** Aufhöhung der Gehwege in cm, 0,5 m je Feld (496 × 496); Bit 7: Gras */ raise: Uint8Array; deck?: BonnDeckAt }
 const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
@@ -128,19 +139,16 @@ export function bonnGras(x: number, z: number): number {
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {
   const t = bonnHeight(x, z), cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, g = fine.get(keyOf(cx, cz)); let best = t;
-  if (g?.cuts && y < t) { const c = cutAt(g.cuts, lx, lz, true); if (c) { const f = tunnelFloor(c, lx, lz); if (y < f + (c.dach ?? 0)) best = f; } } // unter der Decke einer Unterführung
+  if (g?.cuts && y < t) best = unterBoden(g.cuts, lx, lz, y) ?? t; // unter der Decke einer Unterführung
   // Decks gehören zu der Kachel, in der ihre Mitte liegt, und ragen über deren Rand hinaus: am Rand auch die Nachbarn fragen, sonst klafft dort ein Loch in der Brücke.
   const i0 = lx < SAUM ? -1 : 0, i1 = lx > CHUNK_SIZE - SAUM ? 1 : 0, j0 = lz < SAUM ? -1 : 0, j1 = lz > CHUNK_SIZE - SAUM ? 1 : 0;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const d = fine.get(keyOf(cx + i, cz + j))?.deck?.(x, z, y); if (d !== undefined && d !== null && d > best && d <= y + 1.5) best = d; }
   return best;
 }
-/** Fährt der Spieler in der Stadtbahn durch einen Tunnel (setzt `bahn.ts`)? */
-export const bahnTunnel = { an: false };
 /** Dach über einer Stelle in Höhe `y`: 2 = Unterführung, 1 = Brücke, 0 = freier Himmel. */
 export function bonnCover(x: number, y: number, z: number): 0 | 1 | 2 {
-  if (bahnTunnel.an) return 2;
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz)); if (!g || !inBonn(x, z)) return 0;
-  if (g.cuts) { const c = cutAt(g.cuts, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, true); if (c && y < profile(c.line, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE) + (c.dach ?? 0)) return 2; }
+  if (g.cuts && unterBoden(g.cuts, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, y) !== null) return 2;
   const d = g.deck?.(x, z, Infinity); return d !== undefined && d !== null && y < d - 0.5 ? 1 : 0;
 }
 /** So weit (m) ragt ein Deck höchstens über den Rand seiner Kachel. */

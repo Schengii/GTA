@@ -16,7 +16,7 @@ export class RoadGraph {
 
   /** `foot`: auch Fußwege und Treppen, ohne Einbahnregeln. */
   constructor(readonly ways: readonly MapWay[], ox: number, oz: number, readonly foot = false) {
-    const use = new Map<number, number>(), id = (x: number, z: number) => x * 1e6 + z, ok = (w: MapWay) => (foot ? w.cls > Way.schnell : w.cls <= Way.zufahrt && !(w.flags & WayFlag.privat));
+    const use = new Map<number, number>(), id = (x: number, z: number) => x * 1e6 + z, ok = (w: MapWay) => (foot ? w.cls > Way.schnell : w.flags & WayFlag.bus || (w.cls <= Way.zufahrt && !(w.flags & WayFlag.privat)));
     ways.forEach((w) => { if (ok(w)) for (let i = 0; i < w.pts.length; i += 2) { const k = id(w.pts[i], w.pts[i + 1]), end = i === 0 || i === w.pts.length - 2; use.set(k, (use.get(k) ?? 0) + (end ? 2 : 1)); } });
     const at = new Map<number, number>(), node = (x: number, z: number) => { const k = id(x, z); let n = at.get(k); if (n === undefined) { n = this.nodes.length; at.set(k, n); this.nodes.push({ x: ox + x / 10, z: oz + z / 10, e: [] }); } return n; };
     ways.forEach((w, wi) => {
@@ -25,7 +25,7 @@ export class RoadGraph {
         if (use.get(id(p[i], p[i + 1]))! < 2) continue; // nur Zwischenpunkt
         const pts = new Float32Array(i - from + 2); let len = 0;
         for (let k = from; k <= i; k += 2) { pts[k - from] = ox + p[k] / 10; pts[k - from + 1] = oz + p[k + 1] / 10; if (k > from) len += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]) / 10; }
-        const a = node(p[from], p[from + 1]), b = node(p[i], p[i + 1]), n = this.edges.length, cost = len / v + (foot ? 0 : 1.2); // jede Kreuzung kostet etwas
+        const a = node(p[from], p[from + 1]), b = node(p[i], p[i + 1]), n = this.edges.length, cost = !foot && w.flags & WayFlag.bus ? Infinity : len / v + (foot ? 0 : 1.2); // jede Kreuzung kostet etwas
         this.edges.push({ a, b, way: wi, pts, len, go: cost, back: !foot && w.flags & WayFlag.einbahn ? Infinity : cost }); this.nodes[a].e.push(n); if (b !== a) this.nodes[b].e.push(n);
         for (let k = 2; k < pts.length; k += 2) { // Felder, durch die das Stück läuft
           const x0 = Math.min(pts[k - 2], pts[k]), x1 = Math.max(pts[k - 2], pts[k]), z0 = Math.min(pts[k - 1], pts[k + 1]), z1 = Math.max(pts[k - 1], pts[k + 1]);
@@ -55,7 +55,7 @@ export class RoadGraph {
   snap(x: number, z: number, max = 400, test?: (w: MapWay, e: number) => boolean): Snap | null {
     let best: Snap | null = null;
     for (let r = 60; ; r = Math.min(max, r * 2)) { // erst nah suchen
-      for (const e of this.near(x, z, r)) { if (test && !test(this.ways[this.edges[e].way], e)) continue; const q = this.project(e, x, z); if (q.d <= max && (!best || q.d < best.d)) best = q; }
+      for (const e of this.near(x, z, r)) { const w = this.ways[this.edges[e].way]; if ((!this.foot && w.flags & WayFlag.bus) || (test && !test(w, e))) continue; const q = this.project(e, x, z); if (q.d <= max && (!best || q.d < best.d)) best = q; }
       if ((best && best.d <= r) || r >= max) return best;
     }
   }
@@ -70,7 +70,7 @@ export class RoadGraph {
   /** Nummer des zusammenhängenden Teils je Straßenstück (ohne Fahrtrichtungen); `parts[Länge]` ist die Nummer des größten. */
   private part(): Int32Array {
     if (this.parts) return this.parts; const up = Int32Array.from(this.nodes, (_, i) => i), root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, E = this.edges, out = new Int32Array(E.length + 1), size = new Map<number, number>(); let best = 0;
-    for (const e of E) { const a = root(e.a), b = root(e.b); if (a !== b) up[a] = b; } E.forEach((e, i) => { const r = out[i] = root(e.a), n = (size.get(r) ?? 0) + 1; size.set(r, n); if (n > best) { best = n; out[E.length] = r; } }); return (this.parts = out);
+    for (const e of E) { if (e.go === Infinity && e.back === Infinity) continue; const a = root(e.a), b = root(e.b); if (a !== b) up[a] = b; } E.forEach((e, i) => { const r = out[i] = root(e.a), n = (size.get(r) ?? 0) + 1; size.set(r, n); if (n > best) { best = n; out[E.length] = r; } }); return (this.parts = out);
   }
   /** Schnellster Weg zwischen zwei Stellen als Linienzug; `heading`: Blickrichtung beim Fahren (Wenden kostet), null zu Fuß. Leer, wenn es keinen gibt. */
   route(from: P2, to: P2, heading: number | null = null): P2[] {

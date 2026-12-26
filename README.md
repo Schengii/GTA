@@ -94,6 +94,7 @@ Zehn Kilometer westlich der Stadt steht das ganze Stadtgebiet von Bonn im Maßst
 
 Datenquellen:
 - Straßen, Wege, Möbel und Namen: © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende, Lizenz [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Die daraus abgeleiteten Dateien in `public/bonn/` stehen ebenfalls unter der ODbL.
+- Baujahre: [Denkmallisten der Bonner Ortsteile](https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_Bonn) (Wikipedia, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de)) und Zensus 2022, © Statistisches Bundesamt (Destatis), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), Daten bearbeitet. Fotovorlagen: [docs/BONN-VORLAGEN.md](docs/BONN-VORLAGEN.md).
 - Gebäude (LoD2), Gelände (DGM1), Oberflächenmodell (DOM1), Luftbilder (nur als Vorlage) und Kataster (ALKIS): Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0.
 
 ## Roadmap
