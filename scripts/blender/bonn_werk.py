@@ -451,6 +451,8 @@ def hoch(skins, k):
 def schreibe(bauten, datei):
     """Baut alle Modelle und schreibt sie nach src/bonn/<datei>. Probe: NUR=<Name,…> wählt aus, BONN_OUT=<Pfad> leitet um."""
     sc, models, nur = scene(), {}, os.environ.get('NUR')
+    if nur and not set(nur.split(',')) & set(bauten):
+        return
     for name, build in bauten.items():
         if nur and name not in nur.split(','):
             continue

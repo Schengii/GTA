@@ -92,7 +92,7 @@ const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3,
   { an: 'U-Loebestrasse', y: 17.62, ring: [[0, -6], [18, -6], [18, 4], [0, 4]] }, { an: 'U-Deutsche-Bahn', y: 17.78, ring: [[0, -4], [17, -4], [17, 6], [0, 6]] }, // Das Geländemodell zeigt hier halbe Schächte
   { um: [-7756, -2157], y: 14.95, ring: [[-13, -9], [9, -13], [9, 10], [-13, 9]] }]; // Vilich: Baugrube am Widerlager der Stadtbahnbrücke
 /** Bänke, Leuchten und Wartehäuschen der Karte, wo ein Modell sie mitbringt: Umrisse im Maß des Wahrzeichens. */
-const MOEBLIERT = STEIGE.map((ring) => ({ an: 'Busbahnhof', ring }));
+const MOEBLIERT = [...STEIGE.map((ring) => ({ an: 'Busbahnhof', ring })), ...[[41, -15.9], [32.1, 5.8], [46.9, 10.6]].map(([x, z]) => ({ an: 'Tulpenfeld', ring: [[x - 6, z - 6], [x + 6, z - 6], [x + 6, z + 6], [x - 6, z + 6]] }))];
 /** Bäume nach dem Luftbild: `weg` [x, z, r] streicht falsche oder verschobene, `dazu` [x, z, Höhe] setzt fehlende. */
 const BAEUME = [{ an: 'U-Universitaet', weg: [[-5, 1, 3.4]], dazu: [] }, { an: 'Busbahnhof', weg: [[-36.5, -17.8, 4], [-2.8, -7.8, 1], [-6.1, 10.2, 1]], dazu: [[-9.6, 12.6, 11.5], [6.4, 18.6, 11], [17.6, 11.5, 9], [25.4, 15.4, 10]] }];
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
@@ -126,8 +126,16 @@ export function fahrbahnmass(wege) {
 const BREITER = [{ um: [-6634, 5256], k: 1.9 }];
 /** Häuser, die auf einer Brücke stehen und im amtlichen Modell bis zum Boden reichen: Mitte [x, z] und Höhe ihres Bodens (Ladenzeile auf der Stadthausbrücke über dem Berliner Platz). */
 export const AUFGESTAENDERT = [{ um: [-10458.6, -546.9], y: 16.15 }];
+/** Dachspitzen, die das amtliche Modell viel zu hoch setzt (gemessen am Oberflächenmodell): Kennung des Hauses und wahre Höhe des Firsts. Kirchturmhelme und Masten sind keine Fehler, dort trifft das Oberflächenmodell die Spitze nicht. */
+const FIRST = { DENW36AL10009nOK: 30.6, DENW36AL1000A77Y: 25, DENW36AL1000Eu5K: 132.8, DENW36AL10009ncN: 17.3, DENWAT01D0006DEB: 101.3, DENW36AL1DT0008u: 44.3, DENW46AL1000NU7Q: 39.8, DENW36AL1000GQMS: 117.2, DENW36AL10000DFu: 29, DENW36AL10006HYQ: 25.8, DENW36AL10006s0u: 26.8, DENW36AL100059H8: 24.6, DENW36AL1000J5Xh: 26.5 };
+/** Staucht ein zu hohes Dach (oder den ganzen Baukörper, wenn schon die Traufe zu hoch liegt) auf den wahren First. */
+function first(q) {
+  const oben = FIRST[q.id]; if (!oben || q.y1 < oben + 3) return; const fuss = q.traufe < oben ? q.traufe : q.y0, Y = (y) => (y > fuss ? fuss + ((y - fuss) * (oben - fuss)) / (hoch - fuss) : y), hoch = q.y1;
+  for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 1 ? Y(v) : v))); q.y1 = oben; q.traufe = Math.min(q.traufe, oben);
+}
 /** Berichtigt ein Haus aus `bau_*.v8` an Ort und Stelle. */
 export function hausmass(h) {
+  for (const q of h.l) first(q);
   const b = BREITER.find(({ um: [x, z] }) => Math.hypot(h.x - x, h.z - z) < 2); if (!b) return h; const X = (x) => h.x + (x - h.x) * b.k, Z = (z) => h.z + (z - h.z) * b.k;
   for (const q of h.l) { for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 2 ? Z(v) : v))); q.umriss = q.umriss.map((r) => r.map(([x, z]) => [X(x), Z(z)])); q.foot *= b.k ** 2; [q.x0, q.x1, q.z0, q.z1] = [X(q.x0), X(q.x1), Z(q.z0), Z(q.z1)]; } return h;
 }

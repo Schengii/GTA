@@ -51,7 +51,7 @@ function tree(t, x, z, krone) {
 /** Halbmesser (m) der Dinge, die nicht auf der Fahrbahn stehen dürfen. */
 const NEBEN = { [T.laterne]: 0.4, [T.laubbaum]: 0.6, [T.nadelbaum]: 0.6, [T.papierkorb]: 0.4, [T.hydrant]: 0.4, [T.bank]: 0.8, [T.haltestelle]: 0.35, [T.briefkasten]: 0.5, [T.litfass]: 1, [T.schaltkasten]: 0.7, [T.automat]: 0.4, [T.container]: 1.4, [T.schild]: 0.3, [T.zeichen]: 0.12, [T.wegweiser]: 0.2, [T.stadtplan]: 0.7, [T.fahne]: 0.3, [T.ampel]: 0.3, [T.fahrradstaender]: 0.5 }, WARTEHAUS = 1.1;
 /** Was ein Modell selbst mitbringt (`moebliert` in korrektur.mjs). */
-const MITGEBRACHT = new Set([T.haltestelle, T.bank, T.papierkorb, T.automat, T.laterne]);
+const MITGEBRACHT = new Set([T.haltestelle, T.bank, T.papierkorb, T.automat, T.laterne, T.mal]);
 const MAL = /memorial|monument|wayside|artwork|fountain/;
 const POINT = [
   [(t) => t.natural === 'tree', (t, x, z, krone) => tree(t, x, z, krone(x, z))],
