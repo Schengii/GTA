@@ -186,7 +186,7 @@ def turm():
     b, _ = neu()
     for x in (-0.55, 0.55):
         for z in (-0.95, 0.15):
-            pfosten(b, KIEFER, x, z, 2.05)
+            pfosten(b, KIEFER, x, z, 1.98)
     for i in range(6):
         b.quader(KIEFER, -0.6, 0.6, 1.02, 1.05, -1.0 + i * 0.2, -1.0 + i * 0.2 + 0.18, True)
     for z in (-0.98, 0.18):
