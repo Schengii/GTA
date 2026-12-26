@@ -97,6 +97,73 @@ export const BOGENHOTEL = [
   ["riegel", 0, 23.8, [-32.3, -80, 32.3, -80, 33.1, -99.8, -33.1, -99.8]]
 ] as const satisfies readonly Koerper[];
 
+/** Kongresszentrum (2015) am Platz der Vereinten Nationen: ansteigende Gründächer, gefaltetes Glasdach und Hotelhochhaus aus zwei Scheiben; nur Hindernisse, die Dachhöhen stehen im Skript. */
+export const KONGRESSZENTRUM = [
+  ["fluegel", -2, 5, [145.1, -5.3, 136.6, -24.4, 115.9, -12.8, 125.3, -0.1]],
+  ["fluegel", -2, 7, [136.6, -24.4, 126.9, -40.3, 103.6, -22.3, 115.9, -12.8]],
+  ["fluegel", -2, 9, [126.9, -40.3, 106.3, -66.5, 85.6, -28.4, 103.6, -22.3]],
+  ["fluegel", -2, 11, [106.3, -66.5, 85.7, -85.6, 66.3, -30.9, 85.6, -28.4]],
+  ["fluegel", -2, 12.8, [85.7, -85.6, 54.1, -101.5, 36.2, -36.6, 66.3, -30.9]],
+  ["foyer", -2, 13.4, [54.1, -101.5, -9, -128.2, -20, -132.9, -33.9, -104.4, -48.4, -71.1, -23.3, -61.1, 36.2, -36.6]],
+  ["foyer", -2, 11.8, [-23.3, -61.1, -48.4, -71.1, -70.1, -12.9, -28.9, 0]],
+  ["foyer", -2, 10, [-23.3, -61.1, -28.9, 0, -4.4, 0, 11.5, -37.9]],
+  ["foyer", -2, 8, [11.5, -37.9, -4.4, 0, 34.5, 0, 36.7, -13.8, 36.2, -36.6]],
+  ["saal", 10, 17.2, [69, -76.3, 54, -42.3, -6.7, -57.4, 5.7, -100.9]],
+  ["podium", -2, 7.4, [151.6, 15.3, 150.3, 23.4, 128.5, 21.1, 94.6, 21, 79.4, 18.5, 79.4, 6.7, 88.3, 4.7, 90.3, 0.6, 104.4, 3.8, 147.3, 3]],
+  ["hotel", 7.4, 62, [153, 15.3, 151.7, 24.8, 129.2, 22.3, 93.2, 22.2, 93.1, 14.3, 129.2, 14.4]],
+  ["hotel", 7.4, 67.6, [147.8, 3.2, 147.7, 12.8, 95.7, 12.7, 87.1, 10.2, 89.3, -0.1, 104.1, 3.2]]
+] as const satisfies readonly Koerper[];
+
+/** Plenarbau (1992): Eingangshalle unter weit auskragendem Stahldach, dahinter der Saal mit Glasdach, zum Rhein der Präsidialbau; das Gelände fällt um 6 m. */
+export const PLENARSAAL = [
+  ["halle", -7, 9, [-18, -24, 18, 0]],
+  ["bruecke", -7, 6.8, [-30, -41.4, 13.2, -24]],
+  ["saal", -7, 7, [-37.4, -108, 13.2, -41.4]],
+  ["glasdach", 7, 11, [-27, -93, 3, -55]],
+  ["steg", -7, -0.5, [10.7, -100, 28, -94]],
+  ["praesidium", -7.6, 3.2, [26, -120, 59.7, -86.5]]
+] as const satisfies readonly Koerper[];
+
+/** Altes Bundeshaus (Pädagogische Akademie, 1933): weiße Putzbauten mit Fensterreihen, oben kleine quadratische Fenster, flacher begrünter Gang mit Lichtkuppeln. */
+export const BUNDESHAUS = [
+  ["lang", -6, 15.3, [27.5, 0, -34.4, 0, -34.4, -10.5, 34.4, -10.6, 34.4, 0]],
+  ["turm", 0, 18.3, [15.7, 6, 7.9, 6.1, 7.8, 0.1, 15.7, 0]],
+  ["bau", 0, 12.1, [27.5, 0, 27.5, 15.5, 15.7, 15.5, 15.7, 0]],
+  ["bau", 0, 7, [34.5, 7.5, 27.4, 7.4, 27.5, 0, 34.4, 0]],
+  ["nord", -6, 12.5, [-56.5, 0, -56.6, -57, -34.5, -57, -34.4, 0]],
+  ["nord", -6, 12.6, [-104.2, -31.5, -60.9, -31, -61, -16.5, -104.2, -16.6]],
+  ["bau", -6, 4.7, [-68.4, 5.3, -68.5, -13.8, -56.5, -13.9, -56.5, 5.3]],
+  ["bau", -1, 4.6, [-37.9, 0, -38, 5.4, -56.5, 5.3, -56.5, 0]],
+  ["gang", -6, 0.4, [-34.4, -10.5, -34.5, -31.3, 20.2, -31.5, 20.3, -10.5]],
+  ["bau", -6, 3.4, [-60.2, -44.7, -60.1, -57, -56.6, -57, -56.5, -44.8]],
+  ["bau", -6, 2.5, [-34.5, -57, -25.1, -57, -25.1, -49.2, -34.4, -49.2]]
+] as const satisfies readonly Koerper[];
+
+/** Abgeordnetenhochhaus (1953) mit dem geschwungenen Südflügel des Bundeshauses; das Gelände fällt zum Rhein um 6 m. */
+export const ABGEORDNETENHAUS = [
+  ["hoch", -6.5, 27.2, [-27.8, 0, -27.6, -14.9, 27.9, -15.1, 27.8, 0]],
+  ["sued", -6.5, 5.9, [-90.8, -22.6, -94.7, -37.6, -79.7, -41.1, -64.7, -43.8, -51.9, -45.5, -36.1, -46.9, -27.9, -47.8, 12.6, -45.9, 12.6, -52.2, 33.7, -51.9, 33.6, -46.9, 39.1, -46.9, 38.9, -29.4, 33.5, -29.5, 30, -20.9, 36, -20.9, 35.9, -7.9, 27.9, -7.9, 27.8, 0, -18.2, -0.1, -28.7, -0.3, -28.8, 6.9, -41.4, 6.7, -40.9, -30.9, -51.8, -29.9, -65.9, -27.8, -78.9, -25.4]]
+] as const satisfies readonly Koerper[];
+
+/** UN-Hochhaus am Rhein (2021), 17 Geschosse. */
+export const UNHOCHHAUS = [
+  ["turm", -0.5, 65, [-10.4, 0, -10.4, -31.4, 10.5, -31.3, 10.4, 0]]
+] as const satisfies readonly Koerper[];
+
+/** Stadthalle Bad Godesberg (1955): hoher Saal mit Glasseite, flache Foyers um einen Innenhof, Restaurant und Wandelgänge zum Kurpark. */
+export const STADTHALLE = [
+  ["saal", -1, 10.6, [-11.9, -33, 12.5, -31.6, 12.3, 0, -12.3, 0]],
+  ["mitte", 0, 6.6, [-7.8, -74.5, 7, -53.8, -4, -45.3, -17.5, -68.8]],
+  ["mitte", 0, 7.9, [-37.8, -84.7, -18.5, -73, -23, -65.6, -42.3, -76.5]],
+  ["stufe", 0, 5.6, [-11.1, -92.7, -0.2, -90.6, 1.1, -80, -18.3, -81.6]],
+  ["mitte", 0, 5.6, [14.4, -72.2, 21.7, -71.9, 21.4, -64.7, 15.3, -58.6]],
+  ["glas", -1, 4.5, [-19, -51.2, -29.1, -66, -30.1, -68.7, -24.6, -78, -18.6, -79.7, 10.5, -76.8, 11.4, -72.3, -1.9, -74.2, -4.7, -70.4, 2.1, -60.7, 7.1, -53.5, 19.5, -35.6, 16.3, -31.4, -11.9, -33, -11.8, -37.8, -19.2, -37.7, -19.2, -42.5, -16.6, -44.2]],
+  ["glas", -1, 4.6, [-18.6, -79.7, -12.1, -92.3, 8.3, -89.3, 10.5, -76.8]],
+  ["glas", -1, 4.5, [7.1, -53.5, 15.5, -59.4, 14.8, -71.8, 11.4, -72.3, 10.5, -76.8, 21.6, -79.8, 31.6, -78.4, 31.9, -75.2, 37.3, -74.4, 46.7, -80.7, 51.2, -78, 19.5, -35.6]],
+  ["glas", -1, 4.4, [-41, -87.1, -43.2, -112.8, -34.7, -117.1, -32.2, -112.2, -20.8, -82.8, -37.1, -84.8]],
+  ["marmor", -1, 2.7, [-32.4, -33.4, -32.3, -46.5, -25.9, -46.4, -26.1, -33.4]]
+] as const satisfies readonly Koerper[];
+
 const hindernis = (l: readonly Koerper[]) => l.map(([, base, top, r]) => ({ top, base: base || undefined, ring: r.length === 4 ? [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]] : r }));
 export const GROSSBAUTEN: readonly Landmark[] = [
   { model: 'Stadthaus', file: 'gross', a: [-10456.2, -568.3], b: [-10438.6, -572.3], y: 10.8, open: true, reach: 1400, solids: hindernis(STADTHAUS),
@@ -109,4 +176,16 @@ export const GROSSBAUTEN: readonly Landmark[] = [
     over: [[-10582.2, -99.1], [-10626.8, -68.6], [-10631, -85.4]] },
   { model: 'Bogenhotel', file: 'gross', a: [-6474.3, 1641], b: [-6424.1, 1669], y: 10.3, open: true, reach: 1100, solids: hindernis(BOGENHOTEL),
     over: [[-6419.7, 1559.6]] },
+  { model: 'Kongresszentrum', file: 'gross', a: [-8420, 1486.5], b: [-8470.1, 1457.5], y: 12.1, open: true, reach: 1400, solids: hindernis(KONGRESSZENTRUM),
+    over: [[-8574, 1425.2]] },
+  { model: 'Plenarsaal', file: 'gross', a: [-8440.4, 1429.2], b: [-8409.3, 1447.2], y: 12, open: true, reach: 700, solids: hindernis(PLENARSAAL),
+    over: [[-8437.2, 1400.9], [-8363.6, 1360.4]] },
+  { model: 'Bundeshaus', file: 'gross', a: [-8489, 1365.3], b: [-8429.5, 1399.9], y: 11.7, open: true, reach: 700, solids: hindernis(BUNDESHAUS),
+    over: [[-8454, 1390.5], [-8477.7, 1353.9], [-8536.4, 1313.2]] },
+  { model: 'Abgeordnetenhaus', file: 'gross', a: [-8365, 1481], b: [-8327.1, 1521.7], y: 13, open: true, reach: 900, solids: hindernis(ABGEORDNETENHAUS),
+    over: [[-8379.3, 1423.3]] },
+  { model: 'UNHochhaus', file: 'gross', a: [-8306, 1413.6], b: [-8287.4, 1423], y: 6.7, open: true, reach: 1400, solids: hindernis(UNHOCHHAUS),
+    over: [[-8290.3, 1388.4]] },
+  { model: 'Stadthalle', file: 'gross', a: [-6154, 5791.1], b: [-6129.4, 5792.6], y: 17, open: true, reach: 420, solids: hindernis(STADTHALLE),
+    over: [[-6171.1, 5745], [-6163.5, 5719.5], [-6175.3, 5681]] },
 ];
