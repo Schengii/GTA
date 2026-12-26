@@ -14,7 +14,10 @@ import { readPbf } from './osm.mjs';
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
 const zeig = process.argv.includes('--zeig');
 /** Stadtbuslinien, Schnellbusse und Nachtbusse, die durch Bonn fahren; Fernbusse und Linien der Nachbarstädte nicht. */
-const LINIEN = /^(6\d\d|SB(51|55|56|57|58|60|69|85)|N(10|[1-9])|537|540|541|550|551|817|845|855|856|857|858|882)$/;
+const LINIEN = /^(6\d\d|SB(51|55|56|57|58|60|69|85)|N(10|[1-9])|117|516|529|537|540|541|550|551|800|817|842|845|855|856|857|858|882|883|884)$/;
+
+/** Zielanzeige: Bussteige und Abkürzungen des Hauptbahnhofs ausgeschrieben. */
+const ziel = (s) => (s ?? '').replace(/^(Bonn )?Hbf( [A-F]\d?)?$/, 'Hauptbahnhof').replace(/^Bonn Hauptbahnhof$/, 'Hauptbahnhof');
 
 /** Routen aus dem Kartenauszug, einmal gelesen und als `buslinien.v8` abgelegt: Verlauf als Punkte in Spielmetern, Lücken als null. */
 function routen() {
@@ -30,7 +33,7 @@ function routen() {
       const n = l[i + 1], v = l[i - 1]; if (q[0] === q.at(-1)) { const a = Math.max(0, q.indexOf(last)), ziel = n ? q.findIndex((k) => n[0] === k || n.at(-1) === k) : -1; if (ziel < 0) return; for (let k = a; ; k = (k + 1) % (q.length - 1)) { p.push(pos.get(q[k]) ?? null); if (k === ziel % (q.length - 1)) break; } last = q[ziel]; return; }
       const um = last !== null && (q[0] === last || q.at(-1) === last) ? q.at(-1) === last : !!n && (q[0] === n[0] || q[0] === n.at(-1)); if (v && last !== null && q[0] !== last && q.at(-1) !== last) p.push(null); const s = um ? q.slice().reverse() : q; for (const k of s) p.push(pos.get(k) ?? null); last = s.at(-1); });
     const halte = []; for (const m of r.m) { if (!/^(platform|stop)/.test(m.role)) continue; const o = m.type === 'node' ? pos.get(m.ref) : pos.get(wege.get(m.ref)?.[0]), name = namen.get(m.type === 'way' ? `w${m.ref}` : m.ref) ?? ''; if (o) halte.push({ x: o[0], z: o[1], name, steig: /plat/.test(m.role) }); }
-    return { id: r.id, linie: r.t.ref, von: r.t.from ?? '', nach: r.t.to ?? '', farbe: r.t.colour ?? '', p, halte };
+    return { id: r.id, linie: r.t.ref, von: ziel(r.t.from), nach: ziel(r.t.to), farbe: r.t.colour ?? '', p, halte };
   });
   fs.writeFileSync(datei, v8.serialize(out)); return out;
 }
