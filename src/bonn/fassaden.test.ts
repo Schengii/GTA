@@ -55,7 +55,9 @@ describe('Bonn: Bauteile an den Häusern', () => {
     let tore = 0, balkone = 0; for (const [cx, cz] of ORTE.slice(3, 7)) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) { if (NAMEN[teile[i]].startsWith('Garagentor')) tore++; if (/^(Beton|Stab|Brett|Glas)balkon$/.test(NAMEN[teile[i]])) balkone++; } } expect(tore).toBeGreaterThan(20); expect(balkone).toBeGreaterThan(60);
   });
   it('Vorgärten: Weg und Tor liegen im Garten, nie auf Gehweg oder Fahrbahn', () => {
-    let n = 0; for (const [cx, cz] of ORTE) { const t: BonnTile = readTile(load(`${cx}_${cz}`)), um = new Umgebung(t), { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) if (NAMEN[teile[i]] === 'Vorgartentor' || NAMEN[teile[i]] === 'Haustonnen' || NAMEN[teile[i]] === 'Terrasse') { n++; expect(GARTEN.has(um.boden((teile[i + 1] - cx * 248) * 100, (teile[i + 3] - cz * 248) * 100))).toBe(true); } }
+    let n = 0; for (const [cx, cz] of ORTE) { const t: BonnTile = readTile(load(`${cx}_${cz}`)), um = new Umgebung(t), { teile, waende } = tile(cx, cz).fassaden; for (let k = 0; k < waende.length; k += WAND) for (let i = waende[k + 9]; i < waende[k + 9] + waende[k + 10]; i++) {
+        const m = NAMEN[teile[i * TEIL]]; if (m !== 'Vorgartentor' && m !== 'Haustonnen' && m !== 'Terrasse') continue; n++; const o = m === 'Terrasse' ? 1.2 : 0; // die Terrasse hängt an der Hauswand, dort darf ein Pflasterstreifen liegen
+        expect(GARTEN.has(um.boden((teile[i * TEIL + 1] + waende[k + 4] * o - cx * 248) * 100, (teile[i * TEIL + 3] + waende[k + 5] * o - cz * 248) * 100)), `${m} in ${cx}_${cz}`).toBe(true); } }
     expect(n).toBeGreaterThan(10);
   });
 });
