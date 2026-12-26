@@ -448,6 +448,32 @@ def hoch(skins, k):
     return skins
 
 
+def geviertelt(skins, grenze=60000):
+    """Teilt Baustoffe mit sehr vielen Ecken auf: Ein Teil der Datei darf höchstens 65 535 Punkte haben."""
+    from karosserie import Haut
+    out = {}
+    for mat, s in skins.items():
+        if sum(len(f) for f in s.faces) <= grenze:
+            out[mat] = s
+            continue
+        teil, ecken, k = [], 0, 0
+        def ablegen():
+            t = Haut()
+            t.verts, t.faces = s.verts, teil
+            name = mat + k if isinstance(mat, int) else mat if not k else f'{mat}@{k}'
+            while name in out:
+                name = name + 1 if isinstance(name, int) else name + 'x'
+            out[name] = t
+        for f in s.faces:
+            if ecken + len(f) > grenze:
+                ablegen()
+                teil, ecken, k = [], 0, k + 1
+            teil.append(f)
+            ecken += len(f)
+        ablegen()
+    return out
+
+
 def schreibe(bauten, datei):
     """Baut alle Modelle und schreibt sie nach src/bonn/<datei>. Probe: NUR=<Name,…> wählt aus, BONN_OUT=<Pfad> leitet um."""
     sc, models, nur = scene(), {}, os.environ.get('NUR')
@@ -456,7 +482,7 @@ def schreibe(bauten, datei):
     for name, build in bauten.items():
         if nur and name not in nur.split(','):
             continue
-        skins = build()
+        skins = geviertelt(build())
         co = max(abs(c) for s in skins.values() for v in s.verts for c in v)
         models[name] = ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': int(min(2000, 32000 / co))}, {mat: make(sc, f'{name}_{mat}', s) for mat, s in skins.items() if s.faces})
     print('BONN', export(models, os.environ.get('BONN_OUT') or os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'bonn', datei))))
