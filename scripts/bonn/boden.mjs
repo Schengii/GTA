@@ -3,6 +3,7 @@ import { Ground as G, LineKind, LOW, ZONE } from '../../src/bonn/format.ts';
 import * as F from './flaechen.mjs';
 import { bahnen, beuel, zonenBelag } from './belag.mjs';
 import { hofbelag } from './gaerten.mjs';
+import { INNENSTADT } from './leuchtenwahl.mjs';
 import { RANK, isBridge, isPassage, isPath, isRoad, isTunnel, pathWidth, surface } from './strassen.mjs';
 
 export const SIZE = 248;
@@ -117,6 +118,7 @@ export function ground(c, cx, cz) {
   order.push([G.radpflaster, F.cut(rot(false), strasse)]);
   if (town.length) order.push([G.klinker, F.cut(F.cut(strasse, F.offset(F.union(town), 1.7)), beuel(P))]); // Klinkerband am Bordstein
   if (town.length) order.push([G.platten, F.minus(F.cut(strasse, F.offset(F.union(town), 7)), F.union(base.get(G.rasen) ?? []))]);
+  order.push([G.platten, F.minus(F.cut(strasse, [P(INNENSTADT)]), F.union(base.get(G.rasen) ?? []))]); // in der Innenstadt gibt es im Straßenland keine Grünstreifen
   if (schuettung) order.push([G.steinwurf, schuettung]);
   if (c.garten) order.push(...hofbelag(c.garten, P, houses, hoefe));
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);

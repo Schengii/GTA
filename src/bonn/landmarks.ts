@@ -6,14 +6,16 @@
 import { AUE } from './aue.ts';
 import { AUSSEN } from './aussen.ts';
 import { BRUECKEN } from './bruecken.ts';
+import { BUSBAHNHOF } from './bushof.ts';
 import { HALTESTELLEN } from './halte.ts';
+import { STEG_B9 } from './steg.ts';
 import { ZOLL } from './zoll.ts';
 import { type BonnTile, LineKind, ThingKind } from './format.ts';
 
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -22,8 +24,8 @@ export interface Landmark {
   over: readonly (readonly [number, number])[];
   /** Ab diesem Abstand (m) steht das einfache Haus. */
   reach: number;
-  /** Zusätzliche Hindernisse im Maß des Modells: Oberkante und Umriss [x, z, …], auf Wunsch erst ab `base` (über Durchfahrten). */
-  solids?: readonly { top: number; ring: readonly number[]; base?: number }[];
+  /** Zusätzliche Hindernisse im Maß des Modells: Oberkante und Umriss [x, z, …], auf Wunsch erst ab `base` (über Durchfahrten) oder ab `unten` (Geländer eines Stegs: Wer 1,4 m tiefer steht, geht darunter hindurch). */
+  solids?: readonly { top: number; ring: readonly number[]; base?: number; unten?: number }[];
   /** Die Häuser selbst sind kein Hindernis, nur `solids` (für Bauten mit offenen Durchfahrten und Höfen). */
   open?: true;
   /** Gepflasterte Höfe und Durchfahrten auf einer Wiese der Karte: Mitte und Halbmesser im Maß des Modells, dort wächst kein Gras und steht kein Fahrradbügel. */
@@ -131,7 +133,7 @@ export const LANDMARKS: readonly Landmark[] = [
   ...ZOLL,
   ...BRUECKEN,
   ...AUSSEN,
-  ...HALTESTELLEN,
+  ...HALTESTELLEN, BUSBAHNHOF, STEG_B9,
 ];
 
 /** Lage des Modells in der Welt. */
@@ -145,11 +147,11 @@ export const toLocal = (f: Frame, x: number, z: number): [number, number] => [(x
 
 /** Hindernisse und begehbare Flächen aller Wahrzeichen, die eine Kachel berühren, in Zentimetern ab ihrer Ecke (`size` = Kachelgröße in m). */
 export function sightParts(ox: number, oz: number, size: number) {
-  const solids: { base: number; top: number; ring: number[] }[] = [], decks: { kind: number; w: number; pts: number[] }[] = [], cm = (v: number) => Math.round(v * 100);
+  const solids: { base: number; top: number; ring: number[]; unten?: number }[] = [], decks: { kind: number; w: number; pts: number[] }[] = [], cm = (v: number) => Math.round(v * 100);
   const hits = (p: number[], step: number, r: number) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += step) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + step - 1]); z1 = Math.max(z1, p[i + step - 1]); } return x1 > -r && z1 > -r && x0 < cm(size) + r && z0 < cm(size) + r; };
   for (const l of LANDMARKS) {
     const f = frame(l); if (Math.abs(f.x - ox - size / 2) > size * 1.5 || Math.abs(f.z - oz - size / 2) > size * 1.5) continue;
-    for (const s of l.solids ?? []) { const ring: number[] = []; for (let i = 0; i < s.ring.length; i += 2) { const [x, z] = toWorld(f, s.ring[i], s.ring[i + 1]); ring.push(cm(x - ox), cm(z - oz)); } if (hits(ring, 2, 0)) solids.push({ base: cm(l.y + (s.base ?? -0.5)), top: cm(l.y + s.top), ring }); }
+    for (const s of l.solids ?? []) { const ring: number[] = []; for (let i = 0; i < s.ring.length; i += 2) { const [x, z] = toWorld(f, s.ring[i], s.ring[i + 1]); ring.push(cm(x - ox), cm(z - oz)); } if (hits(ring, 2, 0)) solids.push({ base: cm(l.y + (s.base ?? -0.5)), top: cm(l.y + s.top), ring, ...(s.unten !== undefined && { base: cm(l.y + s.unten) - 30, unten: cm(l.y + s.unten) }) }); }
     for (const d of l.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [x, z] = toWorld(f, d.pts[i], d.pts[i + 2]); pts.push(cm(x - ox), cm(l.y + d.pts[i + 1]), cm(z - oz)); } if (hits(pts, 3, cm(d.w))) decks.push({ kind: 0, w: cm(d.w), pts }); }
   }
   return { solids, decks };

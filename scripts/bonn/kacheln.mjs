@@ -25,7 +25,7 @@ import { buildMap } from './karte.mjs';
 import { HaltKind } from '../../src/bonn/mapFormat.ts';
 import { spurfrei } from './spurfrei.mjs';
 import { baujahre, hausKey } from './baujahre.mjs';
-import { einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
+import { MODELLSTEGE, einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
 import { bahnlinien } from './linien.mjs';
@@ -260,7 +260,8 @@ function basisHoehen(c, g, D) {
 /** Gemessenes Gelände samt den Berichtigungen, noch ohne geebnete Straßen. */
 function rohHoehe(c, x, z) {
   let h = deckel(c.unter.hoehen, c.hoehe, x, z) ?? c.hoehe(x, z);
-  for (const q of hoehen) if (imRing(q.ring, x, z)) h = q.y;
+  for (const q of hoehen) if (imRing(q.ring, x, z)) h = q.ebene?.(x, z) ?? q.y;
+  else if (q.rand) { let d = Infinity; for (let i = 0, j = q.ring.length - 1; i < q.ring.length; j = i++) { const [ax, az] = q.ring[j], [bx, bz] = q.ring[i], t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1))); d = Math.min(d, Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z)); } if (d < q.rand) h += (q.ebene(x, z) - h) * (1 - d / q.rand); }
   if (x > ANSCHLUSS.x0 && x < -11 * SIZE && Math.abs(z - anschlussAchse(x)) < 50) { const t = Math.max(0, Math.min(1, (Math.abs(z - anschlussAchse(x)) - 14) / 36)), e = Math.min(1, (x - ANSCHLUSS.x0) / 40), k = 1 - (1 - t * t * (3 - 2 * t)) * e; let y = 0; for (let i = -2; i <= 2; i++) y += c.hoehe(x + i * 15, anschlussAchse(x + i * 15)) / 5; h = y * (1 - k) + h * k; }
   return h;
 }
@@ -369,6 +370,7 @@ function water(c, cx, cz) {
 function deckTiles(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, out = [];
   for (const w of c.deckI.near(ox - 20, oz - 20, ox + SIZE + 20, oz + SIZE + 20)) {
+    if (MODELLSTEGE.has(w.id)) continue;
     const fine = w.d, drin = (a, b) => { const x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2; return x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE; }, pt = (a) => [F.cm(a[0] - ox), F.cm(a[1]), F.cm(a[2] - oz)];
     for (const f of w.fuell) if (drin(...f.pts)) out.push({ kind: 6 | (f.trag << 4), w: F.cm(f.w), pts: f.pts.flatMap(pt) });
     let cur = null, frei = 0; const flush = () => { if (cur) out.push({ kind: w.art | (frei << 4), w: F.cm(w.halb * 2), pts: gerade(cur) }); cur = null; };

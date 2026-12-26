@@ -3,6 +3,7 @@
  * kennen, und Pflasterlinien. Angaben im Maß eines Wahrzeichens (siehe `landmarks.ts`), damit sie zum Modell passen. Flächen liegen über allem außer Inseln.
  */
 import { Ground } from '../../src/bonn/format.ts';
+import { EBENE, LICHTMASTEN, MASTHOEHE, PLATZ, STEIGE, UMRISS, WESTBEET, WESTPLATZ } from '../../src/bonn/bushof.ts';
 import { HALTE, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 
@@ -36,6 +37,8 @@ const FLAECHEN = [
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[0.8, 4.8], [3, 2.6], [6.5, 0.4], [8.3, -0.6], [9.6, 0], [10.4, 2], [11.2, 4.2], [11.8, 6], [9.6, 5.8], [6.5, 5.5], [5.8, 8.2], [3.4, 8.4], [3.2, 11.3], [1.2, 10], [1.2, 7.2]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
+  // Busbahnhof: Bussteige, darunter die ganze Fläche der Fahrgassen
+  ...STEIGE.map((ring) => ({ an: 'Busbahnhof', belag: 'platten', ring })), { an: 'Busbahnhof', belag: 'gebuesch', ring: WESTBEET }, { an: 'Busbahnhof', belag: 'platten', ring: WESTPLATZ }, { an: 'Busbahnhof', belag: 'asphalt', ring: UMRISS },
 ];
 const WELLEN = [
   [[48.5, 10.5], [45, 10.7], [42, 11.4], [39.5, 12.8], [37.6, 14.7], [36.2, 17], [35.2, 20], [34.3, 23.5], [33, 27.5], [31, 31], [28.5, 33.5], [26.3, 35.5], [25.9, 37], [25.8, 45.5]],
@@ -72,7 +75,12 @@ const EINSCHNITTE = [
 const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] },
   { an: 'Alter-Zoll', y: 13.35, ring: [[-9593, -350], [-9593, -314.8], [-9585, -318], [-9578, -320.6], [-9567, -322.9], [-9567, -346], [-9582, -347.5]].map(zoll) }, // Stadtgarten vor dem Hang
   { an: 'Redoute', y: 22.62, ring: [[-9.5, -26], [-7, -33.5], [7, -33.5], [9.5, -26]] }, // Vorfahrt unter der Terrasse des Gartensaals
-  { an: 'Redoute', y: 20.9, ring: [[-6, 27.7], [-3.6, 23.6], [1.6, 21.9], [6.8, 23.6], [9.2, 27.7], [6.8, 31.8], [1.6, 33.5], [-3.6, 31.8]] }]; // ebenes Beet um das Becken
+  { an: 'Redoute', y: 20.9, ring: [[-6, 27.7], [-3.6, 23.6], [1.6, 21.9], [6.8, 23.6], [9.2, 27.7], [6.8, 31.8], [1.6, 33.5], [-3.6, 31.8]] }, // ebenes Beet um das Becken
+  { an: 'Busbahnhof', ebene: EBENE, rand: 2.5, ring: UMRISS }]; // schiefe Ebene, damit Fahrgassen und Bussteige gerade sind; am Rand läuft sie auf 2,5 m aus
+/** Bänke, Leuchten und Wartehäuschen der Karte, wo ein Modell sie mitbringt: Umrisse im Maß des Wahrzeichens. */
+const MOEBLIERT = STEIGE.map((ring) => ({ an: 'Busbahnhof', ring }));
+/** Bäume nach dem Luftbild: `weg` [x, z, r] streicht falsche oder verschobene, `dazu` [x, z, Höhe] setzt fehlende. */
+const BAEUME = [{ an: 'Busbahnhof', weg: [[-36.5, -17.8, 4], [-2.8, -7.8, 1], [-6.1, 10.2, 1]], dazu: [[-9.6, 12.6, 11.5], [6.4, 18.6, 11], [17.6, 11.5, 9], [25.4, 15.4, 10]] }];
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 /**
@@ -109,6 +117,8 @@ export function hausmass(h) {
   const b = BREITER.find(({ um: [x, z] }) => Math.hypot(h.x - x, h.z - z) < 2); if (!b) return h; const X = (x) => h.x + (x - h.x) * b.k, Z = (z) => h.z + (z - h.z) * b.k;
   for (const q of h.l) { for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 2 ? Z(v) : v))); q.umriss = q.umriss.map((r) => r.map(([x, z]) => [X(x), Z(z)])); q.foot *= b.k ** 2; [q.x0, q.x1, q.z0, q.z1] = [X(q.x0), X(q.x1), Z(q.z0), Z(q.z1)]; } return h;
 }
+/** Stege, die ganz aus einem Modell bestehen (`src/bonn/steg.ts`): Die Kachel zeichnet kein Deck. */
+export const MODELLSTEGE = new Set([56958062]);
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
@@ -127,7 +137,7 @@ export const QUERSCHNITT = [
 ];
 /** Leuchten anderer Modelle [x, z, Höhe] im Maß des Wahrzeichens: nur ihr Schein auf dem Boden. */
 const LEUCHTEN = [{ an: 'Godesburg', at: [[-13.5, 9.4, 4], [-6.2, 13.6, 4], [-4.9, -11, 4], [-0.3, -9.8, 4], [4.6, -8.5, 4], [9, -7.4, 4], [15.5, 7, 5], [22, 8, 5], [15, 16, 5]] },
-  { an: 'Redoute', at: [[-12.9, 3.4, 3.2], [12.9, 3.4, 3.2], [-4.9, 3, 2.6], [4.9, 3, 2.6], [-6.5, -26, 2.5], [0, -28.6, 2.5], [6.5, -26, 2.5]] }];
+  { an: 'Redoute', at: [[-12.9, 3.4, 3.2], [12.9, 3.4, 3.2], [-4.9, 3, 2.6], [4.9, 3, 2.6], [-6.5, -26, 2.5], [0, -28.6, 2.5], [6.5, -26, 2.5]] }, { an: 'Busbahnhof', at: LICHTMASTEN.map(([x, z]) => [x, z, MASTHOEHE]) }];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 
@@ -137,7 +147,9 @@ export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.bel
 export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; }).concat(HALTE.map((h) => { // Gleisbett der Haltestellen an der B9 (20 cm unter der Schiene): Zwischen Bahnsteigen und Straßen ist es zu schmal für das Raster, unter den Dächern ist das Geländemodell nur überbrückt
   const f = an(h.model), r = bettring(h), x = r.map((p) => p[0]), a = Math.min(...x), b = Math.max(...x), l = [a, ...(h.eben ? [h.eben] : []), b]; return { bett: true, ring: r.map(f), belag: [], line: l.map((s) => { const [e, n] = f([s, 0]); return [e, h.y + schiene(h, s) - 0.2, n]; }) };
 }));
-export const hoehen = HOEHEN.map((h) => { return { y: h.y, ring: h.ring.map(an(h.an)) }; });
+const MOEBEL_IN = MOEBLIERT.map((q) => q.ring.map(an(q.an))), BAUM_WEG = BAEUME.flatMap((q) => q.weg.map(([x, z, r]) => [...an(q.an)([x, z]), r])), drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+export const moebliert = (x, z) => MOEBEL_IN.some((r) => drin(r, x, z)), baumFalsch = (x, z) => BAUM_WEG.some(([a, b, r]) => Math.hypot(a - x, b - z) < r), baumDazu = BAEUME.flatMap((q) => q.dazu.map(([x, z, h]) => [...an(q.an)([x, z]), h]));
+export const hoehen = HOEHEN.map((h) => { return { y: h.y, ring: h.ring.map(an(h.an)), ebene: h.ebene && ((x, z) => h.ebene[0] + h.ebene[1] * (x - PLATZ[0]) + h.ebene[2] * (z - PLATZ[1])), rand: h.rand }; });
 /** Bahnsteige der Haltestellen mit eigenem Modell: Umriss samt Rampe, Länge der Rampe an beiden Enden (in Richtung der Achse `u`); Kante und Streifen bringt das Modell mit. */
 export const steige = new Map([[44673619, 0, -1], [44673621, 0, 1], [44331756, 1, -1], [44331755, 1, 1], [34038295, 2, -1], [34038294, 2, 1]].map(([id, i, s]) => { const h = HALTE[i], l = Math.abs(h.rampe - h.steig[h.rampe > 0 ? 1 : 0]); return [id, { u: h.u, ring: steigring(h, s).map(an(h.model)), rampe: h.rampe > 0 ? [0, l] : [l, 0], hoehe: (x, z) => h.y + steighoehe(h, imHalt(h, x, z)[0]) + 0.01 }]; }));
 const imHalt = (h, x, z) => { const a = x - h.at[0], b = z - h.at[1]; return [a * h.u[0] + b * h.u[1], b * h.u[0] - a * h.u[1]]; };
