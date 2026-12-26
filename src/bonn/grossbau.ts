@@ -75,6 +75,17 @@ export const BEETHOVENHALLE = [
   ["klinker", -2, 6.3, [1.5, 57.4, 44.3, 43, 45.5, 55, 19.6, 62.9, 20.7, 65.3, -5.3, 72.6, -8.5, 62]]
 ] as const satisfies readonly Koerper[];
 
+/** LVR-Landesmuseum (Umbau 2003): Glashülle vor einer Holzwand mit schrägen Erkern, erhöhte weiße Dächer, hinten der Altbau von 1893 mit Glasdach, rechts der Nebenbau. */
+export const LANDESMUSEUM = [
+  ["huelle", 0, 17.1, [-23.5, -48.2, 23.6, 0]],
+  ["alt", 0, 17.2, [-17.3, -83.2, 17.2, -48.2]],
+  ["alt", 0, 17.8, [-17.5, -90, 19.2, -83.2]],
+  ["modern", 0, 15, [29.3, -69.8, 41.2, -36]],
+  ["modern", 0, 10.4, [29.3, -36, 41.2, -8.4]],
+  ["modern", 0, 10.5, [36.4, -8.4, 52.6, 5.8]],
+  ["modern", 0, 4.2, [41.2, -56.4, 50.4, -8.4]]
+] as const satisfies readonly Koerper[];
+
 const hindernis = (l: readonly Koerper[]) => l.map(([, base, top, r]) => ({ top, base: base || undefined, ring: r.length === 4 ? [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]] : r }));
 export const GROSSBAUTEN: readonly Landmark[] = [
   { model: 'Stadthaus', file: 'gross', a: [-10456.2, -568.3], b: [-10438.6, -572.3], y: 10.8, open: true, reach: 1400, solids: hindernis(STADTHAUS),
@@ -83,4 +94,6 @@ export const GROSSBAUTEN: readonly Landmark[] = [
     over: [[-9566.3, -563.5], [-9610.9, -571.5]] },
   { model: 'Beethovenhalle', file: 'gross', a: [-9730, -1035], b: [-9710, -1035], y: 12, open: true, reach: 600, solids: hindernis(BEETHOVENHALLE),
     over: [[-9736.7, -1044.3], [-9775.2, -1062], [-9763.4, -1036.9], [-9771.5, -1060.3], [-9726.6, -966.6]] },
+  { model: 'Landesmuseum', file: 'gross', a: [-10615.1, -28.3], b: [-10571.5, -46.0], y: 9.9, open: true, reach: 380, solids: hindernis(LANDESMUSEUM),
+    over: [[-10582.2, -99.1], [-10626.8, -68.6], [-10631, -85.4]] },
 ];

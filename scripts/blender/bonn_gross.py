@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 import bonn_werk as W  # noqa: E402
-from bauwerk import Bau, Wand, schrift  # noqa: E402
+from bauwerk import Bau, Loch, Wand, schrift  # noqa: E402
 
 GLAS = 'glas'
 
@@ -557,9 +557,143 @@ def beethovenhalle():
     return b.t.skins
 
 
+# ---------------------------------------------------------------- Landesmuseum
+
+LATTE, LATTEND, STAHLGRAU, KLAR, SAND = 0xc4863f, 0x8a5a2c, 0x5f6d70, 'klar#a9bcc0', 'stein#c9b48e'
+
+
+def holzwand(on, w, y0, y1, erker=()):
+    """Waagerechte Holzlatten; `erker`: (Mitte, Unterkante, Höhe) der schrägen Kästen mit Fenster in der Laibung."""
+    w.q(LATTE, 0, w.L, y0, y1)
+    n = int((y1 - y0) / 0.55)
+    for i in range(1, n):
+        y = y0 + 0.55 * i
+        w.q(LATTEND, 0, w.L, y - 0.025, y + 0.025, 0.012)
+    for u, y, h in erker:
+        a, c, t = u - 1.6, u + 1.1, 1.5  # Keil: links flach an der Wand, rechts 1,5 m vor der Wand
+        for v0, v1, m in ((y, y + h, LATTE),):
+            on(m).face([w.P(a, v0, 0), w.P(c, v0, t), w.P(c, v1, t), w.P(a, v1, 0)], w.V(-t, 0, c - a))
+        on(LATTEND).face([w.P(a, y + h, 0), w.P(c, y + h, t), w.P(c, y + h, 0)], (0, 1, 0))
+        on(LATTEND).face([w.P(a, y, 0), w.P(c, y, t), w.P(c, y, 0)], (0, -1, 0))
+        on(LATTEND).face([w.P(c, y, t), w.P(c, y, 0), w.P(c, y + h, 0), w.P(c, y + h, t)], w.V(1, 0, 0))
+        w.q(GLAS, c + 0.05, c + 1.5, y, y + h, 0.03)
+        for i in range(1, 6):
+            v = y + h * i / 6
+            on(LATTEND).face([w.P(a, v - 0.02, 0.012), w.P(c, v - 0.02, t + 0.012), w.P(c, v + 0.02, t + 0.012), w.P(a, v + 0.02, 0.012)], w.V(-t, 0, c - a))
+
+
+def landesmuseum():
+    b, alle = Bau(), koerper('LANDESMUSEUM')
+    on = b.on
+    H, X0, X1, Z1 = 17.1, -23.5, 23.6, -48.2
+    # Innere Holzfassade, unten Glas
+    v = Wand(on, (X0 + 3, -5), (X1 - 3, -5))
+    v.q('halle', 0, v.L, 0, 3.6)
+    for u in teile(v.L, 2.6):
+        v.bar(STAHLGRAU, u - 0.05, u + 0.05, 0, 3.6, 0, 0.1, top=False, bottom=False)
+    holzwand(on, v, 3.6, 15.2, [(2.4 + 4.6 * i, y, 2.3) for y in (4.6, 8.3, 12.0) for i in range(9)])
+    for p, q in (((X1 - 3, -5), (X1 - 3, Z1)), ((X0 + 3, Z1), (X0 + 3, -5))):
+        w = Wand(on, p, q)
+        holzwand(on, w, 0, 15.2, [(4 + 6.8 * i, y, 2.3) for y in (4.6, 8.3, 12.0) for i in range(6)])
+    # Glashülle: Scheiben, Riegel, Doppelpfosten
+    for p, q, dach_t in (((X0, 0), (X1, 0), 5), ((X1, 0), (X1, Z1), 3), ((X0, Z1), (X0, 0), 3)):
+        w = Wand(on, p, q)
+        w.q(KLAR, 0, w.L, 0, H)
+        for y in (0.08, 4.1, 7.6, 11.1, 14.6, H - 0.08):
+            w.bar(STAHLGRAU, 0, w.L, y - 0.08, y + 0.08, -0.16, 0.05)
+        for u in teile(w.L, 4.7):
+            for s in (-0.22, 0.22):
+                x = min(max(u + s, 0.06), w.L - 0.06)
+                w.bar(STAHLGRAU, x - 0.06, x + 0.06, 0, H, -0.5, -0.12, top=False, bottom=False)
+            for i in range(1, 13):
+                w.bar(STAHLGRAU, max(0, u - 0.2), min(w.L, u + 0.2), 1.3 * i, 1.3 * i + 0.05, -0.36, -0.3)
+        for u in teile(w.L, 1.175)[1:-1]:
+            w.q(0x8d9a9c, u - 0.015, u + 0.015, 0.1, H - 0.1, 0.012)
+        for u in teile(w.L, 2.35):  # Glasdach zwischen Hülle und Holzwand
+            x = min(max(u, 0.05), w.L - 0.05)
+            on(STAHLGRAU).face([w.P(x - 0.05, H + 0.02, 0), w.P(x + 0.05, H + 0.02, 0), w.P(x + 0.05, H + 0.02, -dach_t), w.P(x - 0.05, H + 0.02, -dach_t)], (0, 1, 0))
+            w.bar(STAHLGRAU, x - 0.05, x + 0.05, H - 0.35, H, -dach_t, 0, top=False)
+        if w.L > 47 or p[1] != q[1]:
+            on(KLAR).face([w.P(0, H, 0), w.P(w.L, H, 0), w.P(w.L, H, -dach_t), w.P(0, H, -dach_t)], (0, 1, 0))
+    # Eingang: Glastüren mit gelben Tafeln, davor Kalksteinarkade als Schaustück hinter dem Glas
+    f = Wand(on, (X0, 0), (X1, 0))
+    for u in (12, 17, 28.5, 33.5):
+        f.bar(0xe2b01e, u - 0.45, u + 0.45, 0.15, 3.9, 0.08, 0.16, back=True)
+        f.bar(STAHLGRAU, u + 0.7, u + 0.76, 0.1, 3.0, 0.02, 0.1)
+        f.bar(STAHLGRAU, u + 2.9, u + 2.96, 0.1, 3.0, 0.02, 0.1)
+        f.bar(STAHLGRAU, u + 0.7, u + 2.96, 3.0, 3.08, 0.02, 0.1)
+    for i in range(4):
+        b.dreh(KALK, 4.5 + 2.6 * i, -2.6, [(0.28, 0), (0.28, 0.35), (0.17, 0.45), (0.15, 3.9), (0.34, 4.5), (0.36, 4.7)], 10)
+    arkade = Wand(on, (4.1, -2.4), (12.7, -2.4))
+    for i in range(3):
+        W.bogenband(arkade, KALK, 1.7 + 2.6 * i, 4.7, 1.0, 1.45, 0.3, 10)
+    arkade.bar(KALK, 0, arkade.L, 6.1, 6.5, -0.4, 0.1, back=True)
+    # Dächer: außen begrünt, innen zwei weiße Stufen, in der Mitte ein Glasfeld
+    W.deckel(on, 'stein#7f8a62', [(X0 + 3, -5), (X1 - 3, -5), (X1 - 3, Z1), (X0 + 3, Z1)], 17.0)
+    for x0, x1, z0, z1, y0, y1 in ((-17.2, 17.2, -46.5, -7.5, 17, 21), (-7, 7, -46.5, -7.5, 21, 23.2)):
+        for p, q in (((x0, z1), (x1, z1)), ((x1, z1), (x1, z0)), ((x1, z0), (x0, z0)), ((x0, z0), (x0, z1))):
+            w = Wand(on, p, q)
+            w.q(0xdad9d4, 0, w.L, y0, y1)
+            for u in teile(w.L, 1.5)[1:-1]:
+                w.q(0xbdbdb8, u - 0.02, u + 0.02, y0, y1, 0.012)
+        b.quader(0xe4e4e0, x0 - 0.15, x1 + 0.15, y1, y1 + 0.15, z0 - 0.15, z1 + 0.15)
+        for i in range(int((x1 - x0) / 1.5)):
+            b.quader(0xcfcfca, x0 + 0.7 + 1.5 * i, x0 + 0.78 + 1.5 * i, y1 + 0.15, y1 + 0.2, z0, z1)
+    b.quader('spiegel#7f9094', -3.2, 3.2, 23.35, 23.9, -34, -25)
+    for x, z, y in ((-12, -12, 21.15), (12, -14, 21.15), (-12, -36, 21.15), (12, -30, 21.15), (-4, -40, 23.35), (4.6, -14, 23.35)):
+        b.quader(0xb4b8b8, x, x + 2, y, y + 1.1, z, z + 1.6)
+    # Altbau von 1893: Sockel, Rundbogenfenster, Gesimse
+    altbau = [q for q in alle if q.art == 'alt']
+    for k in altbau:
+        for p, q, y0 in frei(k, alle):
+            if y0 > 1:
+                Wand(on, p, q).q(SAND, 0, math.dist(p, q), y0, k.y1)
+                continue
+            w = Wand(on, p, q)
+            loch = []
+            if w.L > 3.5:
+                n = max(1, round((w.L - 1.6) / 4.2))
+                for i in range(n):
+                    u = w.L * (i + 0.5) / n
+                    loch += [Loch(u, 2.6, 1.7, 3.6, rows=(0.65,), rahmen=0x4a4640, bank=SAND), Loch(u, 9.2, 1.9, 4.6, rows=(0.55,), bogen=True, rahmen=0x4a4640, bank=SAND)]
+            w.flaeche(SAND, 1.5, k.y1, loch, t=0.3)
+            w.bar('stein#a08d6c', 0, w.L, -1, 1.5, -0.1, 0.18)
+            for y, h, o in ((7.6, 0.45, 0.22), (k.y1 - 1.0, 0.35, 0.3), (k.y1 - 0.4, 0.42, 0.65)):
+                w.bar('stein#d8c7a4', 0, w.L, y, y + h, 0, o)
+            for i in range(1, int(5.6 / 0.62)):
+                y = 1.5 + 0.62 * i
+                for u0, u1 in zip([0] + [h.u1 for h in loch if h.y0 < 5], [h.u0 for h in loch if h.y0 < 5] + [w.L]):
+                    w.q('stein#a08d6c', u0, u1, y - 0.025, y + 0.025, 0.012)
+        dach(on, b, k, alle, 0x8a8881, 'stein#d8c7a4', tief=0.5)
+    # Glasdach über dem Altbau
+    for s in (-1, 1):
+        for i in range(12):
+            z0, z1 = -80 + 2.4 * i, -80 + 2.4 * (i + 1)
+            on('spiegel#a9c3c0').face([(9 * s, 17.4, z0 + 0.05), (9 * s, 17.4, z1 - 0.05), (0, 21.6, z1 - 0.05), (0, 21.6, z0 + 0.05)], (s * 0.45, 1, 0))
+        on(STAHLGRAU).face([(9 * s, 17.35, -80), (9 * s, 17.35, -51.2), (0, 21.55, -51.2), (0, 21.55, -80)], (s * 0.45, 1, 0))
+        on('spiegel#a9c3c0').face([(9, 17.35, -65.6 + 14.4 * s), (-9, 17.35, -65.6 + 14.4 * s), (0, 21.55, -65.6 + 14.4 * s)], (0, 0, s))
+    # Nebenbau: weiße Brüstungsbänder, Fensterbänder mit Klinkerfeldern
+    for k in alle:
+        if k.art != 'modern':
+            continue
+        for p, q, y0 in frei(k, alle):
+            w, y = Wand(on, p, q), max(y0, 0)
+            w.q(0xe1dfd8, 0, w.L, y0 - (1 if y0 <= 0 else 0), k.y1)
+            y += 0.9
+            while w.L > 4 and y + 2.2 < k.y1:
+                w.q('klinker#8b5a42', 0.5, w.L - 0.5, y, y + 1.6, 0.012)
+                for i, u in enumerate(teile(w.L - 1, 2.0)[:-1]):
+                    if i % 3 < 2:
+                        w.q(GLAS, 0.5 + u + 0.08, 0.5 + u + 1.9, y, y + 1.6, 0.03)
+                        w.bar(STAHLGRAU, 0.5 + u + 0.96, 0.5 + u + 1.02, y, y + 1.6, 0, 0.07, top=False, bottom=False)
+                y += 3.4
+        dach(on, b, k, alle, 'stein#7f8a62' if k.y1 < 5 else 'stein#8d8069', 0xe8e7e2, tief=0.4)
+    return b.t.skins
+
+
 def innen(ring, x, z):
     return Koerper('', 0, 0, ring).drin(x, z)
 
 
 if __name__ == '__main__':
-    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle}, 'gross.bin')
+    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum}, 'gross.bin')
