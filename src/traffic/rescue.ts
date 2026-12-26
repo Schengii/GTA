@@ -714,7 +714,7 @@ export class RescueService {
   /** Nach den Zusammenstößen eines Schritts: Wurde ein Abschleppwagen verschoben, rückt das Wrack am Haken mit (sonst ragt es ein Bild lang in ihn hinein). */
   private playTow(rig: HookScene) { for (const s of rig.takeSounds()) this.hooks.sound?.(s.kind, s.x, s.z); }
 
-  settleTow() { for (const inc of this.incidents) if (inc.phase === 'haul' || (inc.phase === 'drop' && inc.t < 4 && (inc.tow?.v.speed ?? 0) > 0.05)) { inc.rig?.haulUpdate(0); inc.rig2?.haulUpdate(0); } }
+  settleTow() { for (const inc of this.incidents) if (inc.tow && (inc.phase === 'haul' || (inc.phase === 'drop' && inc.t < 4 && inc.tow.v.speed > 0.05))) { const v = inc.tow.v; v.group.position.x = v.x; v.group.position.z = v.z; /* der Stoß versetzt nur x/z, das Wrack richtet sich nach der Zeichengruppe */ inc.rig?.haulUpdate(0); inc.rig2?.haulUpdate(0); } }
 
   update(dt: number, px: number, pz: number, world: ChunkManager | null) {
     this.flash += dt;
