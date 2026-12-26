@@ -266,9 +266,11 @@ function rohHoehe(c, x, z) {
   return h;
 }
 /** Geländehöhe mit geebneten Straßen (außerhalb des Wassers dieselbe wie im Spiel). */
-function bodenFn(H, unter, feld) { const c = { hoehe: H, unter }; return (x, z) => rohHoehe(c, x, z) + versatz(feld, x, z); }
+function bodenFn(H, unter, feld) { const c = { hoehe: H, unter }; return (x, z) => rohHoehe(c, x, z) + ebnung(feld, x, z); }
+/** Versatz durch geebnete Straßen und Gleise, außer wo die Höhe von Hand festliegt. */
+function ebnung(feld, x, z) { return hoehen.some((q) => q.fest && imRing(q.ring, x, z)) ? 0 : versatz(feld, x, z); }
 function tileHeight(c, x, z) {
-  let h = rohHoehe(c, x, z) + versatz(c.planum, x, z);
+  let h = rohHoehe(c, x, z) + ebnung(c.planum, x, z);
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
     if (h < 5 && fluss(c, x, z)) { // Rhein: Die Böschung bleibt, wie sie vermessen ist; wo das Geländemodell den Wasserspiegel zeigt, fällt das Bett stetig ab

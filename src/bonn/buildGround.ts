@@ -7,6 +7,7 @@ import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKi
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
+import { muendung } from './ubahn';
 import { BODEN } from './bodenzeichen';
 
 export const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
@@ -125,7 +126,7 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   for (const { r, rings, floor, beton } of steps) {
     const p = split([...r, r[0], r[1]], 2), e = CHUNK_SIZE - 0.02;
     for (let i = 2; i < p.length; i += 2) {
-      const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.01 || (ax < 0.02 && bx < 0.02) || (az < 0.02 && bz < 0.02) || (ax > e && bx > e) || (az > e && bz > e)) continue;
+      const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.01 || (ax < 0.02 && bx < 0.02) || (az < 0.02 && bz < 0.02) || (ax > e && bx > e) || (az > e && bz > e) || muendung(ox + (ax + bx) / 2, oz + (az + bz) / 2)) continue;
       const mx = (ax + bx) / 2, mz = (az + bz) / 2, under = floor(mx, mz) > Y(mx, mz) + KERB, s = dry(rings, mx + (bz - az) / l * 0.05, mz - (bx - ax) / l * 0.05) !== under ? -1 : 1, nx = ((bz - az) / l) * s, nz = (-(bx - ax) / l) * s, kind = beton || Y(mx, mz) - floor(mx, mz) > 0.7 ? Ground.beton : Ground.erde;
       const top = (x: number, z: number) => Math.max(floor(x, z), Y(x, z) + KERB + 0.01), low = (x: number, z: number) => Math.min(floor(x, z), Y(x, z) + KERB - 0.05);
       const v = (x: number, z: number, y: number) => g.vert(ox + x, y, oz + z, nx * 0.8, 0.6, nz * 0.8, kind, 0, 0, 0), q = [v(ax, az, top(ax, az)), v(bx, bz, top(bx, bz)), v(bx, bz, low(bx, bz)), v(ax, az, low(ax, az))]; if (s > 0) g.quad(q[3], q[2], q[1], q[0]); else g.quad(q[0], q[1], q[2], q[3]);
