@@ -1162,7 +1162,7 @@ const bonnBusse = () => bonnGate.traffic?.busse?.fahrer ?? [];
 function nearestBus(): Vehicle | null {
   for (const b of [...traffic.buses, ...bonnBusse()]) {
     const v = b.vehicle;
-    if (!v.wrecked && v.speed < 3 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 6) return v;
+    if (!v.wrecked && v.speed < 3 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < v.spec.length / 2 + 1) return v;
   }
   return null;
 }

@@ -23,7 +23,7 @@ export interface RidingEnv {
   banner: (text: string) => void;
   hint: (text: string) => void;
   /** Linienbus mit festem Fahrplan (Bonn): Linie und nächster Halt. */
-  buslinie?: (v: Vehicle) => { label: string; name: string; d: number; steht: boolean; letzter: boolean } | null;
+  buslinie?: (v: Vehicle) => { label: string; name: string; d: number; steht: boolean; letzter: boolean; ende: boolean } | null;
   /** Mitfahrt beenden (Spieler sichtbar, `riding` leer). */
   stop: () => void;
 }
@@ -110,8 +110,8 @@ export function createRiding(env: RidingEnv) {
     const aussteigen = () => { const s = Math.sin(b.heading), c = Math.cos(b.heading); getOut(b.x - c * (b.spec.width / 2 + 1.5), b.z + s * (b.spec.width / 2 + 1.5), b.heading); }, linie = env.buslinie?.(b); // Türen rechts
     if (linie) {
       if (linie.name !== lastNextAnnounced && !linie.steht && linie.d < 180) { lastNextAnnounced = linie.name; env.banner(`${linie.letzter ? 'ENDSTATION' : 'NÄCHSTE HALTESTELLE'} ${linie.name.toUpperCase()}`); }
-      env.hint(`${linie.steht ? `B: aussteigen (${linie.name})` : `${linie.label} – ${linie.letzter ? 'letzter' : 'nächster'} Halt ${linie.name} in ${Math.round(linie.d)} m${b.speed < 3 ? ' · B: aussteigen' : ''}`} · Y: Zeitraffer (halten) · V: Fensterblick`);
-      if (pressed.has('KeyB') && b.speed < 3) aussteigen(); return;
+      env.hint(`${linie.steht ? `${linie.letzter ? 'Endstation – ' : ''}B: aussteigen (${linie.name})` : `${linie.label} – ${linie.letzter ? 'letzter' : 'nächster'} Halt ${linie.name} in ${Math.round(linie.d)} m${b.speed < 3 ? ' · B: aussteigen' : ''}`} · Y: Zeitraffer (halten) · V: Fensterblick`);
+      if ((pressed.has('KeyB') || linie.ende) && b.speed < 3) aussteigen(); return; // an der Endstation müssen alle aussteigen
     }
     const stop = nextBusStop(b);
     const stopTxt = stop ? ` · Haltestelle ${stopName(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';

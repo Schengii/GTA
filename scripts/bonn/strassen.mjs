@@ -19,6 +19,14 @@ export function parkWidth(t) {
   };
   return [one('left'), one('right')];
 }
+/** Zwischen zwei Parkstreifen muss ein Bus oder Lkw durchkommen (m). Bleibt weniger, steht in Wirklichkeit eine Reihe halb auf dem Gehweg, wenn nötig beide. */
+const DURCH = 3.2;
+export function parkreihen(strassen) {
+  const neu = []; for (const w of strassen) {
+    const k = RANK[w.t.highway]; if (k < 2 || k > 6 || w.w <= 5) continue; const p = parkWidth(w.t); if (w.w - p[0] - p[1] >= DURCH) continue; const t = { ...w.t };
+    for (const i of [0, 1]) if (p[i] && w.w - p[0] - p[1] < DURCH) { t[`parking:${['left', 'right'][i]}`] = 'half_on_kerb'; p[i] = 0; } w.t = t; neu.push(w); }
+  return neu;
+}
 /** Breite der Fahrbahn (m); `land` = Breite des Straßenlands an dieser Straße (Median, 0 = unbekannt). */
 export function roadWidth(t, land) {
   const k = RANK[t.highway], w = num(t.width); if (w > 2 && w < 40) return w;

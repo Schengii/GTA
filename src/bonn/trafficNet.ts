@@ -12,16 +12,18 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Drehung (rad) von Richtung a nach b, rechts positiv. */
 export const turnOf = (a: Pt, b: Pt) => Math.atan2(-a.z * b.x + a.x * b.z, a.x * b.x + a.z * b.z);
 
+/** Einbahnstraße mit Busverkehr gegen die Richtung, breit genug für einen eigenen Streifen: links kommt der Bus entgegen. */
+export const zweiSpur = (w: MapWay) => (w.flags & WayFlag.einbahn) !== 0 && (w.flags & WayFlag.busgegen) !== 0 && w.w - w.pl - w.pr >= 46;
 /** Lage der Fahrstreifen einer Fahrtrichtung: Meter rechts der Straßenmitte, von links nach rechts (passend zu den Markierungen aus `kacheln.mjs`). */
 export function laneOffsets(w: MapWay, back: boolean): number[] {
-  const width = w.w / 10, one = (w.flags & WayFlag.einbahn) !== 0, pl = (back ? w.pr : w.pl) / 10, pr = (back ? w.pl : w.pr) / 10;
+  const width = w.w / 10, gegen = zweiSpur(w), one = (w.flags & WayFlag.einbahn) !== 0, pl = (back ? w.pr : w.pl) / 10, pr = (back ? w.pl : w.pr) / 10;
   if (w.cls <= Way.schnell) { const e = width / 2 - (w.cls === 0 ? 0.6 : 0.3), n = Math.max(1, w.lanes || 2); if (one) return Array.from({ length: n }, (_, i) => -e + (i + 0.5) * Math.min(3.6, (2 * e) / n)); }
-  const n = Math.max(one ? 1 : 2, w.lanes || (one ? 1 : 2)), free = width - pl - pr, mid = (pl - pr) / 2, step = Math.min(3.5, free / n), x0 = -(n * step) / 2;
-  const other = one ? 0 : back ? Math.ceil(n / 2) : Math.floor(n / 2), out: number[] = []; for (let i = other; i < n; i++) out.push(mid + x0 + (i + 0.5) * step); return out;
+  const n = gegen ? Math.max(2, w.lanes) : Math.max(one ? 1 : 2, w.lanes || (one ? 1 : 2)), free = width - pl - pr, mid = (pl - pr) / 2, step = Math.min(3.5, free / n), x0 = -(n * step) / 2;
+  const other = gegen ? (back ? n - 1 : 1) : one ? 0 : back ? Math.ceil(n / 2) : Math.floor(n / 2), out: number[] = []; for (let i = other; i < n; i++) out.push(mid + x0 + (i + 0.5) * step); return out;
 }
 /** Tempo (m/s), das der Verkehr auf einer Straße fährt. */
 export function cruiseOf(w: MapWay): number {
-  const v = w.speed / 3.6, free = (w.w - w.pl - w.pr) / 10, one = w.flags & WayFlag.einbahn; return Math.min(v, w.cls === Way.spiel ? 3.5 : w.flags & WayFlag.kreisel ? 7 : w.flags & WayFlag.rampe ? 17 : !one && free < 5.2 ? 7 : 30);
+  const v = Math.max(w.speed / 3.6, w.flags & WayFlag.bus ? 5.5 : 0) /* Busspuren im Busbahnhof stehen als Betriebsweg in der Karte */, free = (w.w - w.pl - w.pr) / 10, one = w.flags & WayFlag.einbahn; return Math.min(v, w.cls === Way.spiel ? 3.5 : w.flags & WayFlag.kreisel ? 7 : w.flags & WayFlag.rampe ? 17 : !one && free < 5.2 ? 7 : 30);
 }
 
 export class TrafficNet {
@@ -90,7 +92,7 @@ export class Route {
   private raw: Raw[] = [];
   private ended = false;
   private then: Lane;
-  constructor(readonly net: TrafficNet, lane: Lane, from: number, readonly long: boolean, private rnd: () => number = Math.random, private pick?: (l: Lane) => Lane) {
+  constructor(readonly net: TrafficNet, lane: Lane, from: number, readonly long: boolean, private rnd: () => number = Math.random, private pick?: (l: Lane) => Lane | undefined) {
     this.then = this.after(lane); const leg = this.leg(lane, this.then, Math.floor(rnd() * 3)), p = this.point(leg, from); leg.done = from; leg.s0 = -from; this.legs.push(leg); this.pts.push({ x: p.x, z: p.z, s: 0 }); this.raw.push({ ...p, r: 0 });
   }
   private after(l: Lane) { return this.pick?.(l) ?? this.net.choose(l, this.rnd, this.long); }

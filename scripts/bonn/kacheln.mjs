@@ -26,7 +26,7 @@ import { HaltKind } from '../../src/bonn/mapFormat.ts';
 import { spurfrei } from './spurfrei.mjs';
 import { baujahre, hausKey } from './baujahre.mjs';
 import { MODELLSTEGE, einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
-import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, pathWidth, roadWidth, surface } from './strassen.mjs';
+import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
 import { bahnlinien } from './linien.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
@@ -78,6 +78,7 @@ function prepare(D, R, H, verkehr) {
   const strassen = D.wege.filter((w) => isRoad(w.t) && !(w.t.access === 'private' && w.t.service === 'driveway' && length(w.p) < 8)), wege = D.wege.filter((w) => isPath(w.t));
   for (const w of strassen) w.w = roadWidth(w.t, RANK[w.t.highway] >= 4 ? landWidth(w, R) : 0);
   const eng = verengen(strassen.filter((w) => !isTunnel(w.t) && !isBridge(w.t)), D.wege.filter(ebenesGleis), H, D.wege.filter((w) => isTunnel(w.t) && (isRoad(w.t) || w.t.railway))); console.log(`${eng.length} Fahrbahnen neben Mauern verengt: ${eng.slice(0, 24).map(([id, a, b]) => `${id} ${a.toFixed(1)}→${b}`).join(', ')}`);
+  const reihen = parkreihen(strassen); console.log(`${reihen.length} enge Straßen mit Parkreihe auf dem Gehweg: ${reihen.slice(0, 24).map((w) => w.t.name ?? w.id).join(', ')}`); if (process.env.REIHEN) fs.writeFileSync(process.env.REIHEN, JSON.stringify(reihen.map((w) => w.p)));
   // Knoten: wie viele Fahrbahnäste treffen sich, und von welcher Klasse sind sie?
   querschnitt([...strassen, ...wege, ...D.wege.filter((w) => w.t.railway)].filter((w) => isBridge(w.t) && !isTunnel(w.t)));
   const knoten = new Map();

@@ -19,7 +19,7 @@ import { HaltKind, Way, WayFlag } from './mapFormat';
 import { ParkedFar } from './parkedFar';
 import { bonnGround, inBonn } from './region';
 import type { BonnTown } from './town';
-import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets } from './trafficNet';
+import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets, zweiSpur } from './trafficNet';
 import type { BonnBusse } from './busse';
 import { WalkNet } from './walkNet';
 import { BonnWalk } from './walkers';
@@ -51,7 +51,7 @@ export class BonnDriver extends PathDriver {
   private rowT = 0;
   private flow: Dir = { dx: 0, dz: 1 };
 
-  constructor(vehicle: Vehicle, readonly net: TrafficNet, lane: Lane, from: number, rnd: () => number = Math.random, pick?: (l: Lane) => Lane) {
+  constructor(vehicle: Vehicle, readonly net: TrafficNet, lane: Lane, from: number, rnd: () => number = Math.random, pick?: (l: Lane) => Lane | undefined) {
     super(vehicle, SAMPLES);
     this.route = new Route(net, lane, from, vehicle.spec.length > LONG, rnd, pick); this.route.extend(AHEAD); this.prev = this.route.pts.shift()!;
   }
@@ -83,7 +83,7 @@ export class BonnDriver extends PathDriver {
 
     // Seitenversatz: rechts ran für Blaulicht, sonst Spurmitte; auf Straßen mit Gegenverkehr zählt die linke Hälfte als Gegenspur
     const { way, off, lane } = this.leg, half = way.w / 20, gate = this.gate, toGate = gate ? gate.stop - this.s : Infinity, inside = toGate < front + 1 || this.route.gates.some((g) => g.go && g.end > this.s - 4 && g.stop < this.s + 2);
-    const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn) lim.soft = -Infinity;
+    const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn && !zweiSpur(way)) lim.soft = -Infinity;
     if (inside) { lim.max = Math.min(lim.max, 0.9); lim.min = Math.max(lim.min, -1.2); }
     lim.max = Math.max(0, lim.max); lim.min = Math.min(0, lim.min);
     this.avoid(dt, world, others, peds, lim, this.yieldT > 0 && !inside ? clamp(lim.max, 0, 1.9) : this.ran && !inside ? clamp(lim.max, 0, this.ran) : 0, off, half, fs);

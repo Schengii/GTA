@@ -35,12 +35,12 @@ export class BusFahrer extends BonnDriver {
   h: number;
   /** Rest der Haltezeit (s). */
   dwell = 0;
-  /** Am letzten Halt angekommen und ausgestiegen. */
+  /** Am letzten Halt sind alle ausgestiegen: fährt leer weiter und verschwindet, sobald niemand hinsieht. */
   fertig = false;
   private schild = new DestSign();
 
   constructor(v: Vehicle, traffic: BonnTraffic, readonly linie: BusLinie, readonly fahrt: string, i: number, s: number) {
-    let k = i; super(v, traffic.roads, linie.lanes[i], s, () => 0, () => linie.lanes[++k] ?? -1);
+    let k = i; super(v, traffic.roads, linie.lanes[i], s, Math.random, () => linie.lanes[++k]); // hinter der Endstation sucht er sich den Weg selbst
     const at = linie.m[i] + s; this.h = linie.halte.findIndex((h) => h.at > at + 6); if (this.h < 0) this.h = linie.halte.length - 1;
     v.group.add(new THREE.Mesh(anzeigen(), this.schild.material)); this.schild.set(linie.linie, linie.nach);
   }
@@ -50,11 +50,11 @@ export class BusFahrer extends BonnDriver {
   /** Meter bis zum nächsten Halt; unendlich, solange er weit voraus liegt. */
   get bis(): number { const h = this.halt, l = this.linie.lanes[h.i], leg = this.route.legs.find((q) => q.lane === l && q.s0 < Infinity && q.s0 + q.len > this.s - 4); return leg ? leg.s0 + h.s - this.s : Infinity; }
 
+  private weiter() { if (!this.letzter) { this.h++; return; } this.fertig = true; this.schild.set('', 'Betriebsfahrt'); }
   protected halte(dt: number, fs: number, limit: Limit) {
-    const v = this.vehicle; v.setBusDoors(this.dwell > 0 && Math.abs(fs) < 0.4, dt); const d = this.bis; this.ran = this.dwell > 0 || d < 26 ? RAN : 0;
-    if (this.dwell > 0) { limit(0, 'dwell', true); if (Math.abs(fs) < 0.4 && (this.dwell -= dt) <= 0) { if (this.letzter) this.fertig = true; else this.h++; } return; }
-    if (this.fertig) { this.stuck = true; limit(0, 'dwell', true); return; } // verschwindet, sobald niemand hinsieht
-    if (d < -5) { if (this.letzter) this.fertig = true; else this.h++; return; } // vorbeigeschoben worden
+    const v = this.vehicle; v.setBusDoors(this.dwell > 0 && Math.abs(fs) < 0.4, dt); if (this.fertig) { this.stuck = true; this.ran = 0; return; } const d = this.bis; this.ran = this.dwell > 0 || d < 26 ? RAN : 0;
+    if (this.dwell > 0) { limit(0, 'dwell', true); if (Math.abs(fs) < 0.4 && (this.dwell -= dt) <= 0) this.weiter(); return; }
+    if (d < -5) { this.weiter(); return; } // vorbeigeschoben worden
     if (d < 70) { limit(brakeTo(d + 0.2, 0), 'dwell'); if (d < 1.4 && Math.abs(fs) < 0.6) this.dwell = HALT * (this.letzter ? 2 : 0.8 + Math.random() * 0.5); }
   }
 }
@@ -99,6 +99,6 @@ export class BonnBusse {
     const text = [...an].sort((a, b) => a[1] - b[1]).slice(0, 3).map(([k, t]) => `${k} ${t < 8 ? 'fährt ein' : `in etwa ${t < 90 ? `${Math.max(10, Math.round(t / 10) * 10)} s` : `${Math.round(t / 60)} min`}`}`); return { hint: `${o.name}${text.length ? ` · ${text.join(' · ')}` : ' · zurzeit kein Bus'}`, car: null };
   }
   /** Für die Mitfahrt: Linie, nächster Halt und Entfernung dorthin. */
-  info(v: Vehicle): { label: string; name: string; d: number; steht: boolean; letzter: boolean } | null { const f = this.fahrer.find((q) => q.vehicle === v); if (!f) return null; const d = f.bis; return { label: `Bus ${f.linie.linie} nach ${f.linie.nach}`, name: f.halt.name, d: d < Infinity ? Math.max(0, d) : Math.max(0, f.halt.at - f.linie.m[Math.max(0, f.linie.lanes.indexOf(f.route.legs[0].lane))]), steht: f.dwell > 0 || f.fertig, letzter: f.letzter }; }
+  info(v: Vehicle): { label: string; name: string; d: number; steht: boolean; letzter: boolean; ende: boolean } | null { const f = this.fahrer.find((q) => q.vehicle === v); if (!f) return null; const d = f.bis; return { label: `Bus ${f.linie.linie} nach ${f.linie.nach}`, name: f.halt.name, d: d < Infinity ? Math.max(0, d) : Math.max(0, f.halt.at - f.linie.m[Math.max(0, f.linie.lanes.indexOf(f.route.legs[0].lane))]), steht: f.dwell > 0, letzter: f.letzter, ende: f.fertig || (f.letzter && f.dwell > 0 && f.dwell < 3) }; }
 }
 export const ladeBusse = (b: Uint8Array, traffic: BonnTraffic) => loadModels(busUrl).then(() => new BonnBusse(readBus(b, traffic.roads), traffic));
