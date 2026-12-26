@@ -29,7 +29,7 @@ export function roadWidth(t, land) {
   const want = lanes * LANE[k] + l + r;
   if (land > 4 && k >= 4) { // Straßenland begrenzt: beidseits bleibt ein Gehweg
     const walk = land < 7 ? 1.4 : land < 10 ? 2.6 : Math.min(7, land * 0.34), room = land - walk;
-    return Math.max(3, num(t.lanes) || l + r ? Math.min(want, land - 1.6) : Math.min(k === 4 ? 10 : one ? 6 : 8.4, Math.max(room, 3)));
+    return Math.max(3, num(t.lanes) || l + r ? Math.min(want, land - 1.6) : Math.min(one ? (k === 4 ? 6.4 : 6) : k === 4 ? 10 : 8.4, Math.max(room, 3)));
   }
   return want;
 }
