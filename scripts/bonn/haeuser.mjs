@@ -29,8 +29,8 @@ const color = (s) => { if (!s) return 0; const k = s.toLowerCase().trim(); if (/
 
 /** Kein Altbau: Flachdächer in der Mitte und das am 18. Oktober 1944 zerstörte Rheinviertel (dort nur einzelne alte Häuser), Mitte des Hauses in Spielmetern. */
 const rebuilt = (h) => { const x = (h.x0 + h.x1) / 2, z = (h.z0 + h.z1) / 2, mitte = x > -10330 && x < -9350 && z > -1050 && z < -120; return mitte && (h.flat ? h.seed % 5 > 0 : x > -9960 && z < -300 ? h.seed % 4 > 0 : h.seed % 5 < 2); };
-/** Baukörper des Katasters, die gar nicht als Haus erscheinen: die Bastion Alter Zoll (eigenes Modell) und Freileitungsmasten (`denkmale.mjs`). */
-export const keinHaus = (teil) => /^(51009_1750|51002_1251)/.test(teil.fn);
+/** Baukörper des Katasters, die gar nicht als Haus erscheinen: die Bastion Alter Zoll (eigenes Modell), Freileitungsmasten (`denkmale.mjs`) und nicht überdachte Stadien und Sportflächen, deren „Baukörper“ das ganze Spielfeld samt Laufbahn ist. */
+export const keinHaus = (teil) => /^(51009_1750|51002_1251|51006_(1442|9999))/.test(teil.fn);
 /** Türme, Silos, Schornsteine, Mauern, Tribünen: fensterlos, Farbe nach Baustoff. */
 const BAUWERK = [[/^51002_1290/, 0x8a5a48], [/^51003/, 0xb9bcbc], [/^51001_1001/, 0xa9a294], [/^51007|^51009_17/, 0x8d8472], [/^510(01|02|06)|^51009_9999/, 0xb4b1a9]];
 const OHNEGAUBEN = new Set([Style.dach, Style.schuppen, Style.kirche, Style.halle, Style.treibhaus]);
