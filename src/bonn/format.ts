@@ -13,7 +13,7 @@ export const Ground = {
   rasen: 0, wiese: 1, garten: 2, wald: 3, acker: 4, beet: 5, kies: 6, erde: 7, sand: 8, asphalt: 9, gehasphalt: 10, platten: 11, pflaster: 12, kopfstein: 13,
   naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23, granit: 24, teichgrund: 25, wildpflaster: 26, steinwurf: 27,
   /** Fußgängerzonen (`scripts/bonn/belag.mjs`): Kleinpflaster in Reihen und in Segmentbögen, mit rötlichen Bogenreihen, roter Klinker, rote und dunkelgraue Betonplatten */ kleinpflaster: 28, bogen: 29, bogenrot: 30, klinker: 31, rotplatten: 32, grauplatten: 33, /** Rot eingefärbter Rad- oder Busstreifen (`radrot.mjs`) */ radrot: 34, /** Radweg aus rotem Betonpflaster neben der Fahrbahn */ radpflaster: 35,
-  /** Zufahrten und Terrassen (`scripts/bonn/gaerten.mjs`): graues und rotbraunes Rechteckpflaster, große helle Platten */ hofgrau: 36, hofrot: 37, terrasse: 38, /** Gefliester Boden eines Freibeckens (`scripts/bonn/baeder.mjs`), sein Wasser steht in `water` */ becken: 39,
+  /** Zufahrten und Terrassen (`scripts/bonn/gaerten.mjs`): graues und rotbraunes Rechteckpflaster, große helle Platten */ hofgrau: 36, hofrot: 37, terrasse: 38, /** Gefliester Boden eines Freibeckens (`scripts/bonn/baeder.mjs`), sein Wasser steht in `water` */ becken: 39, /** Kunststoffbelag im Sportpark Nord (`scripts/bonn/stadion.mjs`) */ tartanblau: 43, tartangrau: 44, // 40 bis 42 gehören Bordstein, Rinne und Untergrund (`buildGround.ts`)
 } as const;
 export type GroundKind = (typeof Ground)[keyof typeof Ground];
 export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.granit, Ground.radrot]);

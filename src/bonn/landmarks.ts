@@ -10,6 +10,7 @@ import { AUSSEN } from './aussen.ts';
 import { BRUECKEN } from './bruecken.ts';
 import { BUSBAHNHOF } from './bushof.ts';
 import { HALTESTELLEN } from './halte.ts';
+import { STADION } from './stadion.ts';
 import { STEG_B9 } from './steg.ts';
 import { UBAHN } from './ubahn.ts';
 import { ZOLL } from './zoll.ts';
@@ -18,7 +19,7 @@ import { type BonnTile, LineKind, ThingKind } from './format.ts';
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg' | 'ubahn' | 'park' | 'rhein';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg' | 'stadion' | 'ubahn' | 'park' | 'rhein';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -136,7 +137,7 @@ export const LANDMARKS: readonly Landmark[] = [
   ...ZOLL,
   ...BRUECKEN,
   ...AUSSEN,
-  ...HALTESTELLEN, BUSBAHNHOF, STEG_B9, ...UBAHN,
+  ...HALTESTELLEN, BUSBAHNHOF, STEG_B9, STADION, ...UBAHN,
 ];
 
 /** Lage des Modells in der Welt. */

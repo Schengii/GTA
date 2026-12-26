@@ -99,10 +99,10 @@ export const groundMat = bonnMat('bonn-ground', {
     } else if (kind == 6 || kind == 7 || kind == 8 || kind == 18) { // Kies, Erde, Sand, Asche
       c = kind == 6 ? vec3(0.4, 0.34, 0.25) : kind == 7 ? vec3(0.22, 0.165, 0.11) : kind == 8 ? vec3(0.55, 0.45, 0.31) : vec3(0.33, 0.145, 0.085);
       c *= (0.84 + 0.2 * big + 0.14 * mid); if (k1 > 0.0 && kind != 8) { vec3 v = cells(p / (kind == 6 ? 0.045 : 0.07)); c *= 1.0 + ((0.72 + 0.5 * v.z) * (0.75 + 0.35 * smoothstep(0.0, 0.25, v.y)) - 1.0) * k1; } else c *= 1.0 + (fine - 0.5) * 0.3 * k1; slick = 0.25;
-    } else if (kind == 9 || kind == 10 || kind == 17 || kind == 34) { // Asphalt, Gehweg-Asphalt, Tartan, rot beschichteter Radstreifen
-      c = kind == 9 ? vec3(0.098, 0.102, 0.11) : kind == 10 ? vec3(0.135, 0.134, 0.134) : kind == 34 ? mix(vec3(0.225, 0.105, 0.088), vec3(0.15, 0.115, 0.108), smoothstep(0.45, 0.8, vnoise(p * vec2(1.9, 1.3) + 23.0)) * 0.7) : vec3(0.34, 0.085, 0.05);
+    } else if (kind == 9 || kind == 10 || kind == 17 || kind == 34 || kind == 43 || kind == 44) { // Asphalt, Gehweg-Asphalt, Tartan, rot beschichteter Radstreifen
+      c = kind == 9 ? vec3(0.098, 0.102, 0.11) : kind == 10 ? vec3(0.135, 0.134, 0.134) : kind == 34 ? mix(vec3(0.225, 0.105, 0.088), vec3(0.15, 0.115, 0.108), smoothstep(0.45, 0.8, vnoise(p * vec2(1.9, 1.3) + 23.0)) * 0.7) : kind == 43 ? vec3(0.03, 0.14, 0.42) : kind == 44 ? vec3(0.42, 0.43, 0.43) : vec3(0.34, 0.085, 0.05);
       c *= 0.86 + 0.18 * big + 0.12 * mid; c *= 1.0 + (fine - 0.5) * 0.45 * k1;
-      if (kind != 17) {
+      if (kind != 17 && kind < 43) {
         c = mix(c, c * vec3(1.07, 1.02, 0.94), smoothstep(0.5, 0.8, mid));
         vec2 pc = floor(p / vec2(13.0, 11.0)), pf = (fract(p / vec2(13.0, 11.0)) - 0.5) * vec2(13.0, 11.0); float h3 = bhash(pc + 14.0); // Flickstellen
         if (h3 > 0.5 && k2 > 0.0) { float h1 = bhash(pc + 5.0), h2 = bhash(pc + 9.0); vec2 r = abs(mat2(cos(h1 * 3.0), sin(h1 * 3.0), -sin(h1 * 3.0), cos(h1 * 3.0)) * pf) - vec2(0.5 + 2.2 * h1, 0.4 + 1.1 * h2); float sd = max(r.x, r.y) + (vnoise(p * 2.6) - 0.5) * 0.12; c *= 1.0 - (1.0 - smoothstep(-0.04, 0.08, sd)) * (h2 > 0.75 ? -0.12 : 0.1 + 0.14 * h1) * k2; c *= 1.0 - (1.0 - smoothstep(0.02, 0.07, abs(sd))) * 0.3 * k2; }

@@ -26,6 +26,7 @@ import { HaltKind } from '../../src/bonn/mapFormat.ts';
 import { spurfrei } from './spurfrei.mjs';
 import { baujahre, hausKey } from './baujahre.mjs';
 import { becken, weiter } from './baeder.mjs';
+import { stadionBoden } from './stadion.mjs';
 import { MODELLSTEGE, einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
 import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
@@ -210,7 +211,7 @@ if (isMainThread) {
   const { dir, out, shared, gelaende, box, V, bekannt, jahre } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmFeld(dir, KM, gelaende);
   const c = { R, dom: dgmReader(path.join(dir, 'dom'), 9), dgm: g, gruen: gruenLeser(dir, 12), jahre, hoehe: heightFn(g, R), boden: bodenFn(heightFn(g, R), V.unter, V.planum), unter: V.unter, planum: V.planum, steige: V.steige, mastI: new Index(V.masten, (m) => [m[0], m[1], m[0], m[1]]) }, spalten = new Map();
   const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t.highway ? { ...f.t, area: 'yes' } : f.t, r: [...f.aussen, ...f.innen] })), ...korrektur, ...V.inseln];
-  c.becken = becken(D, c.hoehe); hoehen.push(...c.becken.hoehen); flaechen.push(...c.becken.flaechen);
+  c.becken = becken(D, c.hoehe); hoehen.push(...c.becken.hoehen); flaechen.push(...c.becken.flaechen, ...stadionBoden(D));
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.tramUnten = D.wege.filter((w) => w.t.railway === 'tram' && isTunnel(w.t)); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   const kasten = (t) => [t.x0, t.z0, t.x1, t.z1], offen = D.teile.filter((t) => OFFEN[t.art]).map((t) => { const [x0, z0, x1, z1] = boxOf(t.p.flat(2)); return { ...t, x0, z0, x1, z1 }; }), offenI = new Index(offen, kasten);
   c.platzI = new Index(V.platz, (p) => [p[0], p[1], p[0], p[1]]);

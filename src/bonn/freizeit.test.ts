@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { facadeGeometry } from '../world/facadeScene';
 import { buildTile } from './build';
+import { BORD, RINNE, UNTEN } from './buildGround';
 import { NAMEN, TEIL } from './fassaden';
 import { FREIZEIT, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
 import { Ground, beckenZu, readTile } from './format';
@@ -47,5 +48,11 @@ describe('Bonn: Freibecken', () => {
       for (const d of t.things) expect(im(d.x, d.z), `Ding ${d.kind} in ${cx}_${cz}`).toBe(false);
     }
     expect(becken).toBeGreaterThanOrEqual(22); expect(schwimmer).toBeGreaterThan(60); expect(liegen).toBeGreaterThan(80);
+  });
+});
+
+describe('Bonn: Bodenarten', () => {
+  it('keine Bodenart benutzt eine Nummer von Bordstein, Rinne oder Untergrund', () => {
+    const l = Object.values(Ground) as number[]; expect(new Set(l).size).toBe(l.length); for (const k of [BORD, RINNE, UNTEN]) expect(l).not.toContain(k);
   });
 });
