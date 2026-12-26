@@ -10,6 +10,7 @@ import { MeshOut, triangulate, type Geo } from './mesh';
 import { wohnhaus } from './wohnhaus';
 import { type Laden, laeden } from './laden';
 import { ladenfront, zonenLaeden } from './ladenfront';
+import { gartenBauen } from './gartenbau';
 import { type FassadenDaten, Sammler, Umgebung, type Vorgaerten, type Wand, gaubenBauen, istKlinker, schmuecken, vorgarten } from './fassaden';
 
 export { Roofing };
@@ -23,7 +24,7 @@ export interface HousesOut { walls: Geo; roofs: Geo; far: FarHouse[]; /** Pfoste
 /** `boden(x, z)`: Geländehöhe (m) in Kachelmetern. */
 export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: number, z: number) => number): HousesOut {
   // aWall: Lage entlang der Wand, Höhe über dem Boden, Breite und Traufhöhe der Fläche (m)
-  const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [], teile = new Sammler(), um = new Umgebung(t), neueLaeden = zonenLaeden(t, um), garten: Vorgaerten = { lines: [], things: [] };
+  const nets = () => ({ w: new MeshOut({ aWall: ['f', 4], aLook: ['u8', 4], aMore: ['u8', 4], color: ['u8n', 3] }), r: new MeshOut({ aRoof: ['f', 2], aSort: ['u8', 4], color: ['u8n', 3] }) }), all = nets(), far = new Map<string, ReturnType<typeof nets>>(), posts: number[] = [], teile = new Sammler(), um = new Umgebung(t), neueLaeden = zonenLaeden(t, um), garten: Vorgaerten = { lines: [], things: [], luecken: [] };
   for (const amt of t.houses) {
     const h = erdgeschoss(amt, um, boden), sight = landmarkOf(h.solids, ox, oz); if (sight && !far.has(sight.model)) far.set(sight.model, nets()); const { w, r } = sight ? far.get(sight.model)! : all;
     if (h.style === Style.dach) { openRoof(h, r, sight ? [] : posts, ox, oz); continue; } // Pfosten ersetzter Dächer entfallen: Sie stünden auch neben dem Modell
@@ -32,10 +33,11 @@ export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: numb
     for (const f of h.facades) for (const poly of f.polys) facade(w, r, h, neueLaeden.has(f) ? { ...f, shops: neueLaeden.get(f)! } : f, poly, wall, levels, f === door && poly === f.polys.reduce((a, b) => (width(b) > width(a) ? b : a)), ox, oz, sight ? null : { teile, um, boden, garten });
     seams(w, h, wall, ox, oz); roofs(r, h, ox, oz); for (const q of h.tore) ceiling(w, amt, q, wall, ox, oz); if (!sight) gaubenBauen(teile, h, wall, ox, oz);
   }
+  gartenBauen(t, teile, boden, ox, oz);
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
   return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts, fassaden: teile.done(), garten };
 }
-const ZUFAHRT: ReadonlySet<number> = new Set([Ground.kleinpflaster, Ground.klinker, Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.beton, Ground.schotter, Ground.kies]);
+const ZUFAHRT: ReadonlySet<number> = new Set([Ground.hofgrau, Ground.hofrot, Ground.terrasse, Ground.kleinpflaster, Ground.klinker, Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.beton, Ground.schotter, Ground.kies]);
 /** Haustür an der längsten Wand zur Straße, sonst zum Hof. Garagentore nur, wo eine Zufahrt davorliegt: an der schmalen Seite, bei Garagenreihen an der langen. */
 function tuerwand(h: House, um: Umgebung): Facade | null {
   if (h.style === Style.schuppen) {

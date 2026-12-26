@@ -13,6 +13,7 @@ export const Ground = {
   rasen: 0, wiese: 1, garten: 2, wald: 3, acker: 4, beet: 5, kies: 6, erde: 7, sand: 8, asphalt: 9, gehasphalt: 10, platten: 11, pflaster: 12, kopfstein: 13,
   naturstein: 14, schotter: 15, spielfeld: 16, tartan: 17, asche: 18, grund: 19, beton: 20, gebuesch: 21, fahrpflaster: 22, parkplatz: 23, granit: 24, teichgrund: 25, wildpflaster: 26, steinwurf: 27,
   /** Fußgängerzonen (`scripts/bonn/belag.mjs`): Kleinpflaster in Reihen und in Segmentbögen, mit rötlichen Bogenreihen, roter Klinker, rote und dunkelgraue Betonplatten */ kleinpflaster: 28, bogen: 29, bogenrot: 30, klinker: 31, rotplatten: 32, grauplatten: 33, /** Rot eingefärbter Rad- oder Busstreifen (`radrot.mjs`) */ radrot: 34, /** Radweg aus rotem Betonpflaster neben der Fahrbahn */ radpflaster: 35,
+  /** Zufahrten und Terrassen (`scripts/bonn/gaerten.mjs`): graues und rotbraunes Rechteckpflaster, große helle Platten */ hofgrau: 36, hofrot: 37, terrasse: 38,
 } as const;
 export type GroundKind = (typeof Ground)[keyof typeof Ground];
 export const LOW: ReadonlySet<number> = new Set([Ground.asphalt, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.granit, Ground.radrot]);
@@ -53,14 +54,16 @@ export interface Line { kind: number; a: number; b: number; pts: number[]; name?
 /** Einzelnes Ding: Art, Lage, Drehung (0–255 = volle Umdrehung), Zahl, Text. */
 export interface Thing { kind: number; x: number; z: number; ry: number; n: number; text?: string }
 
-/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe), Gleise, Straßenachse (a = Breite, b = Klasse), Fahrdraht über einem Gleis und Fahrleitungsmast (Mast, Gleis) (a: 0 Straßen- und Stadtbahn, 1 Eisenbahn), Achse einer Fußgängerstraße (nur für die Richtung ihres Pflasters). */
+/** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe; b beim Zaun: 0 unbekannt, 1 Stäbe, 2 Maschendraht, 3 Doppelstabmatte, 4 Sichtschutz aus Holz, 5 Jägerzaun, 6 Matte mit Sichtschutzstreifen, 7 Latten; bei der Mauer: 0 je nach Zufall, 1 Klinker, 2 Bruchstein, 3 glatter Sockel, 4 Lärmschutzwand; bei der Hecke die Breite), Gleise, Straßenachse (a = Breite, b = Klasse), Fahrdraht über einem Gleis und Fahrleitungsmast (Mast, Gleis) (a: 0 Straßen- und Stadtbahn, 1 Eisenbahn), Achse einer Fußgängerstraße (nur für die Richtung ihres Pflasters). */
 export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10, draht: 11, fahrmast: 12, gasse: 13 } as const;
+/** Name der Linien, die `gaerten.mjs` an Grundstücksgrenzen setzt: Es sind viele, deshalb halten sie als Grundriss auf (`solids.ts`) und nicht als Reihe von Kreisen. */
+export const GARTENLINIE = 'g';
 /** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer; + 64: Tragwerk und Pfeiler stehen als Modell darunter (`bruecken.ts`). */
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {
   laubbaum: 0, nadelbaum: 1, laterne: 2, bank: 3, papierkorb: 4, hydrant: 5, poller: 6, fahrradstaender: 7, haltestelle: 8, briefkasten: 9, ampel: 10, schild: 11,
   /** Verkehrszeichen: Vorderseite nach `ry`, Tafeln im Text (`zeichen.ts`) */ zeichen: 12, /** Aufgemaltes Zeichen in Fahrtrichtung `ry`, `n` = Stelle in `BODEN` (`bodenzeichen.ts`) */ bodenzeichen: 13,
-  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, /** Stellplatz am Straßenrand oder auf einem Parkplatz (Nase nach `ry`), `n`: 0 längs, 1 quer, 2 schräg */ stellplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Nur Licht: Laterne der Nachbarkachel, mit `n` (Höhe in dm) Leuchte einer Rheinbrücke */ lichtrand: 24, /** Wegweiser mit Tafeln nach `wegweiser.mjs` */ wegweiser: 25, stadtplan: 26,
+  litfass: 14, telefon: 15, container: 16, schaltkasten: 17, busch: 18, /** Stellplatz am Straßenrand oder auf einem Parkplatz (Nase nach `ry`), `n`: 0 längs, 1 quer, 2 schräg */ stellplatz: 19, senke: 20, /** Denkmal, Wegekreuz, Plastik oder Brunnen, `n` = Stelle in `MALE` */ mal: 21, automat: 22, fahne: 23, /** Nur Licht: Laterne der Nachbarkachel, mit `n` (Höhe in dm) Leuchte einer Rheinbrücke */ lichtrand: 24, /** Wegweiser mit Tafeln nach `wegweiser.mjs` */ wegweiser: 25, stadtplan: 26, /** Gartenmöbel, Tore und Becken, `n` nach `gartendinge.ts` */ garten: 27,
 } as const;
 
 /** Geländeeinschnitt mit senkrechten Seiten: Umriss [x, z, …], Bodenprofil [x, y, z, …] (cm, darf über die Kachel hinausreichen) und die Beläge darin. */

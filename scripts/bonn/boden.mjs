@@ -2,6 +2,7 @@
 import { Ground as G, LineKind, LOW, ZONE } from '../../src/bonn/format.ts';
 import * as F from './flaechen.mjs';
 import { bahnen, beuel, zonenBelag } from './belag.mjs';
+import { hofbelag } from './gaerten.mjs';
 import { RANK, isBridge, isPassage, isPath, isRoad, isTunnel, pathWidth, surface } from './strassen.mjs';
 
 export const SIZE = 248;
@@ -54,11 +55,12 @@ export function ground(c, cx, cz) {
   const inBig = (a) => F.cut(a, big), near = (idx, m = M) => idx.near(ox - m, oz - m, ox + SIZE + m, oz + SIZE + m);
   const offen = F.union(near(c.offenI).flatMap((t) => F.evenOdd(t.p.flat().map(P)))), houses = F.minus(F.union(near(c.hausI).flatMap((h) => h.umriss.map(P))), offen);
   // Straßenland und Grundnutzung
-  const land = [], base = new Map();
+  const land = [], base = new Map(), hoefe = { wohn: [], rasen: [], hof: [] }; // Höfe und Gärten, deren Pflaster das Infrarotbild zeigt
   for (const n of near(c.nutzI)) {
     const k = zonenBelag(baseKind(n), ...n.p[0][0][0]), a = n.p.flatMap((rings) => F.evenOdd(rings.map(P)));
     if (k === -1 || n.art === 'Platz' || n.bez === 'Fußgängerzone') land.push(...a);
     if (!base.has(k)) base.set(k, []); base.get(k).push(...a);
+    if (n.art === 'Wohnbaufläche' || n.art === 'Fläche gemischter Nutzung') hoefe.wohn.push(...a); else if (/^(Fläche besonderer|Industrie)/.test(n.art)) (k === G.rasen ? hoefe.rasen : hoefe.hof).push(...a);
   }
   const strasse = inBig(F.union(land));
   // Fahrbahnen je Belag, nach Rang geordnet
@@ -116,6 +118,7 @@ export function ground(c, cx, cz) {
   if (town.length) order.push([G.klinker, F.cut(F.cut(strasse, F.offset(F.union(town), 1.7)), beuel(P))]); // Klinkerband am Bordstein
   if (town.length) order.push([G.platten, F.minus(F.cut(strasse, F.offset(F.union(town), 7)), F.union(base.get(G.rasen) ?? []))]);
   if (schuettung) order.push([G.steinwurf, schuettung]);
+  if (c.garten) order.push(...hofbelag(c.garten, P, houses, hoefe));
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const k of [G.schotter, G.platten, G.gehasphalt, G.pflaster, G.beton, G.wald, G.gebuesch, G.acker, G.wiese, G.rasen, G.garten]) if (base.has(k)) order.push([k, F.union(base.get(k))]);
   if (base.has(-1)) order.push([G.rasen, F.union(base.get(-1))]);

@@ -5,6 +5,7 @@ import { type Deck, readTile } from './format';
 import { Drops, RN, buildGround, heightField } from './buildGround';
 import { type FarHouse, buildHouses } from './buildHouses';
 import { clearCourts, clearThings, sightParts } from './landmarks';
+import { durchgaenge, zaunkoerper } from './gartenbau';
 import { buildLight } from './buildLight';
 import { buildParts } from './buildParts';
 import { buildThings, groundAt } from './buildThings';
@@ -21,8 +22,8 @@ export interface BonnBuilt {
 }
 export function buildTile(bytes: Uint8Array, cx: number, cz: number): BonnBuilt {
   const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE; clearThings(t, ox, oz);
-  const f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), art: c.art, dach: c.dach / 100, halb: c.halb / 100 })), Y = groundAt(f.h, g.raise, cuts), hs = buildHouses(t, ox, oz, Y), sights = sightParts(ox, oz, CHUNK_SIZE); const male: Mal[] = []; t.lines.push(...hs.garten.lines); t.things.push(...hs.garten.things); clearCourts(g.raise, RN, ox, oz);
-  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks], cuts, solids: buildSolids(t, ox, oz, t.cuts.some((c) => c.art) ? [...sights.solids, ...tunnelSolids(t, Y)] : sights.solids), things: buildThings(t, f.h, g.raise, cuts, cx, cz, male), male, fassaden: hs.fassaden };
+  const f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), art: c.art, dach: c.dach / 100, halb: c.halb / 100 })), Y = groundAt(f.h, g.raise, cuts), hs = buildHouses(t, ox, oz, Y), sights = sightParts(ox, oz, CHUNK_SIZE); const male: Mal[] = []; durchgaenge(t, hs.garten.luecken); t.lines.push(...hs.garten.lines); t.things.push(...hs.garten.things); clearCourts(g.raise, RN, ox, oz);
+  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks], cuts, solids: buildSolids(t, ox, oz, [...sights.solids, ...(t.cuts.some((c) => c.art) ? tunnelSolids(t, Y) : []), ...zaunkoerper(t, Y)]), things: buildThings(t, f.h, g.raise, cuts, cx, cz, male), male, fassaden: hs.fassaden };
 }
 /** Speicherblöcke, die beim Versand ans Hauptprogramm übergehen statt kopiert zu werden. */
 export function transfers(b: BonnBuilt): ArrayBuffer[] {

@@ -6,7 +6,8 @@ import type { ChunkData, Collider } from '../world/city';
 import type { StreetModel } from '../world/propShapes';
 import { withModel, type PartBox } from '../world/playground';
 import { CHUNK_SIZE } from '../world/dims';
-import { type BonnTile, LineKind, ThingKind as T } from './format';
+import { type BonnTile, GARTENLINIE, LineKind, ThingKind as T } from './format';
+import { dingLesen } from './gartendinge';
 import { MALE, type Mal, malLesen } from './mal';
 import { RN } from './buildGround';
 import { type BonnCut, cutFloor, meshHeight } from './region';
@@ -89,12 +90,13 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
       case T.schaltkasten: kit('Verteiler', x, y, z, ry, 0.5, 1.2, (b) => b(0, 0, 0, 1.0, 1.2, 0.4, 0x7d8580)); break;
       case T.automat: kit('Parkautomat', x, y, z, ry, 0.25, 1.6, (b) => b(0, 0, 0, 0.35, 1.6, 0.3, 0x4a5a6a)); break;
       case T.stellplatz: if (hash(x, z, 3) < (o.n ? 0.62 : 0.78)) d.parking.push({ x, z, y, heading: ry, id: `${PARK_ID}${Math.round(x * 10)},${Math.round(z * 10)}`, seed: Math.floor(hash(x, z, 9) * 9973), len: 5.2 }); break;
+      case T.garten: { const { g, sx } = dingLesen(o.n); if (g.hart[0]) col(x, z, g.hart[0] * sx, g.hart[1], y); break; }
       case T.fahne: d.props.push({ x, y, z, w: 0.12, h: 8, d: 0.12, color: 0xd8dadb, shape: 'cyl' }); col(x, z, 0.1, 8, y); break;
       case T.mal: { const { form, s } = malLesen(o.n), m = MALE[form]; male.push({ form, x, y, z, ry, s }); if (m[1]) col(x, z, m[1] * s, m[2] * s, y); break; }
     }
   }
   for (const l of t.lines) { // Mauern, Zäune und Hecken halten auf: Kreise in dichter Folge
-    if (l.kind !== LineKind.mauer && l.kind !== LineKind.zaun && l.kind !== LineKind.hecke) continue; const p = split(l.pts.map((v) => v / 100), 0.7), r = l.kind === LineKind.hecke ? Math.max(0.3, l.b / 200) : 0.3, hgt = l.a / 100;
+    if (l.kind !== LineKind.mauer && l.kind !== LineKind.zaun && l.kind !== LineKind.hecke || l.name === GARTENLINIE) continue; const p = split(l.pts.map((v) => v / 100), 0.7), r = l.kind === LineKind.hecke ? Math.max(0.3, l.b / 200) : 0.3, hgt = l.a / 100;
     for (let i = 0; i < p.length; i += 2) col(ox + p[i], oz + p[i + 1], r, hgt, Y(p[i], p[i + 1]));
   }
   return d;

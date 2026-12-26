@@ -9,6 +9,7 @@ import { SIZE } from './boden.mjs';
 import { spurfrei } from './spurfrei.mjs';
 import { leuchtenform } from './leuchtenwahl.mjs';
 import { LEUCHTEN } from '../../src/bonn/leuchten.ts';
+import { GARTENDINGE } from '../../src/bonn/gartendinge.ts';
 import { RANK, isBridge, isRail, isTunnel, pathWidth } from './strassen.mjs';
 
 const num = (s) => { const v = parseFloat(String(s ?? '').replace(',', '.')); return v === v ? v : 0; };
@@ -76,8 +77,8 @@ function haltText(c, p, name) {
   const nah = c.halteI.near(p.x - 60, p.z - 60, p.x + 60, p.z + 60).filter((h) => !name || !h.name || h.name === name).map((h) => [Math.hypot(h.x - p.x, h.z - p.z), h]).sort((a, b) => a[0] - b[0]); if (!nah.length) return name;
   const eng = nah.filter((h) => h[0] < Math.max(14, nah[0][0] + 3)), nr = [...new Set(eng.flatMap(([, h]) => h.linien.map((l) => l[0])))].filter((l) => l.length < 5).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })); return `${name || nah[0][1].name};${nr.slice(0, 15).join(',')}`;
 }
-/** `areas`: gezeichnete Beläge der Kachel (cm). */
-export function things(c, cx, cz, drops, areas) {
+/** `areas`: gezeichnete Beläge der Kachel (cm); `hof`: Ausstattung der Gärten und Strecken der Hecken (`gaerten.mjs`). */
+export function things(c, cx, cz, drops, areas, hof = { things: [], hecken: [] }) {
   const ox = cx * SIZE, oz = cz * SIZE, R = c.R, out = [], inside = (x, z) => x >= ox && x < ox + SIZE && z >= oz && z < oz + SIZE;
   const spur = spurfrei(c.strasseI.near(ox - 30, oz - 30, ox + SIZE + 30, oz + SIZE + 30));
   /** Lage, an der ein Ding mit Halbmesser `r` keiner Bahn im Weg steht: daneben gerückt; null = dort ist kein Platz oder es ist ein Baum (Dächer und Fahrleitung der Bahnsteige sehen aus der Luft wie Kronen aus). */
@@ -194,6 +195,9 @@ export function things(c, cx, cz, drops, areas) {
     for (let k = 0; k < 8 && !da; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 4), px = Math.round(m.x + Math.sin(a) * 150), pz = Math.round(m.z + Math.cos(a) * 150), x = ox + px / 100, z = oz + pz / 100, g = boden(x, z); if (px < 0 || pz < 0 || px > SIZE * 100 || pz > SIZE * 100 || g === null || LOW.has(g) || R.at(x, z) & (BIT.haus | BIT.fahrbahn) || moebel.some((q) => Math.hypot(q.x - px, q.z - pz) < 100)) continue; o.x = px; o.z = pz; da = true; }
     if (!da) out.splice(i, 1);
   }
+  // Sträucher, die nur die gemessene Hecke sind, fallen weg; Gartenmöbel stehen nicht in Bäumen, Autos nicht in Masten
+  if (hof.hecken.length) for (let i = out.length - 1; i >= 0; i--) { const o = out[i]; if (o.kind === T.busch && hof.hecken.some(([ax, az, bx, bz]) => Math.abs(o.x - (ax + bx) / 2) < 1500 + Math.abs(bx - ax) && Math.abs(o.z - (az + bz) / 2) < 1500 + Math.abs(bz - az) && abstand(o.x, o.z, [ax, az], [bx, bz]) < 130)) out.splice(i, 1); }
+  const hindernis = out.filter((o) => stamm(o) || (NEBEN[o.kind] && o.kind !== T.lichtrand && o.kind !== T.senke)); for (const o of hof.things) { const r = o.kind === T.stellplatz ? 190 : GARTENDINGE[o.n % 64].r * 100 + 25; if (!hindernis.some((q) => Math.hypot(q.x - o.x, q.z - o.z) < r)) out.push(o); }
   // Stellplätze, auf denen nichts anderes steht
   const fest = out.filter((o) => (NEBEN[o.kind] || o.kind === T.poller || o.kind === T.mal) && o.kind !== T.lichtrand).map((o) => [o.x / 100 + ox, o.z / 100 + oz, NEBEN[o.kind] ?? 0.25]);
   for (const [x, z, ry, art] of near(c.platzI, 0)) { const a = (ry / 128) * Math.PI, dx = Math.sin(a), dz = Math.cos(a); if (!fest.some(([px, pz, r]) => { const u = Math.abs((px - x) * dx + (pz - z) * dz), v = Math.abs((pz - z) * dx - (px - x) * dz); return u < 2.4 + Math.min(r, 0.5) && v < 0.95 + Math.min(r, 0.5); })) put(T.stellplatz, x, z, ry, art); }
@@ -208,7 +212,8 @@ export function lines(c, cx, cz) {
   const neben = (kind, p, r, a, b) => { for (const q of spur.linie(p, r)) add(kind, q, a, b); };
   for (const w of near(c.linieI)) {
     const b = w.t.barrier; if (isTunnel(w.t)) continue;
-    if (b === 'fence' || b === 'guard_rail' || b === 'railing') neben(L.zaun, w.p, 0.4, height(w.t, b === 'fence' ? 1.5 : 1), /metal|chain|railing|wire/.test(w.t.fence_type ?? '') ? 1 : 0);
+    if (b === 'fence' || b === 'guard_rail' || b === 'railing') neben(L.zaun, w.p, 0.4, height(w.t, b === 'fence' ? 1.5 : 1), /chain/.test(w.t.fence_type ?? '') ? 2 : /wire/.test(w.t.fence_type ?? '') ? 3 : /wood/.test(`${w.t.fence_type};${w.t.material}`) ? 7 : /metal|railing/.test(`${w.t.fence_type};${w.t.material}`) ? 1 : 0);
+    else if (/noise_barrier/.test(w.t.wall ?? '')) neben(L.mauer, w.p, 0.3, height(w.t, 3), 4);
     else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') neben(L.mauer, w.p, 0.45, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);
     else if (b === 'hedge') neben(L.hecke, w.p, Math.max(0.5, num(w.t.width) / 2 || 0.5), height(w.t, 1.5), Math.max(40, num(w.t.width) * 100 || 80));
     else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);

@@ -10,8 +10,8 @@ import { solidHit } from './solids';
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
 beforeAll(() => { setBonnBase(load('basis')); });
-/** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser), dann die Innenstadt mit ihren Läden, zuletzt der Ortskern von Oberkassel mit Fachwerk. */
-const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24], [-41, -2], [-41, -3], [-42, -2], [-42, -3], [-40, -3], [-36, -3], [-22, 9]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();
+/** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser), dann die Innenstadt mit ihren Läden, dann der Ortskern von Oberkassel mit Fachwerk, zuletzt Gärten in Duisdorf. */
+const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24], [-41, -2], [-41, -3], [-42, -2], [-42, -3], [-40, -3], [-36, -3], [-22, 9], [-57, 8], [-56, 7], [-56, 8]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();
 const tile = (cx: number, cz: number) => { const k = `${cx}_${cz}`; let b = gebaut.get(k); if (!b) { b = buildTile(load(k), cx, cz); gebaut.set(k, b); } return b; };
 const wand = (st: number, L: number, H: number, levels: number, more: Partial<Wand> = {}): Wand => ({ st, side: Side.strasse, L, H, levels, seed: 100, low: 0, shop: false, door: true, ...more });
 const maße = new Map(NAMEN.map((m) => { const g = facadeGeometry(m); g.computeBoundingBox(); return [m, g.boundingBox!]; }));
@@ -34,7 +34,7 @@ describe('Bonn: Fassadenraster', () => {
 describe('Bonn: Bauteile an den Häusern', () => {
   it('jedes Modell hat Fläche, liegt um seine Achse und wird in den Probekacheln gebraucht', () => {
     const da = new Set<Teil>(); for (const [cx, cz] of ORTE) { const { teile } = tile(cx, cz).fassaden; for (let i = 0; i < teile.length; i += TEIL) da.add(NAMEN[teile[i]]); }
-    for (const m of NAMEN) { const b = maße.get(m)!; const g = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); expect(g, m).toBeGreaterThan(0.05); expect(g, m).toBeLessThan(m === 'Schildkasten' ? 6.2 : 5); expect(REACH[TEILE[m]], m).toBeGreaterThan(0); }
+    for (const m of NAMEN) { const b = maße.get(m)!; const g = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); expect(g, m).toBeGreaterThan(0.05); expect(g, m).toBeLessThan(m === 'Schwimmbecken' ? 9 : m === 'Schildkasten' ? 6.2 : 5); expect(REACH[TEILE[m]], m).toBeGreaterThan(0); }
     expect(NAMEN.filter((m) => !da.has(m))).toEqual([]);
   });
   it('Zahlenfelder und Tafeln passen zusammen, keine Zahl ist kaputt', () => {

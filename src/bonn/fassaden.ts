@@ -4,6 +4,7 @@
  * (`wallMat` in `materials.ts`) nach: Wer dort daran dreht, muss es hier ebenso tun (`fassaden.test.ts`). In der Ferne bleibt die gemalte Fassade.
  */
 import type { Ring } from '../world/partField';
+import { GARTENDINGE, type GartenTeil } from './gartendinge';
 import { BAY, type BonnTile, FENSTER, Ground, type House, type Line, LineKind, STOREY, Side, Style, type Thing, ThingKind } from './format';
 
 /** Modelle und ihre Sichtweite (`REACH` in `fassadenScene.ts`). */
@@ -21,6 +22,8 @@ export const TEILE = {
   'Ladenfenster-Metall': 'fine', 'Ladenfenster-Holz': 'fine', 'Ladenfenster-Stein': 'fine', 'Ladentuer-Metall': 'fine', 'Ladentuer-Holz': 'fine', Ladennische: 'fine', Frontpfeiler: 'mid', 'Frontpfeiler-Platten': 'mid', Schildkasten: 'mid', Schildtafel: 'mid', Frontgesims: 'mid', Schwanenhals: 'fine', Ladenvordach: 'wide', 'Ladenmarkise-Weit': 'wide', Markisenkasten: 'mid',
   'Ausleger-Kasten': 'mid', 'Ausleger-Rund': 'mid', 'Ausleger-Brezel': 'mid', 'Ausleger-Schere': 'mid', 'Ausleger-Brille': 'mid', 'Ausleger-Buch': 'mid', 'Ausleger-Tasse': 'mid', 'Ausleger-Krug': 'mid', 'Ausleger-Kreuz': 'mid', 'Ausleger-Uhr': 'mid', 'Ausleger-Blume': 'mid', 'Ausleger-Rad': 'mid', 'Ausleger-Fahne': 'wide',
   Kundenstopper: 'fine', Kleiderstaender: 'mid', Postkartenstaender: 'mid', Blumentreppe: 'fine', Obstauslage: 'fine', Strassencafe: 'mid', Cafeschirm: 'wide', 'Stehtisch-Imbiss': 'mid', Buecherwagen: 'fine', Pressestaender: 'mid', Buchskuebel: 'mid', 'Geldautomat-Wand': 'mid', Speisekarte: 'fine',
+  // Gärten (`gartendinge.ts`)
+  ...(Object.fromEntries(GARTENDINGE.map((g) => [g.name, g.ring])) as Record<GartenTeil, Ring>),
 } as const satisfies Record<string, Ring>;
 export type Teil = keyof typeof TEILE;
 export const NAMEN = Object.keys(TEILE) as Teil[];
@@ -115,7 +118,7 @@ export function gaubenBauen(aus: Sammler, h: House, wand: readonly number[], ox:
 export const zufall = (h: House, k: number) => { const q = Math.sin(Math.abs(h.facades.length ? h.facades[0].x * 31 + h.facades[0].z * 17 + h.seed * 7919 : h.seed) * 0.0137 + k * 78.233) * 43758.5453; return q - Math.floor(q); };
 
 /** Vorgärten: Linien (Sockel, Hecke, Mauer, Zaun) und Sträucher, die wie die Einträge der Karte weiterverarbeitet werden. */
-export interface Vorgaerten { lines: Line[]; things: Thing[] }
+export interface Vorgaerten { lines: Line[]; things: Thing[]; /** Stellen [x, z] (cm), an denen ein Weg zur Haustür die Einfriedung der Karte quert */ luecken: [number, number][] }
 /**
  * Vorgarten zwischen Hauswand und Gehweg, wo die Karte dort Garten zeigt: Einfriedung an der Grenze, Plattenweg zur Haustür, Sträucher, manchmal Mülltonnen.
  * Welche Einfriedung, richtet sich nach der Bauweise (Gründerzeit: Eisengitter auf Steinsockel oder Hecke; Nachkrieg: niedrige Mauer, Hecke oder offen).
@@ -137,6 +140,7 @@ export function vorgarten(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wa
     else if (art === 'zaun') linie(LineKind.zaun, 0.95, w(23) < 0.5 ? 1 : 0, u0, u1);
   }
   if (tuer) {
+    if (steht) ziel.luecken.push(p(tuer.u, rand(tuer.u)));
     if (alt && art !== 'offen' && a > 1.6) for (const q of [-1, 1]) { const u = tuer.u + q * (halb + 0.16); if (u > 0.2 && u < L - 0.2) teil('Vorgartenpfeiler', u, rand(u)); } if (alt && art === 'gitter' && a > 2 && w(24) < 0.6) teil('Vorgartentor', tuer.u, rand(tuer.u) - 0.1);
     const o1 = rand(tuer.u) + 0.24, n = Math.max(1, Math.round(o1 - 0.1)); for (let k = 0; k < n; k++) { const l = o1 / n; teil('Gartenweg', tuer.u, (k + 1) * l, 0, 1, 1, l); }
   }

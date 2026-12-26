@@ -42,7 +42,7 @@ const GRASS: ReadonlySet<number> = new Set([Ground.rasen, Ground.wiese, Ground.g
 /** Bahnsteig: Aufschüttung nur aus Platten, ihre Seiten sind aus Beton. */
 const steig = (a: readonly Area[]) => a.length > 0 && a.every((q) => q.kind === Ground.platten);
 /** Beläge mit Fugen: Sie richten sich nach der nächsten Straße; die Bögen großer Plätze laufen durch. */
-const LAID: ReadonlySet<number> = new Set([...[...ZONE].filter((k) => k !== Ground.bogenrot), Ground.radpflaster, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.granit, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
+const LAID: ReadonlySet<number> = new Set([...[...ZONE].filter((k) => k !== Ground.bogenrot), Ground.radpflaster, Ground.hofgrau, Ground.hofrot, Ground.terrasse, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.granit, Ground.fahrpflaster, Ground.parkplatz, Ground.grund, Ground.beton, Ground.spielfeld, Ground.acker]);
 /** Richtung der nächsten Straße je Feld (3°-Schritte in 0–180°, 0–59): Darin liegen Platten und Pflaster. */
 export function layAngles(t: BonnTile): Uint8Array {
   const out = new Uint8Array(N * N), best = new Float32Array(N * N).fill(1e9), REACH = 9;

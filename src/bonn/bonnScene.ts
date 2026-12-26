@@ -8,7 +8,7 @@ import type { ChunkData } from '../world/city';
 import type { Ray } from '../combat/hitbox';
 import type { BonnBuilt } from './build';
 import { deckAt } from './buildParts';
-import { bonnMaterials, groundMat, markMat, partMat, roofMat, setLight, wallMat } from './materials';
+import { bonnMaterials, groundMat, markMat, partDepth, partMat, roofMat, setLight, wallMat } from './materials';
 import { BonnFern, fernMuster } from './fern';
 import { LANDMARKS, frame } from './landmarks';
 import { MALE } from './mal';
@@ -51,7 +51,7 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
 export function sampleMeshes(): THREE.Group {
   const g = new THREE.Group(), sizes: Record<string, number> = { position: 3, normal: 3, color: 3, aKind: 4, aMark: 2, aWall: 4, aLook: 4, aMore: 4, aRoof: 2, aSort: 4, aPart: 4, aUv: 2 };
   const b = new THREE.BufferGeometry(); for (const [n, s] of Object.entries(sizes)) b.setAttribute(n, new THREE.Float32BufferAttribute(new Array(3 * s).fill(0), s));
-  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; g.add(q); } g.add(...fernMuster()); return g;
+  for (const m of bonnMaterials) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; if (m === partMat) { q.castShadow = true; q.customDepthMaterial = partDepth; } g.add(q); } g.add(...fernMuster()); return g;
 }
 
 export class BonnScene {
@@ -105,7 +105,7 @@ export class BonnScene {
   private place(d: BonnBuilt) {
     const k = keyOf(d.cx, d.cz); if (this.tiles.has(k)) return; const group = new THREE.Group(), g = d.geos;
     const add = (geo: Geo, mat: THREE.Material, cast: boolean, receive = true) => { if (!geo.index.length) return null; const m = new THREE.Mesh(toGeometry(geo), mat); m.castShadow = cast; m.receiveShadow = receive; m.matrixAutoUpdate = false; group.add(m); return m; };
-    add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); add(g.parts, partMat, true);
+    add(g.ground, groundMat, false); add(g.marks, markMat, false); add(g.walls, wallMat, true); add(g.roofs, roofMat, true); const teile = add(g.parts, partMat, true); if (teile) teile.customDepthMaterial = partDepth;
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
     for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [] }); }
     setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false }); this.fassaden?.add(k, d.fassaden);

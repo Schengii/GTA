@@ -112,6 +112,10 @@ export const groundMat = bonnMat('bonn-ground', {
       c *= 1.0 - (1.0 - smoothstep(0.003, 0.009, v.x)) * 0.5 * k1; c *= 1.0 + (fine - 0.5) * 0.22 * k1; c *= 1.0 - 0.22 * smoothstep(0.62, 0.8, vnoise(p * 1.7 + 9.0)) * k2; slick = 0.8;
     } else if (kind == 35) { // Radweg aus rotem Betonpflaster, quer verlegt
       vec3 v = laid(q.yx, vec2(0.2, 0.1), 0.5); float h = bhash(v.yz); c = mix(vec3(0.2, 0.115, 0.095), mix(vec3(0.165, 0.1, 0.086), vec3(0.25, 0.145, 0.118), h), 0.3 + 0.7 * k2) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.45 * k1; c *= 1.0 + (fine - 0.5) * 0.25 * k1; slick = 0.8;
+    } else if (kind == 36 || kind == 37 || kind == 38) { // Zufahrten: graues und rotbraunes Rechteckpflaster, mal längs, mal im Fischgrät; Terrassen: helle Platten
+      float w = bhash(floor(p / 31.0) + 7.0); vec3 v = kind == 38 ? laid(q, vec2(0.6, 0.4), 0.5) : w < 0.45 ? herring(q, 0.1) : laid(q, vec2(0.2, 0.1), 0.5); float h = bhash(v.yz);
+      c = kind == 36 ? vec3(0.205, 0.203, 0.2) : kind == 37 ? mix(vec3(0.19, 0.125, 0.105), vec3(0.235, 0.16, 0.128), h) : mix(vec3(0.3, 0.282, 0.25), vec3(0.345, 0.322, 0.282), h);
+      c *= mix(1.0, 0.82 + 0.36 * h, k2 * 0.8) * (0.82 + 0.2 * big + 0.16 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, kind == 38 ? 0.007 : 0.008, v.x)) * 0.5 * k1; c = mix(c, vec3(0.1, 0.13, 0.055), (1.0 - smoothstep(0.0, 0.014, v.x)) * smoothstep(0.5, 0.75, mid) * 0.7 * k1); c *= 1.0 + (fine - 0.5) * 0.25 * k1; slick = 0.7;
     } else if (kind == 12 || kind == 22 || kind == 23 || kind == 19) { // Betonpflaster im Fischgrät oder Läufer; Höfe gemischt
       float z = kind == 19 ? bhash(floor(p / 26.0)) : kind == 23 ? 0.3 : 0.6;
       if (kind == 19 && z < 0.35) { c = vec3(0.15, 0.148, 0.146) * (0.84 + 0.3 * mid) * (1.0 + (fine - 0.5) * 0.4 * k1); slick = 0.9; }
@@ -426,10 +430,31 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
     else if (kd == 17) { // Tunnel: unten heller Anstrich, darüber Ruß
       float f = abs(fract(u / 2.5) - 0.5) * 2.5; c *= (0.84 + 0.2 * blot) * (1.0 + (fine - 0.5) * 0.12 * k1); if (v < 8.0) { c *= v < 1.1 ? 0.62 : 1.0; c *= mix(1.0, 0.7, smoothstep(1.6, 4.4, v)) * (0.72 + 0.28 * smoothstep(0.0, 0.5, v)); c *= 1.0 - (1.0 - smoothstep(0.01, 0.025, 1.25 - f)) * 0.4 * k2; }
     }
+    else if (kd >= 19 && kd <= 23) { // Gartenzäune: Maschendraht, Doppelstabmatte, Sichtschutz, Jägerzaun, Matte mit Streifen
+      float h = vPart.y / 40.0, feld = kd == 21 ? 1.8 : 2.5, post = abs(fract(u / feld) - 0.5) * feld, pw = kd == 21 ? 0.045 : kd == 22 ? 0.05 : 0.026, dicht = 1.0, keep = 1.0; bool pole = feld * 0.5 - post < pw; vec2 g = fwidth(vec2(u, v)); vec3 grund = c;
+      if (kd == 19) { vec2 r = vec2(u + v, u - v) / 0.071; vec2 f = 0.5 - abs(fract(r) - 0.5); float draht = min(f.x, f.y) * 0.05, a = max(g.x, g.y); dicht = 0.1; keep = abs(v - h + 0.02) < 0.012 || abs(v - 0.06) < 0.008 ? 1.0 : a > 0.012 ? step(bhash(floor(gl_FragCoord.xy)), 0.13) : step(draht, max(0.0016, a * 0.42)); }
+      else if (kd == 20 || kd == 23) { float s = (0.5 - abs(fract(u / 0.05) - 0.5)) * 0.05, w = (0.5 - abs(fract(v / 0.2) - 0.5)) * 0.2, a = max(g.x, g.y); keep = a > 0.011 ? step(bhash(floor(gl_FragCoord.xy)), 0.2) : max(step(s, max(0.003, g.x * 0.5)), step(w, max(0.007, g.y * 0.5)));
+        if (kd == 23 && keep < 0.5 || kd == 23 && a > 0.011) { float n = floor(v / 0.2); keep = 1.0; grund = vec3(0.07, 0.075, 0.08) * (0.86 + 0.24 * bhash(vec2(n, floor(u / feld)))); grund *= 1.0 - (1.0 - smoothstep(0.0, 0.012, w)) * 0.45 * k1; } }
+      else if (kd == 21) { float n = floor(v / 0.148), e = 0.5 - abs(fract(v / 0.148) - 0.5); float t = bhash(vec2(n, floor(u / feld + 0.5))); grund *= mix(1.0, 0.8 + 0.4 * t, k2) * (0.86 + 0.24 * vnoise(vec2(u * 1.3 + n * 5.0, v * 40.0))); grund *= 1.0 - (1.0 - smoothstep(0.02, 0.09, e)) * 0.6 * k2; keep = step(0.04, v); if (abs(v - h + 0.03) < 0.03) grund *= 1.12; }
+      else { vec2 r = vec2(u + v, u - v) / 0.2; vec2 f = 0.5 - abs(fract(r) - 0.5); float a = max(g.x, g.y) / 0.14, l = min(f.x, f.y); bool rand2 = v > h - 0.02 || v < 0.05; keep = a > 0.9 ? step(bhash(floor(gl_FragCoord.xy)), 0.42) : rand2 ? step(min(f.x, f.y), 0.12) : step(l, 0.13); grund *= f.x < f.y ? 1.0 : 0.72; grund *= 0.8 + 0.35 * bhash(floor(r)); }
+      if (pole) { keep = 1.0; grund = kd == 21 || kd == 22 ? c * 0.8 : c; } if (keep < 0.5) discard; c = grund; slick = 0.1;
+    }
+    else if (kd == 24) { // Lärmschutzwand: gelochte Kassetten zwischen Stahlpfosten auf Betonsockel
+      float h = vPart.y / 40.0, f = (0.5 - abs(fract(u / 4.0) - 0.5)) * 4.0, e = (0.5 - abs(fract(v / 0.5) - 0.5)) * 0.5, n = bhash(vec2(floor(u / 4.0), 4.0)); if (f < 0.09) c = vec3(0.27, 0.28, 0.28); else if (v < 0.45) c = vec3(0.3, 0.29, 0.27) * (0.8 + 0.3 * blot); else { c *= mix(1.0, 0.9 + 0.2 * n, k2); c *= 1.0 - (1.0 - smoothstep(0.004, 0.016, e)) * 0.5 * k2; if (k1 > 0.0) { vec2 o = (fract(vec2(u, v) / 0.05) - 0.5) * 0.05; c *= 1.0 - (1.0 - smoothstep(0.008, 0.012, length(o))) * 0.4 * k1; } } c *= 0.82 + 0.25 * blot; c *= 1.0 - 0.2 * smoothstep(0.5, 0.8, vnoise(vec2(u * 3.0, v * 0.3))) * smoothstep(h - 1.6, h, v);
+    }
     float gLampe = vPv.z; if (kd == 18) { gRefl += c * 1.6; c *= 0.4; }
     ${UNTEN}
     ${LIT}
     diffuseColor.rgb = c;
   }`, { vertexColors: true, side: THREE.DoubleSide });
+
+/** Tiefe der Bauteile für die Schattenkarte: Durchsichtige Zäune (Draht, Stabmatten) werfen keinen geschlossenen Schatten, Stäbe und Latten einen lichten. */
+export const partDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+partDepth.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aPart;\nattribute vec2 aUv;\nflat varying float vArt;\nvarying vec2 vOrt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArt = aPart.x;\nvOrt = aUv;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying float vArt;\nvarying vec2 vOrt;').replace('#include <map_fragment>', /* glsl */ `
+    { int a = int(vArt + 0.5); if (a == 19 || a == 20) discard; if (a == 5 && fract(vOrt.x * 4.0) > 0.3) discard; if ((a == 6 || a == 22) && fract(vOrt.x * 3.8) > 0.66) discard; }`);
+};
+partDepth.customProgramCacheKey = () => 'bonn-parts-tiefe';
 
 export const bonnMaterials = [groundMat, markMat, wallMat, roofMat, partMat];
