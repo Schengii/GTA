@@ -1914,9 +1914,358 @@ def kreuzkirche():
     return b.t.skins
 
 
+# ---------------------------------------------------------------- Fernmeldehaus (Friedrich-Ebert-Allee)
+
+WEISSBLECH, BLECHFUGE, STAHLHELL, BAND = 0xe6e8e7, 0xb7bcbc, 0xb4babc, 0x3a464c
+
+
+def bandfassade(w, y0, y1, z, rand=0.55, geschoss=3.65, hoch=1.8, glas=GLAS, farbe=WEISSBLECH, feld=1.4, rippen=()):
+    """Helle Blechplatten mit durchlaufenden Fensterbändern; `rand`: geschlossene Wandstücke an den Enden"""
+    w.q(farbe, 0, w.L, y0, y1)
+    y = y1 - 1.0 - hoch
+    while y > y0 + 0.35:
+        w.q(BAND, rand, w.L - rand, y, y + hoch, 0.012)
+        us = teile(w.L - 2 * rand, feld)
+        lauf, ton = 0, None
+        for p, q in zip(us, us[1:]):
+            w.q(glas, rand + p + 0.05, rand + q - 0.05, y + 0.07, y + hoch - 0.07, 0.025)
+            if z.random() < 0.4:
+                lauf, ton = z.choice((0, 0, 0.35, 0.6, 1)), z.choice(JALOUSIE)
+            if lauf:
+                w.q(ton, rand + p + 0.07, rand + q - 0.07, y + 0.07 + (hoch - 0.14) * (1 - lauf), y + hoch - 0.07, 0.034)
+        w.bar(STAHLHELL, rand - 0.05, w.L - rand + 0.05, y + hoch + 0.02, y + hoch + 0.1, 0, 0.3, ends=False)
+        for v in rippen:
+            w.q(BLECHFUGE, 0, w.L, y - v - 0.02, y - v + 0.02, 0.012)
+        y -= geschoss
+
+
+def glasgitter(w, y0, y1, feld=1.75, hoch=1.75, glas='halle'):
+    """Glaswand in feinem Stahlraster"""
+    w.q(glas, 0, w.L, y0, y1)
+    for i, u in enumerate(teile(w.L, feld)):
+        s = 0.09 if i % 4 == 0 else 0.035
+        w.bar(STAHLHELL, max(0, u - s), min(w.L, u + s), y0, y1, 0, 0.12, top=False, bottom=False)
+    for i in range(1, int((y1 - y0) / hoch) + 1):
+        w.bar(STAHLHELL, 0, w.L, y1 - hoch * i - 0.035, y1 - hoch * i + 0.035, 0, 0.08, ends=False)
+
+
+def fernmeldehaus():
+    b, alle, z = Bau(), koerper('FERNMELDEHAUS'), random.Random(95)
+    on = b.on
+    for k in alle:
+        x0, x1, z0, z1 = min(p[0] for p in k.ring), max(p[0] for p in k.ring), min(p[1] for p in k.ring), max(p[1] for p in k.ring)
+        if k.art in ('rotunde', 'casino', 'vordach'):
+            continue
+        for p, q, y0 in frei(k, alle):
+            w = Wand(on, p, q)
+            y = y0 - 0.5 if y0 <= k.y0 and k.y0 < 1 else y0
+            if k.art == 'fluegel':
+                if w.L < 2.5:
+                    w.q(WEISSBLECH, 0, w.L, y, k.y1)
+                    continue
+                bandfassade(w, y, k.y1, z, rand=0.5 if w.L > 14 else 1.1)
+                w.bar(STAHLHELL, 0, w.L, k.y1 - 0.62, k.y1 - 0.5, 0, 0.75, ends=False)  # Sonnenblende unter der Dachkante
+            elif k.art == 'treppe':  # geschlossene Scheiben mit schmalem Fensterschlitz
+                w.q(WEISSBLECH, 0, w.L, y, k.y1)
+                raster(w, BLECHFUGE, [], [k.y1 - 1.22 * i for i in range(1, 22)], y, k.y1, 0.015)
+                if w.L > 3.1:
+                    w.q(BAND, w.L / 2 - 0.45, w.L / 2 + 0.45, max(y, -1) + 2, k.y1 - 1.2, 0.02)
+                    v = max(y, -1) + 2
+                    while v < k.y1 - 2.4:
+                        w.q(GLAS, w.L / 2 - 0.38, w.L / 2 + 0.38, v + 0.1, v + 1.12, 0.03)
+                        v += 1.22
+            elif k.art == 'kern':
+                w.q(WEISSBLECH, 0, w.L, y, k.y1)
+                if k.y1 < 10:  # weißer Unterbau des Kopfbaus: unten Läden, oben kleine Quadrate
+                    if w.L > 2.5:
+                        n = max(1, round(w.L / 3.6))
+                        for i in range(n):
+                            m = w.L * (i + 0.5) / n
+                            w.q(BAND, m - 1.35, m + 1.35, 0, 3.7, 0.012)
+                            w.q('halle', m - 1.28, m - 0.04, 0.08, 3.62, 0.03)
+                            w.q('halle', m + 0.04, m + 1.28, 0.08, 3.62, 0.03)
+                            w.q(BAND, m - 0.42, m + 0.42, 5.3, 6.14, 0.012)
+                            w.q(GLAS, m - 0.36, m + 0.36, 5.36, 6.08, 0.03)
+                else:
+                    raster(w, BLECHFUGE, [], [k.y1 - 1.22 * i for i in range(1, 26)], y, k.y1, 0.015)
+                    if w.L > 5:
+                        v = y + 2
+                        while v < k.y1 - 4:
+                            w.q(BAND, w.L / 2 - 1.5, w.L / 2 + 1.5, v, v + 1.5, 0.02)
+                            for c in (-0.74, 0.74):
+                                w.q(GLAS, w.L / 2 + c - 0.68, w.L / 2 + c + 0.68, v + 0.06, v + 1.44, 0.03)
+                            v += 3.65
+            elif k.art == 'kopf':  # gerundeter Kopfbau: durchlaufende Bänder ohne Rand, geripptes Blech
+                bandfassade(w, y, k.y1, z, rand=0, hoch=1.9, geschoss=4.3, farbe=0xd9dcdc, feld=1.3, rippen=(0.5, 1.0, 1.5, 2.0))
+                for o, v in ((0, 0.12), (0.45, 0.12), (0.9, 0.12), (1.35, 0.12)):  # Lamellenkranz
+                    w.bar(STAHLHELL, 0, w.L, k.y1 - 0.5, k.y1 - 0.42, o, o + 0.22, ends=False, back=True)
+                w.bar(STAHLHELL, w.L / 2 - 0.05, w.L / 2 + 0.05, k.y1 - 0.62, k.y1 - 0.5, 0, 1.6)
+            elif k.art == 'aufbau':
+                w.q(0xcdd2d2, 0, w.L, y, k.y1)
+                for i in range(1, 8):
+                    w.q(BLECHFUGE, 0, w.L, y + 0.5 * i - 0.03, y + 0.5 * i + 0.03, 0.015)
+            elif k.art == 'halle':
+                glasgitter(w, y, k.y1, glas='spiegel#6f9fbc')
+            elif k.art == 'parken':  # Parkhaus: helle Brüstungen, dazwischen offene Decks hinter Lamellen
+                w.q(0x2b3033, 0, w.L, y, k.y1)
+                v = k.y1
+                while v > y + 0.5:
+                    w.bar(WEISSBLECH, 0, w.L, max(y, v - 1.15), v, 0, 0.18, ends=False)
+                    for j in (1.45, 1.75, 2.05, 2.35):
+                        w.q(0x8d9598, 0, w.L, v - j - 0.05, v - j + 0.05, 0.06)
+                    v -= 2.8
+                for u in teile(w.L, 7.5)[:-1] if w.L > 7 else [0]:
+                    w.q(0xc9cdcc, u, u + 0.3, y, k.y1 - 1.15, 0.1)
+            elif k.art == 'steg':
+                w.q('halle', 0, w.L, y, k.y1)
+                for v in (y, k.y1 - 0.25):
+                    w.bar(STAHLHELL, 0, w.L, v, v + 0.25, 0, 0.08, ends=False)
+                for u in teile(w.L, 2):
+                    w.bar(STAHLHELL, max(0, u - 0.04), min(w.L, u + 0.04), y, k.y1, 0, 0.08, top=False, bottom=False)
+            else:  # Podium und Vorbauten: Glas zwischen hellen Decken
+                w.q('halle', 0, w.L, y, k.y1 - 0.7)
+                w.bar(WEISSBLECH, 0, w.L, k.y1 - 0.7, k.y1, 0, 0.25, ends=False)
+                if k.y1 > 3 and y < 0:
+                    w.q(WEISSBLECH, 0, w.L, -0.6, 0.35, 0.02)
+                for u in teile(w.L, 2.1):
+                    w.bar(STAHLHELL, max(0, u - 0.05), min(w.L, u + 0.05), y, k.y1 - 0.7, 0, 0.12, top=False, bottom=False)
+        if k.art == 'halle':
+            W.deckel(on, 'spiegel#86a9b6', k.ring, k.y1 - 0.1)
+            for u in teile(54.2, 1.8):
+                b.quader(0xdfe5e6, x0 + u - 0.05, x0 + u + 0.05, k.y1 - 0.1, k.y1 + 0.04, z0, z1)
+            for i, v in enumerate(teile(z1 - z0, 1.75)):
+                e = 98.2 - 3.9 * v / 17.4
+                b.quader(0xdfe5e6, x0, e, k.y1 - 0.1, k.y1 + (0.16 if i % 5 == 0 else 0.02), z0 + v - 0.06, z0 + v + 0.06)
+        else:
+            gruen = k.art in ('parken', 'podium', 'bogen')
+            dach(on, b, k, alle, 0x7f8a5e if gruen else 0xaaa79d, WEISSBLECH, tief=0.3 if gruen else 0.4, dick=0.3)
+        if k.art in ('kopf', 'steg') and k.y0 < 20:
+            W.deckel(on, WEISSBLECH, k.ring, k.y0, -1)
+        if k.art == 'fluegel':  # Lüfter und Wege auf dem Dach
+            lang = x1 - x0 > z1 - z0
+            for i in range(int(max(x1 - x0, z1 - z0) / 14)):
+                x, zz = (x0 + 9 + 14 * i, (z0 + z1) / 2 - 2.5) if lang else ((x0 + x1) / 2 - 2.5, z0 + 9 + 14 * i)
+                if k.drin(x - 1, zz - 1) and k.drin(x + 2, zz + 2) and not any(o.y1 > k.y1 + 0.1 and o.drin(x + d, zz + e) for o in alle if o is not k for d in (-1, 2) for e in (-1, 2)):
+                    b.quader(0xc3c7c7, x - 0.8, x + 1.2, k.y1 - 0.4, k.y1 + 0.75, zz - 0.8, zz + 0.9)
+                    b.quader(0x6d7478, x - 0.6, x + 1.0, k.y1 + 0.75, k.y1 + 0.8, zz - 0.6, zz + 0.7)
+    # Stützen unter dem Kopfbau
+    for x, zz in ((60, 14.6), (110.5, 1.6), (115.3, 5.4), (119.2, 10), (122, 14.7), (104.7, -1.3)):
+        b.dreh(0xf0f1f0, x, zz, [(0.48, -0.6), (0.48, 7.6)], 12)
+    # Rundbau: weiße Wand mit hohen Öffnungen und kleinen Quadraten, Terrasse in der Mitte
+    r = next(k for k in alle if k.art == 'rotunde')
+    MX, MZ, RI = 85.4, 21.1, 9.8
+    for i, (p, q) in enumerate(zip(r.ring, r.ring[1:] + r.ring[:1])):
+        w, m = Wand(on, p, q), math.dist(p, q) / 2
+        w.q(0xf1f1ec, 0, w.L, r.y0 - 0.5, r.y1)
+        w.bar(0xf1f1ec, 0, w.L, r.y1 - 0.5, r.y1, 0, 0.12, ends=False)
+        w.q(BAND, m - 1.25, m + 1.25, -0.4, 3.9, 0.012)
+        for c in (-0.62, 0.62):
+            w.q('halle', m + c - 0.56, m + c + 0.56, -0.3, 2.9, 0.03)
+            w.q(GLAS, m + c - 0.56, m + c + 0.56, 3.0, 3.82, 0.03)
+        for c in (-1.14, 1.14):
+            w.q(BAND, m + c - 0.42, m + c + 0.42, 7.1, 7.94, 0.012)
+            w.q(GLAS, m + c - 0.35, m + c + 0.35, 7.17, 7.87, 0.03)
+        f = lambda s, k: (MX + (s[0] - MX) * k, MZ + (s[1] - MZ) * k)
+        g0, g1, h0, h1 = f(p, 0.985), f(q, 0.985), f(p, RI / 23.2), f(q, RI / 23.2)
+        on(0xb5b2a8).face([(g0[0], 10.6, g0[1]), (g1[0], 10.6, g1[1]), (h1[0], 10.6, h1[1]), (h0[0], 10.6, h0[1])], (0, 1, 0))
+        on(0xf1f1ec).face([(p[0], 11, p[1]), (q[0], 11, q[1]), (g1[0], 11, g1[1]), (g0[0], 11, g0[1])], (0, 1, 0))
+        on(0xf1f1ec).face([(g0[0], 11, g0[1]), (g1[0], 11, g1[1]), (g1[0], 10.6, g1[1]), (g0[0], 10.6, g0[1])], (MX - p[0], 0, MZ - p[1]))
+        on('halle').face([(h0[0], 9.9, h0[1]), (h1[0], 9.9, h1[1]), (h1[0], 6.8, h1[1]), (h0[0], 6.8, h0[1])], (MX - p[0], 0, MZ - p[1]))
+        on(0xf1f1ec).face([(h0[0], 11, h0[1]), (h1[0], 11, h1[1]), (h1[0], 9.9, h1[1]), (h0[0], 9.9, h0[1])], (MX - p[0], 0, MZ - p[1]))
+        on(0xb9ab92).face([(h0[0], 6.8, h0[1]), (h1[0], 6.8, h1[1]), (MX, 6.8, MZ)], (0, 1, 0))
+    b.dreh('spiegel#7fb0b8', MX, MZ, [(4.6, 6.8), (4.4, 7.5), (0.1, 8.6)], 16)
+    for a in (0.6, 2.2, 3.9, 5.3):
+        schirm(b, MX + 7 * math.cos(a), 6.8, MZ + 7 * math.sin(a), r=1.6)
+    b.dreh('blech#b9c0c3', 101.6, 17.2, [(2.2, 10.6), (2.2, 22.5), (1.6, 23.1), (0.05, 23.1)], 20)  # Treppenturm aus Blech
+    # Kantine im Hof: gläserne Trommel, heller Dachkranz auf Stützen
+    KX, KZ = 22.2, -58
+    b.dreh('halle', KX, KZ, [(18.2, -5.2), (18.2, 7)], 40, caps=False)
+    b.dreh(0xeef0ee, KX, KZ, [(18.2, 6.6), (20.4, 6.9), (21.1, 10), (20.6, 10), (20.6, 9.5), (13.4, 9.5), (13.2, 10.3), (12.7, 10.3), (12.7, 9.9)], 40, caps=False)
+    b.dreh(0xb3b0a6, KX, KZ, [(20.6, 9.52), (13.4, 9.52)], 40, caps=False)
+    b.dreh(0x8b8a62, KX, KZ, [(12.7, 9.95), (0.05, 9.95)], 40, caps=False)
+    for i in range(40):
+        a = 2 * math.pi * i / 40
+        x, zz = KX + 18.25 * math.cos(a), KZ + 18.25 * math.sin(a)
+        b.quader(STAHLHELL, x - 0.05, x + 0.05, -5.2, 6.7, zz - 0.05, zz + 0.05)
+        if i % 2 == 0:
+            b.dreh(0xf0f1f0, KX + 20 * math.cos(a), KZ + 20 * math.sin(a), [(0.2, -5.2), (0.2, 7)], 8, caps=False)
+    for v in (-1.2, 2.8):
+        b.dreh(0xe6e8e7, KX, KZ, [(18.2, v), (18.4, v), (18.4, v + 0.35), (18.2, v + 0.35)], 40, caps=False)
+    s, c = math.sin(-0.55), math.cos(-0.55)
+    on(0xeceeec).face([(KX + u * c - v * s, 10.35, KZ - u * s * -1 + v * c) for u, v in ((-12.6, -0.9), (12.6, -0.9), (12.6, 0.9), (-12.6, 0.9))], (0, 1, 0))
+    # Vordach: flache Glastonne auf Stahlböcken
+    for i in range(8):
+        a0, a1 = math.pi * i / 8, math.pi * (i + 1) / 8
+        P = lambda a, x: (x, 4.2 + 1.4 * math.sin(a), -12.45 - 4.05 * math.cos(a))
+        for n in (1, -1):
+            on('klar#b9d3da').face([P(a0, 96.6), P(a0, 113.6), P(a1, 113.6), P(a1, 96.6)], (0, n * math.sin((a0 + a1) / 2) + 0.01 * n, -n * math.cos((a0 + a1) / 2)))
+        for x in teile(17, 1.7):
+            p, q = P(a0, 96.6 + x), P(a1, 96.6 + x)
+            b.quader(STAHLHELL, p[0] - 0.04, p[0] + 0.04, min(p[1], q[1]), min(p[1], q[1]) + 0.1 + abs(p[1] - q[1]), min(p[2], q[2]), max(p[2], q[2]), True)
+    for zz in (-16.5, -8.4):
+        b.quader(STAHLHELL, 96.6, 113.6, 4.05, 4.25, zz - 0.08, zz + 0.08, True)
+    for x in (99, 105.2, 111.4):
+        for zz in (-15.4, -9.5):
+            b.quader(STAHLHELL, x - 0.09, x + 0.09, -0.6, 4.2, zz - 0.09, zz + 0.09)
+    # Lichtaugen der Rampentürme am Parkhaus
+    for zz in (-142.5, 44.8):
+        b.dreh(WEISSBLECH, -106.5, zz, [(4.7, 13.7), (4.7, 14.3), (4.3, 14.3)], 24, caps=False)
+        b.dreh(0x25292b, -106.5, zz, [(4.35, 13.75), (0.05, 13.75)], 24, caps=False)
+    # Namenstafel (erfundene Firma) und Buchstaben auf dem Kopfbau
+    b.quader(0x1f6f86, 117.2, 119.6, -0.6, 10.5, -5.3, -4.7)
+    for n, x in ((1, 118.4), (-1, 118.4)):
+        for i, t in enumerate('FERNRUF'):
+            schrift(on, 0xf4f6f6, t, lambda a, e, i=i, n=n: (x + n * a, 9.2 - 1.15 * i + e, -5 + n * 0.32), (0, 0, n), 0.8)
+    schrift(on, 0x1f6f86, 'FERNRUF', lambda a, e: (86 + a, 26.8 + e, 6.2), (0, 0, 1), 2.6, 0.34)
+    schrift(on, 0x1f6f86, 'FERNRUF', lambda a, e: (86 - a, 26.8 + e, 6.1), (0, 0, -1), 2.6, 0.34)
+    b.quader(STAHLHELL, 79, 93, 26, 26.35, 5.9, 6.4)
+    return b.t.skins
+
+
+# ---------------------------------------------------------------- Rathaus Beuel
+
+ROTKACHEL, KACHELFUGE, BRAUNPLATTE, PLATTFUGE = 'klinker#a2543f', 0x7c3426, 'stein#a3948a', 0x7d7068
+
+
+def kachelwand(w, y0, y1, u0=0.0, u1=None):
+    """Rote Keramikplatten mit Fugen"""
+    u1 = w.L if u1 is None else u1
+    w.q(ROTKACHEL, u0, u1, y0, y1)
+    v = y1 - 0.6
+    while v > y0:
+        w.q(KACHELFUGE, u0, u1, v - 0.012, v + 0.012, 0.012)
+        v -= 0.6
+    for u in teile(u1 - u0, 2.4)[1:-1]:
+        w.q(KACHELFUGE, u0 + u - 0.012, u0 + u + 0.012, y0, y1, 0.012)
+
+
+def buerowand(w, y0, y1, z, u0=0.0, u1=None, geschoss=3.2):
+    """Büroscheibe: Brüstungen aus graubraunen Platten, durchlaufende Fensterbänder mit hellen Rahmen"""
+    u1 = w.L if u1 is None else u1
+    w.q(BRAUNPLATTE, u0, u1, y0, y1)
+    w.q(0x8f928f, u0, u1, y1 - 0.3, y1, 0.03)
+    y = y1 - 0.55 - 1.45
+    while y > y0 + 0.3:
+        w.q(0xdadcd8, u0, u1, y, y + 1.45, 0.012)
+        us = teile(u1 - u0, 1.25)
+        for i, (p, q) in enumerate(zip(us, us[1:])):
+            w.q(GLAS, u0 + p + 0.07, u0 + q - 0.07, y + 0.08, y + 1.37, 0.03)
+            if z.random() < 0.3:
+                h = z.choice((0.4, 0.7, 1.2))
+                w.q(z.choice(JALOUSIE), u0 + p + 0.07, u0 + q - 0.07, y + 1.37 - h, y + 1.37, 0.038)
+            if i % 2 == 0:
+                w.bar(BRAUNPLATTE, u0 + p - 0.16 if i else u0, u0 + p + 0.16, y, y + 1.45, 0, 0.05, top=False, bottom=False)
+        w.bar(0xc4c7c4, u0, u1, y - 0.07, y, 0, 0.1, ends=False)
+        for v in (0.55, 1.1):
+            w.q(PLATTFUGE, u0, u1, y - 0.07 - v - 0.012, y - 0.07 - v + 0.012, 0.012)
+        y -= geschoss
+
+
+def rathausbeuel():
+    b, alle, z = Bau(), koerper('RATHAUSBEUEL'), random.Random(65)
+    on = b.on
+    for k in alle:
+        x0, x1, z0, z1 = min(p[0] for p in k.ring), max(p[0] for p in k.ring), min(p[1] for p in k.ring), max(p[1] for p in k.ring)
+        for p, q, y0 in frei(k, alle):
+            w = Wand(on, p, q)
+            nx, _, nz = w.V(0, 0, 1)
+            y = -0.5 if y0 <= 0 else y0
+            if k.art == 'turm':
+                if abs(nz) > 0.5:  # rote Giebel mit Fensterschlitz des Treppenhauses
+                    m = w.L * (0.44 if nz > 0 else 0.56)
+                    kachelwand(w, y, k.y1)
+                    w.q(0xe9dfc0, m - 0.78, m + 0.78, 0.3, k.y1 - 0.5, 0.02)
+                    v, i = k.y1 - 0.7 - 1.75, 0
+                    while v > 0.3:
+                        w.q(0xf2f2ee, m - 0.72, m + 0.72, v, v + 1.75, 0.03)
+                        for c in (-0.35, 0.35):
+                            w.q(GLAS, m + c - 0.3, m + c + 0.3, v + 0.07, v + 1.68, 0.04)
+                        w.q(0xe3c98a if i % 2 else 0xcfc7b4, m - 0.72, m + 0.72, v - 1.4, v - 0.05, 0.03)
+                        v -= 3.2
+                        i += 1
+                    w.q(0xd4d2ca, 0, w.L, -0.5, 0.35, 0.03)
+                else:
+                    buerowand(w, y, k.y1, z)
+            elif k.art == 'saal':
+                if nz > 0.5:  # Platzseite: roter Rahmen, oben Fensterband mit Lamellen, unten Schaufenster
+                    kachelwand(w, 7.2, k.y1)
+                    kachelwand(w, y, 7.2, 0, 0.5)
+                    kachelwand(w, y, 7.2, w.L - 0.5, w.L)
+                    w.q(0x3b3f41, 0.5, w.L - 0.5, 3.4, 7.2, -0.35)
+                    w.q('halle', 0.5, w.L - 0.5, 3.5, 5.2, -0.3)
+                    for i in range(11):
+                        w.bar(0xb9bfc1, 0.5, w.L - 0.5, 5.3 + 0.17 * i, 5.42 + 0.17 * i, -0.3, -0.12, ends=False)
+                    for u in teile(w.L - 1, 2.8):
+                        w.bar(0x8d9496, 0.45 + u, 0.55 + u, 3.4, 7.2, -0.35, -0.05, top=False, bottom=False)
+                    kachelwand(w, 2.9, 3.4, 0.5, w.L - 0.5)
+                    w.q(0x3b3f41, 0.5, w.L - 0.5, y, 2.9, -0.8)
+                    for i in range(8):
+                        u = 0.9 + (w.L - 1.8) / 8 * i
+                        w.q('halle', u, u + (w.L - 1.8) / 8 - 0.35, 0.1, 2.75, -0.76)
+                    for v, s in ((2.9, -1), (3.4, 1)):
+                        on(0xc7c9c5).face([w.P(0.5, v, 0), w.P(w.L - 0.5, v, 0), w.P(w.L - 0.5, v, -0.8), w.P(0.5, v, -0.8)], (0, s, 0))
+                    on(0xc7c9c5).face([w.P(0.5, 7.2, 0), w.P(w.L - 0.5, 7.2, 0), w.P(w.L - 0.5, 7.2, -0.35), w.P(0.5, 7.2, -0.35)], (0, -1, 0))
+                    for u, s in ((0.5, 1), (w.L - 0.5, -1)):
+                        on(ROTKACHEL).face([w.P(u, y, 0), w.P(u, 7.2, 0), w.P(u, 7.2, -0.8), w.P(u, y, -0.8)], w.V(s, 0, 0))
+                else:
+                    kachelwand(w, y, k.y1)
+                    if w.L > 20:  # Gartenseite: hohe Saalfenster
+                        for i in range(7):
+                            u = 1.2 + (w.L - 2.4) / 7 * i
+                            w.q(0x3b3f41, u, u + 3.3, 3.4, 7.2, 0.015)
+                            for c in range(3):
+                                w.q('halle', u + 0.08 + 1.08 * c, u + 1.06 + 1.08 * c, 3.5, 7.1, 0.03)
+                    elif nx < -0.5:  # Gaststätte an der Westecke
+                        w.q(0x3b3f41, 9.5, w.L - 1.0, 0.1, 2.8, 0.015)
+                        w.q('halle', 9.6, w.L - 1.1, 0.2, 2.7, 0.03)
+                        w.q(0xf0efe9, 3, 9, 3.0, 3.7, 0.03)
+                        schrift(on, 0x7a1f1a, 'RATSKELLER', lambda a, c: w.P(6 + a, 3.15 + c, 0.05), w.V(0, 0, 1), 0.42)
+            elif k.art == 'bruecke':
+                w.q('halle', 0, w.L, y, 6.3)
+                kachelwand(w, 6.3, k.y1)
+                for u in teile(w.L, 1.8):
+                    w.bar(0x4b3b2f if u and u < w.L else 0x3b3f41, max(0, u - 0.06), min(w.L, u + 0.06), y, 6.3, 0, 0.12, top=False, bottom=False)
+                w.bar(0xcfd1cd, 0, w.L, 2.95, 3.4, 0, 0.1, ends=False)
+            elif k.art == 'risalit':
+                w.q(0x9aa0a0, 0, w.L, y, k.y1)
+                if nx > 0.5:
+                    for i in range(5):
+                        for v0, v1 in ((0, 2.9), (3.1, 6.4)):
+                            w.q('halle', 0.5 + 1.66 * i, 2.02 + 1.66 * i, v0 + 0.1, v1, 0.03)
+            elif k.art == 'pavillon':  # Café: Glas, darüber Kranz aus dunklen Dreieckstafeln
+                w.q('halle', 0, w.L, y, 2.7)
+                w.q(0x55595a, 0, w.L, 2.7, k.y1, 0.25)
+                on(0x55595a).face([w.P(0, 2.7, 0), w.P(w.L, 2.7, 0), w.P(w.L, 2.7, 0.25), w.P(0, 2.7, 0.25)], (0, -1, 0))
+                us = teile(w.L, 1.7)
+                for i, (u, v) in enumerate(zip(us, us[1:])):
+                    w.poly(0x6f7475, [(u, 2.7), (v, 2.7), ((u + v) / 2, k.y1)], 0.29)
+                    w.bar(0x3b3f41, u, u + 0.08, y, 2.7, 0, 0.1, top=False, bottom=False)
+            else:
+                w.q(0xc6c9c8, 0, w.L, y, k.y1)
+        dach(on, b, k, alle, 0x8a8a5c if k.art in ('saal', 'bruecke', 'pavillon') else 0xc3c4be, 0xc9cbc8, tief=0.3, dick=0.3)
+        if k.art == 'turm':  # Solarmodule beiderseits des Mittelgangs
+            for i in range(28):
+                zz = z0 + 2 + 1.55 * i
+                if zz > z1 - 1.8 or -5.6 < zz < 0:
+                    continue
+                for xa in (x0 + 0.9, x1 - 5.1):
+                    on('blech#27364f').face([(xa, 19.5, zz + 1.1), (xa + 4.2, 19.5, zz + 1.1), (xa + 4.2, 19.75, zz), (xa, 19.75, zz)], (0, 1, 0.2))
+    # Balkon über dem Eingang mit Geländer und Stützen, Drehtür
+    b.quader(0xcfd1cd, 1.8, 14.6, 3.0, 3.35, -3.2, -0.6, True)
+    for v in (3.8, 4.1, 4.4):
+        b.quader(0x7d8486, 1.9, 14.5, v - 0.03, v + 0.03, -0.72, -0.66, True)
+    for u in teile(12.5, 1.25):
+        b.quader(0x7d8486, 1.9 + u, 1.95 + u, 3.35, 4.4, -0.72, -0.66)
+    for x in (3.4, 8.2, 13):
+        b.quader(0x5b4a3c, x - 0.13, x + 0.13, -0.5, 3.0, -1.1, -0.84)
+    b.dreh(0x4b3b2f, 8.2, -3.0, [(1.25, -0.4), (1.25, 2.7), (0.05, 2.7)], 16)
+    schrift(on, 0xf1f1ec, 'RATHAUS BEUEL', lambda a, c: (8.2 + a, 6.42 + c, -3.12), (0, 0, 1), 0.42)
+    return b.t.skins
+
+
 def innen(ring, x, z):
     return Koerper('', 0, 0, ring).drin(x, z)
 
 
 if __name__ == '__main__':
-    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum, 'Bogenhotel': bogenhotel, 'Kongresszentrum': kongresszentrum, 'Plenarsaal': plenarsaal, 'Bundeshaus': bundeshaus, 'Abgeordnetenhaus': abgeordnetenhaus, 'UNHochhaus': unhochhaus, 'Stadthalle': stadthalle, 'Funkhaus': funkhaus, 'Kreuzkirche': kreuzkirche}, 'gross.bin')
+    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum, 'Bogenhotel': bogenhotel, 'Kongresszentrum': kongresszentrum, 'Plenarsaal': plenarsaal, 'Bundeshaus': bundeshaus, 'Abgeordnetenhaus': abgeordnetenhaus, 'UNHochhaus': unhochhaus, 'Stadthalle': stadthalle, 'Funkhaus': funkhaus, 'Kreuzkirche': kreuzkirche, 'Fernmeldehaus': fernmeldehaus, 'RathausBeuel': rathausbeuel}, 'gross.bin')
