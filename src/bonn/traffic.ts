@@ -39,6 +39,8 @@ export class BonnDriver extends PathDriver {
   private prev: RoutePt;
   /** Wegmeter der Wagenmitte. */
   s = 0;
+  /** Der Wagen verschwindet: eigene Texturen freigeben. */
+  ende() {}
   /** Persönliches Tempo im Verhältnis zum erlaubten. */
   private readonly pace = 0.88 + Math.random() * 0.18;
   /** Wegmeter der roten Ampel, vor der er hält. */
@@ -203,7 +205,7 @@ export class BonnTraffic {
 
   /** Spieler oder Polizei übernimmt den Wagen: Die KI endet, das Auto bleibt stehen. */
   release(v: Vehicle) { const i = this.list.findIndex((d) => d.vehicle === v); if (i < 0) return false; this.list.splice(i, 1); v.aiControlled = false; v.disposable = true; return true; }
-  private remove(d: BonnDriver) { this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
+  private remove(d: BonnDriver) { d.ende(); this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
 
   /**
    * @param target gewünschte Zahl der Wagen, @param night Dunkelheit 0..1 (mehr Streifen)

@@ -73,7 +73,7 @@ export interface VehicleSpec {
   /** Bauart der Feuerwehr (Stil `fire`): Löschfahrzeug (ohne Angabe), Drehleiter, Tanklöschfahrzeug, Rüstwagen. */
   fireKind?: 'pump' | 'ladder' | 'tanker' | 'rescue';
   /** Zusatzausstattung der Karosserie: Pritsche, Müllaufbau, Blaulicht usw. */
-  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse' | 'flatbed';
+  style?: 'pickup' | 'ambulance' | 'police' | 'garbage' | 'wagon' | 'muscle' | 'cabrio' | 'limo' | 'truck' | 'fire' | 'camper' | 'armored' | 'hearse' | 'flatbed' | 'stadtbus';
 }
 
 export const VEHICLE_SPECS = {
@@ -539,7 +539,9 @@ export class Vehicle {
     if (open && was === 0) transitEvents.busDoors?.(true, this.x, this.z);
     if (!open && was === 1) transitEvents.busDoors?.(false, this.x, this.z);
     this.busDoorK = k;
-    for (const w of this.busWings) w.mesh.position.set(w.x - 0.07 * Math.min(1, k * 3), w.mesh.position.y, w.z + w.dir * 0.5 * k * this.busWingW);
+    if (this.spec.style === 'stadtbus') { // Innenschwenktüren: Flügel drehen sich um ihre äußere Kante in den Wagen
+      const q = this.busWingW / 4, a = k * 1.45; for (const w of this.busWings) { w.mesh.rotation.y = -w.dir * a; w.mesh.position.set(w.x + q * Math.sin(a) + 0.05 * Math.min(1, k * 3), w.mesh.position.y, w.z + w.dir * q * (1 - Math.cos(a))); }
+    } else for (const w of this.busWings) w.mesh.position.set(w.x - 0.07 * Math.min(1, k * 3), w.mesh.position.y, w.z + w.dir * 0.5 * k * this.busWingW);
   }
   private busWingW = 0;
 
@@ -749,7 +751,7 @@ export class Vehicle {
     this.mountBody(busGeometries(spec), bodyMat);
     // Doppeltüren rechts (-x): Glasflügel mit schwarzem Rahmen
     for (const d of sh.doors) {
-      const y0 = 0.64, h = winHi - y0, y = y0 + h / 2;
+      const y0 = sh.doorLo, h = winHi - y0, y = y0 + h / 2;
       this.busWingW = d.w;
       for (const dir of [-1, 1]) { // zwei Flügel, die beim Öffnen zur Seite gleiten (eigene Geometrie: bleibt aus dem Zusammenfassen heraus)
         const wing = ownGeometry(new THREE.Mesh(bodyGeo.clone(), cabinGlassMat));

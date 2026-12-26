@@ -5,13 +5,24 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DestSign, signPlane } from '../trains/destSign';
-import { VEHICLE_SPECS, type Vehicle } from '../vehicles/vehicle';
+import { loadModels } from '../vehicles/carData';
+import { VEHICLE_SPECS, type Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { type Limit, brakeTo } from '../traffic/pathDriver';
 import { groundHeight } from '../world/city';
 import { type BusHalt, type BusLinie, HALT, abfahrt, readBus, streifen, unterwegs } from './busNetz';
+import busUrl from './stadtbus.bin?url';
 import { BonnDriver, type BonnTraffic } from './traffic';
 
-const SPEC = VEHICLE_SPECS.bus;
+/** Zwölf Meter langer Niederflurbus (`scripts/blender/bonn_busse.py`). */
+export const STADTBUS: VehicleSpec = { ...VEHICLE_SPECS.bus, name: 'Stadtbus', length: 12, width: 2.55, bodyH: 2.47, color: 0xd01c28, style: 'stadtbus' };
+let tafel: THREE.BufferGeometry | null = null;
+/** Zielanzeigen: vorn über der Scheibe (folgt ihrer Wölbung), rechts über dem Fenster hinter der ersten Tür, hinten nur die Nummer. */
+function anzeigen(): THREE.BufferGeometry {
+  if (tafel) return tafel; const vorn = new THREE.PlaneGeometry(1.95, 0.34, 8, 1), p = vorn.getAttribute('position'), uv = vorn.getAttribute('uv');
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setXYZ(i, x, y + 2.59, 5.812 - y * 0.11 - 0.07 * (x / 1.275) ** 2); uv.setY(i, uv.getY(i) * 0.5 + 0.5); } vorn.computeVertexNormals();
+  const heck = signPlane(0, 2.1, -5.985, 0.44, 0.26, Math.PI, 0), u = heck.getAttribute('uv'); for (let i = 0; i < u.count; i++) u.setX(i, 0.01 + u.getX(i) * 0.2);
+  return (tafel = mergeGeometries([vorn, signPlane(-1.252, 2.58, 3.4, 1.5, 0.24, -Math.PI / 2, 1), heck])!);
+}
 /** So viele Linienbusse fahren höchstens gleichzeitig; Abstände (m) vom Spieler, in denen einer auftaucht. */
 const HOECHSTENS = 5, AB = 55, BIS = 250;
 /** Seitlicher Abstand (m), den der Bus an der Haltestelle nach rechts rückt. */
@@ -31,9 +42,9 @@ export class BusFahrer extends BonnDriver {
   constructor(v: Vehicle, traffic: BonnTraffic, readonly linie: BusLinie, readonly fahrt: string, i: number, s: number) {
     let k = i; super(v, traffic.roads, linie.lanes[i], s, () => 0, () => linie.lanes[++k] ?? -1);
     const at = linie.m[i] + s; this.h = linie.halte.findIndex((h) => h.at > at + 6); if (this.h < 0) this.h = linie.halte.length - 1;
-    const L = SPEC.length / 2, b = SPEC.width / 2, g = mergeGeometries([signPlane(0, 2.62, L + 0.03, 1.7, 0.3, 0, 0), signPlane(b + 0.03, 2.5, 2.2, 1.5, 0.22, Math.PI / 2, 1), signPlane(-b - 0.03, 2.5, 2.2, 1.5, 0.22, -Math.PI / 2, 1)])!;
-    v.group.add(new THREE.Mesh(g, this.schild.material)); this.schild.set(linie.linie, linie.nach);
+    v.group.add(new THREE.Mesh(anzeigen(), this.schild.material)); this.schild.set(linie.linie, linie.nach);
   }
+  ende() { this.schild.dispose(); }
   get halt(): BusHalt { return this.linie.halte[this.h]; }
   get letzter() { return this.h >= this.linie.halte.length - 1; }
   /** Meter bis zum nächsten Halt; unendlich, solange er weit voraus liegt. */
@@ -68,7 +79,7 @@ export class BonnBusse {
     for (const l of this.linien) for (const f of unterwegs(l, this.uhr, nacht)) {
       const { i, s } = streifen(l, f.at), p = this.traffic.roads.at(l.lanes[i], s), d = Math.hypot(p.x - px, p.z - pz); if (d > BIS + 60) continue; const id = `${l.nr}/${f.fahrt}`; hier.add(id);
       if (frei <= 0 || aktiv.has(id) || this.vorbei.has(id) || d < AB || d > BIS || f.at > l.halte[l.halte.length - 1].at - 40 || seen(p.x, p.z, 230)) continue;
-      if (this.traffic.einsetzen(SPEC, l.lanes[i], s, (v) => new BusFahrer(v, this.traffic, l, id, i, s))) frei--;
+      if (this.traffic.einsetzen(STADTBUS, l.lanes[i], s, (v) => new BusFahrer(v, this.traffic, l, id, i, s))) frei--;
     }
     for (const id of this.vorbei) if (!hier.has(id) && !aktiv.has(id)) this.vorbei.delete(id);
   }
@@ -90,4 +101,4 @@ export class BonnBusse {
   /** Für die Mitfahrt: Linie, nächster Halt und Entfernung dorthin. */
   info(v: Vehicle): { label: string; name: string; d: number; steht: boolean; letzter: boolean } | null { const f = this.fahrer.find((q) => q.vehicle === v); if (!f) return null; const d = f.bis; return { label: `Bus ${f.linie.linie} nach ${f.linie.nach}`, name: f.halt.name, d: d < Infinity ? Math.max(0, d) : Math.max(0, f.halt.at - f.linie.m[Math.max(0, f.linie.lanes.indexOf(f.route.legs[0].lane))]), steht: f.dwell > 0 || f.fertig, letzter: f.letzter }; }
 }
-export const ladeBusse = (b: Uint8Array, traffic: BonnTraffic) => new BonnBusse(readBus(b, traffic.roads), traffic);
+export const ladeBusse = (b: Uint8Array, traffic: BonnTraffic) => loadModels(busUrl).then(() => new BonnBusse(readBus(b, traffic.roads), traffic));
