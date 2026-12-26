@@ -95,11 +95,17 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
   const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
   let onLane = !!steerAt;
   let want = steerAt ? Math.atan2(steerAt.x - v.x, steerAt.z - v.z) : Math.atan2(dx, dz); // `steerAt`: Punkt auf der Spur, Tempo und Ankunft zählen zum Ziel
-  if (world && (v.speed > 2.5 || (others && st.reverseT <= 0)) && d > 12) { // Einsatzfahrt: auch beim Anfahren um stehende Wagen herum
+  // Um stehende Wagen herum: an der Einsatzstelle um alle, unterwegs (`nudgeOthers`) um die, die im Weg stehen (Sperre, Bus am Halt), sonst schiebt er dagegen, bis er versetzt wird
+  const still = others ?? nudgeOthers?.filter((o) => o !== v && o.speed < NOSE_STILL && (o as { towedBy?: unknown }).towedBy !== v && Math.hypot(o.x - v.x, o.z - v.z) < 34);
+  if (world && (v.speed > 2.5 || (still?.length && st.reverseT <= 0)) && d > 12) { // auch beim Anfahren
     const look = Math.max(6, Math.min(24, v.speed * 0.9));
     const vy = v.group.position.y; // eigene Höhe: Brüstungen auf Überführungen gelten nicht für Wagen darunter
-    const blocked = others ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, others, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
-    const res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
+    const blocked = still?.length ? (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy) || hitsVehicle(bx, bz, 1.1, still, v) : (bx: number, bz: number) => !!world.pushOutCircle(bx, bz, 1.8, vy);
+    let res = pickHeading(blocked, v.x, v.z, want, st.side, [look * 0.3, look * 0.6, look]);
+    if (still?.length && res.angle !== want) { // Bogen um einen Wagen: alle 3 m prüfen, sonst steht zwischen den Punkten eine Laterne
+      const n = Math.ceil(look / 3), eng = pickHeading(blocked, v.x, v.z, want, st.side, Array.from({ length: n }, (_, i) => ((i + 1) * look) / n));
+      if (Math.abs(angleDelta(want, eng.angle)) < 2.5) res = eng; // sonst Sackgasse: grobe Prüfung gilt
+    }
     st.side = res.angle === want ? 0 : res.side; if (res.angle !== want) onLane = false; want = res.angle;
   }
   const delta = angleDelta(v.heading, want);
@@ -164,7 +170,7 @@ export function capSpeed(v: { vx: number; vz: number; speed: number }, max: numb
   if (sp > max) { v.vx *= max / sp; v.vz *= max / sp; }
 }
 
-import { CELL } from '../world/city';
+import { CELL, ROAD } from '../world/city';
 import { ROAD_CENTER, intersectionCenter } from './trafficAI';
 import { LONG, PathSamples, STEP, junctionPath, lookahead, steerTo, type Dir, type Pt } from './lanePath';
 import { dirIndexOfHeading, netRoute, nodeIndex } from './netRoute';
@@ -195,15 +201,27 @@ export function gridRoute(ax: number, az: number, bx: number, bz: number): { x: 
   return out;
 }
 
+/** Steht der Wagen zwischen zwei Kreuzungen quer zur Straße (mehr als 50° zu ihrer Achse)? Dann deren Richtung, sonst null. */
+export function roadAcross(v: { x: number; z: number; heading: number }): { heading: number } | null {
+  const c = intersectionCenter(...nodeIndex(v.x, v.z)), dx = Math.abs(v.x - c.x), dz = Math.abs(v.z - c.z), half = ROAD / 2 + 4; // samt Gehweg
+  if (dz < half && dx > half) return Math.abs(Math.sin(v.heading)) < 0.64 ? { heading: Math.PI / 2 } : null;
+  if (dx < half && dz > half) return Math.abs(Math.cos(v.heading)) < 0.64 ? { heading: 0 } : null;
+  return null;
+}
+
 /**
  * Route über das Straßennetz (gesperrte Abschnitte und Sackgassen werden umfahren, `netRoute`). Der Start liegt an der Kreuzung 20 m voraus.
  * Steht der Wagen (`free`), wird er beim Losfahren ohnehin in Routenrichtung gedreht: dann zählt auch der Start 20 m hinter ihm,
- * es gewinnt der kürzere Gesamtweg. Ohne Ergebnis (nie im zusammenhängenden Netz) gilt das einfache Raster.
+ * es gewinnt der kürzere Gesamtweg. Steht er quer zur Straße (Abschleppwagen nach dem Aufladen), zählen beide Fahrtrichtungen der Straße:
+ * 20 m in Blickrichtung lägen neben ihr, und die Route begänne mit einer Wende an der falschen Kreuzung.
+ * Ohne Ergebnis (nie im zusammenhängenden Netz) gilt das einfache Raster.
  */
 export function planRoute(v: { x: number; z: number; heading: number }, tx: number, tz: number, free: boolean): { x: number; z: number }[] {
   if (isWild(tx, tz)) return wildRoute(v, tx, tz, free ? null : v.heading); // Umland: kein Straßenraster
   const len = (r: { x: number; z: number }[], x0: number, z0: number) => { let s = r.length ? Math.hypot(r[0].x - x0, r[0].z - z0) : Infinity; for (let i = 1; i < r.length; i++) s += Math.hypot(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z); return s; };
-  const sn = Math.sin(v.heading), cs = Math.cos(v.heading), di = dirIndexOfHeading(v.heading);
+  const across = roadAcross(v);
+  if (across) free = true;
+  const h = across?.heading ?? v.heading, sn = Math.sin(h), cs = Math.cos(h), di = dirIndexOfHeading(h);
   const ahead = netRoute(v.x + sn * ROUTE_LOOKAHEAD, v.z + cs * ROUTE_LOOKAHEAD, tx, tz, di);
   let best = ahead;
   if (free) {

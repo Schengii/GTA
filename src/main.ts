@@ -1976,13 +1976,13 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
   goals: () => { rollDay(progress); return goalViews(progress).map((v) => ({ label: v.def.text, hint: v.claimed ? `erledigt +${money(v.def.reward)}` : `${Math.min(v.have, v.def.target)} / ${v.def.target} · ${money(v.def.reward)}` })); },
   taxiRide: (x, z, fare) => {
     closePhone();
-    const near = inBonn(x, z) ? bonnGate.arrive(x, z) : Promise.resolve(); // Fahrt nach Bonn: vorher laden
-    void near.then(() => startCine({ kind: 'fade', done: () => {
+    const los = () => startCine({ kind: 'fade', done: () => {
       stats.earn(-fare);
       player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0;
       waypoint = null;
       banner(`TAXI ANGEKOMMEN  -${money(fare)}`);
-    } }));
+    } });
+    if (inBonn(x, z)) void bonnGate.arrive(x, z).then(los); else los(); // Fahrt nach Bonn: vorher laden
   },
 }); }).catch((e: unknown) => console.error(e));
 /** Blitz beim Foto: kurzes weißes Aufleuchten über dem Bild. */
