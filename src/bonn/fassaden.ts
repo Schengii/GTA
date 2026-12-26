@@ -5,7 +5,7 @@
  */
 import type { Ring } from '../world/partField';
 import { GARTENDINGE, type GartenTeil } from './gartendinge';
-import { BAY, type BonnTile, FENSTER, Ground, type House, type Line, LineKind, STOREY, Side, Style, type Thing, ThingKind } from './format';
+import { BAY, type BonnTile, FENSTER, Ground, type House, LOW, type Line, LineKind, STOREY, Side, Style, type Thing, ThingKind } from './format';
 
 /** Modelle und ihre Sichtweite (`REACH` in `fassadenScene.ts`). */
 export const TEILE = {
@@ -128,7 +128,8 @@ export function vorgarten(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wa
   const lx = (u: number, o: number) => s.X - s.ox + s.dx * (s.s0 + u) + s.nx * o, lz = (u: number, o: number) => s.Z - s.oz + s.dz * (s.s0 + u) + s.nz * o, gruen = (u: number, o: number) => GARTEN.has(um.boden(lx(u, o) * 100, lz(u, o) * 100));
   const tiefe = (u: number) => { let o = 0.4; while (o < 9 && gruen(u, o)) o += 0.15; return o < 1.1 || o >= 9 || um.boden(lx(u, o) * 100, lz(u, o) * 100) < 0 || um.bebaut(lx(u, o) * 100, lz(u, o) * 100, h.base) ? 0 : o; };
   const us = [0.06, 0.28, 0.5, 0.72, 0.94].map((k) => k * L), t = us.map(tiefe); if (t.some((q) => !q)) return; const a = t[0], b = t[4]; if (t.some((q, i) => Math.abs(q - (a + ((b - a) * (us[i] - us[0])) / (us[4] - us[0]))) > 0.35) || Math.abs(a - b) > 2.5) return;
-  const rand = (u: number) => a + ((b - a) * (u - us[0])) / (us[4] - us[0]) - 0.24, w = (k: number) => zufall(h, k), alt = st === Style.gruenderzeit || st === Style.prunk, wahl = w(20), tuer = v.door ? raster(v).fenster.find((q) => q.tuer) : undefined;
+  const knapp = LOW.has(um.boden(lx(L / 2, (a + b) / 2 + 0.3) * 100, lz(L / 2, (a + b) / 2 + 0.3) * 100)) ? 0.5 : 0; if (knapp && Math.min(a, b) < 1.6) return; // ohne Gehweg davor bleibt ein Schrammbord frei
+  const rand = (u: number) => a + ((b - a) * (u - us[0])) / (us[4] - us[0]) - 0.24 - knapp, w = (k: number) => zufall(h, k), alt = st === Style.gruenderzeit || st === Style.prunk, wahl = w(20), tuer = v.door ? raster(v).fenster.find((q) => q.tuer) : undefined;
   const p = (u: number, o: number): [number, number] => [Math.round(lx(u, o) * 100), Math.round(lz(u, o) * 100)], linie = (kind: number, hoch: number, zahl: number, u0: number, u1: number, o = 0) => { if (u1 - u0 > 0.5) ziel.lines.push({ kind, a: Math.round(hoch * 100), b: zahl, pts: [...p(u0, rand(u0) - o), ...p(u1, rand(u1) - o)] }); };
   const steht = um.linie(...p(L / 2, rand(L / 2)), 130), halb = alt ? 0.62 : 0.7, stuecke: [number, number][] = tuer ? [[0.02, tuer.u - halb], [tuer.u + halb, L - 0.02]] : [[0.02, L - 0.02]], mitte = [lx(L / 2, a / 2), lz(L / 2, a / 2)], y = boden(mitte[0], mitte[1]);
   const art = steht ? 'offen' : alt ? (wahl < 0.52 ? 'gitter' : wahl < 0.8 ? 'hecke' : wahl < 0.92 ? 'mauer' : 'offen') : st === Style.fachwerk ? (wahl < 0.35 ? 'mauer' : wahl < 0.65 ? 'zaun' : wahl < 0.85 ? 'hecke' : 'offen') : st === Style.altbau ? (wahl < 0.28 ? 'gitter' : wahl < 0.6 ? 'hecke' : wahl < 0.85 ? 'mauer' : 'offen') : st === Style.einfamilien ? (wahl < 0.4 ? 'hecke' : wahl < 0.58 ? 'mauer' : wahl < 0.75 ? 'zaun' : 'offen') : wahl < 0.34 ? 'hecke' : wahl < 0.6 ? 'mauer' : 'offen';

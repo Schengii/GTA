@@ -41,13 +41,15 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
   const kit = (model: StreetModel, x: number, y: number, z: number, ry: number, r: number, hgt: number, parts: (b: PartBox) => void, s?: number) => { const n0 = d.props.length; withModel(d, model, x, y, z, ry, parts, s); if (r) col(x, z, r, hgt, y, { br: [n0, d.props.length] }); };
   /** Ort im Bauraum eines gedrehten Dings (`a` nach rechts, `b` nach vorn) in der Welt. */
   const ort = (x: number, z: number, ry: number, a: number, b: number): [number, number] => [x + Math.cos(ry) * a + Math.sin(ry) * b, z - Math.sin(ry) * a + Math.cos(ry) * b];
+  /** Steht ein Mast hier auf der Fahrbahn oder näher als 40 cm an ihr? (Dort ist der Boden nicht aufgehöht.) */
+  const fahrbahn = (x: number, z: number) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => { const i = Math.floor((x + a - ox) * 2), j = Math.floor((z + b - oz) * 2); return i >= 0 && j >= 0 && i < RN && j < RN && !raise[j * RN + i]; });
   /** Haltestelle: Mast mit Tafel (Name und Linien, von beiden Fahrtrichtungen lesbar), mit `n` = 1 daneben eine Wartehalle mit Glaswänden und Bank. */
   const halt = (x: number, y: number, z: number, ry: number, n: number, text: string) => {
     if (n) {
       kit('Wartehalle', x, y, z, ry, 0, 0, (b) => b(0, 2.4, 0, 4.1, 0.14, 1.75, 0x2b2f34)); const glas = (a: number, b: number, w: number, q: number) => { const [gx, gz] = ort(x, z, ry, a, b); d.props.push({ x: gx, y: y + 0.16, z: gz, w, h: 2.1, d: q, color: 0x9fb2ba, shape: 'glass', ry }); }; glas(0, -0.65, 3.82, 0.02); for (const s of [-1, 1]) glas(s * 1.95, -0.15, 0.02, 0.9);
       for (const a of [-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8]) col(...ort(x, z, ry, a, -0.62), 0.2, 2.4, y); for (const s of [-1, 1]) for (const b of [-0.25, 0.1]) col(...ort(x, z, ry, s * 1.95, b), 0.16, 2.4, y); for (const a of [-1.2, -0.55, 0.1]) d.seats!.push({ x: ort(x, z, ry, a, -0.35)[0], z: ort(x, z, ry, a, -0.35)[1], ry });
     }
-    const [mx, mz] = n ? ort(x, z, ry, 2.75, 0.45) : [x, z], my = n ? Y(mx - ox, mz - oz) : y, sign = d.colliders.length, n0 = d.props.length; withModel(d, 'Haltestellenmast', mx, my, mz, ry, (b) => b(0, 0, 0, 0.08, 3.1, 0.08, 0x6e7478, 'cyl')); col(mx, mz, 0.1, 3.1, my, { br: [n0, d.props.length], sign });
+    const [mx, mz] = n ? ([[2.75, 0.45], [-2.75, 0.45], [2.45, -0.5], [-2.45, -0.5]].map(([a, b]) => ort(x, z, ry, a, b)).find(([a, b]) => !fahrbahn(a, b)) ?? ort(x, z, ry, 1.6, -0.95)) : [x, z], my = n ? Y(mx - ox, mz - oz) : y, sign = d.colliders.length, n0 = d.props.length; withModel(d, 'Haltestellenmast', mx, my, mz, ry, (b) => b(0, 0, 0, 0.08, 3.1, 0.08, 0x6e7478, 'cyl')); col(mx, mz, 0.1, 3.1, my, { br: [n0, d.props.length], sign });
     if (text) for (const s of [-1, 1]) { const [tx, tz] = ort(mx, mz, ry, s * 0.016, 0.32); d.labels.push({ x: tx, y: my + 2.7, z: tz, ry: ry + (s * Math.PI) / 2, w: 0.52, h: 0.72, text: `halt:${text}`, style: 'tafel', sign }); }
   };
   for (const o of t.things) {

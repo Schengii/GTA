@@ -183,7 +183,7 @@ export function things(c, cx, cz, drops, areas, hof = { things: [], hecken: [] }
   // Ampeln: Mast am rechten Rand vor der Kreuzung
   for (const a of near(c.ampelI, 25)) put(T.ampel, a.x, a.z, turn(-a.dx, -a.dz), a.arm ? 1 : 0);
   // Masten und Möbel, die an ausgerundeten Ecken auf den Asphalt geraten, rücken auf den nächsten Gehweg oder die nächste Insel
-  const VOM_ASPHALT = new Set([T.laterne, T.zeichen, T.schild, T.ampel, T.papierkorb, T.briefkasten, T.automat, T.wegweiser, T.stadtplan, T.container, T.fahrradstaender, T.litfass, T.haltestelle]), asphalt = (x, z) => { const g = boden(x, z); return g !== null && g !== Ground.parkplatz && LOW.has(g); };
+  const VOM_ASPHALT = new Set([T.laterne, T.zeichen, T.schild, T.ampel, T.papierkorb, T.briefkasten, T.automat, T.wegweiser, T.stadtplan, T.container, T.fahrradstaender, T.litfass, T.haltestelle, T.mal]), asphalt = (x, z) => { const g = boden(x, z); return g !== null && g !== Ground.parkplatz && LOW.has(g); };
   for (const o of out) {
     if (!VOM_ASPHALT.has(o.kind) || (o.kind === T.laterne && LEUCHTEN[o.n].r === 0)) continue; const x = o.x / 100 + ox, z = o.z / 100 + oz; if (!asphalt(x, z) || unterDeck(x, z)) continue;
     suche: for (let r = 0.4; r < 3.7; r += 0.4) for (let k = 0; k < 16; k++) { const s = Math.sin(k * 0.3927), e = Math.cos(k * 0.3927), a = x + s * r, b = z + e * r; if (!inside(a + s * 0.25, b + e * 0.25) || boden(a, b) === null || asphalt(a, b) || asphalt(a + s * 0.35, b + e * 0.35) || R.at(a, b) & (BIT.haus | BIT.bahn)) continue; o.x = F.cm(a + s * 0.25 - ox); o.z = F.cm(b + e * 0.25 - oz); break suche; }
