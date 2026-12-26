@@ -1,0 +1,565 @@
+"""Bonn: große Bauten der Innenstadt → `src/bonn/gross.bin`. Die Baukörper stehen in `src/bonn/grossbau.ts` (Kataster und amtliches Oberflächenmodell),
+hier kommen Fassaden, Dächer und Aufbauten dazu (nach freien Fotos, Quellen in `docs/BONN-VORLAGEN.md`).
+blender -b --factory-startup -P scripts/blender/bonn_gross.py   (Probe: NUR=<Modell> BONN_OUT=<Datei>)"""
+import json
+import math
+import os
+import random
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mathutils import Vector  # noqa: E402
+
+import bonn_werk as W  # noqa: E402
+from bauwerk import Bau, Wand, schrift  # noqa: E402
+
+GLAS = 'glas'
+
+
+def koerper(name):
+    with open(os.path.join(W.HERE, '..', '..', 'src', 'bonn', 'grossbau.ts'), encoding='utf8') as f:
+        q = re.search(r'export const ' + name + r' = (.*?) as const', f.read(), re.S).group(1)
+    out = []
+    for art, y0, y1, r in json.loads(q):
+        ring = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])] if len(r) == 4 else list(zip(r[::2], r[1::2]))
+        out.append(Koerper(art, y0, y1, W.links(ring)))
+    return out
+
+
+class Koerper:
+    def __init__(self, art, y0, y1, ring):
+        self.art, self.y0, self.y1, self.ring = art, y0, y1, ring
+
+    def drin(self, x, z):
+        on = False
+        for (ax, az), (bx, bz) in zip(self.ring, self.ring[1:] + self.ring[:1]):
+            if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax:
+                on = not on
+        return on
+
+    @property
+    def mitte(self):
+        return sum(p[0] for p in self.ring) / len(self.ring), sum(p[1] for p in self.ring) / len(self.ring)
+
+
+def frei(k, alle):
+    """Sichtbare Wandstücke eines Baukörpers: (a, b, ab welcher Höhe, Rand links frei, Rand rechts frei)."""
+    for a, b in zip(k.ring, k.ring[1:] + k.ring[:1]):
+        L = math.dist(a, b)
+        if L < 0.05:
+            continue
+        d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        n = (-d[1], d[0])
+        us = {0.0, L}
+        for o in alle:
+            if o is k:
+                continue
+            for (px, pz), (qx, qz) in zip(o.ring, o.ring[1:] + o.ring[:1]):  # Schnitt der Nachbarkanten mit der Wandlinie
+                sp, sq = (px - a[0]) * n[0] + (pz - a[1]) * n[1] - 0.1, (qx - a[0]) * n[0] + (qz - a[1]) * n[1] - 0.1
+                if (sp > 0) != (sq > 0):
+                    t = sp / (sp - sq)
+                    u = (px + (qx - px) * t - a[0]) * d[0] + (pz + (qz - pz) * t - a[1]) * d[1]
+                    if 0.02 < u < L - 0.02:
+                        us.add(u)
+        us, l = sorted(us), []
+        for u, v in zip(us, us[1:]):
+            m = (u + v) / 2
+            x, z = a[0] + d[0] * m + n[0] * 0.1, a[1] + d[1] * m + n[1] * 0.1
+            y = max([k.y0] + [o.y1 for o in alle if o is not k and o.y0 <= k.y0 + 0.1 and o.drin(x, z)])
+            if l and abs(l[-1][2] - y) < 1e-6:
+                l[-1][1] = v
+            elif v - u > 0.02:
+                l.append([u, v, y])
+        P = lambda u: (a[0] + d[0] * u, a[1] + d[1] * u)
+        for u, v, y in l:
+            if y < k.y1 - 0.05:
+                yield P(u), P(v), y
+
+
+def dach(on, b, k, alle, mat, rand, tief=0.7, dick=0.35):
+    """Flachdach hinter einer Brüstung: Fläche `tief` unter der Oberkante, Abdeckung und Innenseite nur an freien Kanten."""
+    W.deckel(on, mat, k.ring, k.y1 - tief)
+    for a, c, _ in frei(k, alle):
+        w = Wand(on, a, c)
+        w.bar(rand, 0, w.L, k.y1 - 0.12, k.y1, -dick, 0.04, ends=False)
+        w.poly(rand, [(0, k.y1 - tief), (w.L, k.y1 - tief), (w.L, k.y1), (0, k.y1)], -dick, -1)
+
+
+def raster(w, mat, us, ys, y0, y1, br=0.022, o=0.012, fern=0.0):
+    """Fugen einer Plattenwand: senkrecht bei `us`, waagerecht bei `ys`."""
+    for u in us:
+        w.q(mat, u - br, u + br, y0, y1, o)
+    for y in ys:
+        if y0 + 0.1 < y < y1 - 0.05:
+            w.q(mat, 0, w.L, y - br, y + br, o)
+
+
+def teile(L, schritt):
+    n = max(1, round(L / schritt))
+    return [L * i / n for i in range(n + 1)]
+
+
+# ---------------------------------------------------------------- Stadthaus
+
+PLATTE, PFUGE, BRUEST, PFOSTEN = 0xc3c1b8, 0x6a6964, 0x5f6866, 0x9da09d
+LAMELLE, LAMHELL, JALOUSIE, KIESDACH = 0x4b4a46, 0x6d6b66, (0xd8d4c0, 0xcac7b6, 0xc2c4bb, 0xe0dccb), 0x857a6e
+GESCHOSS, KOPF, LUFT = 3.6, 3.4, 1.9
+
+
+def blech(w, y0, y1, oben=None):
+    """Fensterlose Plattenwand."""
+    w.q(PLATTE, 0, w.L, y0, y1)
+    raster(w, PFUGE, teile(w.L, 1.25)[1:-1], [y1 - 1.85 * i for i in range(1, int((y1 - y0) / 1.85) + 1)], y0, y1)
+
+
+def buero(w, y0, y1, z):
+    """Fensterwand eines Büroturms: Plattenkopf, Lüftungsband, darunter im Wechsel graue Brüstung und Fensterband."""
+    a, c = y1 - KOPF, y1 - KOPF - LUFT
+    if a <= y0 + 0.2:
+        return blech(w, y0, y1)
+    w.q(PLATTE, 0, w.L, a, y1)
+    raster(w, PFUGE, teile(w.L, 2.5)[1:-1], [y1 - KOPF / 2, a + 0.03], a, y1)
+    c = max(c, y0)
+    w.q(LAMELLE, 0, w.L, c, a, -0.12)
+    n = 9
+    for i in range(n):
+        y = c + (a - c) * (i + 0.5) / n
+        w.bar(LAMHELL, 0, w.L, y - 0.035, y + 0.035, -0.12, 0.0, ends=False, bottom=False)
+    if c <= y0:
+        return
+    ecke = 0.42 if w.L > 6 else 0.12
+    us = [ecke + u for u in teile(w.L - 2 * ecke, 1.25)]
+    for u0, u1 in ((0, ecke), (w.L - ecke, w.L)):
+        w.q(PLATTE, u0, u1, y0, c)
+    y = c
+    while y > y0 + 0.02:
+        b0, f0 = max(y0, y - 1.62), max(y0, y - GESCHOSS)
+        w.q(BRUEST, ecke, w.L - ecke, b0, y, -0.05)
+        if b0 > f0 + 0.05:
+            w.q(GLAS, ecke, w.L - ecke, f0, b0, -0.07)
+            w.q(PFOSTEN, ecke, w.L - ecke, b0 - 0.03, b0 + 0.03, -0.02)
+            w.q(PFOSTEN, ecke, w.L - ecke, f0, f0 + 0.05, -0.02)
+            lauf, farbe = 0.0, None
+            for p, q in zip(us, us[1:]):
+                if z.random() < 0.5:
+                    lauf, farbe = z.choice((0, 0.5, 0.8, 1, 1, 1, 1, 1)), z.choice(JALOUSIE)
+                if lauf:
+                    w.q(farbe, p + 0.05, q - 0.05, max(f0 + 0.05, b0 - (b0 - f0) * lauf), b0 - 0.03, -0.055)
+        y -= GESCHOSS
+    for u in us:
+        w.bar(PFOSTEN, u - 0.035, u + 0.035, y0, c, -0.05, 0.05, top=False, bottom=False)
+
+
+def treppe(on, k, alle):
+    """Treppenturm: Platten bis zum schrägen Kopf (steigt vom Haus weg), an den Seiten je ein Schlitz mit kleinen Fenstern."""
+    mx, mz = k.mitte
+    haus = max((o for o in alle if o.art in ('turm', 'kern') and any(o.drin(mx + dx, mz + dz) for dx, dz in ((5.6, 0), (-5.6, 0), (0, 5.6), (0, -5.6)))), key=lambda o: o.y1)
+    dx, dz = next((s for s in ((1, 0), (-1, 0), (0, 1), (0, -1)) if haus.drin(mx + s[0] * 5.6, mz + s[1] * 5.6)))
+    lang = [p[0] * dx + p[1] * dz for p in k.ring]
+    lo, hi, fall = min(lang), max(lang), 3.4
+    H = lambda p: k.y1 - fall * (p[0] * dx + p[1] * dz - lo) / (hi - lo)
+    for a, b, y0 in frei(k, alle):
+        w, ha, hb = Wand(on, a, b), H(a), H(b)
+        w.poly(PLATTE, [(0, y0), (w.L, y0), (w.L, hb), (0, ha)], 0)
+        m = min(ha, hb)
+        raster(w, PFUGE, [], [k.y1 - fall - 1.85 * i for i in range(0, int((k.y1 - fall - y0) / 1.85) + 1)], y0, m + 0.1)
+        for u in teile(w.L, 1.25)[1:-1]:
+            w.q(PFUGE, u - 0.022, u + 0.022, y0, ha + (hb - ha) * u / w.L, 0.012)
+        if abs(ha - hb) > 1:  # Seitenwand: Schlitz neben dem Haus
+            u = w.L - 0.75 if hb < ha else 0.75
+            w.q(LAMELLE, u - 0.32, u + 0.32, y0, m - 0.3, 0.015)
+            y = m - 2.2
+            while y > y0 + 1.6:
+                w.q(GLAS, u - 0.26, u + 0.26, y - 1.3, y, 0.03)
+                w.bar(PFOSTEN, u - 0.3, u + 0.3, y - 1.38, y - 1.3, 0.015, 0.06)
+                y -= GESCHOSS
+    for i in (1,):
+        on(PLATTE).face([(x, H((x, z)), z) for x, z in k.ring], (0, 1, 0))
+
+
+def sockel(w, y0, y1):
+    """Untergeschosse: Betonbrüstung, dunkles Fensterband, Pfeiler."""
+    y, ecke = y1, 0.5
+    while y > y0 + 0.05:
+        b0, f0 = max(y0, y - 1.55), max(y0, y - 4.0)
+        w.q('stein#a9a69c', 0, w.L, b0, y)
+        for u in teile(w.L, 2.5)[1:-1]:
+            w.q(PFUGE, u - 0.02, u + 0.02, b0, y, 0.012)
+        if b0 > f0 + 0.3 and w.L > 1.6:
+            for u0, u1 in ((0, ecke), (w.L - ecke, w.L)):
+                w.q('stein#a9a69c', u0, u1, f0, b0)
+            w.q(GLAS, ecke, w.L - ecke, f0, b0, -0.25)
+            w.on('stein#8f8c84').face([w.P(ecke, b0, 0), w.P(w.L - ecke, b0, 0), w.P(w.L - ecke, b0, -0.25), w.P(ecke, b0, -0.25)], (0, -1, 0))
+            w.on('stein#8f8c84').face([w.P(ecke, f0, 0), w.P(w.L - ecke, f0, 0), w.P(w.L - ecke, f0, -0.25), w.P(ecke, f0, -0.25)], (0, 1, 0))
+            for i, u in enumerate(ecke + u for u in teile(w.L - 2 * ecke, 1.25)):
+                w.bar(LAMELLE if i % 4 else 'stein#a9a69c', u - (0.04 if i % 4 else 0.16), u + (0.04 if i % 4 else 0.16), f0, b0, -0.25, -0.16 if i % 4 else -0.02, top=False, bottom=False)
+        elif b0 > f0:
+            w.q('stein#a9a69c', 0, w.L, f0, b0)
+        y -= 4.0
+
+
+def terrasse(on, b, w, y0, y1):
+    """Vorplatz auf Stützen: Betonbrüstung, darunter das dunkle Parkgeschoss."""
+    w.q('stein#a9a69c', 0, w.L, y1 - 1.9, y1)
+    w.q('stein#8f8c84', 0, w.L, y1 - 1.95, y1 - 1.9, 0.02)
+    for u in teile(w.L, 3.0)[1:-1]:
+        w.q(PFUGE, u - 0.02, u + 0.02, y1 - 1.9, y1, 0.012)
+    w.q(0x24262a, 0, w.L, y0, y1 - 1.9, -1.2)
+    w.on('stein#77746d').face([w.P(0, y1 - 1.9, 0), w.P(w.L, y1 - 1.9, 0), w.P(w.L, y1 - 1.9, -1.2), w.P(0, y1 - 1.9, -1.2)], (0, -1, 0))
+    for u in teile(w.L, 5.0):
+        w.bar('stein#a9a69c', max(0, u - 0.3), min(w.L, u + 0.3), y0, y1 - 1.9, -1.2, -0.1, top=False, bottom=False)
+    w.q('stein#a9a69c', 0, w.L, y0, y0 + 1.0, -0.15)
+
+
+def mast(b, x, z, y, h):
+    b.quader(0xc9cccd, x - 0.06, x + 0.06, y, y + h, z - 0.06, z + 0.06)
+    for i in range(3):
+        b.quader(0xe8e8e4, x - 0.5 + 0.35 * i, x - 0.3 + 0.35 * i, y + h * (0.45 + 0.17 * i), y + h * (0.45 + 0.17 * i) + 0.8, z + 0.1, z + 0.24, True)
+
+
+def stadthaus():
+    b, alle, z = Bau(), koerper('STADTHAUS'), random.Random(78)
+    on = b.on
+    for k in alle:
+        if k.art == 'treppe':
+            treppe(on, k, alle)
+            continue
+        for p, q, y0 in frei(k, alle):
+            w = Wand(on, p, q)
+            y = y0 - 1.2 if y0 <= 0 else y0
+            {'turm': lambda: buero(w, y, k.y1, z), 'kern': lambda: blech(w, y, k.y1), 'sockel': lambda: sockel(w, y, k.y1), 'platz': lambda: terrasse(on, b, w, y, k.y1)}[k.art]()
+            if k.art == 'kern' and k.y1 > 58 and w.L > 5:  # schmales Fensterband des Technikgeschosses
+                w.q(LAMELLE, 0.3, w.L - 0.3, k.y1 - 11.1, k.y1 - 10.2, 0.02)
+                for u, v in zip(teile(w.L - 0.8, 1.25), teile(w.L - 0.8, 1.25)[1:]):
+                    w.q(GLAS, 0.4 + u + 0.08, 0.4 + v - 0.08, k.y1 - 11, k.y1 - 10.3, 0.035)
+        gruen = k.art == 'sockel' and k.y1 > 15
+        dach(on, b, k, alle, 'stein#98a28e' if gruen else 'stein#9b968c' if k.art == 'platz' else KIESDACH, PLATTE if k.art in ('turm', 'kern') else 0xa9a69c, 1.0 if k.art == 'platz' else 0.7)
+    # Aufbauten: Rückkühler, Lichtkuppeln, Fahrkorbhaus, Masten
+    b.quader(0x9a9c9b, 13.5, 20.5, 73, 75.6, -66, -57.5)
+    for i in range(3):
+        b.quader(0x33373a, 14.1 + 2.1 * i, 15.7 + 2.1 * i, 75.6, 75.75, -65.3, -58.2)
+    for x0, z0, y in ((-8, -20, 41.6), (28, -38, 55.6), (-41, -88, 38.1)):
+        for i in range(3):
+            for j in range(2):
+                b.quader(0xdfe3e2, x0 + 4.5 * i, x0 + 4.5 * i + 1.1, y, y + 0.45, z0 + 6 * j, z0 + 6 * j + 1.1)
+    b.quader(0xb9b7b0, -31, -22, 15.3, 19, -30, -25.5)
+    for x, zz, y, h in ((25.5, -46, 76.7, 5.5), (31, -53.5, 80.4, 5), (5, -74, 73, 4.2), (43, -20, 55.6, 3.6)):
+        mast(b, x, zz, y, h)
+    # Stern aus hellem Pflaster auf dem Vorplatz
+    cx, cz, y = 64.0, -39.0, 5.04
+    for i, (g, l) in enumerate(((0.25, 17), (2.2, 15), (3.6, 14), (5.0, 17), (1.35, 13))):
+        d, n = (math.cos(g), math.sin(g)), (-math.sin(g), math.cos(g))
+        on('stein#c9c5b6').face([(cx + d[0] * a + n[0] * s, y, cz + d[1] * a + n[1] * s) for a, s in ((0, -1.4), (l, -1.4), (l, 1.4), (0, 1.4))], (0, 1, 0))
+    return b.t.skins
+
+
+# ---------------------------------------------------------------- Oper
+
+SCHINDEL, NAHT, SCHIEFER_, ROT_, WEISS = 0xb3b8bb, 0x8d9396, 0x34373a, 0xb3141f, 0xe9e7e1
+SICHT, GRUEN_, TRAPEZ = 'stein#b9b5aa', 0x2c3a37, 0xdedcd3
+
+
+def schindeln(on, q, mat=SCHINDEL, schritt=1.5, br=0.02):
+    """Viereck (unten links, unten rechts, oben rechts, oben links; von außen gesehen) mit Rautenschindeln."""
+    v = [Vector(p) for p in q]
+    n = (v[1] - v[0]).cross(v[3] - v[0]).normalized()
+    on(mat).face([tuple(p) for p in v], tuple(n))
+    B, H = ((v[1] - v[0]).length + (v[2] - v[3]).length) / 2, ((v[3] - v[0]).length + (v[2] - v[1]).length) / 2
+    P = lambda a, c, o: tuple((v[0].lerp(v[1], a / B)).lerp(v[3].lerp(v[2], a / B), c / H) + n * o)
+    for s in (1, -1):  # Linien c = s·a + k, auf das Rechteck B × H beschnitten
+        k = -B if s > 0 else 0
+        k = math.floor(k / schritt) * schritt + schritt / 2
+        while k < (H if s > 0 else H + B):
+            a0, a1 = (max(0, -k), min(B, H - k)) if s > 0 else (max(0, k - H), min(B, k))
+            if a1 - a0 > 0.1:
+                c0, c1 = (a0 + k, a1 + k) if s > 0 else (k - a0, k - a1)
+                on(NAHT).face([P(a0, max(0, c0 - br), 0.015), P(a1, max(0, c1 - br), 0.015), P(a1, min(H, c1 + br), 0.015), P(a0, min(H, c0 + br), 0.015)], tuple(n))
+            k += schritt
+
+
+def baender(w, y0, y1, farbe, tief=1.5, hoch=1.45, schritt=3.2, kl=0.0, kr=0.0):
+    """Umlaufende Brüstungsbänder, dazwischen zurückgesetztes dunkles Glas."""
+    y = y1
+    while y > y0 + 0.3:
+        b, f = max(y0, y - hoch), max(y0, y - schritt)
+        w.q(farbe, 0, w.L, b, y)
+        for v, s in ((y, 1), (b, -1)):
+            w.on(SICHT).face([w.P(0, v, 0), w.P(w.L, v, 0), w.P(w.L, v, -tief), w.P(0, v, -tief)], (0, s, 0))
+        if b > f:
+            w.q('halle', 0, w.L, f, b, -tief)
+            for u in teile(w.L, 2.4):
+                w.bar(SCHIEFER_, max(0, u - 0.05), min(w.L, u + 0.05), f, b, -tief, -tief + 0.1, top=False, bottom=False)
+        y -= schritt
+
+
+def fensterzeilen(w, zeilen, u0, u1, mat):
+    for y in zeilen:
+        w.q(GLAS, u0, u1, y, y + 1.35, 0.03)
+        for v in (y - 0.08, y + 1.35):
+            w.bar(mat, u0 - 0.08, u1 + 0.08, v, v + 0.08, 0, 0.09)
+        for u in teile(u1 - u0, 1.4):
+            w.bar(mat, u0 + u - 0.04, u0 + u + 0.04, y, y + 1.35, 0, 0.07, top=False, bottom=False)
+
+
+def oper():
+    b, alle = Bau(), koerper('OPER')
+    on, k = b.on, {q.art: q for q in alle}
+    hoehe = lambda x, z: 14.8 + 0.227 * (-z - 9) + 0.09 * x
+    # Zuschauerhaus: Dachplatte über der zurückgesetzten Schauwand, Seiten mit Schindeln
+    F = [(-32.9, -28.6), (-10.7, -8.3), (10.8, -8.5)]
+    ring = [(-10.7, -8.3), (-32.9, -28.6), (-24.9, -38.4), (-15.4, -49.3), (10.9, -39.5), (10.8, -8.5)]
+    mitte = (-6, -28)
+    for p, q in zip(ring, ring[1:] + ring[:1]):
+        on(0x4a4d50).face([(p[0], hoehe(*p), p[1]), (q[0], hoehe(*q), q[1]), (mitte[0], hoehe(*mitte), mitte[1])], (0, 1, 0))
+    tief = 3.0
+    for i, (p, q) in enumerate(zip(F, F[1:])):
+        w = Wand(on, p, q)
+        hp, hq = hoehe(*p), hoehe(*q)
+        schindeln(on, [w.P(0, hp - 1.7, 0), w.P(w.L, hq - 1.7, 0), w.P(w.L, hq, 0), w.P(0, hp, 0)], schritt=0.85)
+        on(0x5a5d60).face([w.P(0, hp - 1.7, 0), w.P(w.L, hq - 1.7, 0), w.P(w.L, hq - 1.7, -tief), w.P(0, hp - 1.7, -tief)], (0, -1, 0))
+        w.poly(SCHIEFER_, [(0, 6.5), (w.L, 6.5), (w.L, hq - 1.7), (0, hp - 1.7)], -tief)
+        a, c, y0, y1 = (6, w.L - 2.5, 9.2, 12.4) if i == 0 else (1.5, w.L - 5, 9.2, 12.4)
+        w.q('halle', a, c, y0, y1, -tief + 0.06)
+        for u in teile(c - a, 4.2):
+            w.bar(0x1f2225, a + u - 0.07, a + u + 0.07, y0, y1, -tief, -tief + 0.16, top=False, bottom=False)
+        for v in (y0, y1):
+            w.bar(0x1f2225, a, c, v - 0.07, v + 0.07, -tief, -tief + 0.16, ends=False)
+        for u in teile(w.L, 1.1)[1:-1]:
+            w.q(0x2a2d30, u - 0.02, u + 0.02, 6.5, y0, -tief + 0.012)
+    for p, q, vorn in (((10.8, -8.5), (10.9, -39.5), 0), ((-24.9, -38.4), (-32.9, -28.6), 1), ((-15.4, -49.3), (-24.9, -38.4), None)):
+        w = Wand(on, p, q)
+        hp, hq, unten = hoehe(*p), hoehe(*q), 7.6 if vorn is not None and vorn == 1 or vorn is None else 6.2
+        l, r = (tief if vorn == 0 else 0), (w.L - tief if vorn == 1 else w.L)
+        schindeln(on, [w.P(l, unten, 0), w.P(r, unten, 0), w.P(r, hoehe(*[p[j] + w.d[j] * r for j in (0, 1)]), 0), w.P(l, hoehe(*[p[j] + w.d[j] * l for j in (0, 1)]), 0)])
+        if vorn == 0:
+            for o, s in ((0, 1), (-0.25, -1)):
+                w.poly(SCHINDEL, [(0, hp - 1.7), (l, unten), (l, hoehe(p[0], p[1] - l)), (0, hp)], o, s)
+            w.q(SCHIEFER_, 0, w.L, -0.4, unten, -0.05)
+        elif vorn == 1:
+            for o, s in ((0, 1), (-0.25, -1)):
+                w.poly(SCHINDEL, [(r, unten), (w.L, hq - 1.7), (w.L, hq), (r, hoehe(*[p[j] + w.d[j] * r for j in (0, 1)]))], o, s)
+        else:
+            w.q(SICHT, 0, w.L, 0, unten)
+    # Bühnenturm, nach oben leicht verjüngt, mit Schriftgerüst
+    u, o = k['turm'].ring, W.einzug(k['turm'].ring, 1.1)
+    for i in range(4):
+        j = (i + 1) % 4
+        a, c, d, e = u[i], u[j], o[j], o[i]
+        schindeln(on, [(a[0], 9, a[1]), (c[0], 9, c[1]), (d[0], 30, d[1]), (e[0], 30, e[1])])
+    W.deckel(on, 0x6f7274, o, 29.95)
+    w = Wand(on, *max(((o[i], o[(i + 1) % 4]) for i in range(4)), key=lambda s: -s[0][0] - s[1][0]))
+    for v in teile(9, 1.5):
+        w.bar(0x7d8285, 4 + v - 0.05, 4 + v + 0.05, 29.9, 32.2, -0.7, -0.6)
+    w.bar(WEISS, 4, 13, 30.8, 32.4, -0.6, -0.5, back=True)
+    schrift(on, 0x24282b, 'THEATER BONN', lambda a, c: w.P(8.5 + a, 31.25 + c, -0.48), w.V(0, 0, 1), 0.75)
+    # Bühnenhaus: Trapezblech, zum Rhein dunkelgrün
+    for p, q, y0 in frei(k['haus'], [q for q in alle if q.art != 'turm']):
+        w = Wand(on, p, q)
+        rhein = max(p[0], q[0]) < -6
+        mat, naht = (GRUEN_, 0x223029) if rhein else (TRAPEZ, 0xb9b7ae)
+        w.q(mat, 0, w.L, y0 - 1, 12.1)
+        for v in teile(w.L, 0.75)[1:-1]:
+            w.q(naht, v - 0.03, v + 0.03, y0 - 1, 12.1, 0.012)
+        if rhein and w.L > 5:
+            fensterzeilen(w, (9.4,), 1, w.L - 1, 0x4c5a55)
+        elif w.L > 60:
+            fensterzeilen(w, (-0.5, 3.0, 6.5), w.L - 15, w.L - 2, 0x8f948f)
+            fensterzeilen(w, (9.9,), 6, w.L - 2, 0x8f948f)
+            for i in range(2):  # Tore der Anlieferung
+                w.bar(0x9da3a2, 9 + 6 * i, 13.2 + 6 * i, y0 + 3, y0 + 7.4, 0, 0.06)
+        elif w.L > 8:
+            fensterzeilen(w, (1.0, 4.6, 8.2), 1.2, w.L - 1.2, 0x8f948f)
+    dach(on, b, k['haus'], [q for q in alle if q.art != 'turm'], 0xa9aaa6, 0xd2d0c8)
+    for x, z, br, h in ((30, -45, 2.4, 1.6), (41, -58, 3.2, 2.0), (20, -78, 2.0, 1.4), (48, -70, 1.6, 1.2), (4, -88, 2.6, 1.5), (30, -72, 1.2, 0.8)):
+        b.quader(0xb7bab9, x, x + br * 1.5, 11.4, 11.4 + h, z, z + br)
+    # Terrassenflügel: vorn rote Bänder, zum Rhein Beton
+    for p, q, y0 in frei(k['fluegel'], alle):
+        w = Wand(on, p, q)
+        vorn = w.n[2] > 0.5
+        baender(w, 0 if vorn else -5.6, 7.8, ROT_ if vorn else SICHT, tief=1.5 if w.L > 6 else 0.4)
+        if vorn and w.L > 12:
+            for y, t in ((6.8, 'FIDELIO  •  LA BOHEME  •  AIDA'.replace('•', '|')), (3.6, 'TOSCA  |  NABUCCO  |  TURANDOT')):
+                schrift(on, WEISS, t, lambda a, c, y=y: w.P(w.L * 0.42 + a, y + c, 0.02), w.V(0, 0, 1), 0.55)
+    W.deckel(on, 'ziegel#a8694c', k['fluegel'].ring, 7.0)
+    for p, q, _ in frei(k['fluegel'], alle):
+        Wand(on, p, q).poly(SICHT, [(0, 7.0), (math.dist(p, q), 7.0), (math.dist(p, q), 7.8), (0, 7.8)], -0.25, -1)
+    # Foyer auf Stützen: rotes Band, großes Fenster, schräge Wangen
+    w = Wand(on, (-10.7, 0), (13.1, 0))
+    L = w.L
+    w.q(ROT_, 0, L, 6.2, 7.75)
+    schrift(on, WEISS, 'THEATER BONN', lambda a, c: w.P(4.2 + a, 6.72 + c, 0.02), (0, 0, 1), 0.42)
+    schrift(on, WEISS, 'HERZLICH WILLKOMMEN', lambda a, c: w.P(13.3 + a, 6.66 + c, 0.02), (0, 0, 1), 0.62)
+    on(SICHT).face([w.P(0, 6.2, 0), w.P(L, 6.2, 0), w.P(L - 0.3, 6.2, -1.4), w.P(0.3, 6.2, -1.4)], (0, -1, 0))
+    w.q('halle', 0.3, L - 0.6, 4.0, 6.2, -1.4)
+    for u in teile(L - 1.2, 3.6):
+        w.bar(0x5b5f62, 0.5 + u - 0.04, 0.5 + u + 0.04, 4.0, 6.2, -1.4, -1.3, top=False, bottom=False)
+    w.bar(0x222528, 0.6, L - 1.0, 4.85, 4.92, -0.35, -0.28)
+    for u in teile(L - 2, 1.5):
+        w.bar(0x222528, 0.8 + u - 0.02, 0.8 + u + 0.02, 4.0, 4.9, -0.34, -0.29, top=False)
+    w.bar(SICHT, 0.6, L - 0.9, 3.2, 4.0, -13, 0.0)
+    for x0, x1, s in ((-10.7, -10.1, -1), (13.1, 12.2, 1)):  # Wangen: unten schmaler
+        for o, t in ((0, s), (-0.35 * s, -s)):
+            on(WEISS).face([(x1 + o, 3.2, -0.1), (x1 + o, 3.2, -13.5), (x0 + o, 7.75, -13.5), (x0 + o, 7.75, 0)], (t, -0.2 * t * s, 0))
+        on(WEISS).face([(x1, 3.2, -0.1), (x1 - 0.35 * s, 3.2, -0.1), (x0 - 0.35 * s, 6.2, 0), (x0, 6.2, 0)], (0, 0, 1))
+    for i, c in enumerate((0x8c1c22, 0x2c2f3a, 0xc9a63c)):  # Plakate an der rechten Wange
+        z = -2.2 - 3.7 * i
+        X = lambda y: 12.2 + 0.9 * (y - 3.2) / 4.55 + 0.04
+        on(c).face([(X(3.7), 3.7, z), (X(3.7), 3.7, z - 2.7), (X(7.3), 7.3, z - 2.7), (X(7.3), 7.3, z)], (1, 0, 0))
+        on(WEISS).face([(X(4.0) + 0.01, 4.0, z - 0.4), (X(4.0) + 0.01, 4.0, z - 2.3), (X(4.5) + 0.01, 4.5, z - 2.3), (X(4.5) + 0.01, 4.5, z - 0.4)], (1, 0, 0))
+    on('stein#8e8f8c').face([(-10.7, 7.55, 0), (13.1, 7.55, 0), (13.3, 7.55, -13.6), (-10.7, 7.55, -13.6)], (0, 1, 0))
+    on(WEISS).face([(-10.7, 6.2, -13.5), (13.1, 6.2, -13.5), (13.1, 7.75, -13.5), (-10.7, 7.75, -13.5)], (0, 0, -1))
+    for x in (-7.4, -1.2, 5, 11.2):  # Stützen: oben breiter
+        for (za, zb, s) in ((-0.6, -0.35, 1), (-2.0, -2.5, -1)):
+            on(WEISS).face([(x - 0.35, -0.3, za), (x + 0.35, -0.3, za), (x + 0.35, 3.2, zb), (x - 0.35, 3.2, zb)], (0, 0, s))
+        for s in (-1, 1):
+            on(WEISS).face([(x + 0.35 * s, -0.3, -0.6), (x + 0.35 * s, -0.3, -2.0), (x + 0.35 * s, 3.2, -2.5), (x + 0.35 * s, 3.2, -0.35)], (s, 0, 0))
+    g = Wand(on, (-10.7, -5.8), (10.8, -5.8))
+    g.q('halle', 0, g.L, -0.2, 3.2)
+    for i, u in enumerate(teile(g.L, 1.8)):
+        g.bar(0x3b3f42, u - 0.06, u + 0.06, -0.2, 3.2, 0, 0.1, top=False, bottom=False)
+    g.bar(0x3b3f42, 0, g.L, 2.35, 2.45, 0, 0.1, ends=False)
+    r = Wand(on, (10.8, -5.8), (10.8, -13.5))
+    r.q(SCHIEFER_, 0, r.L, -0.4, 3.3)
+    for i in range(6):  # Leuchten an der Unterseite
+        b.quader('licht#ffe9c4', -8.5 + 3.9 * i, -7.9 + 3.9 * i, 3.14, 3.2, -4.4, -3.8, True)
+    return b.t.skins
+
+
+# ---------------------------------------------------------------- Beethovenhalle
+
+MOSAIK, KALK, KALKFUGE, KUPFER, KNAHT = 0x3b9cc0, 'stein#d6c6a2', 0xb3a483, 0x7d6858, 0x655347
+KLINKER, WEISSDACH, METALL = 'klinker#8f6449', 0xd3d5d2, 0x43484b
+
+
+def mosaikband(w, y0, y1, u0=0.0, u1=None, o=0.06):
+    """Türkises Mosaik: Grundton mit hellen und dunklen Feldern in kleinen Streifen."""
+    u1 = w.L if u1 is None else u1
+    w.bar(MOSAIK, u0, u1, y0, y1, -0.3, o, ends=True)
+    z = random.Random(int(w.L * 100))
+    for u in teile(u1 - u0, 0.9)[:-1]:
+        y = y0 + z.random() * (y1 - y0 - 0.2)
+        w.q(z.choice((0x58b2d0, 0x2f86ad, 0x6fc0d6, 0x3590b8)), u0 + u, u0 + min(u + 0.45, u1 - u0), y, min(y1, y + 0.22), o + 0.01)
+
+
+def glaswand(w, y0, y1, felder=1.35, sockel=0.35, glas='halle'):
+    w.q(glas, 0, w.L, sockel, y1, -0.12)
+    w.q(METALL, 0, w.L, y0, sockel)
+    for i, u in enumerate(teile(w.L, felder)):
+        blau = i % 4 == 0
+        w.bar(MOSAIK if blau else METALL, max(0, u - (0.11 if blau else 0.04)), min(w.L, u + (0.11 if blau else 0.04)), sockel, y1, -0.12, 0.08 if blau else 0.02, top=False, bottom=False)
+    w.bar(METALL, 0, w.L, y1 - 0.75, y1 - 0.68, -0.12, 0.02, ends=False)
+
+
+def beethovenhalle():
+    b, alle = Bau(), koerper('BEETHOVENHALLE')
+    on = b.on
+    hoehe = lambda x, z: 21.2 - 7.2 * ((x - 5) / 24) ** 2 - 4.4 * ((z + 0.5) / 20) ** 2
+    # Kuppelsaal: geschwungener Umriss, Wand aus Muschelkalkplatten, flach gewölbtes Kupferdach
+    r = alle[0].ring
+    rund, n = [], len(r)
+    for i in range(n):
+        p0, p1, p2, p3 = r[i - 1], r[i], r[(i + 1) % n], r[(i + 2) % n]
+        for k in range(5):
+            t = k / 5
+            rund.append(tuple(0.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    lauf = 0.0
+    for p, q in zip(rund, rund[1:] + rund[:1]):
+        w = Wand(on, p, q)
+        hp, hq = hoehe(*p), hoehe(*q)
+        w.poly(KALK, [(0, 3), (w.L, 3), (w.L, hq), (0, hp)], 0)
+        for y in range(4, 24):
+            if y * 1.0 < min(hp, hq):
+                w.q(KALKFUGE, 0, w.L, y - 0.015, y + 0.015, 0.012)
+        lauf += w.L
+        if lauf > 1.7:
+            lauf = 0.0
+            w.q(KALKFUGE, 0, 0.03, 3, hp, 0.012)
+        for a, c, e, f in ((0.0, 0.32, 0.35, 0.05),):  # Dachrand
+            on(KUPFER).face([w.P(0, hp - 0.1, a), w.P(w.L, hq - 0.1, a), w.P(w.L, hq + 0.05, c), w.P(0, hp + 0.05, c)], (0, -1, 0))
+            on(KUPFER).face([w.P(0, hp + 0.05, c), w.P(w.L, hq + 0.05, c), w.P(w.L, hq + 0.35, c), w.P(0, hp + 0.35, c)], w.V(0, 0, 1))
+    m, R = (6, -0.5), 9
+    aus = [Wand(on, p, q).P(0, 0, 0.32) for p, q in zip(rund, rund[1:] + rund[:1])]
+    P = lambda i, k: (m[0] + (aus[i][0] - m[0]) * k / R, m[1] + (aus[i][2] - m[1]) * k / R)
+    for i in range(len(aus)):
+        j = (i + 1) % len(aus)
+        for k in range(R):
+            q = [P(i, k), P(i, k + 1), P(j, k + 1)] + ([P(j, k)] if k else [])
+            on(KUPFER).face([(x, hoehe(x, z) + 0.35, z) for x, z in q], (0, 1, 0))
+    for x in [-18 + 1.1 * i for i in range(46)]:  # Stehfalze über die Kuppel
+        zs = [z / 2 for z in range(-44, 44) if innen(rund, x, z / 2)]
+        if len(zs) > 3:
+            pts = [min(zs) + (max(zs) - min(zs)) * t / 8 for t in range(9)]
+            for za, zb in zip(pts, pts[1:]):
+                on(KNAHT).face([(x - 0.03, hoehe(x, za) + 0.385, za), (x + 0.03, hoehe(x, za) + 0.385, za), (x + 0.03, hoehe(x, zb) + 0.385, zb), (x - 0.03, hoehe(x, zb) + 0.385, zb)], (0, 1, 0))
+    b.quader(0xaeb4b4, 2.5, 7.5, hoehe(5, 0) + 0.2, hoehe(5, 0) + 0.8, -2.5, 2)
+    for k in alle[1:]:
+        for p, q, y0 in frei(k, alle):
+            w = Wand(on, p, q)
+            y, L = (k.y0 - 2 if y0 <= k.y0 else y0), w.L
+            if k.art in ('glasblau', 'glashoch') and L > 2.5:
+                glaswand(w, y, k.y1 - 0.9, sockel=max(y0, 0.35))
+                if k.art == 'glasblau':
+                    mosaikband(w, k.y1 - 0.9, k.y1)
+                else:
+                    w.bar(WEISS, 0, L, k.y1 - 0.9, k.y1, -0.3, 0.5, ends=True)
+            elif k.art == 'mosaik':
+                w.q(MOSAIK, 0, L, y, k.y1)
+                mosaikband(w, 0.2, k.y1 - 1.8, o=0.01)
+                mosaikband(w, k.y1 - 0.8, k.y1)
+                if L > 6:
+                    w.q('halle', 1.2, L - 1.2, 0.5, 2.7, 0.03)
+                    for u in teile(L - 2.4, 1.6):
+                        w.bar(METALL, 1.2 + u - 0.05, 1.2 + u + 0.05, 0.5, 2.7, 0, 0.09, top=False, bottom=False)
+            else:
+                mat = {'klinker': KLINKER, 'stein': KALK}.get(k.art, 0xd8d5cb)
+                w.q(mat, 0, L, y, k.y1)
+                w.bar(WEISS if k.art != 'klinker' else 0x55504b, 0, L, k.y1 - 0.35, k.y1 + 0.02, -0.3, 0.12, ends=True)
+                if k.art == 'klinker' and L > 7 and not (p[0] < -14 and L > 30):
+                    for i in range(6):  # schmale senkrechte Schlitze
+                        u = L * 0.25 + 0.75 * i
+                        w.q(0x1c1e20, u, u + 0.32, max(y0, 0) + 0.7, k.y1 - 0.9, 0.012)
+                    if L > 14:
+                        fensterzeilen(w, (max(y0, 0) + 1.1,), L * 0.55, L * 0.55 + 5.6, METALL)
+                elif k.art == 'putz' and L > 7 and k.y1 - max(y0, 0) > 2.2:
+                    fensterzeilen(w, (k.y1 - 2.3,), 1.0, L - 1.0, METALL)
+                    if y0 < 0 and L > 20:
+                        fensterzeilen(w, (0.6,), 3.0, L - 3.0, METALL)
+                        for i in range(3):  # Anlieferung im Untergeschoss
+                            w.bar(0x9da3a2, 8 + 7 * i, 12 + 7 * i, -5, -1.2, 0, 0.06)
+        dach(on, b, k, alle, WEISSDACH, 0xc6c8c5, tief=0.35, dick=0.3)
+    # Haupteingang im Klinkerbau: geknicktes Vordach auf Klinkerscheiben
+    w = Wand(on, (-23.3, 25.5), (-14.2, 64))
+    e, br = w.L * 0.45, 13.0
+    w.q('halle', e - 4.6, e + 4.6, -0.3, 3.0, 0.05)
+    for u in teile(9.2, 1.15):
+        w.bar(METALL, e - 4.6 + u - 0.05, e - 4.6 + u + 0.05, -0.3, 3.0, 0.05, 0.14, top=False, bottom=False)
+    w.bar(METALL, e - 4.6, e + 4.6, 2.3, 2.4, 0.05, 0.14, ends=False)
+    for s in (-1, 1):
+        w.bar(KLINKER, e + s * 5.0 - 0.3, e + s * 5.0 + 0.3, -0.5, 3.3, 0, 3.2)
+        a, c = (e - br / 2, e) if s < 0 else (e, e + br / 2)
+        ya, yc = (3.4, 4.5) if s < 0 else (4.5, 3.4)
+        for d, t in ((0, -1), (0.32, 1)):
+            on(WEISS if t < 0 else 0x55504b).face([w.P(a, ya + d, 0), w.P(c, yc + d, 0), w.P(c, yc + d, 5.2), w.P(a, ya + d, 5.2)], (0, t, 0))
+        w.poly(0x55504b, [(a, ya), (c, yc), (c, yc + 0.32), (a, ya + 0.32)], 5.2)
+        x = a if s < 0 else c
+        on(0x55504b).face([w.P(x, 3.4, 0), w.P(x, 3.4, 5.2), w.P(x, 3.72, 5.2), w.P(x, 3.72, 0)], w.V(s, 0, 0))
+    schrift(on, 0x1f3f8a, 'BEETHOVENHALLE', lambda a, c: w.P(e + a, 5.1 + c, 4.6), w.V(0, 0, 1), 0.75)
+    w.bar(METALL, e - 5.4, e + 5.4, 4.62, 4.68, 4.5, 4.58, back=True)
+    for u in range(5):
+        x, y, z = w.P(e - 4 + 2 * u, 3.38 + 0.9 * (1 - abs(2 * u - 4) / 6.5), 2.4)
+        b.quader('licht#fff0cf', x - 0.16, x + 0.16, y, y + 0.05, z - 0.16, z + 0.16, True)
+    # Sonnenkollektoren
+    for x0, z0, dx, dz, n, L, y in ((-88, 3.5, 1.0, -0.19, 26, 13, 4.75), (3, 50.5, 1.0, -0.3, 11, 2.6, 4.2)):
+        for i in range(n):
+            x, z = x0 + 1.35 * i * dx, z0 + 1.35 * i * dz
+            on('blech#1d2733').face([(x, y, z), (x + 1.1, y + 0.18, z + 1.1 * dz), (x + 1.1 - dz * L * 0.25, y + 0.18, z + L), (x - dz * L * 0.25, y, z + L)], (0, 1, 0))
+    return b.t.skins
+
+
+def innen(ring, x, z):
+    return Koerper('', 0, 0, ring).drin(x, z)
+
+
+if __name__ == '__main__':
+    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle}, 'gross.bin')

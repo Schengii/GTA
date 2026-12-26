@@ -37,11 +37,12 @@ import rheinUrl from './rhein.bin?url';
 import halteUrl from './halte.bin?url';
 import bushofUrl from './bushof.bin?url';
 import ubahnUrl from './ubahn.bin?url';
+import grossUrl from './gross.bin?url';
 import stadionUrl from './stadion.bin?url';
 import stegUrl from './steg.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, halte: halteUrl, bushof: bushofUrl, steg: stegUrl, stadion: stadionUrl, ubahn: ubahnUrl, park: parkUrl, rhein: rheinUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, halte: halteUrl, bushof: bushofUrl, steg: stegUrl, stadion: stadionUrl, gross: grossUrl, ubahn: ubahnUrl, park: parkUrl, rhein: rheinUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
 interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[]; /** Eins von vielen gleichen Stücken */ viele?: true; /** Nur am Tag (Picknick, Boote) */ tags?: boolean; /** Erscheint erst ab diesem Abstand (einfache Fassung für die Ferne) */ ab?: number }
