@@ -86,6 +86,17 @@ export const LANDESMUSEUM = [
   ["modern", 0, 4.2, [41.2, -56.4, 50.4, -8.4]]
 ] as const satisfies readonly Koerper[];
 
+/** Hotel am Bonner Bogen (2009): Haut aus Blech und Glas über einer gewölbten Schnittlinie, vorn 13 m, hinten 24 m hoch; Glashalle zwischen zwei Riegeln, dahinter ein offener Hof. */
+export const BOGENHOTEL = [
+  ["halle", 0, 13.5, [-28.7, 0, 28.7, 0, 29.2, -10, -29.2, -10]],
+  ["halle", 0, 16.5, [-29.2, -10, 29.2, -10, 29.9, -26, -29.9, -26]],
+  ["halle", 0, 19.5, [-29.9, -26, 29.9, -26, 30.7, -44, -30.7, -44]],
+  ["halle", 0, 21.3, [-30.7, -44, 30.7, -44, 31, -52, -31, -52]],
+  ["riegel", 0, 23.3, [-31, -52, -11, -52, -10.2, -80, -32.3, -80]],
+  ["riegel", 0, 23.3, [11, -52, 31, -52, 32.3, -80, 10.2, -80]],
+  ["riegel", 0, 23.8, [-32.3, -80, 32.3, -80, 33.1, -99.8, -33.1, -99.8]]
+] as const satisfies readonly Koerper[];
+
 const hindernis = (l: readonly Koerper[]) => l.map(([, base, top, r]) => ({ top, base: base || undefined, ring: r.length === 4 ? [r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]] : r }));
 export const GROSSBAUTEN: readonly Landmark[] = [
   { model: 'Stadthaus', file: 'gross', a: [-10456.2, -568.3], b: [-10438.6, -572.3], y: 10.8, open: true, reach: 1400, solids: hindernis(STADTHAUS),
@@ -96,4 +107,6 @@ export const GROSSBAUTEN: readonly Landmark[] = [
     over: [[-9736.7, -1044.3], [-9775.2, -1062], [-9763.4, -1036.9], [-9771.5, -1060.3], [-9726.6, -966.6]] },
   { model: 'Landesmuseum', file: 'gross', a: [-10615.1, -28.3], b: [-10571.5, -46.0], y: 9.9, open: true, reach: 380, solids: hindernis(LANDESMUSEUM),
     over: [[-10582.2, -99.1], [-10626.8, -68.6], [-10631, -85.4]] },
+  { model: 'Bogenhotel', file: 'gross', a: [-6474.3, 1641], b: [-6424.1, 1669], y: 10.3, open: true, reach: 1100, solids: hindernis(BOGENHOTEL),
+    over: [[-6419.7, 1559.6]] },
 ];

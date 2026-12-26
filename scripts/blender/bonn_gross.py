@@ -691,9 +691,281 @@ def landesmuseum():
     return b.t.skins
 
 
+# ---------------------------------------------------------------- Hotel am Bonner Bogen
+
+ALU, ALUNAHT, ALUDUNKEL, HOLZDECK, STAHLWEISS = 0xc3c7c9, 0x8e9497, 0x2b2f33, 0x7b5c47, 0xdfe4e4
+
+
+class Profil:
+    """Haut entlang einer Schnittlinie (z, y): `P(x, s, o)` liegt bei Bogenmaß s, o vor der Fläche."""
+
+    def __init__(self, on, punkte):
+        self.on, self.p, self.s = on, punkte, [0.0]
+        for a, c in zip(punkte, punkte[1:]):
+            self.s.append(self.s[-1] + math.dist(a, c))
+        self.L = self.s[-1]
+
+    def lage(self, s, o=0.0):
+        i = next((i for i in range(len(self.p) - 1) if s <= self.s[i + 1] + 1e-9), len(self.p) - 2)
+        (za, ya), (zc, yc) = self.p[i], self.p[i + 1]
+        t, n = (s - self.s[i]) / (self.s[i + 1] - self.s[i]), self.normale(s)
+        return za + (zc - za) * t + n[1] * o, ya + (yc - ya) * t + n[0] * o
+
+    def normale(self, s):
+        """(y, z), an den Knicken gemittelt"""
+        def kante(i):
+            (za, ya), (zc, yc) = self.p[i], self.p[i + 1]
+            L = math.dist(self.p[i], self.p[i + 1])
+            return (-(zc - za) / L, (yc - ya) / L)
+        i = next((i for i in range(len(self.p) - 1) if s <= self.s[i + 1] + 1e-9), len(self.p) - 2)
+        for j in (i, i + 1):
+            if abs(s - self.s[j]) < 1e-6 and 0 < j < len(self.p) - 1:
+                a, c = kante(j - 1), kante(j)
+                m = (a[0] + c[0], a[1] + c[1])
+                L = math.hypot(*m)
+                return m[0] / L, m[1] / L
+        return kante(i)
+
+    def bei(self, z):
+        """Bogenmaß auf der Oberseite an der Stelle z"""
+        for i, ((za, ya), (zc, yc)) in enumerate(zip(self.p, self.p[1:])):
+            if za >= z >= zc and self.normale((self.s[i] + self.s[i + 1]) / 2)[0] > 0.3:
+                return self.s[i] + (za - z) / (za - zc) * (self.s[i + 1] - self.s[i])
+        raise ValueError(z)
+
+    def stuecke(self, s0, s1):
+        v = [s0] + [s for s in self.s if s0 + 1e-6 < s < s1 - 1e-6] + [s1]
+        return list(zip(v, v[1:]))
+
+    def feld(self, mat, x0, x1, s0, s1, o=0.0, s=1):
+        """Fläche zwischen x0 und x1 (Zahl oder Funktion von z)"""
+        X = lambda x, z: x(z) if callable(x) else x
+        for a, c in self.stuecke(s0, s1):
+            (za, ya), (zc, yc), n = self.lage(a, o), self.lage(c, o), self.normale((a + c) / 2)
+            self.on(mat).face([(X(x0, za), ya, za), (X(x1, za), ya, za), (X(x1, zc), yc, zc), (X(x0, zc), yc, zc)], (0, n[0] * s, n[1] * s))
+
+    def fenster(self, x0, x1, s0, s1, felder, mat=GLAS):
+        """Liegendes Fensterband: dunkler Rahmen, Glas, senkrechte Sprossen"""
+        self.feld(ALUDUNKEL, x0 - 0.12, x1 + 0.12, s0 - 0.12, s1 + 0.12, 0.03)
+        self.feld(mat, x0, x1, s0, s1, 0.05)
+        for i in range(1, felder):
+            x = x0 + (x1 - x0) * i / felder
+            self.feld(STAHLWEISS, x - 0.04, x + 0.04, s0, s1, 0.08)
+
+
+def schirm(b, x, y, z, farbe=0xeeeae0, r=1.7):
+    b.dreh(farbe, x, z, [(r, y + 2.35), (0.05, y + 3.05)], 8)
+    b.quader(0x8b8f91, x - 0.04, x + 0.04, y, y + 2.6, z - 0.04, z + 0.04)
+    b.quader(0xf0eee8, x - 0.4, x + 0.4, y + 0.7, y + 0.76, z - 0.4, z + 0.4, True)
+
+
+def bogenhotel():
+    b = Bau()
+    on = b.on
+    V = [(-1.6, 0), (-0.5, 3.4), (0.5, 6.8), (0.9, 9), (0.7, 10.8), (-0.2, 12.2), (-1.8, 13.2), (-4, 13.8)]
+    D = [(-8, 14.5), (-16, 16), (-24, 17.7), (-32, 19.1), (-40, 20.3), (-48, 21.3), (-56, 22.4), (-64, 23.3), (-72, 23.9), (-80, 24.1), (-86, 23.9), (-90.5, 23.3)]
+    H = [(-94.5, 22.1), (-97.3, 20.2), (-99, 17.8), (-99.7, 15), (-99.8, 0)]
+    f = Profil(on, V + D + H)
+    X = lambda z: 28.7 + 0.0445 * -z
+    I = lambda z: 14.35 - 0.064 * min(max(-z, 0), 52) - 0.03 * max(0, -z - 52)
+    hof0, hof1 = f.bei(-52), f.bei(-80)
+    terr = {-1: [(-29.2, -15.2, -63.5, -43.5, 19.7), (-28.3, -16, -37, -21, 15.8), (-26.9, -17, -16, -5.2, 12.6)],
+            1: [(15.2, 29.4, -64.3, -43.5, 19.7), (16.4, 28, -28, -20.6, 16), (16, 27, -16.8, -4.8, 12.6)]}
+    # Außenhaut der beiden Riegel mit ausgeschnittenen Terrassen
+    for s in (-1, 1):
+        aussen, inn = (lambda z, s=s: s * X(z)), (lambda z, s=s: s * I(z))
+        ks = sorted({0.0, hof1} | {f.bei(z) for t in terr[s] for z in t[2:4]})
+        for a, c in zip(ks, ks[1:]):
+            z = f.lage((a + c) / 2)[0]
+            t = next((t for t in terr[s] if t[2] < z < t[3]), None)
+            if t is None or a == 0:
+                f.feld(ALU, aussen, inn, a, c)
+            else:
+                f.feld(ALU, aussen, t[0] if s < 0 else t[1], a, c)
+                f.feld(ALU, t[1] if s < 0 else t[0], inn, a, c)
+        n, lo, hi = 0, f.s[4], hof1
+        for i in range(int(hi / 2.0) + 1):  # Blechnähte quer
+            v = 1.2 + 2.0 * i
+            if v > hi:
+                break
+            z = f.lage(v)[0]
+            t = next((t for t in terr[s] if t[2] - 0.1 < z < t[3] + 0.1 and v > lo), None)
+            for p, q in (((aussen, inn),) if t is None else ((aussen, t[0] if s < 0 else t[1]), (t[1] if s < 0 else t[0], inn))):
+                f.feld(ALUNAHT, p, q, v - 0.025, v + 0.025, 0.012)
+        for g in ((lambda z, s=s: s * (X(z) - 0.9)), (lambda z, s=s: s * (I(z) + 0.5))):  # Nähte längs
+            f.feld(ALUNAHT, lambda z: g(z) - 0.03, lambda z: g(z) + 0.03, 0, hof1, 0.014)
+        # Fensterbänder zum Rhein
+        x0, x1 = (-26.4, -17.2) if s < 0 else (17.2, 26.4)
+        f.fenster(x0, x1, 0.5, 3.5, 6, 'halle')
+        f.fenster(x0, x1, 5.2, 7.9, 8)
+        f.fenster(x0, x1, 10.0, 13.0, 8)
+        # Terrassen
+        for x0, x1, z0, z1, y in terr[s]:
+            on(HOLZDECK).face([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], (0, 1, 0))
+            for i in range(1, int((x1 - x0) / 1.2)):
+                on(0x614737).face([(x0 + 1.2 * i - 0.03, y + 0.012, z0), (x0 + 1.2 * i + 0.03, y + 0.012, z0), (x0 + 1.2 * i + 0.03, y + 0.012, z1), (x0 + 1.2 * i - 0.03, y + 0.012, z1)], (0, 1, 0))
+            for a, c in f.stuecke(f.bei(z1), f.bei(z0)):
+                (za, ya), (zc, yc) = f.lage(a), f.lage(c)
+                for x, r in ((x0, 1), (x1, -1)):
+                    on(ALU).face([(x, y, za), (x, y, zc), (x, yc, zc), (x, ya, za)], (r, 0, 0))
+            on(ALU).face([(x0, y, z1), (x1, y, z1), (x1, f.lage(f.bei(z1))[1], z1), (x0, f.lage(f.bei(z1))[1], z1)], (0, 0, -1))
+            w, h = Wand(on, (x0, z0), (x1, z0)), f.lage(f.bei(z0))[1] - y
+            w.q(ALUDUNKEL, 0, w.L, y, y + h)
+            w.q(GLAS, 0.2, w.L - 0.2, y + 0.1, y + min(h, 3.0) - 0.15, 0.03)
+            for u in teile(w.L - 0.4, 1.7):
+                w.bar(STAHLWEISS, 0.2 + u - 0.05, 0.2 + u + 0.05, y, y + min(h, 3.0), 0, 0.09, top=False)
+            if h > 3:
+                on('spiegel#86aeb4').face([(x0, y + h - 0.02, z0), (x1, y + h - 0.02, z0), (x1, y + h - 0.75, z0 + 2.2), (x0, y + h - 0.75, z0 + 2.2)], (0, 1, 0.3))
+                on(STAHLWEISS).face([(x0, y + h - 0.06, z0), (x1, y + h - 0.06, z0), (x1, y + h - 0.79, z0 + 2.2), (x0, y + h - 0.79, z0 + 2.2)], (0, -1, -0.3))
+            pool = s > 0 and y < 13
+            if pool:
+                b.quader(0xe6eaea, x0 + 0.3, x0 + 6.3, y, y + 0.5, z0 + 1, z1 - 0.6)
+                on('spiegel#2fb4d2').face([(x0 + 0.6, y + 0.515, z0 + 1.3), (x0 + 6, y + 0.515, z0 + 1.3), (x0 + 6, y + 0.515, z1 - 0.9), (x0 + 0.6, y + 0.515, z1 - 0.9)], (0, 1, 0))
+            for i in range(2 if z1 - z0 > 12 else 1):
+                schirm(b, (x0 * 0.3 + x1 * 0.7) if pool else (x0 + x1) / 2, y, z0 + 5 + 7 * i, r=1.5)
+            for i in range(3):  # Liegen
+                x = (x0 + 8) if pool else x0 + 2 + 3.6 * i
+                z = z1 - 3 - (2.6 * i if pool else 0)
+                b.quader(0xf0eee8 if s < 0 else 0xa82e2a, x, x + 0.75, y + 0.25, y + 0.4, z, z + 1.8, True)
+    # Glashaut der Halle zwischen den Riegeln
+    li, re_ = (lambda z: -I(z)), (lambda z: I(z))
+    knick = f.s[7]
+    f.feld('halle', li, re_, 0, knick, -0.25)
+    f.feld('spiegel#7faaa6', li, re_, knick, hof0, -0.25)
+    for i in range(11):
+        g = lambda z, i=i: I(z) * (i / 5 - 1)
+        br = 0.07 if 0 < i < 10 else 0.12
+        f.feld(STAHLWEISS, lambda z: g(z) - br, lambda z: g(z) + br, 0, hof0, -0.1)
+    for i in range(int(hof0 / 1.55) + 1):
+        dick = i % 5 == 0
+        br = 0.09 if dick else 0.035
+        f.feld(STAHLWEISS if dick else 0x9fb8b6, li, re_, 1.55 * i + 0.1, 1.55 * i + 0.1 + 2 * br, -0.12 if dick else -0.2)
+    for s in (-1, 1):  # Laibung neben dem Glas
+        for a, c in f.stuecke(0, hof0):
+            (za, ya), (zc, yc), (zd, yd), (ze, ye) = f.lage(a), f.lage(c), f.lage(c, -0.25), f.lage(a, -0.25)
+            on(ALUNAHT).face([(s * I(za), ya, za), (s * I(zc), yc, zc), (s * I(zc), yd, zd), (s * I(za), ye, ze)], (-s, 0, 0))
+    e = Wand(on, (-14, -1.4), (14, -1.4))  # Türen zur Rheinterrasse
+    for u in (6, 13, 20):
+        e.bar(ALUDUNKEL, u, u + 2.2, 0, 2.6, 0.5, 0.95, back=False)
+        e.q('halle', u + 0.12, u + 1.05, 0.1, 2.45, 0.97)
+        e.q('halle', u + 1.15, u + 2.08, 0.1, 2.45, 0.97)
+    # Hof mit umlaufenden Zimmerfenstern
+    r0, r1 = I(-52), I(-80)
+    for p, q in (((-r0, -52), (-r1, -80)), ((-r1, -80), (r1, -80)), ((r1, -80), (r0, -52)), ((r0, -52), (-r0, -52))):
+        w = Wand(on, p, q)
+        hp, hq = (f.lage(f.bei(v[1]))[1] for v in (p, q))
+        w.poly(ALUDUNKEL, [(0, 0), (w.L, 0), (w.L, hq), (0, hp)], 0)
+        for i in range(7):
+            y0 = 0.3 + 3.4 * i
+            y1 = min(y0 + 2.7, min(hp, hq) - 0.3)
+            if y1 - y0 > 0.8:
+                w.q(GLAS, 0.3, w.L - 0.3, y0, y1, 0.03)
+                w.bar(STAHLWEISS, 0, w.L, y0 - 0.12, y0 - 0.04, 0, 0.1, ends=False)
+        for u in teile(w.L - 0.6, 1.6):
+            w.bar(0x59666a, 0.3 + u - 0.04, 0.3 + u + 0.04, 0, min(hp, hq) - 0.2, 0, 0.09, top=False, bottom=False)
+    on('stein#8a8a86').face([(-r0, 0.04, -52), (r0, 0.04, -52), (r1, 0.04, -80), (-r1, 0.04, -80)], (0, 1, 0))
+    for x, z, r in ((-5, -58, 1.6), (3.5, -61, 2.1), (-2, -68, 1.8), (5.5, -73, 1.5), (-6, -75, 1.7)):
+        b.dreh(0x6d706f, x, z, [(1.0, 0), (1.2, 0.8), (1.0, 0.8)], 10)
+        b.dreh(0x4c6a35, x, z, [(0.3, 0.8), (r, 2.0), (r * 0.9, 3.4), (0.1, 4.6)], 9)
+    # Dach und Rückseite des Querriegels
+    f.feld(ALU, lambda z: -X(z), lambda z: X(z), hof1, f.L)
+    v = hof1 + 1
+    while v < f.L:
+        f.feld(ALUNAHT, lambda z: -X(z), lambda z: X(z), v - 0.025, v + 0.025, 0.012)
+        v += 2.0
+    for x in (-24, -16, 16, 24):
+        f.feld(ALUNAHT, x - 0.03, x + 0.03, hof1, f.L, 0.014)
+    unten = f.L  # Bogenmaß am Fuß der Rückseite; y = unten - s
+    for x0, x1 in ((-28.6, -15.4), (15.4, 28.6)):
+        for y0, y1 in ((0.6, 3.4), (5.0, 7.6), (9.0, 11.4), (12.8, 15.0)):
+            f.fenster(x0, x1, unten - y1, unten - y0, 9)
+        f.fenster(x0, x1, f.s[-4] - 1.6, f.s[-3] + 0.6, 9, 'spiegel#86aeb4')
+    f.feld(ALUDUNKEL, -12.2, 12.2, f.s[-5] + 0.6, unten, 0.03)
+    for y0, y1 in ((9.3, 10.6), (11.5, 14.6)):
+        f.feld(GLAS, -12, 12, unten - y1, unten - y0, 0.05)
+    f.feld('spiegel#86aeb4', -12, 12, f.s[-5] + 0.8, f.s[-2] - 0.9, 0.05)
+    f.feld('halle', -11.4, 11.4, unten - 8.2, unten - 0.1, 0.05)
+    for x in teile(24, 1.5):
+        f.feld(STAHLWEISS, x - 12 - 0.04, x - 12 + 0.04, f.s[-5] + 0.8, unten - 9.3, 0.08)
+        f.feld(ALUDUNKEL, x - 12 - 0.05, x - 12 + 0.05, unten - 8.2, unten, 0.09)
+    f.feld(ALUDUNKEL, -11.4, 11.4, unten - 2.8, unten - 2.65, 0.09)
+    # Vordach mit Glockenleuchten und rotem Teppich
+    w = Wand(on, (12.6, -99.8), (-12.6, -99.8))
+    ya, yb, t = 6.9, 8.9, 9.0
+    for d, r in ((0, -1), (0.55, 1)):
+        on(0x1c1e21).face([w.P(0, ya + d, 0), w.P(w.L, ya + d, 0), w.P(w.L - 1.2, yb + d * 1.4, t), w.P(1.2, yb + d * 1.4, t)], (0, r, 0))
+    on(0x26292d).face([w.P(1.2, yb, t), w.P(w.L - 1.2, yb, t), w.P(w.L - 1.2, yb + 0.77, t), w.P(1.2, yb + 0.77, t)], w.V(0, 0, 1))
+    for u, u2, r in ((0, 1.2, -1), (w.L, w.L - 1.2, 1)):
+        on(0x26292d).face([w.P(u, ya, 0), w.P(u2, yb, t), w.P(u2, yb + 0.77, t), w.P(u, ya + 0.55, 0)], w.V(r, 0, 0))
+        w.bar(0x26292d, min(u, u - r * 0.9), max(u, u - r * 0.9), 0, ya + 0.3, 0, 2.2)
+    schrift(on, 0xe8ebeb, 'GRAND HOTEL', lambda a, c: w.P(w.L / 2 + a, yb + 0.39 + c, t + 0.02), w.V(0, 0, 1), 0.62)
+    for u in (5.2, 12.6, 20.0):
+        x, _, z = w.P(u, 0, 6.2)
+        b.dreh(0x9a9d9c, x, z, [(1.35, 4.5), (1.15, 4.75), (0.95, 5.7), (0.6, 6.6), (0.12, 6.9), (0.05, 8.2)], 8)
+        b.dreh('licht#ffe2b0', x, z, [(0.05, 4.62), (1.2, 4.7)], 8)
+    b.quader(0xa81f27, -1.6, 1.6, 0, 0.06, -108, -100)
+    for x in (-2.4, 2.4):
+        b.dreh(0x2c2e30, x, -105.5, [(0.3, 0), (0.4, 0.7), (0.3, 0.7)], 8)
+        b.dreh(0x3f5c2c, x, -105.5, [(0.1, 0.7), (0.5, 1.2), (0.42, 1.7), (0.05, 2.0)], 8)
+    # Längsseiten: Blechrahmen, dahinter Glas mit weißen Pfosten und dunklen Decken
+    g, dick = Profil(on, [f.lage(s, -1.0) for s in f.s]), 0.55
+    for s in (-1, 1):
+        for i in range(len(f.p) - 1):
+            q = [f.p[i], f.p[i + 1], g.p[i + 1], g.p[i]]
+            on(ALU).face([(s * X(z), y, z) for z, y in q], (s, 0, 0))
+            on(ALUNAHT).face([(s * X(g.p[i][0]), g.p[i][1], g.p[i][0]), (s * X(g.p[i + 1][0]), g.p[i + 1][1], g.p[i + 1][0]), (s * (X(g.p[i + 1][0]) - dick), g.p[i + 1][1], g.p[i + 1][0]), (s * (X(g.p[i][0]) - dick), g.p[i][1], g.p[i][0])],
+                             (0, -f.normale((f.s[i] + f.s[i + 1]) / 2)[0], -f.normale((f.s[i] + f.s[i + 1]) / 2)[1]))
+        xg = lambda z: s * (X(z) - dick)
+        for zm, ps in ((-4.2, [p for p in g.p if p[0] > -4.2] ), (-94, [p for p in g.p if p[0] < -94])):  # gerundete Enden
+            rand = [(zm, 0)] * (ps[0][0] < zm) + [(zm, g.lage(g.bei(zm))[1])] * (ps[0][0] < zm) + ps + [(zm, g.lage(g.bei(zm))[1])] * (ps[0][0] > zm)
+            for a, c in zip(rand, rand[1:]):
+                if abs((a[0] - zm) * (c[1] - 5) - (c[0] - zm) * (a[1] - 5)) > 0.01:
+                    on(GLAS).face([(xg(zm), 5, zm), (xg(a[0]), a[1], a[0]), (xg(c[0]), c[1], c[0])], (s, 0, 0))
+            u = ps[0] if ps[0][0] > zm else ps[-1]
+            on(GLAS).face([(xg(zm), 5, zm), (xg(zm), 0, zm), (xg(u[0]), u[1], u[0])], (s, 0, 0))
+        zs = [-4.2] + [z for z, _ in g.p if -94 < z < -4.2] + [-94]
+        top = lambda z: g.lage(g.bei(z))[1]
+        for a, c in zip(zs, zs[1:]):
+            on(GLAS).face([(xg(a), -0.3, a), (xg(c), -0.3, c), (xg(c), top(c), c), (xg(a), top(a), a)], (s, 0, 0))
+        p, q = (xg(-1.8), -1.8), (xg(-98.7), -98.7)
+        w = Wand(on, *((q, p) if s < 0 else (p, q)))
+        Z = lambda u: (-98.7 + u * 96.9 / w.L) if s < 0 else (-1.8 - u * 96.9 / w.L)
+        for i in range(7):  # Decken
+            y = 3.6 + 3.35 * i
+            us = [u for u in teile(w.L, 0.5) if -97.6 < Z(u) < -2.2 and top(min(max(Z(u), -95), -5)) - (abs(min(0, Z(u) + 95)) * 1.4) > y + 0.4]
+            if us:
+                w.bar(ALUDUNKEL, us[0], us[-1], y - 0.3, y + 0.3, 0, 0.12)
+        for i, u in enumerate(teile(w.L, 1.35)):
+            z = Z(u)
+            h = top(z) if -94 < z < -4.2 else max(0, top(-4.2) - 1.1 * (z + 4.2)) if z > -4 else top(-94) - 1.6 * (-94 - z)
+            w.bar(STAHLWEISS if i % 3 else ALUDUNKEL, max(0, u - 0.05), min(w.L, u + 0.05), 0, h, 0, 0.2, top=False, bottom=False)
+        w.q(ALUDUNKEL, 0, w.L, -0.4, 0.25, 0.1)
+        for u in (w.L * 0.3, w.L * 0.72):
+            w.bar(ALUDUNKEL, u, u + 2.4, 0, 2.7, 0, 0.3)
+            w.q('halle', u + 0.15, u + 1.15, 0.05, 2.5, 0.31)
+            w.q('halle', u + 1.25, u + 2.25, 0.05, 2.5, 0.31)
+    # Technik und Schrift auf dem Dach
+    b.quader(ALUNAHT, -29.5, -23.8, 23.4, 25.4, -92, -80.5)
+    for i in range(4):
+        b.quader(0x55595c, -29, -24.3, 25.4, 25.5, -91.4 + 2.8 * i, -89.4 + 2.8 * i)
+    b.quader(0xd4d7d8, 25, 30, 23.6, 24.9, -87.5, -84.5)
+    sa = f.bei(-83.5)
+    schrift(on, 0x8d9396, 'BONNER BOGEN', lambda a, c: (a, f.lage(sa + c, 0.03)[1], f.lage(sa + c, 0.03)[0]), (0, 1, 0), 2.2)
+    # Rheinterrasse: Laube und Schirme
+    for x in (-27.5, -23.6, -19.7, -15.8):
+        for z in (3.2, 9.8):
+            b.quader(STAHLWEISS, x - 0.07, x + 0.07, 0, 3.2, z - 0.07, z + 0.07)
+        b.quader(STAHLWEISS, x - 0.08, x + 0.08, 3.2, 3.4, 0.6, 10.4, True)
+    for i in range(12):
+        b.quader(STAHLWEISS, -28, -15.3, 3.4, 3.46, 0.9 + 0.8 * i, 1.1 + 0.8 * i, True)
+    for i, (x, z) in enumerate(((-9, 7), (-4.5, 9.5), (4.5, 9.5), (9, 7), (18, 5), (22, 5), (26, 5), (20, 9), (24, 9))):
+        schirm(b, x, 0, z, 0xa8322c if x > 15 else 0xeeeae0, 1.6)
+    return b.t.skins
+
+
 def innen(ring, x, z):
     return Koerper('', 0, 0, ring).drin(x, z)
 
 
 if __name__ == '__main__':
-    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum}, 'gross.bin')
+    W.schreibe({'Stadthaus': stadthaus, 'Oper': oper, 'Beethovenhalle': beethovenhalle, 'Landesmuseum': landesmuseum, 'Bogenhotel': bogenhotel}, 'gross.bin')
