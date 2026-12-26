@@ -279,12 +279,12 @@ export function laneAim(v: { x: number; z: number; speed: number; spec: { width:
 
 /**
  * Fährt wie driveTo, aber über das Straßenraster: bei größerer Entfernung über Kreuzungen (statt Luftlinie durch Häuser),
- * auf den letzten 30 m direkt zum Ziel.
+ * auf den letzten 30 m direkt zum Ziel. `around` (Standard `others`): stehende Wagen, um die er nur herumfährt, ohne vor dem Ziel zu bremsen (Renngegner).
  */
-export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, others?: readonly Other[]): number {
+export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, others?: readonly Other[], around: readonly Other[] | undefined = others): number {
   const dist = Math.hypot(tx - v.x, tz - v.z);
   if (v.staged) return dist; // rückt gerade aus der Wache aus
-  if (dist < 30 && !(st.area && (st.route?.length ?? 0) > 1)) { st.route = undefined; st.area = false; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others); }
+  if (dist < 30 && !(st.area && (st.route?.length ?? 0) > 1)) { st.route = undefined; st.area = false; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others, around); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
     // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung
     // würde sonst zuerst dorthin zurückfahren (Wenden, Umweg von 30 bis 60 m)
@@ -296,14 +296,14 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   while (st.route.length > 0 && Math.hypot(st.route[0].x - v.x, st.route[0].z - v.z) < (st.area ? 5 : 12)) st.route.shift();
   let aim = st.route[0];
   if (aim && Math.hypot(aim.x - v.x, aim.z - v.z) < ORBIT_DIST) { st.nearT = (st.nearT ?? 0) + dt; if (st.nearT > ORBIT_TIME && st.route.length > 1) { st.route.shift(); st.nearT = 0; aim = st.route[0]; } } else st.nearT = 0;
-  if (!aim) return driveTo(v, st, tx, tz, stop, dt, world, undefined, others);
+  if (!aim) return driveTo(v, st, tx, tz, stop, dt, world, undefined, others, around);
   st.replanCd = Math.max(0, (st.replanCd ?? 0) - dt);
   const da = Math.hypot(aim.x - v.x, aim.z - v.z);
   if (st.aimRef !== aim) { st.aimRef = aim; st.aimBest = da; }
   else if (da < st.aimBest!) st.aimBest = da;
   else if (da > st.aimBest! + MISS_REPLAN && st.replanCd === 0) { // Abbiegung verpasst: sonst steuert der Wagen quer durch Blöcke auf den Wegpunkt zu
     st.route = undefined; st.aimRef = undefined; st.replanCd = MISS_COOLDOWN;
-    return driveRoute(v, st, tx, tz, stop, dt, world, others);
+    return driveRoute(v, st, tx, tz, stop, dt, world, others, around);
   }
   if (!st.aligned && v.speed < 2) { // Start mit dem Heck zum Ziel: einmal in Fahrtrichtung drehen, statt im großen Kreis zu kreisen
     st.aligned = true;
@@ -319,7 +319,7 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   }
   const at = laneAim(v, st, st.route);
   // Ohne Spurlinie (Umland, quer zur Straße) scharf auf den Wegpunkt lenken: der sanfte Bogen verfehlt sonst enge Tore
-  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, others, st.lane ? at : undefined); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
+  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, around, st.lane ? at : undefined); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
   if (others && dist < 90) capSpeed(v, Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * Math.max(0, dist - SCENE_R))); // Einsatzfahrt: vor dem Ort auch auf dem Weg über Kreuzungen langsam
   return dist;
 }
