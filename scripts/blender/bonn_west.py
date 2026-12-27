@@ -759,7 +759,7 @@ def wache3():
 
 def polizei():
     TE, HE, WE = 'stein#80695f', 0xb5aa9f, 0xe3e4e0
-    a = Amt('Polizeipraesidium')
+    a = Amt('Polizei-Ramersdorf')
     b = a.b
     spange = lambda x: -34 < x < -26
 
@@ -1390,4 +1390,4 @@ def augustinusturm(b, x, z):
     kreuz(b, x, 26.4, z, 2.4)
 
 
-W.schreibe({'Burg-Endenich': endenich, 'Schumannhaus': schumann, 'Magdalenenkirche': magdalena, 'Trinitatiskirche': trinitatis, 'Marterkapelle': marter, 'Burg-Medinghoven': medinghoven, 'Burg-Dransdorf': dransdorf, 'Burgkapelle-Dransdorf': burgkapelle, 'Graurheindorfer-Burg': graurheindorf, 'Hardthoehe-Pyramide': pyramide, 'Hardthoehe-Kreuzbau': kreuzbau, 'Basketball-Halle': basketball, 'Hardtberghalle': hardtberg, 'Laurentiuskirche': laurentius, 'Augustinuskirche': augustinus, 'Feuerwache-1': wache1, 'Feuerwache-2': wache2, 'Feuerwache-3': wache3, 'Polizeipraesidium': polizei, 'Marienhospital': marienhospital, 'Johanneshospital': johannes, 'Elisabethkrankenhaus': elisabeth, 'Josefhospital': josefhospital, 'Johanniterkrankenhaus': johanniter, 'Waldkrankenhaus': waldklinik}, 'west.bin')
+W.schreibe({'Burg-Endenich': endenich, 'Schumannhaus': schumann, 'Magdalenenkirche': magdalena, 'Trinitatiskirche': trinitatis, 'Marterkapelle': marter, 'Burg-Medinghoven': medinghoven, 'Burg-Dransdorf': dransdorf, 'Burgkapelle-Dransdorf': burgkapelle, 'Graurheindorfer-Burg': graurheindorf, 'Hardthoehe-Pyramide': pyramide, 'Hardthoehe-Kreuzbau': kreuzbau, 'Basketball-Halle': basketball, 'Hardtberghalle': hardtberg, 'Laurentiuskirche': laurentius, 'Augustinuskirche': augustinus, 'Feuerwache-1': wache1, 'Feuerwache-2': wache2, 'Feuerwache-3': wache3, 'Polizei-Ramersdorf': polizei, 'Marienhospital': marienhospital, 'Johanneshospital': johannes, 'Elisabethkrankenhaus': elisabeth, 'Josefhospital': josefhospital, 'Johanniterkrankenhaus': johanniter, 'Waldkrankenhaus': waldklinik}, 'west.bin')
