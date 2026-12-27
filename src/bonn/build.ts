@@ -17,7 +17,7 @@ import type { FassadenDaten } from './fassaden';
 import { freizeitBauen, freizeitLeute, orteAnwenden, type OrteKachel } from './freizeit';
 import type { BonnCut } from './region';
 import { tunnelSolids } from './tunnel';
-import { imSchacht } from './ubahn';
+import { SCHACHTE_ALLE, imSchacht } from './ubahn';
 
 export interface BonnBuilt {
   cx: number; cz: number; geos: { ground: Geo; marks: Geo; walls: Geo; roofs: Geo; parts: Geo }; /** Einfache Fassung der Wahrzeichen dieser Kachel */ far: FarHouse[]; light: Uint8Array; h: Float32Array; raise: Uint8Array;
@@ -25,7 +25,7 @@ export interface BonnBuilt {
 }
 /** Mauern, Zäune, Geländer, Hecken und Bordsteine der Karte enden an den Treppenschächten der U-Bahn, sonst lägen sie quer über den Stufen. */
 function schachtFrei(t: BonnTile, ox: number, oz: number) {
-  const arten: ReadonlySet<number> = new Set([LineKind.mauer, LineKind.zaun, LineKind.hecke, LineKind.gelaender, LineKind.bord]);
+  const arten: ReadonlySet<number> = new Set([LineKind.mauer, LineKind.zaun, LineKind.hecke, LineKind.gelaender, LineKind.bord]); if (!SCHACHTE_ALLE.some((a) => a.o[0] > ox - 60 && a.o[0] < ox + CHUNK_SIZE + 60 && a.o[1] > oz - 60 && a.o[1] < oz + CHUNK_SIZE + 60)) return; // die meisten Kacheln haben keinen
   t.lines = t.lines.flatMap((l) => {
     if (!arten.has(l.kind)) return [l]; const p = split(l.pts, 40), drin = p.map((_, i) => i % 2 === 0 && imSchacht(ox + p[i] / 100, oz + p[i + 1] / 100, 0.1) >= 0); if (!drin.some(Boolean)) return [l];
     const out: (typeof l)[] = []; let teil: number[] = []; for (let i = 0; i <= p.length; i += 2) if (i < p.length && !drin[i]) teil.push(Math.round(p[i]), Math.round(p[i + 1])); else { if (teil.length > 4) out.push({ ...l, pts: teil }); teil = []; } return out;
