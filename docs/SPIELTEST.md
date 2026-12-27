@@ -189,6 +189,8 @@ Alles unten ist automatisch geprüft (Unit- und Browsertests), aber noch nicht v
 - [ ] Rheinaue: Japanischer Garten, Auensee, Parkrestaurant und Kaskade ablaufen.
 - [ ] Rheinaue: über alle sechs Pontonbrücken gehen, am Ufer Weiden, Schilf und Wasservögel ansehen, auf den großen Spielplatz über Rampe, Hängebrücke und Netztunnel, mit dem Motorrad durch die Halfpipe.
 - [ ] Rheinaue: Leute auf Picknickdecken und beim Ballspiel, Jogger, Boote auf dem See, Blumenwiesen, Beete im Blindengarten und Bienenhaus ansehen; nachts sind Picknick und Boote weg.
+- [ ] Friesdorf: Klufterplatz (Brunnen, Ziegendenkmal, Café), Turmhaus mit Torbogen, St. Servatius und Haus Annaberg über die Schnellreise ansehen.
+- [ ] Friesdorf: durch Bernkasteler Straße und Frankengraben gehen: Gauben, Balkone, Haustüren und Vorgärten sitzen richtig, durch Hecken und Mauern kommt man nicht, zur Haustür schon.
 - [ ] Rheinufer: über die Zugangsbrücke auf den Ponton neben dem Fahrgastschiff gehen, Schiffsverkehr in beide Richtungen beobachten, nachts leuchten die Fenster.
 - [ ] Im Verkehr mitfahren (Adenauerallee, Bertha-von-Suttner-Platz, Südbrücke): Fahren die Autos natürlich, halten sie an Ampeln, gibt es Staus ohne Grund?
 - [ ] Durch Hausdurchfahrten und unter Arkaden laufen (Stockenstraße, Friedrichstraße, Berliner Platz): Kommt man überall hindurch, sieht die Decke stimmig aus?
