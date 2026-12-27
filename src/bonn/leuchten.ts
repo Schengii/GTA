@@ -26,6 +26,7 @@ export const LEUCHTEN: readonly Leuchte[] = [
   L('Rheinleuchte', [[1.05, 7.3], [0, 3.76]], 1.1, 0.8, false, 0.15, 7.4),
   L('Seilleuchte', [[0, 6.3]], 1, 1, true, 0, 0),
   L('Pilzleuchte', [[0, 3.9]], 0.85, 0.9, false, 0.1, 4),
+  L('Segelleuchte', [[1.7, 7.7], [-1.7, 7.7]], 1.3, 1.1, true, 0.17, 8.5),
 ];
 /** Nummer einer Bauform (Kachelbau). */
 export const leuchte = (name: string) => LEUCHTEN.findIndex((l) => l.name === name);

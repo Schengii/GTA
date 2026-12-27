@@ -7,6 +7,8 @@ import { INNENSTADT } from './leuchtenwahl.mjs';
 import { RANK, isBridge, isPassage, isPath, isRoad, isTunnel, pathWidth, surface } from './strassen.mjs';
 
 export const SIZE = 248;
+/** Stadtbahngleise mit Efeu daneben (Friedrich-Ebert-Allee): x0, z0, x1, z1. */
+const EFEU = [-8330, 2200, -7880, 2930];
 const M = 14; // Rand, damit Rundungen an der Kachelkante auf beiden Seiten gleich ausfallen
 
 /** Belag einer Nutzungsfläche aus dem Kataster. */
@@ -124,6 +126,8 @@ export function ground(c, cx, cz) {
   if (schuettung) order.push([G.steinwurf, schuettung]);
   if (c.garten) order.push(...hofbelag(c.garten, P, houses, hoefe));
   for (const [f, [k, rank]] of over) if (rank >= 4) order.push([k, F.evenOdd(f.r.map(P))]);
+  // Friedrich-Ebert-Allee: Efeu zwischen Gleisen und Fahrbahnen, wie auf Fotos; Straßen, Wege und Bahnsteige liegen schon darüber
+  { const [x0, z0, x1, z1] = EFEU, gleis = near(c.linieI).filter((w) => /^(light_rail|tram)$/.test(w.t.railway ?? '') && !isTunnel(w.t)); if (gleis.length && ox < x1 && ox + SIZE > x0 && oz < z1 && oz + SIZE > z0) order.push([G.efeu, F.cut(F.offset(gleis.map((w) => P(w.p)), 9, 'round', 'butt'), [P([[x0, z0], [x1, z0], [x1, z1], [x0, z1]])])]); }
   for (const k of [G.schotter, G.platten, G.gehasphalt, G.pflaster, G.beton, G.wald, G.gebuesch, G.acker, G.wiese, G.rasen, G.garten]) if (base.has(k)) order.push([k, F.union(base.get(k))]);
   if (base.has(-1)) order.push([G.rasen, F.union(base.get(-1))]);
   // Haus an Haus: Höfe in dichter Bebauung sind gepflastert, sonst Garten

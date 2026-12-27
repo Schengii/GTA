@@ -40,7 +40,9 @@ const WEIT = 900;
 export class Faehren {
   private stand = FAEHREN.map((l, i) => ({ l, /** 0 = Platz a, 1 = Platz b. */ t: 0, nach: 1 as 1 | 0, rest: 8 + i * 14, s: [`${l.model}-liegt`, l.model, `${l.model}-zurueck`].map((model): Special => ({ model, x: l.a.x, y: RHEIN_Y, z: l.a.z, ry: l.a.ry, color: 0xffffff, frei: true })), /** Welche Fassung gerade gilt. */ w: 0 }));
   private nah: Special[] = [];
-  constructor(private schiffe: Pick<Rheinschiffe, 'kreuzt'>) {}
+  private schiffe: Pick<Rheinschiffe, 'kreuzt'>;
+  constructor(schiffe: Pick<Rheinschiffe, 'kreuzt'>) { this.schiffe = schiffe; } // ohne Kurzform: der Kachelbau lädt diese Datei in Node
+
   /** Fähren weiterfahren; gibt zurück, was im Umkreis zu sehen ist. */
   update(dt: number, px: number, pz: number): readonly Special[] {
     for (const f of this.stand) {

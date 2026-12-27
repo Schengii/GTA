@@ -11,9 +11,9 @@ describe('Bahnen in Bonn', () => {
   it('Linien: Straßenbahn, Stadtbahn und Regionalzüge in beiden Richtungen mit Halten', () => {
     const linien = new Set(daten.kurse.map((k) => k.linie)); for (const l of ['16', '18', '61', '62', '63', '66', 'RE5', 'RB26', 'RB48', 'S23', 'RE8']) expect(linien.has(l), l).toBe(true);
     for (const k of daten.kurse) {
-      expect(k.lang, k.linie).toBeGreaterThan(2000); expect(k.halte.length, `${k.linie} nach ${k.nach}`).toBeGreaterThan(1);
+      const zahnrad = k.linie === 'Drachenfelsbahn'; expect(k.lang, k.linie).toBeGreaterThan(zahnrad ? 1400 : 2000); expect(k.halte.length, `${k.linie} nach ${k.nach}`).toBeGreaterThan(/^(ICE|IC|EC)/.test(k.linie) ? 0 : 1);
       for (let i = 1; i < k.halte.length; i++) expect(k.halte[i].s).toBeGreaterThan(k.halte[i - 1].s);
-      for (let i = 1; i < k.s.length; i++) { const d = k.s[i] - k.s[i - 1]; expect(Math.abs(k.y[i] - k.y[i - 1]), `${k.linie} nach ${k.nach} bei ${Math.round(k.s[i])} m`).toBeLessThan(0.09 * d + 0.12); }
+      for (let i = 1; i < k.s.length; i++) { const d = k.s[i] - k.s[i - 1]; expect(Math.abs(k.y[i] - k.y[i - 1]), `${k.linie} nach ${k.nach} bei ${Math.round(k.s[i])} m`).toBeLessThan((zahnrad ? 0.27 : 0.09) * d + 0.12); }
       for (const v of k.v) { expect(v).toBeGreaterThan(1); expect(v * 3.6).toBeLessThan(165); }
     }
   });
@@ -35,11 +35,11 @@ describe('Bahnen in Bonn', () => {
     const lage = (z: Zug) => { const l = z.kurs.bauart.lang, o: { x: number; y: number; z: number }[] = []; for (let d = 1; d < l; d += 4) { const s = z.s - d; if (s >= 0 && s <= z.kurs.lang) o.push(stelle(z.kurs, s)); } return o; };
     for (let t = 0; t < 3600 / dt; t++) {
       const vor = b.zuege.map((z) => z.s); b.step(dt, () => false, (z, was) => { if (was === 'auf') halte.set(z.kurs.nr, (halte.get(z.kurs.nr) ?? 0) + 1); });
-      b.zuege.forEach((z, i) => { if (b.da(z)) { const d = z.s - vor[i]; if (d > 0 && d < 20) weg.set(z.kurs.nr, (weg.get(z.kurs.nr) ?? 0) + d); if (z.stau > stau) { stau = z.stau; const p = stelle(z.kurs, z.s); wer = `${z.kurs.linie} nach ${z.kurs.nach} bei ${Math.round(p.x)},${Math.round(p.z)}`; } } });
+      b.zuege.forEach((z, i) => { if (b.da(z)) { const d = z.s - vor[i]; if (d > 0 && d < 20) weg.set(z.kurs.nr, (weg.get(z.kurs.nr) ?? 0) + d); const p = stelle(z.kurs, z.s); if (z.stau / z.geduld > stau) { stau = z.stau / z.geduld; wer = `${z.kurs.linie} nach ${z.kurs.nach} bei ${Math.round(p.x)},${Math.round(p.z)}`; } } });
       if (t % 20) continue; const da = b.zuege.filter((z) => b.da(z)), feld = new Map<string, { nr: number; x: number; y: number; z: number }[]>();
       for (const z of da) for (const p of lage(z)) { const k = `${Math.floor(p.x / 4)},${Math.floor(p.z / 4)}`; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const q of feld.get(`${Math.floor(p.x / 4) + a},${Math.floor(p.z / 4) + c}`) ?? []) if (q.nr !== z.nr && Math.abs(q.y - p.y) < 3 && Math.hypot(q.x - p.x, q.z - p.z) < 1.9) { const o = b.zuege[q.nr - 1]; throw new Error(`${z.kurs.linie} nach ${z.kurs.nach} und ${o.kurs.linie} nach ${o.kurs.nach} stehen ineinander bei ${Math.round(p.x)},${Math.round(p.z)}, ${Math.round(t * dt)} s`); } const l = feld.get(k); if (l) l.push({ nr: z.nr, ...p }); else feld.set(k, [{ nr: z.nr, ...p }]); }
     }
-    expect(stau, wer).toBeLessThan(89); for (const k of daten.kurse) { expect(weg.get(k.nr) ?? 0, `${k.linie} nach ${k.nach}`).toBeGreaterThan(k.lang); expect(halte.get(k.nr) ?? 0, `${k.linie} nach ${k.nach}`).toBeGreaterThan(1); }
+    expect(stau, wer).toBeLessThan(0.98); for (const k of daten.kurse) { expect(weg.get(k.nr) ?? 0, `${k.linie} nach ${k.nach}`).toBeGreaterThan(k.lang); expect(halte.get(k.nr) ?? 0, `${k.linie} nach ${k.nach}`).toBeGreaterThan(k.halte.length < 4 ? 0 : 1); }
   }, 30000);
   it('Ankunft am Übergang: Schranken hätten immer mindestens 15 s Vorlauf und bleiben zu, bis der Zug durch ist', () => {
     const b = new BahnBetrieb(daten, zufall(3)), dt = 0.25, seit = new Map<string, number>(); let knapp = Infinity, wo = '', durch = 0;

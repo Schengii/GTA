@@ -22,7 +22,7 @@ import { type BonnTile, LineKind, ThingKind } from './format.ts';
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg' | 'stadion' | 'gross' | 'skyline' | 'innenstadt' | 'suedstadt' | 'bundesviertel' | 'godesberg' | 'beuel' | 'west' | 'ubahn' | 'park' | 'rhein' | 'faehren';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg' | 'stadion' | 'gross' | 'skyline' | 'innenstadt' | 'suedstadt' | 'bundesviertel' | 'godesberg' | 'beuel' | 'west' | 'siebengebirge' | 'ubahn' | 'park' | 'rhein' | 'faehren';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */

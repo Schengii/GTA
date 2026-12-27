@@ -37,7 +37,7 @@ export interface BahnDaten { kurse: Kurs[]; uebergaenge: Uebergang[]; /** Je Gle
 export interface Zug {
   nr: number; kurs: Kurs; /** Spitze (m ab Beginn; über die Enden hinaus, solange noch Wagen in der Stadt sind) */ s: number; v: number;
   /** Nächster Halt, Rest der Haltezeit, Türen 0..1 */ halt: number; warte: number; tueren: number; /** Türsignal vor der Abfahrt gegeben */ signal: boolean;
-  /** Wartet außerhalb (s), sonst ≤ 0 */ pause: number; /** Steht am Ende der Strecke (s) */ ende: number; /** Steht vor belegtem Gleis (s) */ stau: number;
+  /** Wartet außerhalb (s), sonst ≤ 0 */ pause: number; /** Steht am Ende der Strecke (s) */ ende: number; /** Steht vor belegtem Gleis (s) */ stau: number; /** So lange (s) wartet er dort höchstens */ geduld: number;
   /** Freie Strecke bis zu einem Hindernis (setzt `bahnen.ts`) */ frei: number; /** Belegte Stücke [von, bis] */ von: number; bis: number;
 }
 
@@ -49,8 +49,12 @@ const ENG = 2.75;
 const LUFT = 8;
 /** Ungefährer Abstand der Bahnen einer Linie (m); Züge fahren je Linie und Richtung einzeln und machen dazwischen Pause. */
 const FOLGE = 3200;
-/** So lange (s) wartet ein Zug vor belegtem Gleis höchstens, dann verschwindet er außer Sicht. */
+/** So lange (s) wartet ein Zug vor belegtem Gleis höchstens, dann verschwindet er außer Sicht; vor eingleisigen Strecken länger (`geduld`). */
 const GEDULD = 90;
+/** Längster Abschnitt (m), den immer nur ein Zug befahren darf, meist eingleisige Strecke (66 bei Rhöndorf, Drachenfelsbahn). */
+const eng = (k: Kurs) => (k.bis.reduce((m, e, i) => Math.max(m, e - i), 0) * k.lang) / Math.max(1, k.stuecke.length);
+/** Geduld (s) eines Zuges: Vor langer eingleisiger Strecke muss er den Gegenzug abwarten. */
+export const geduld = (k: Kurs) => { const e = eng(k); return GEDULD + (e > 400 ? e / 5 : 0); };
 /** Wer so lange (s) vor einer Fahrstraße steht, bekommt sie als Nächster: Kein anderer Zug fährt mehr davor hinein. */
 const VORRANG = 20;
 
@@ -134,8 +138,8 @@ export class BahnBetrieb {
   private vorgemerkt: Int32Array;
   constructor(readonly daten: BahnDaten, private rnd: () => number = Math.random) {
     this.belegt = new Int32Array(daten.nah.length); this.vorgemerkt = new Int32Array(daten.nah.length);
-    for (const k of daten.kurse) for (let n = k.bauart.zug ? 1 : Math.max(1, Math.round(k.lang / FOLGE)), i = 0; i < n; i++) {
-      const z: Zug = { nr: this.zuege.length + 1, kurs: k, s: 0, v: 0, halt: 0, warte: 0, tueren: 0, signal: false, pause: 5 + this.rnd() * 60, ende: 0, stau: 0, frei: Infinity, von: 0, bis: -1 }; this.zuege.push(z);
+    for (const k of daten.kurse) for (let n = k.bauart.zug ? 1 : Math.max(1, Math.min(Math.round(k.lang / FOLGE), Math.round((0.4 * k.lang) / Math.max(1, eng(k))))), g = geduld(k), i = 0; i < n; i++) {
+      const z: Zug = { nr: this.zuege.length + 1, kurs: k, s: 0, v: 0, halt: 0, warte: 0, tueren: 0, signal: false, pause: 5 + this.rnd() * 60, ende: 0, stau: 0, geduld: g, frei: Infinity, von: 0, bis: -1 }; this.zuege.push(z);
       for (let t = 0; t < 6 && z.pause > 0; t++) this.stelleAuf(z, k.bauart.lang + ((i + this.rnd()) / n) * Math.max(0, k.lang - k.bauart.lang - 60));
     }
   }
@@ -184,7 +188,7 @@ export class BahnBetrieb {
       let v = this.tempo(z); if (z.halt < h.length) v = Math.min(v, brems(this.ziel(z) - z.s, a.brems * 0.85)); v = Math.min(v, brems(z.frei, a.brems * 1.3));
       // Gleis voraus belegen, so weit der Bremsweg reicht; was ein anderer hat, bleibt zu
       const weit = Math.min(k.stuecke.length - 1, Math.ceil((z.s + (z.v * z.v) / (2 * a.brems * 0.8) + z.v * 1.5 + LUFT + STUECK) / STUECK)); let zu = false; while (z.bis < weit) if (!this.nimm(z)) { zu = true; break; }
-      if (zu) { v = Math.min(v, brems((z.bis + 1) * STUECK - LUFT - z.s, a.brems)); if (z.v < 0.3 && (z.stau += dt) > VORRANG) this.merke(z, 0, z.nr); if (z.v < 0.3 && z.stau > GEDULD) { z.stau = GEDULD - 5; const p = stelle(k, z.s); if (!sicht(p.x, p.z)) { this.raus(z); continue; } } } else z.stau = 0;
+      if (zu) { v = Math.min(v, brems((z.bis + 1) * STUECK - LUFT - z.s, a.brems)); if (z.v < 0.3 && (z.stau += dt) > VORRANG) this.merke(z, 0, z.nr); if (z.v < 0.3 && z.stau > z.geduld) { z.stau = z.geduld - 5; const p = stelle(k, z.s); if (!sicht(p.x, p.z)) { this.raus(z); continue; } } } else z.stau = 0;
       z.v = Math.max(0, z.v + Math.max(-2.4 * dt, Math.min(a.an * Math.max(0.35, 1 - z.v / 60) * dt, v - z.v))); z.s += z.v * dt; this.gib(z, Math.max(0, Math.floor((z.s - a.lang - 3) / STUECK)));
       if (z.halt < h.length && this.ziel(z) - z.s < 0.4 && z.v < 0.8) { z.v = 0; z.warte = a.halt * (0.85 + this.rnd() * 0.3); z.signal = false; meldet?.(z, 'auf'); }
       if (z.s - a.lang > k.lang) this.raus(z);

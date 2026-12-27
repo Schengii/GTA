@@ -48,6 +48,9 @@ const FLAECHEN = [
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[0.8, 4.8], [3, 2.6], [6.5, 0.4], [8.3, -0.6], [9.6, 0], [10.4, 2], [11.2, 4.2], [11.8, 6], [9.6, 5.8], [6.5, 5.5], [5.8, 8.2], [3.4, 8.4], [3.2, 11.3], [1.2, 10], [1.2, 7.2]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
+  // Drachenfels: nackter Trachyt um die Ruine, Pflaster auf der Aussichtsterrasse
+  { um: [-2500, 7600], belag: 'steinwurf', ring: [[-16, -48], [-2, -44], [4, -42], [18, -25], [34, 3], [28, 6], [4, -10], [-10, -10], [-23, -15], [-24, -28], [-14, -34]] },
+  { um: [-2500, 7600], belag: 'kleinpflaster', ring: [[-27, 64], [-20, 58], [-5, 56], [8, 50], [9, 18], [20, 17], [21, 55], [38, 55], [38, 40], [52, 32], [60, 55], [48, 82], [24, 87], [-13, 73], [-20, 75], [-26, 70]] },
   // Busbahnhof: Bussteige, darunter die ganze Fläche der Fahrgassen
   ...STEIGE.map((ring) => ({ an: 'Busbahnhof', belag: 'platten', ring })), { an: 'Busbahnhof', belag: 'gebuesch', ring: WESTBEET }, { an: 'Busbahnhof', belag: 'platten', ring: WESTPLATZ }, { an: 'Busbahnhof', belag: 'asphalt', ring: UMRISS }, // schiefe Ebene, damit Fahrgassen und Bussteige gerade sind; am Rand läuft sie auf 2,5 m aus
 ];

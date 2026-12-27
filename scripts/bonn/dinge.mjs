@@ -73,7 +73,7 @@ const POINT = [
 ];
 
 /** Böden, auf denen Bäume von selbst wachsen; überall sonst stehen nur Straßenbäume. */
-const WEICH = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.beet, Ground.erde]);
+const WEICH = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.beet, Ground.erde, Ground.efeu]);
 /** Aufschrift einer Haltestelle: „Name;Linie,Linie“ aus den Linienwegen der Karte, höchstens 15 Linien. */
 function haltText(c, p, name) {
   const nah = c.halteI.near(p.x - 60, p.z - 60, p.x + 60, p.z + 60).filter((h) => !name || !h.name || h.name === name).map((h) => [Math.hypot(h.x - p.x, h.z - p.z), h]).sort((a, b) => a[0] - b[0]); if (!nah.length) return name;
