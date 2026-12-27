@@ -20,8 +20,13 @@ const FARBEN: Record<string, Farben> = {
   'Robert-Schuman-Platz': { wand: 0xe9591d, decke: 0xd44d18, boden: 0x5a5652, gang: 0xcdbb98, gangdecke: 0xb7391f, bank: 0x3b3d3f },
   Stadthalle: { wand: 0x419558, decke: 0x35784a, boden: 0xb9ab8e, gang: 0x4a9a60, gangdecke: 0x3c7f50, bank: 0x7c3f7e },
   'Bad Godesberg Bahnhof': { wand: 0xb9682f, decke: 0xcbb894, boden: 0x8b8171, gang: 0xc6b48f, gangdecke: 0xd8ccb2, bank: 0x3b3d3f },
+  Hauptbahnhof: { wand: 0xe8e5dc, decke: 0x67645f, boden: 0x505356, gang: 0xe8e5dc, gangdecke: 0x6a6762, bank: 0xd9531e },
+  'Museum Koenig': { wand: 0xab4a25, decke: 0xd9d4c6, boden: 0x5b5955, gang: 0xab4a25, gangdecke: 0x77736c, bank: 0x3b3d3f },
+  'Plittersdorfer Straße': { wand: 0x3d8adc, decke: 0x35598f, boden: 0x625f5a, gang: 0xd6d2c6, gangdecke: 0x35598f, bank: 0xc89a56 },
+  Wurzerstraße: { wand: 0xe6e2d6, decke: 0x8d3328, boden: 0x96504a, gang: 0xe6e2d6, gangdecke: 0xb5442e, bank: 0xc89a56 },
+  'Bundesrechnungshof/Auswärtiges Amt': { wand: 0xe88a1c, decke: 0xd9d4c6, boden: 0x5b5955, gang: 0xe0761f, gangdecke: 0x77736c, bank: 0x3b3d3f },
 };
-/** Ohne freies Foto: helle Platten. */
+/** Station ohne eigenen Eintrag: helle Platten. */
 const HELL: Farben = { wand: 0xd6d2c6, decke: 0xc9c5ba, boden: 0x7d7a74, gang: 0xcfcbbf, gangdecke: 0xdad7cd, bank: 0x3b3d3f };
 /** Ausgänge auf den Schildern, wo der Name des Modells nicht reicht. */
 const AUSGANG: Record<string, string> = { 'U-Universitaet': 'Universität', 'U-Weberstrasse': 'Weberstraße', 'U-Faehrgasse-Sued': 'Fährgasse', 'U-Faehrgasse-Nord': 'Fährgasse', 'U-Arndtstrasse': 'Arndtstraße', 'U-Tempelstrasse': 'Tempelstraße', 'U-Kaiser-Friedrich': 'Kaiser-Friedrich-Str.', 'U-Simrockstrasse': 'Simrockstraße', 'U-Genscherallee-Nord': 'Genscherallee', 'U-Genscherallee-Sued': 'Genscherallee', 'U-Welckerstrasse': 'Welckerstraße', 'U-Heussallee-Treppe': 'Heussallee', 'U-Schuman-Platz': 'Robert-Schuman-Platz', 'U-Wurzerstrasse': 'Wurzerstraße', 'U-Elsaesser': 'Elsässer Straße', 'U-Roonstrasse': 'Roonstraße', 'U-Moltkestrasse': 'Moltkestraße', 'U-Loebestrasse': 'Löbestraße', 'U-Heydt-Strasse': 'Von-der-Heydt-Straße', Hauptbahnhof: 'Hauptbahnhof' };
