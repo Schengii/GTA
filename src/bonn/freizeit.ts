@@ -6,7 +6,7 @@
 import type { BeachPerson } from '../world/city';
 import type { Sammler } from './fassaden';
 import type { BonnTile, Deck, Line, Thing } from './format.ts';
-import { Reader, Side, ThingKind, Writer } from './format.ts';
+import { FLAECHE, Reader, Side, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
 export type Kasten = readonly [number, number, number, number, number, number?];
@@ -166,7 +166,7 @@ export function freizeitBauen(o: OrteKachel, aus: Sammler, boden: (x: number, z:
     const f: Freizeitding = FREIZEIT[q.n], x = q.x / 100, z = q.z / 100, y = q.y === null ? boden(x, z) : q.y / 100, ry = (q.ry / 256) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry), sx = q.l && f.mass?.[0] ? q.l / 10 / f.mass[0] : 1, sz = q.b && f.mass?.[1] ? q.b / 10 / f.mass[1] : 1, cm = (a: number, b: number) => [Math.round((x + a * c + b * s) * 100), Math.round((z - a * s + b * c) * 100)];
     aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, Math.max(f.r, q.l / 20, q.b / 20) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);
     for (const [x0, x1, z0, z1, h, base] of f.hart ?? []) solids.push({ base: Math.round((y + (base ?? -0.3)) * 100), top: Math.round((y + h) * 100), ring: [cm(x0 * sx, z0 * sz), cm(x1 * sx, z0 * sz), cm(x1 * sx, z1 * sz), cm(x0 * sx, z1 * sz)].flat(), ...(base !== undefined && { unten: Math.round((y + base) * 100) }) });
-    for (const d of f.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [a, b] = cm(d.pts[i] * sx, d.pts[i + 2] * sz); pts.push(a, Math.round((y + d.pts[i + 1]) * 100), b); } decks.push({ kind: 0, w: Math.round(d.w * 100), pts }); }
+    for (const d of f.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [a, b] = cm(d.pts[i] * sx, d.pts[i + 2] * sz); pts.push(a, Math.round((y + d.pts[i + 1]) * 100), b); } decks.push({ kind: FLAECHE, w: Math.round(d.w * 100), pts }); }
   }
   aus.farbe = 0; return { solids, decks };
 }

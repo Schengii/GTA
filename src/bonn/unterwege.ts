@@ -6,7 +6,7 @@
 import type { Abgang } from './ubahn.ts';
 
 type P2 = readonly [number, number];
-export interface Weg { name: string; /** Breite und lichte Höhe */ w: number; h: number; /** Wandfarbe aus `GANGFARBEN` */ farbe: number; /** Achsen: Punkte [x, z, Höhe des Bodens], je Achse auf Wunsch eine eigene Breite */ achsen: readonly { p: readonly (readonly [number, number, number])[]; w?: number }[] }
+export interface Weg { name: string; /** Breite und lichte Höhe */ w: number; h: number; /** Wandfarbe aus `GANGFARBEN` */ farbe: number; /** Achsen: Punkte [x, z, Höhe des Bodens], je Achse auf Wunsch eine eigene Breite */ achsen: readonly { p: readonly (readonly [number, number, number])[]; w?: number }[]; /** Offenes Ende, an das eine U-Bahn-Station anschließt (`stationsplan.ts`): Mitte, Richtung hinein, Höhe und Breite */ tor?: { station: string; p: P2; u: P2; y: number; w: number } }
 /** Wände der Gänge: Beton, Ziegel, gelbe Fliesen, heller Putz, helle Fliesen. */
 export const GANGFARBEN: readonly (readonly [number, number, number])[] = [[176, 173, 166], [142, 98, 76], [186, 166, 116], [208, 205, 196], [196, 198, 194]];
 export const WEGE: readonly Weg[] = [

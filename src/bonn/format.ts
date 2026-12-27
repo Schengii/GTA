@@ -55,9 +55,13 @@ export interface Line { kind: number; a: number; b: number; pts: number[]; name?
 export interface Thing { kind: number; x: number; z: number; ry: number; n: number; text?: string }
 
 /** Linienarten: Bordstein, Markierungen (a = Breite, b = Strich in cm, 0 = durchgezogen), Zaun/Mauer/Hecke (a = Höhe; b beim Zaun: 0 unbekannt, 1 Stäbe, 2 Maschendraht, 3 Doppelstabmatte, 4 Sichtschutz aus Holz, 5 Jägerzaun, 6 Matte mit Sichtschutzstreifen, 7 Latten; bei der Mauer: 0 je nach Zufall, 1 Klinker, 2 Bruchstein, 3 glatter Sockel, 4 Lärmschutzwand; bei der Hecke die Breite), Gleise, Straßenachse (a = Breite, b = Klasse), Fahrdraht über einem Gleis und Fahrleitungsmast (Mast, Gleis) (a: 0 Straßen- und Stadtbahn, 1 Eisenbahn), Achse einer Fußgängerstraße (nur für die Richtung ihres Pflasters). */
-export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10, draht: 11, fahrmast: 12, gasse: 13 } as const;
+export const LineKind = { bord: 0, weiss: 1, gelb: 2, zebra: 3, zaun: 4, mauer: 5, hecke: 6, gleis: 7, achse: 8, treppe: 9, gelaender: 10, draht: 11, fahrmast: 12, gasse: 13, /** Pfeiler einer Brücke (`scripts/bonn/bahnbruecken.mjs`): ein oder zwei Stützen [x, z, …], a = Unterkante des Decks (cm über y = −`PFEILER_NULL`) */ pfeiler: 14 } as const;
+/** Nullpunkt der Pfeilerhöhen unter y = 0 (m): Zahlen einer Linie sind nie negativ. */
+export const PFEILER_NULL = 100;
 /** Name der Linien, die `gaerten.mjs` an Grundstücksgrenzen setzt: Es sind viele, deshalb halten sie als Grundriss auf (`solids.ts`) und nicht als Reihe von Kreisen. */
 export const GARTENLINIE = 'g';
+/** Zusatz bei `Deck.kind` für begehbare Flächen an Bauten (Treppen, Podeste): Sie gelten genau in ihrem Umriss. In den Kacheldateien kommt er nicht vor. */
+export const FLAECHE = 128;
 /** Brückendeck: Achse [x, y, z, …] in cm, Breite in cm, Art (0 Straße, 1 Weg, 2 Bahn, 3 Weg aus Holz, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 6 Streifen zwischen zwei Decks); + 16 oder 32: rechts oder links schließt ein anderes Deck an, dort steht kein Geländer; + 64: Tragwerk und Pfeiler stehen als Modell darunter (`bruecken.ts`). */
 export interface Deck { kind: number; w: number; pts: number[] }
 export const ThingKind = {

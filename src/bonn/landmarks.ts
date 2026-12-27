@@ -18,7 +18,7 @@ import { STADION } from './stadion.ts';
 import { STEG_B9 } from './steg.ts';
 import { UBAHN } from './ubahn.ts';
 import { ZOLL } from './zoll.ts';
-import { type BonnTile, LineKind, ThingKind } from './format.ts';
+import { type BonnTile, FLAECHE, LineKind, ThingKind } from './format.ts';
 
 export interface Landmark {
   model: string;
@@ -166,7 +166,7 @@ export function sightParts(ox: number, oz: number, size: number) {
   for (const l of LANDMARKS) {
     const f = frame(l); if (Math.abs(f.x - ox - size / 2) > size * 1.5 || Math.abs(f.z - oz - size / 2) > size * 1.5) continue;
     for (const s of l.solids ?? []) { const ring: number[] = []; for (let i = 0; i < s.ring.length; i += 2) { const [x, z] = toWorld(f, s.ring[i], s.ring[i + 1]); ring.push(cm(x - ox), cm(z - oz)); } if (hits(ring, 2, 0)) solids.push({ base: cm(l.y + (s.base ?? -0.5)), top: cm(l.y + s.top), ring, ...(s.unten !== undefined && { base: cm(l.y + s.unten) - 30, unten: cm(l.y + s.unten) }) }); }
-    for (const d of l.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [x, z] = toWorld(f, d.pts[i], d.pts[i + 2]); pts.push(cm(x - ox), cm(l.y + d.pts[i + 1]), cm(z - oz)); } if (hits(pts, 3, cm(d.w))) decks.push({ kind: 0, w: cm(d.w), pts }); }
+    for (const d of l.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [x, z] = toWorld(f, d.pts[i], d.pts[i + 2]); pts.push(cm(x - ox), cm(l.y + d.pts[i + 1]), cm(z - oz)); } if (hits(pts, 3, cm(d.w))) decks.push({ kind: FLAECHE, w: cm(d.w), pts }); }
   }
   return { solids, decks };
 }
