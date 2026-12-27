@@ -13,7 +13,7 @@ test('Fotomodus: Foto als PNG, Filter wechseln, Sepia sieht anders aus als Norma
   });
 
   const shoot = async () => {
-    const dl = page.waitForEvent('download', { timeout: 15000 });
+    const dl = page.waitForEvent('download', { timeout: 45000 }); // Software-GL der CI braucht für Bild und PNG weit länger als lokal
     await page.evaluate(() => (window as any).__game.phoneEnv.shot());
     await page.evaluate(() => (window as any).__game.step(0.05)); // Bild rendern, dabei wird aufgenommen
     const d = await dl;
