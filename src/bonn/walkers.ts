@@ -26,13 +26,13 @@ export class BonnWalk {
 
   /** Verlängert die Linie auf mindestens `n` Punkte. */
   private fill(t: Track, n: number, rnd: () => number, flee?: P2) {
-    for (let i = 0; i < 6 && t.pts.length < n; i++) { const q = this.net.next(t.stroll, rnd, t.k, flee), ecken = q.pts.map((p) => ({ ...(this.clear(p.x, p.z) ?? p), ...(p.cross !== undefined && { cross: p.cross, also: p.also }) })); t.stroll = q.stroll; t.pts.push(...ecken, ...this.net.along(q.stroll, 0, this.clear)); }
+    for (let i = 0; i < 6 && t.pts.length < n; i++) { const q = this.net.next(t.stroll, rnd, t.k, flee), ecken = q.pts.map((p) => ({ ...(this.clear(p.x, p.z) ?? p), ...(p.cross !== undefined && { cross: p.cross, also: p.also }) })); t.stroll = q.stroll; t.pts.push(...this.net.glatt(t.pts[t.pts.length - 1], [...ecken, ...this.net.along(q.stroll, 0, this.clear)])); }
   }
   /** Neuer Passant `r0` bis `r1` Meter vom Spieler. */
   start(x: number, z: number, r0: number, r1: number, rnd: () => number): Track | null {
     const k = rnd(), o = this.net.spot(x, z, r0, r1, rnd, k); if (!o) return null; const p = this.net.platz(o.stroll, o.m); if (!inBonn(p.x, p.z) || !this.city.has(`${Math.floor(p.x / CHUNK_SIZE)},${Math.floor(p.z / CHUNK_SIZE)}`)) return null;
     const w = this.net.way(o.stroll.edge); this.level = w.flags & WayFlag.tunnel ? -60 : w.flags & WayFlag.bruecke ? 900 : groundHeight(p.x, p.z, -50); if (!(w.flags & WayFlag.tunnel) && !(w.flags & WayFlag.bruecke) && groundHeight(p.x, p.z) - this.level > 0.6) return null; // unter oder auf einer Brücke: Höhe unklar
-    const a = this.clear(p.x, p.z); if (!a) return null; const t: Track = { pts: [a, ...this.net.along(o.stroll, o.m + 2, this.clear)], stroll: o.stroll, k }; this.fill(t, 3, rnd); return t.pts.length > 1 ? t : null;
+    const a = this.clear(p.x, p.z); if (!a) return null; const t: Track = { pts: [a, ...this.net.glatt(a, this.net.along(o.stroll, o.m + 2, this.clear))], stroll: o.stroll, k }; this.fill(t, 3, rnd); return t.pts.length > 1 ? t : null;
   }
   /** Höhe des Startpunkts (nach `start`). */
   height(t: Track) { return groundHeight(t.pts[0].x, t.pts[0].z, this.level + 1); }
@@ -42,7 +42,7 @@ export class BonnWalk {
   near(x: number, z: number, y: number, k: number, rnd: () => number, flee?: P2): Track | null {
     const q = this.net.snap(x, z); if (!q) return null; let { stroll, m } = q; const len = this.net.graph.edges[stroll.edge].len; this.level = y;
     if (flee ? dist(this.net.at(stroll, Math.min(len, m + 6)), flee) < dist(this.net.at(stroll, Math.max(0, m - 6)), flee) : rnd() < 0.5) { stroll = { ...stroll, dir: -stroll.dir as 1 | -1, side: -stroll.side as 1 | -1 }; m = len - m; }
-    const t: Track = { pts: [{ x: q.x, z: q.z }, ...this.net.along(stroll, m + 1.5, this.clear)], stroll, k }; this.fill(t, 3, rnd, flee); return t.pts.length > 1 ? t : null;
+    const t: Track = { pts: [{ x: q.x, z: q.z }, ...this.net.glatt(q, this.net.along(stroll, m + 1.5, this.clear))], stroll, k }; this.fill(t, 3, rnd, flee); return t.pts.length > 1 ? t : null;
   }
   /** Kehrtmachen auf dem laufenden Stück. */
   turn(t: Track, y: number, rnd: () => number, flee?: P2) { const [a, b] = t.pts, n = this.near(a.x, a.z, y, t.k, rnd, flee); t.pts = [{ x: b.x, z: b.z }, { x: a.x, z: a.z, cross: b.cross }]; if (n) { t.stroll = n.stroll; t.pts.push(...n.pts.slice(1)); } }
