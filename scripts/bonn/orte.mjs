@@ -1,5 +1,5 @@
 /**
- * Ausstattung der Tankstellen, Spiel- und Sportplätze, Freibäder und Schulhöfe von Bonn als `public/bonn/orte.bin` (gelesen in `src/bonn/freizeit.ts`).
+ * Ausstattung der Tankstellen, Spiel- und Sportplätze, Freibäder, Schulhöfe und Friedhöfe (`friedhof.mjs`) von Bonn als `public/bonn/orte.bin` (gelesen in `src/bonn/freizeit.ts`).
  * Lage und Größe der Plätze, Einzelgeräte, Flutlichtmasten und Luftsäulen stammen aus OpenStreetMap; was die Karte nicht kennt (Aufteilung eines Spielplatzes, Preismast),
  * verteilt das Skript nach Fläche und Umgebung. Es liest dazu die fertigen Kacheln: nach jedem Neubau von Kacheln und nach jeder Änderung der Liste `FREIZEIT` neu laufen lassen.
  *   node --no-warnings scripts/bonn/orte.mjs <Datenordner> (rund eine halbe Minute)
@@ -13,6 +13,7 @@ import { beckenListe } from './baeder.mjs';
 import { FREIZEIT, leer, ort, person, writeOrte } from '../../src/bonn/freizeit.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 import { isRoad, RANK } from './strassen.mjs';
+import { friedhoefe } from './friedhof.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
 const SIZE = 248, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), aus = new Map(), zahl = {}, G = Ground;
@@ -274,6 +275,8 @@ for (const w of anlagen) {
     if (art < 0.2) { setze('Badeliege', x + c * 1.1, z - s * 1.1, ry, f); mensch(art < 0.1 ? 'lie' : 'sit', x + c * 1.1, z - s * 1.1, ry, 0, hoehe(x, z) + 0.33); } if (h(k + 12000) < 0.4) setze('Badeschirm', x - c * 0.85, z + s * 0.85, ry, f);
   }
 }
+
+friedhoefe({ D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
 
 const bytes = writeOrte(aus), gz = zlib.gzipSync(bytes, { level: 9 }); fs.writeFileSync('public/bonn/orte.bin', gz);
 console.log(Object.entries(zahl).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')); console.log(`orte.bin: ${aus.size} Kacheln (${geladen} gelesen), ${bytes.length} → ${gz.length} Bytes`);

@@ -1,9 +1,11 @@
+import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { facadeGeometry } from '../world/facadeScene';
 import { buildTile } from './build';
 import { BORD, RINNE, UNTEN } from './buildGround';
-import { NAMEN, TEIL } from './fassaden';
-import { FREIZEIT, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
+import { NAMEN, Sammler, TEIL } from './fassaden';
+import { FREIZEIT, freizeitBauen, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
+import { GRABTEILE } from './friedhof';
 import { Ground, beckenZu, readTile } from './format';
 import { setBonnBase } from './region';
 
@@ -18,7 +20,7 @@ describe('Bonn: Freizeitanlagen', () => {
   it('jedes Modell liegt vor, passt zu seinem Hindernis und steht irgendwo in Bonn', () => {
     const da = new Set([...orte.values()].flatMap((k) => k.orte.map((o) => FREIZEIT[o.n].name as string)));
     for (const f of FREIZEIT) {
-      const g = facadeGeometry(f.name); g.computeBoundingBox(); const b = g.boundingBox!; expect(b.max.x - b.min.x + b.max.z - b.min.z, f.name).toBeGreaterThan(0.05);
+      const g = facadeGeometry(f.name); g.computeBoundingBox(); const b = g.boundingBox!; if ('dazu' in f) for (const d of f.dazu) { const q = facadeGeometry(d.aus[0]); q.computeBoundingBox(); b.expandByPoint(q.boundingBox!.max).expandByPoint(new Vector3(0, 0, d.z * 1.4)); } expect(b.max.x - b.min.x + b.max.z - b.min.z, f.name).toBeGreaterThan(0.05);
       for (const [x0, x1, z0, z1, h] of 'hart' in f ? (f.hart as readonly (readonly number[])[]) : []) { expect(x0 >= b.min.x - 0.3 && x1 <= b.max.x + 0.3 && z0 >= b.min.z - 0.3 && z1 <= b.max.z + 0.3, f.name).toBe(true); expect(h, f.name).toBeLessThanOrEqual(b.max.y + 0.3); }
     }
     expect(FREIZEIT.map((f) => f.name as string).filter((n) => !da.has(n))).toEqual([]);
@@ -34,6 +36,21 @@ describe('Bonn: Freizeitanlagen', () => {
   it('Zapfinseln stehen nie ineinander', () => {
     const l = [...orte].flatMap(([key, k]) => { const [cx, cz] = key.split('_').map(Number); return k.orte.filter((o) => FREIZEIT[o.n].name === 'Zapfinsel').map((o) => [cx * 248 + o.x / 100, cz * 248 + o.z / 100]); }); expect(l.length).toBeGreaterThan(40);
     l.forEach(([x, z], i) => l.slice(i + 1).forEach(([a, b]) => expect(Math.hypot(a - x, b - z), `${x} ${z}`).toBeGreaterThan(4)));
+  });
+});
+
+describe('Bonn: Friedhöfe', () => {
+  const an = (x: number, z: number, r: number) => [...orte].flatMap(([key, k]) => { const [cx, cz] = key.split('_').map(Number); return k.orte.map((o) => ({ n: FREIZEIT[o.n].name as string, x: cx * 248 + o.x / 100, z: cz * 248 + o.z / 100 })).filter((o) => Math.hypot(o.x - x, o.z - z) < r); });
+  it('Teile der Reihen liegen vor und passen in den Platz einer Reihe', () => {
+    for (const n of Object.keys(GRABTEILE)) { const g = facadeGeometry(n); g.computeBoundingBox(); const b = g.boundingBox!; expect(b.min.x, n).toBeGreaterThan(-2.8); expect(b.max.x, n).toBeLessThan(2.8); expect(b.max.z, n).toBeLessThan(2.3); expect(b.min.y, n).toBeLessThan(0); }
+  });
+  it('jeder große Friedhof hat Gräber; jüdische Friedhöfe haben nur schlichte Steine', () => {
+    for (const [x, z] of [[-12249, -2483], [-11350, 1436], [-8535, 3070], [-6796, 3927], [-10705, -487], [-6792, 5243]]) expect(an(x, z, 120).filter((o) => /^(Grab|Alt)/.test(o.n)).length, `${x} ${z}`).toBeGreaterThan(80);
+    const j = an(-10181, -1767, 35).map((o) => o.n); expect(j.length).toBeGreaterThan(40); expect(j.filter((n) => !n.startsWith('Steinreihe'))).toEqual([]);
+  });
+  it('eine Doppelreihe stellt Rückgrat, zwei Steinreihen und zwei Beete auf, jede auf ihrer Bodenhöhe', () => {
+    const k = leer(), aus = new Sammler(); k.orte.push(ort('Grabhecke', 50, 60, Math.PI / 2)); const { solids } = freizeitBauen(k, aus, (x) => x * 0.1, 0, 0), { teile } = aus.done(), l = Array.from({ length: teile.length / TEIL }, (_, i) => ({ n: NAMEN[teile[i * TEIL]] as string, x: teile[i * TEIL + 1], y: teile[i * TEIL + 2] }));
+    expect(l.length).toBe(5); expect(solids.length).toBe(1); expect(l.filter((t) => t.n.startsWith('Grabsteine')).map((t) => +t.x.toFixed(2)).sort()).toEqual([49.58, 50.42]); for (const t of l) expect(t.y).toBeCloseTo(t.x * 0.1, 3);
   });
 });
 

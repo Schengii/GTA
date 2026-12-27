@@ -1,11 +1,12 @@
 /**
- * Tankstellen, Spielplätze, Sportplätze, Freibäder und Schulhöfe in Bonn. `scripts/bonn/orte.mjs` legt fest, was wo steht (`public/bonn/orte.bin`, eine Datei für die
+ * Tankstellen, Spielplätze, Sportplätze, Freibäder, Schulhöfe und Friedhöfe (`friedhof.ts`) in Bonn. `scripts/bonn/orte.mjs` legt fest, was wo steht (`public/bonn/orte.bin`, eine Datei für die
  * ganze Stadt), `orteAnwenden` ergänzt damit beim Bau im Hintergrund die gelesene Kachel, `freizeitBauen` stellt die Modelle auf (`freizeit.bin` aus
- * `scripts/blender/bonn_freizeit.py`). So bleiben die Kacheldateien unverändert. Node liest diese Datei direkt, deshalb ohne Abhängigkeiten außer `format.ts`.
+ * `scripts/blender/bonn_freizeit.py`). So bleiben die Kacheldateien unverändert. Node liest diese Datei direkt, deshalb ohne Abhängigkeiten außer `format.ts` und `friedhof.ts`.
  */
 import type { BeachPerson } from '../world/city';
 import type { Sammler } from './fassaden';
 import type { BonnTile, Deck, Line, Thing } from './format.ts';
+import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
 import { FLAECHE, Reader, Side, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
@@ -13,7 +14,7 @@ export type Kasten = readonly [number, number, number, number, number, number?];
 export interface Freizeitding {
   /** Name des Modells */ name: string; /** Halbmesser (m), den es zum Aufstellen braucht */ r: number; /** Sichtweite (Ring in `fassaden.ts`) */ ring: 'fine' | 'mid' | 'wide';
   /** Hindernisse */ hart?: readonly Kasten[]; /** Begehbare Flächen: Breite und Mittellinie [x, y, z, …] im eigenen Maß */ decks?: readonly { w: number; pts: readonly number[] }[];
-  /** Länge und Breite (m), auf die das Modell gestreckt wird; 0 = feste Größe */ mass?: readonly [number, number]; /** Wirft Schatten */ wirft?: true;
+  /** Länge und Breite (m), auf die das Modell gestreckt wird; 0 = feste Größe */ mass?: readonly [number, number]; /** Wirft Schatten */ wirft?: true; /** Weitere Teile davor und dahinter, jedes auf seiner Bodenhöhe */ dazu?: readonly Zusatz[];
 }
 /** Vier Pfosten eines Rechtecks. */
 const pfosten = (a: number, b: number, h: number, d = 0.08): Kasten[] => [-1, 1].flatMap((s) => [-1, 1].map((t): Kasten => [s * a - d, s * a + d, t * b - d, t * b + d, h]));
@@ -101,6 +102,7 @@ export const FREIZEIT = [
   { name: 'Sitzstufen', r: 3, ring: 'mid', hart: [[-2.5, 2.5, -0.9, 0, 0.8], [-2.5, 2.5, 0, 0.6, 0.4]], wirft: true },
   { name: 'Pausendach', r: 3.6, ring: 'wide', hart: pfosten(2.7, 1.2, 2.6), wirft: true },
   { name: 'Fahrraddach', r: 3.2, ring: 'mid', hart: [[-2.9, -2.8, -0.9, -0.8, 2.2], [2.8, 2.9, -0.9, -0.8, 2.2], [-0.05, 0.05, -0.9, -0.8, 2.2]], wirft: true },
+  ...FRIEDHOF,
 ] as const satisfies readonly Freizeitding[];
 export type FreizeitTeil = (typeof FREIZEIT)[number]['name'];
 const NR = new Map<string, number>(FREIZEIT.map((f, i) => [f.name, i]));
@@ -164,7 +166,10 @@ export function freizeitBauen(o: OrteKachel, aus: Sammler, boden: (x: number, z:
   const solids: { base: number; top: number; ring: number[]; unten?: number }[] = [], decks: Deck[] = [];
   for (const q of o.orte) {
     const f: Freizeitding = FREIZEIT[q.n], x = q.x / 100, z = q.z / 100, y = q.y === null ? boden(x, z) : q.y / 100, ry = (q.ry / 256) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry), sx = q.l && f.mass?.[0] ? q.l / 10 / f.mass[0] : 1, sz = q.b && f.mass?.[1] ? q.b / 10 / f.mass[1] : 1, cm = (a: number, b: number) => [Math.round((x + a * c + b * s) * 100), Math.round((z - a * s + b * c) * 100)];
-    aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, Math.max(f.r, q.l / 20, q.b / 20) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);
+    aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, (f.dazu ? 3 : Math.max(f.r, q.l / 20, q.b / 20)) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);
+    f.dazu?.forEach((d, i) => { // gleiche Drehung wie das Rückgrat; die hintere Reihe steht spiegelbildlich (Streckung −1 in beiden Richtungen = halbe Drehung)
+      const a = x + d.z * s, b = z + d.z * c, k = d.um ? -1 : 1; aus.farbe = GRANIT[Math.floor(hash(ox + x, oz + z, 5 + i) * GRANIT.length)]; aus.teil(d.aus[Math.floor(hash(ox + x, oz + z, 11 + i) * d.aus.length)], ox + a, boden(a, b), oz + b, k, 1, k);
+    });
     for (const [x0, x1, z0, z1, h, base] of f.hart ?? []) solids.push({ base: Math.round((y + (base ?? -0.3)) * 100), top: Math.round((y + h) * 100), ring: [cm(x0 * sx, z0 * sz), cm(x1 * sx, z0 * sz), cm(x1 * sx, z1 * sz), cm(x0 * sx, z1 * sz)].flat(), ...(base !== undefined && { unten: Math.round((y + base) * 100) }) });
     for (const d of f.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [a, b] = cm(d.pts[i] * sx, d.pts[i + 2] * sz); pts.push(a, Math.round((y + d.pts[i + 1]) * 100), b); } decks.push({ kind: FLAECHE, w: Math.round(d.w * 100), pts }); }
   }
