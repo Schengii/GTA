@@ -1,7 +1,7 @@
 /**
  * Zugänge der U-Bahn (`scripts/blender/bonn_ubahn.py` → `ubahn.bin`): Treppen und Rolltreppen von Universität/Markt bis Bad Godesberg Stadthalle, dazu die Aufzüge.
  * Lage, Zahl der Läufe und Stufen aus der Karte, Dächer aus dem amtlichen Luftbild, Formen nach Straßenansichten. Der Kachelbau schneidet je Zugang einen Schacht
- * ins Gelände (`SCHAECHTE`), das Modell bringt Wände, Stufen, Rolltreppen, Brüstung und Dach. Am Fuß liegt hinter einem Rollgitter der Gang zur Verteilerebene.
+ * ins Gelände (`SCHAECHTE`), das Modell bringt Wände, Stufen, Rolltreppen, Brüstung und Dach. Am Fuß beginnt der Gang der begehbaren Station (`stationsplan.ts`).
  * Maß: x von der obersten Stufe hinunter, z quer (rechts der Laufrichtung), y = 0 auf dem Gehweg vor der Treppe.
  */
 import type { Landmark } from './landmarks.ts';
@@ -77,7 +77,7 @@ export const muendung = (x: number, z: number) => SCHACHTE_ALLE.some((a) => { co
 const DICK = 0.24, stufen = (a: Abgang, x: number) => (a.rand ?? [[0, 0]]).reduce((h, [px, ph], i, p) => (i && x > p[i - 1][0] ? p[i - 1][1] + (ph - p[i - 1][1]) * Math.min(1, (x - p[i - 1][0]) / (px - p[i - 1][0])) : i ? h : ph), 0);
 function abgang(a: Abgang): Landmark {
   const [z0, z1] = a.innen, unten = -a.t - 1, hoch = a.art === 'dunkel' || a.art === 'glas' || a.art === 'traeger' || a.art === 'pavillon' || a.art === 'stein' || a.art === 'halle' || a.art === 'huette' ? 2.6 : 1.1, solids: Solid[] = [], w = (p: number, q: number, r: number, s: number, top: number) => solids.push(box(p, q, r, s, top, unten));
-  for (let x = 0; x < a.ende - 0.1; x += 3) { const e = Math.min(a.ende, x + 3), top = hoch + stufen(a, e); w(x, e, z0 - DICK, z0, top); w(x, e, z1, z1 + DICK, top); } if (a.durch) solids.push({ ...box(a.ende, a.ende + DICK, z0 - DICK, z1 + DICK, hoch, 2.4 - a.t), unten: 2.4 - a.t }); else w(a.ende, a.ende + DICK, z0 - DICK, z1 + DICK, hoch + stufen(a, a.ende));
+  for (let x = 0; x < a.ende - 0.1; x += 3) { const e = Math.min(a.ende, x + 3), top = hoch + stufen(a, e); w(x, e, z0 - DICK, z0, top); w(x, e, z1, z1 + DICK, top); } solids.push({ ...box(a.ende, a.ende + DICK, z0 - DICK, z1 + DICK, hoch + stufen(a, a.ende), 2.4 - a.t), unten: 2.4 - a.t }); // nur der Sturz, darunter geht es in den Gang
   if (a.vor && a.dach) { w(-a.vor, 0, z0 - DICK, z0, 2.6); }
   const quer = [...a.laufe].sort((p, q) => p[0] - q[0]); // Wangen der Rolltreppen
   for (const [z, b, roll] of quer) if (roll) for (const s of [-1, 1]) { const q = z + s * (b / 2 + 0.12); if (q > z0 + 0.1 && q < z1 - 0.1) for (let x = 0; x < a.l; x += 1.2) solids.push(box(x, x + 1.2, q - 0.08, q + 0.08, 0.95 - tiefe(a, x), unten)); }

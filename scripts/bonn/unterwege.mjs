@@ -15,7 +15,7 @@ export const gaenge = WEGE.flatMap((w, i) => {
   const alle = F.union([...achsen.map((r) => [r]), ...stummel.map((r) => [r]), ...ecken.map((r) => [r])].flatMap((r) => F.evenOdd(r)));
   const line = []; for (const a of w.achsen) { if (line.length) line.push([0, -999, 0]); line.push(...a.p.map(([x, z, y]) => [x, y, z])); }
   for (const t of treppen) line.push([0, -999, 0], ...[t.ende, Math.hypot(t.zu[0] - t.o[0], t.zu[1] - t.o[1])].map((s) => { const [x, z] = quer(t, s, 0); return [x, t.y - t.t, z]; }));
-  const tore = treppen.map((t) => [...quer(t, t.ende, t.innen[0]), ...quer(t, t.ende, t.innen[1])]);
+  const tore = treppen.map((t) => [...quer(t, t.ende, t.innen[0]), ...quer(t, t.ende, t.innen[1])]); if (w.tor) { const { p: [x, z], u, w: b } = w.tor; tore.push([x + u[1] * b / 2, z - u[0] * b / 2, x - u[1] * b / 2, z + u[0] * b / 2]); }
   return F.groups(alle).map((g) => { if (g.length > 1 && g.slice(1).some((r) => Math.abs(F.area(r)) > 0.5)) throw new Error(`${w.name}: Der Gang umschließt eine Fläche`); return { art: 2, name: w.name, dach: w.h, halb: 97 + Math.min(w.farbe, GANGFARBEN.length - 1) / 100, tief: true, streifen: [], tore, ring: g[0].map((q) => [q.X / 100 + ox, q.Y / 100 + oz]), line, weg: { highway: 'footway', surface: 'paving_stones' } }; });
 });
 if (process.argv[1]?.endsWith('unterwege.mjs')) {

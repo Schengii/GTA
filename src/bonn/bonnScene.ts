@@ -20,7 +20,7 @@ import { Freileitungen, seilMat } from './strom';
 import type { Geo } from './mesh';
 import { BonnFassaden, loadFassaden } from './fassadenScene';
 import { loadStrasse } from './strassenteile';
-import { bonnBase, bonnDist, isBonnChunk, setBonnGround } from './region';
+import { bonnBase, bonnDist, bonnTown, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
 import { carModel, loadModels } from '../vehicles/carData';
 import type { Special } from '../world/specials';
@@ -158,10 +158,11 @@ export class BonnScene {
   take(cx: number, cz: number): ChunkData | null { return this.tiles.get(keyOf(cx, cz))?.built.things ?? null; }
   private around(x: number, z: number, r: number) { const out: Tile[] = []; for (const t of this.tiles.values()) { const ox = t.cx * CHUNK_SIZE, oz = t.cz * CHUNK_SIZE; if (x > ox - r && x < ox + CHUNK_SIZE + r && z > oz - r && z < oz + CHUNK_SIZE + r) out.push(t); } return out; }
   push(x: number, z: number, r: number, y?: number): { x: number; z: number } | null {
+    if (y !== undefined && bonnTown.unten) { const s = bonnTown.unten.stoss(x, z, r, y); if (s !== undefined) return s; } // unter der Erde zählen nur die Wände der Station
     let px = 0, pz = 0, hit = false; for (const t of this.around(x, z, r + 60)) { const p = solidPush(t.built.solids, x + px, z + pz, r, y); if (p) { px += p.x; pz += p.z; hit = true; } } for (const w of [this.schiffe, this.faehren]) { const b = w.push(x + px, z + pz, r, y); if (b) { px += b.x; pz += b.z; hit = true; } } return hit ? { x: px, z: pz } : null;
   }
-  hit(x: number, y: number, z: number, r: number) { return this.around(x, z, r + 60).some((t) => solidHit(t.built.solids, x, y, z, r)); }
-  ray(r: Ray, maxT: number): number | null { let best = maxT, any = false; for (const t of this.tiles.values()) { const h = solidRay(t.built.solids, r, best); if (h !== null) { best = h; any = true; } } return any ? best : null; }
+  hit(x: number, y: number, z: number, r: number) { return !bonnTown.unten?.innen(x, y, z) && this.around(x, z, r + 60).some((t) => solidHit(t.built.solids, x, y, z, r)); }
+  ray(r: Ray, maxT: number): number | null { const u = bonnTown.unten?.strahl(r, maxT) ?? null; let best = u ?? maxT, any = u !== null; for (const t of this.tiles.values()) { const h = solidRay(t.built.solids, r, best); if (h !== null) { best = h; any = true; } } return any ? best : null; }
   /** Grundrisse einer geladenen Kachel (Karte). */
   solids(cx: number, cz: number) { return this.tiles.get(keyOf(cx, cz))?.built.solids ?? null; }
   get count() { return this.tiles.size; }

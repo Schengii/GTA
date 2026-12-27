@@ -34,13 +34,14 @@ export function durchgaenge(t: Pick<BonnTile, 'lines'>, luecken: readonly (reado
 }
 
 /** Einfriedungen der Gärten als schmale Grundrisse (cm ab der Kachelecke), je Stück höchstens 5 m lang, damit sie dem Hang folgen. */
-export function zaunkoerper(t: Pick<BonnTile, 'lines'>, Y: (x: number, z: number) => number): { base: number; top: number; ring: number[] }[] {
-  const out: { base: number; top: number; ring: number[] }[] = [];
+export function zaunkoerper(t: Pick<BonnTile, 'lines'>, Y: (x: number, z: number) => number): { base: number; top: number; ring: number[]; unten?: number }[] {
+  const out: { base: number; top: number; ring: number[]; unten?: number }[] = [];
   for (const l of t.lines) {
     if (l.name !== GARTENLINIE) continue; const p = split(l.pts.map((v) => v / 100), 5), w = l.kind === LineKind.hecke ? l.b / 2 : l.kind === LineKind.mauer ? 14 : 6;
     for (let i = 2; i < p.length; i += 2) {
       const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], d = Math.hypot(bx - ax, bz - az); if (d < 0.05) continue; const nx = (-(bz - az) / d) * w, nz = ((bx - ax) / d) * w, ya = Y(ax, az), yb = Y(bx, bz);
-      out.push({ base: Math.round(Math.min(ya, yb) * 100), top: Math.round(((ya + yb) / 2) * 100 + l.a), ring: [ax * 100 + nx, az * 100 + nz, bx * 100 + nx, bz * 100 + nz, bx * 100 - nx, bz * 100 - nz, ax * 100 - nx, az * 100 - nz] });
+      const base = Math.round(Math.min(ya, yb) * 100); // Zäune an der Bahn laufen auch über Unterführungen: Darunter halten sie niemanden auf
+      out.push({ base, ...(l.kind === LineKind.zaun && l.b === 3 && { unten: base - 30 }), top: Math.round(((ya + yb) / 2) * 100 + l.a), ring: [ax * 100 + nx, az * 100 + nz, bx * 100 + nx, bz * 100 + nz, bx * 100 - nx, bz * 100 - nz, ax * 100 - nx, az * 100 - nz] });
     }
   }
   return out;

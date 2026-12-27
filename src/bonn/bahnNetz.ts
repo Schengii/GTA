@@ -29,7 +29,7 @@ export function ampelnAn(k: Pick<Kurs, 'x' | 'z' | 's' | 'art'>, linien: Iterabl
 /** Bahnübergang: Mitte, Richtung der Straße und des Gleises, halbe Länge entlang der Straße zwischen den äußeren Gleisen, Fahrbahnbreite. */
 export interface Uebergang {
   nr: number; x: number; z: number; dx: number; dz: number; gx: number; gz: number; halb: number; w: number;
-  /** 0 ohne, 1 Halbschranke, 2 Halbschranken auf beiden Seiten, 3 Vollschranke, 4 nur Lichtzeichen */ art: number;
+  /** 0 ohne, 1 Halbschranke, 2 Halbschranken auf beiden Seiten, 3 Vollschranke, 4 nur Lichtzeichen, 5 Umlaufsperre */ art: number;
   /** Nur Fuß- oder Radweg, Bahn der Stadt (sonst Eisenbahn), Andreaskreuz */ weg: boolean; stadt: boolean; kreuz: boolean; name: string;
   spuren: { kurs: number; s: number }[];
 }

@@ -2,7 +2,7 @@
  * Bauteile einer Bonner Kachel als ein Netz: Mauern, Zäune, Hecken, Treppen, Gleise, Brücken, Teiche und Pfosten offener Dächer. Reine
  * Rechnung, läuft im Hintergrund. `aPart` = Art, Zahl, 0, 0; `aUv` = Lage entlang und quer oder hoch (m), daraus zeichnet der Shader Muster.
  */
-import { type BonnTile, type Deck, Ground, LineKind, beckenZu } from './format';
+import { type BonnTile, type Deck, FLAECHE, Ground, type Line, LineKind, PFEILER_NULL, beckenZu } from './format';
 import { scan, split } from './buildGround';
 import { MeshOut, triangulate, type Geo } from './mesh';
 import { profile } from './region';
@@ -77,9 +77,10 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
       case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz, undefined, l.a === 2); break;
       case LineKind.draht: draht(k, raw, l.a, Y, ox, oz); break;
       case LineKind.fahrmast: fahrmast(k, raw, l.a, Y, ox, oz); break;
+      case LineKind.pfeiler: pfeiler(k, l, Y, ox, oz); break;
     }
   }
-  for (const d of t.decks) if (d.kind === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5 || (d.kind & 15) === 7) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y, (d.kind & 15) === 7); draht(k, q.p, 0, Y, ox, oz, DRAHT, q.y); } }
+  for (const d of t.decks) if ((d.kind & 15) === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5 || (d.kind & 15) === 7) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y, (d.kind & 15) === 7); draht(k, q.p, 0, Y, ox, oz, DRAHT, q.y); } }
   // Rheinufer: einzelne große Steine auf der Schüttung, am flachen Kiesstrand nur wenige
   for (const a of t.areas) if (a.kind === Ground.steinwurf) scan(a.rings.map((r) => r.map((v) => v / 100)), 1.9, 131, (i0, i1, j) => {
     for (let i = i0; i <= i1; i++) {
@@ -160,7 +161,7 @@ function woodDeck(k: Kit, d: Deck, Y: (x: number, z: number) => number, W: (x: n
   if (d.pts.length < 6) return; const { p, y } = deckLine(d.pts), world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, wood: C3 = [134, 112, 90], beam: C3 = [74, 60, 48], dark: C3 = [38, 34, 33], n = [1, -1];
   k.sweep(world, y, [{ o: [w, 0.02], q: [-w, 0.02], n: [0, 1], col: wood, kind: Part.bohlen, v: [0, 2 * w] }, { o: [-w, -0.06], q: [w, -0.06], n: [0, -1], col: beam, kind: Part.bohlen, v: [0, 2 * w] },
     ...n.flatMap((s) => [{ o: [s * w, s > 0 ? -0.06 : 0.02] as [number, number], q: [s * w, s > 0 ? 0.02 : -0.06] as [number, number], n: [s, 0] as [number, number], col: wood, kind: Part.glatt }, ...n.map((f) => ({ o: [s * (w - 0.22) + f * 0.08, f > 0 ? -0.42 : -0.06] as [number, number], q: [s * (w - 0.22) + f * 0.08, f > 0 ? -0.06 : -0.42] as [number, number], n: [f, 0] as [number, number], col: beam, kind: Part.glatt }))])]);
-  for (const s of n) k.sweep(world, y, [{ o: [s * (w - 0.05), 0.02], q: [s * (w - 0.05), 1.12], n: [1, 0], col: dark, kind: Part.stabzaun, k: 44, v: [0, 1.1] }, { o: [s * (w - 0.05) + 0.045, 1.13], q: [s * (w - 0.05) - 0.045, 1.13], n: [0, 1], col: dark, kind: Part.glatt }]);
+  for (const s of n) if (!(d.kind & (s > 0 ? 16 : 32))) k.sweep(world, y, [{ o: [s * (w - 0.05), 0.02], q: [s * (w - 0.05), 1.12], n: [1, 0], col: dark, kind: Part.stabzaun, k: 44, v: [0, 1.1] }, { o: [s * (w - 0.05) + 0.045, 1.13], q: [s * (w - 0.05) - 0.045, 1.13], n: [0, 1], col: dark, kind: Part.glatt }]);
   let run = 6; for (let i = 1; i < y.length - 1; i++) {
     const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1, x = p[i * 2], z = p[i * 2 + 1], g = Y(x, z), h = y[i] - 0.42 - g; run += l; if (run < 11 || h < 0.5) continue; run = 0;
     const ax = dx / l, az = dz / l, wet = W(x, z); k.box(ox + x, y[i] - 0.62, oz + z, 0.12, 0.2, w + 0.1, ax, az, beam, Part.glatt);
@@ -185,18 +186,45 @@ function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, 
     const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1], g = Math.min(Y(ax, az), Y(bx, bz)), u = Math.min(y[i], y[i - 1]) - T + 0.05, l = Math.hypot(bx - ax, bz - az); if (l < 0.05 || u - g < 0.02 || u - g > 2.2) continue;
     k.box(ox + (ax + bx) / 2, g - 1, oz + (az + bz) / 2, l / 2 + 0.02, u - g + 1, w - 0.06, (bx - ax) / l, (bz - az) / l, con, Part.beton);
   }
-  let run = 12; if (art !== 6) for (let i = 1; i < y.length; i++) { const dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1; run += l; const g = Y(p[i * 2], p[i * 2 + 1]); if (run < 24 || y[i] - T - g < 2.2) continue; run = 0; const ax = dx / l, az = dz / l; for (const s of w > 3 ? [-0.55, 0.55] : [0]) k.box(ox + p[i * 2] - az * s * w, g - 0.5, oz + p[i * 2 + 1] + ax * s * w, 0.45, y[i] - T - g + 0.5, 0.45, ax, az, con, Part.beton); }
+}
+/** Halbe Dicke eines Brückenpfeilers (m). */
+const PFEILER = 0.45;
+/** Pfeiler einer Brücke (`LineKind.pfeiler`): Stützen bis zur Unterkante `a`, zwei davon verbindet ein Querbalken. */
+function pfeiler(k: Kit, l: Line, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const p = l.pts.map((v) => v / 100), oben = l.a / 100 - PFEILER_NULL, con: C3 = [168, 164, 156], q = p.slice(2), dx = q.length ? q[0] - p[0] : 1, dz = q.length ? q[1] - p[1] : 0, n = Math.hypot(dx, dz) || 1, ax = dx / n, az = dz / n, balken = q.length ? 0.7 : 0;
+  for (let i = 0; i < p.length; i += 2) { const g = Y(p[i], p[i + 1]) - 0.5; k.box(ox + p[i], g, oz + p[i + 1], PFEILER, oben - balken - g, PFEILER, ax, az, con, Part.beton); }
+  if (balken) k.box(ox + p[0] + dx / 2, oben - balken, oz + p[1] + dz / 2, n / 2 + 0.75, balken, 0.55, ax, az, con, Part.beton);
+}
+/** Hindernisse der Brücken (cm): Geländer, damit niemand seitlich hinunterfällt, und Pfeiler. Das Geländer ist nach außen dicker als gezeichnet, sonst schlüpft ein schneller Wagen hindurch. */
+export function brueckenkoerper(t: Pick<BonnTile, 'decks' | 'lines'>, Y: (x: number, z: number) => number): { base: number; top: number; ring: number[]; unten?: number }[] {
+  const out: { base: number; top: number; ring: number[]; unten?: number }[] = [];
+  for (const d of t.decks) {
+    const art = d.kind & 15; if (art === 6 || d.pts.length < 6) continue; const { p, y } = deckLine(d.pts), w = d.w / 200;
+    for (const s of [1, -1]) if (!(d.kind & (s > 0 ? 16 : 32))) for (let i = 1, v = 0; i < y.length; v = i++) {
+      // gerade Stücke zu einem langen zusammenfassen, sonst schieben die Stirnseiten kurzer Stücke längs statt quer
+      const von = (n: number) => Math.atan2(p[n * 2 + 1] - p[v * 2 + 1], p[n * 2] - p[v * 2]); while (i + 1 < y.length && Math.abs(Math.sin(von(i + 1) - von(i))) < 0.004 && Math.abs(y[i + 1] - y[v]) < 0.4) i++;
+      const ax = p[v * 2], az = p[v * 2 + 1], bx = p[i * 2], bz = p[i * 2 + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.05) continue; const nx = -(bz - az) / l, nz = (bx - ax) / l, m = (y[i] + y[v]) / 2, mx = (ax + bx) / 2, mz = (az + bz) / 2, a = s * (w - 0.08), neben = [0.4, 1.4].some((o) => { const h = deckAt(t.decks, mx + nx * s * (w + o), mz + nz * s * (w + o), m); return h !== null && Math.abs(h - m) < 1.6; }), b = s * (w + (neben || m - Y(mx + nx * s * w, mz + nz * s * w) < 1.5 ? 0.1 : 0.7)), u = Math.round(Math.min(y[i], y[v]) * 100);
+      if (m - Y(mx + nx * s * (w + 0.6), mz + nz * s * (w + 0.6)) < 0.3) continue; // draußen liegt der Boden gleich hoch
+      out.push({ base: u - 20, unten: u + 90, /* wer unter der Brücke steht oder fährt, stößt nicht an */ top: Math.round(Math.max(y[i], y[v]) * 100) + 120, ring: [ax + nx * a, az + nz * a, bx + nx * a, bz + nz * a, bx + nx * b, bz + nz * b, ax + nx * b, az + nz * b].map((v) => v * 100) });
+    }
+  }
+  for (const l of t.lines) if (l.kind === LineKind.pfeiler) for (let i = 0; i < l.pts.length; i += 2) { const x = l.pts[i], z = l.pts[i + 1], r = PFEILER * 100; out.push({ base: Math.round(Y(x / 100, z / 100) * 100), top: l.a - PFEILER_NULL * 100, ring: [x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r] }); }
+  return out;
 }
 
 /** Höhe des Brückendecks an einer Stelle (m, Kachelmaß), null daneben. Genommen wird das höchste, das `y` erreicht. */
 export function deckAt(decks: readonly Deck[], x: number, z: number, y: number): number | null {
-  let best: number | null = null;
+  let best: number | null = null; const nimm = (h: number) => { if (h <= y + 1.5 && (best === null || h > best)) best = h; };
   for (const d of decks) {
-    const w = d.w / 200, q = d.pts;
+    const w = d.w / 200, q = d.pts, eng = (d.kind & FLAECHE) !== 0, weiter = Math.min(0.6, w * 0.3); let drauf = false, keil: number | null = null;
     for (let i = 3; i < q.length; i += 3) {
-      const ax = q[i - 3] / 100, az = q[i - 1] / 100, dx = q[i] / 100 - ax, dz = q[i + 2] / 100 - az, l2 = dx * dx + dz * dz; if (l2 < 1e-4) continue; const k = ((x - ax) * dx + (z - az) * dz) / l2; if (k < -0.02 || k > 1.02) continue;
-      if (Math.abs((x - ax) * dz - (z - az) * dx) / Math.sqrt(l2) > w) continue; const h = (q[i - 2] + (q[i + 1] - q[i - 2]) * Math.max(0, Math.min(1, k))) / 100; if (h <= y + 1.5 && (best === null || h > best)) best = h;
+      const ax = q[i - 3] / 100, az = q[i - 1] / 100, dx = q[i] / 100 - ax, dz = q[i + 2] / 100 - az, l2 = dx * dx + dz * dz; if (l2 < 1e-4) continue; const k = ((x - ax) * dx + (z - az) * dz) / l2, l = Math.sqrt(l2), aussen = Math.max(-k, k - 1), v = k < 0 ? i - 3 : i;
+      const seit = Math.abs((x - ax) * dz - (z - az) * dx) / l <= w, h = (q[i - 2] + (q[i + 1] - q[i - 2]) * Math.max(0, Math.min(1, k))) / 100;
+      if (seit && aussen <= 0.02) { drauf = true; nimm(h); continue; } if (eng) continue;
+      // Brücken: am Ende etwas länger, sonst klafft zwischen zwei Stücken ein Spalt; im Knick liegt außen ein Keil neben beiden Abschnitten, dort zählt der Kreis um den gemeinsamen Punkt
+      if (v === 0 || v === q.length - 3 ? seit && aussen * l <= weiter : Math.hypot(x - q[v] / 100, z - q[v + 2] / 100) <= w) keil = q[v + 1] / 100;
     }
+    if (!drauf && keil !== null) nimm(keil);
   }
   return best;
 }

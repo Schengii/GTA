@@ -1,6 +1,6 @@
 /**
  * Bahnübergänge in Bonn (nachgeladen mit den Bahnen): stellt Andreaskreuze, Lichtzeichen und Schranken aus `scripts/blender/bonn_schranken.py`
- * (`schranken.bin`) an die 49 Übergänge aus `bahn.bin` und schaltet sie nach der Ankunft der Züge: erst Gelb, dann Rot, dann senken sich die Bäume.
+ * (`schranken.bin`) an die Übergänge aus `bahn.bin` und schaltet sie nach der Ankunft der Züge: erst Gelb, dann Rot, dann senken sich die Bäume.
  * Autos halten über `Crossings.bahn` (`traffic.ts`), Fußgänger über `wartet`.
  */
 import * as THREE from 'three';
@@ -53,6 +53,10 @@ const bauteile = new Map<string, Geo>();
 const einzeln = (name: string) => { let g = bauteile.get(name); if (!g) bauteile.set(name, (g = merge(teil(name, new THREE.Matrix4())))); return g; };
 const scheibe = (farbe: number) => paint(new THREE.CircleGeometry(0.105, 14), farbe), lampen = new THREE.MeshBasicMaterial({ vertexColors: true });
 
+/** Umlaufsperre an einem Weg (`art` 5): zwei versetzte rot-weiße Bügel je Seite, zwischen denen man im Bogen hindurchgeht; in der Mitte bleibt ein Streifen frei. Liefert die Bügel als Strecken quer (q0, q1) mit ihrem Abstand vor dem Gleis. */
+export const umlauf = (w: number): { ab: number; q0: number; q1: number }[] => [{ ab: 0, q0: w / 2 + 0.55, q1: 0.42 }, { ab: 1.5, q0: -w / 2 - 0.55, q1: -0.42 }];
+const buegel = (l: number, m: THREE.Matrix4): Geo[] => { const n = Math.max(2, Math.round(l / 0.4)), teile: Geo[] = [0, l].map((x) => paint(new THREE.CylinderGeometry(0.03, 0.03, 1.06, 6).translate(x, 0.53, 0), 0xb8bcc0)); for (const y of [1.05, 0.55]) for (let i = 0; i < n; i++) teile.push(paint(new THREE.BoxGeometry(l / n, 0.06, 0.06).translate((l * (i + 0.5)) / n, y, 0), i % 2 ? 0xf2f2ee : 0xc8261c)); return teile.map((g) => g.applyMatrix4(m)); };
+
 interface Baum { arm: THREE.Mesh; netz: THREE.Mesh | null; ausfahrt: boolean; cols: Collider[] }
 interface Platz { u: Uebergang; s: Schranke; group: THREE.Group; rot: THREE.Mesh; gelb: THREE.Mesh; baeume: Baum[]; cols: Collider[]; halte: { lane: number; h: BahnHalt }[] }
 
@@ -104,6 +108,7 @@ export class Uebergaenge {
         const bc: Collider[] = [], b: Baum = { arm, netz, ausfahrt: seite < 0, cols: bc }, ab = () => { arm.visible = false; if (netz) netz.visible = false; for (const c of bc) c.r = -1e3; return () => { arm.visible = true; if (netz) netz.visible = true; }; };
         for (let d = 0.7; d < l; d += 0.75) bc.push({ x: x + ax * d, z: z + az * d, r: -1e3, h: 1.15, y, fell: ab }); baeume.push(b); cols.push(...bc);
       }
+      if (u.art === 5) for (const { ab, q0, q1 } of umlauf(u.w)) { const l = Math.abs(q0 - q1), s = Math.sign(q0), x = u.x - fx * (a + ab) + rx * q0, z = u.z - fz * (a + ab) + rz * q0, y = boden(x, z); fest.push(...buegel(l, stell(x, y, z, Math.atan2(rz * s, -rx * s)))); for (let d = 0; d <= l + 0.01; d += 0.3) cols.push({ x: x - rx * s * d, z: z - rz * s * d, r: 0.1, h: 1.1, y }); }
       const hx = u.x - fx * halt, hz = u.z - fz * halt, at = !u.weg && this.regeln?.laneAt(hx, hz, fx, fz); if (at) { const h: BahnHalt = { s: at.s, weit: 2 * a + 1.6, get zu() { return s.zu; } }; halte.push({ lane: at.lane, h }); this.regeln!.sperre(at.lane, h); }
     }
     if (mitBaum && !u.stadt && !u.weg) haus: for (const e of [1, -1]) for (const g of [1, -1]) { // Schalthaus neben dem Gleis, wo Platz ist

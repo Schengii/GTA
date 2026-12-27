@@ -6,14 +6,15 @@
 import type { Abgang } from './ubahn.ts';
 
 type P2 = readonly [number, number];
-export interface Weg { name: string; /** Breite und lichte Höhe */ w: number; h: number; /** Wandfarbe aus `GANGFARBEN` */ farbe: number; /** Achsen: Punkte [x, z, Höhe des Bodens], je Achse auf Wunsch eine eigene Breite */ achsen: readonly { p: readonly (readonly [number, number, number])[]; w?: number }[] }
+export interface Weg { name: string; /** Breite und lichte Höhe */ w: number; h: number; /** Wandfarbe aus `GANGFARBEN` */ farbe: number; /** Achsen: Punkte [x, z, Höhe des Bodens], je Achse auf Wunsch eine eigene Breite */ achsen: readonly { p: readonly (readonly [number, number, number])[]; w?: number }[]; /** Offenes Ende, an das eine U-Bahn-Station anschließt (`stationsplan.ts`): Mitte, Richtung hinein, Höhe und Breite */ tor?: { station: string; p: P2; u: P2; y: number; w: number } }
 /** Wände der Gänge: Beton, Ziegel, gelbe Fliesen, heller Putz, helle Fliesen. */
 export const GANGFARBEN: readonly (readonly [number, number, number])[] = [[176, 173, 166], [142, 98, 76], [186, 166, 116], [208, 205, 196], [196, 198, 194]];
 export const WEGE: readonly Weg[] = [
   { name: 'Hauptbahnhof Nord', w: 5, h: 2.45, farbe: 1, achsen: [
     { p: [[-10354.9, -22.8, 5.5], [-10343.1, -43.5, 6.2], [-10322.5, -81.7, 6.2], [-10297, -111.2, 4.7]] }, { p: [[-10349.6, -20.4, 5.5], [-10363.6, -27.2, 5.5]], w: 4 },
     { p: [[-10297, -111.2, 4.7], [-10285.7, -134.9, 4.7]], w: 8 }, { p: [[-10285.7, -134.9, 4.7], [-10277.7, -131.3, 4.7], [-10242.2, -103.6, 4.7], [-10221.9, -94.2, 5]], w: 4 },
-    { p: [[-10263.4, 10.6, 6.5], [-10238, -38, 6.5], [-10235.2, -44.2, 6.4], [-10230.8, -74.8, 5.6], [-10221.9, -94.2, 5]], w: 4.4 }] },
+    { p: [[-10263.4, 10.6, 6.5], [-10238, -38, 6.5], [-10235.2, -44.2, 6.4], [-10230.8, -74.8, 5.6], [-10221.9, -94.2, 5]], w: 4.4 },
+    { p: [[-10290.06, -125.76, 4.7], [-10295.3, -128.24, 4.7]], w: 4 }], tor: { station: 'Hauptbahnhof', p: [-10295.3, -128.24], u: [-0.904, -0.4275], y: 4.7, w: 4 } }, // letzte Achse: Stummel zur Stadtbahn
   { name: 'Viktoriabrücke', w: 3.4, h: 2.4, farbe: 0, achsen: [{ p: [[-10874.2, -341.4, 7], [-10855.6, -374.5, 7]] }] },
   { name: 'Königstraße', w: 3.2, h: 2.4, farbe: 0, achsen: [{ p: [[-9716.5, 522.5, 6.1], [-9690.8, 511.3, 6.1]] }] },
   { name: 'Niederdollendorf', w: 3, h: 2.3, farbe: 2, achsen: [{ p: [[-4445.2, 4220, 6.5], [-4459, 4227, 6.5], [-4472, 4233.3, 6.5]] }] },

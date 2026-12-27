@@ -1,7 +1,7 @@
 """Bonn: Zugänge der U-Bahn → `src/bonn/ubahn.bin`. Schächte mit Treppen und Rolltreppen von Universität/Markt bis Bad Godesberg Stadthalle in ihren sieben Bauarten
 (dunkler Stahlrahmen mit Glaswänden, offene Brüstung am Juridicum, Glasdach auf Trägern am Museum Koenig, Pavillon am Hofgarten, grüne Bogendächer an der Stadthalle,
 Bruchstein unter dem Bahndamm, offener Schacht mit weißem Geländer) und die Aufzüge. Lage und Maße stehen in `src/bonn/ubahn.ts`, Formen nach Straßenansichten.
-Maß: x von der obersten Stufe hinunter, z quer, y = 0 Gehweg. Den Schacht im Gelände schneidet der Kachelbau, der Gang hinter dem Rollgitter liegt unter dem Gelände.
+Maß: x von der obersten Stufe hinunter, z quer, y = 0 Gehweg. Den Schacht im Gelände schneidet der Kachelbau, am Fuß beginnt der Gang der Station.
 blender -b --factory-startup -P scripts/blender/bonn_ubahn.py   (Probe: NUR=<Modell> BONN_OUT=<Datei>)"""
 import json
 import math
@@ -17,7 +17,7 @@ KLAR = 'klar#c3d6d2'
 ANTHRAZIT, DECKE, STAHL, EDEL, GUMMI = 0x2c3034, 0x3b4044, 0x8f959a, 0xaab0b4, 0x17191b
 FLIESE, FUGE, SOCKEL, BODEN, STUFE, SETZ, KANTE = 0xc4c3bb, 0x9b9a92, 0x9a9991, 0x86857e, 0x9a9890, 0x77756e, 0xe2dcc4
 BETON, HELL, GRUEN, ROT, PATINA, GELB, STEIN = 0xb4b1a8, 0xe3e2dc, 0x1f6b45, 0xb3231d, 0x8fae9b, 0xd8a531, 0x9a8a74
-MAUER, DICK, GANG = 0.24, 0.24, 7.0
+MAUER, DICK = 0.24, 0.24
 GELAENDER_WEISS = 0xe8e9e6
 LBLAU, LWEISS = 'licht#1c56b8', 'licht#eef2f6'  # hinterleuchtete Schilder
 
@@ -83,7 +83,7 @@ class Zugang(Trog):
 
     # ------------------------------------------------------------ Schacht
     def schacht(self, wand=FLIESE):
-        """Wandverkleidung bis unter die Geländekante, Boden am Fuß, Sturz und Gang mit Licht, Rollgitter."""
+        """Wandverkleidung bis unter die Geländekante, Boden am Fuß, Sturz mit Schild."""
         z0, z1, e, t = self.z0, self.z1, self.ende, self.t
         xs = [0.0]
         while xs[-1] < e - 0.01:
@@ -100,20 +100,10 @@ class Zugang(Trog):
                 self.rohr(EDEL, [(x, self.tief(x) + h, z + n * 0.09) for x in lauf], 0.021, 6)
             for x in xs[1:]:
                 self.rohr(EDEL, [(x - 0.5, self.tief(x - 0.5) + 0.65, z + n * 0.09), (x - 0.5, self.tief(x - 0.5) + 0.6, z)], 0.012, 4)
-        # Boden am Fuß und Gang dahinter
+        # Boden am Fuß; dahinter beginnt der Gang der Station (`src/bonn/station.ts`)
         h = min(2.55, t + self.rand(e) - 0.45)
-        self.on(BODEN).face([(self.l, -t + 0.075, z0), (e + GANG, -t + 0.075, z0), (e + GANG, -t + 0.075, z1), (self.l, -t + 0.075, z1)], (0, 1, 0))
-        d = -t + h
-        for z, n in ((z0, 1), (z1, -1)):
-            self.on(FLIESE).face([(e, -t, z), (e + GANG, -t, z), (e + GANG, d, z), (e, d, z)], (0, 0, n))
-            self.on(BLAU).face([(e, -t + 1.5, z + n * 0.01), (e + GANG, -t + 1.5, z + n * 0.01), (e + GANG, -t + 1.75, z + n * 0.01), (e, -t + 1.75, z + n * 0.01)], (0, 0, n))
-        self.on(0xd9d9d4).face([(e, d, z0), (e + GANG, d, z0), (e + GANG, d, z1), (e, d, z1)], (0, -1, 0))
-        self.on(FLIESE).face([(e + GANG, -t, z0), (e + GANG, -t, z1), (e + GANG, d, z1), (e + GANG, d, z0)], (-1, 0, 0))
-        m, b = (z0 + z1) / 2, min(3.4, z1 - z0 - 0.3)
-        self.on('licht#e9f1ff').face([(e + GANG - 0.03, -t + 0.75, m - b / 2 + 0.1), (e + GANG - 0.03, -t + 0.75, m + b / 2 - 0.1), (e + GANG - 0.03, d - 0.35, m + b / 2 - 0.1), (e + GANG - 0.03, d - 0.35, m - b / 2 + 0.1)], (-1, 0, 0))
-        self.on(0x3f6fa8).face([(e + GANG - 0.05, -t + 0.95, m - b / 2 + 0.3), (e + GANG - 0.05, -t + 0.95, m + b / 2 - 0.3), (e + GANG - 0.05, d - 0.9, m + b / 2 - 0.3), (e + GANG - 0.05, d - 0.9, m - b / 2 + 0.3)], (-1, 0, 0))
-        for x in (e + 1.0, e + 3.2, e + 5.4):  # Leuchtbänder an der Decke
-            self.on('licht').face([(x, d - 0.02, z0 + 0.4), (x + 0.2, d - 0.02, z0 + 0.4), (x + 0.2, d - 0.02, z1 - 0.4), (x, d - 0.02, z1 - 0.4)], (0, -1, 0))
+        self.on(BODEN).face([(self.l, -t + 0.075, z0), (e, -t + 0.075, z0), (e, -t + 0.075, z1), (self.l, -t + 0.075, z1)], (0, 1, 0))
+        d, m = -t + h, (z0 + z1) / 2
         # Sturz bis zur Geländekante, darauf das Schild der Haltestelle
         self.on(wand).face([(e - 0.02, d, z0), (e - 0.02, d, z1), (e - 0.02, self.rand(e), z1), (e - 0.02, self.rand(e), z0)], (-1, 0, 0))
         self.on(SOCKEL).face([(e - 0.02, d, z0), (e - 0.02, d, z1), (e + 0.3, d, z1), (e + 0.3, d, z0)], (0, -1, 0))
@@ -124,15 +114,6 @@ class Zugang(Trog):
         self.kiste(WEISS, e - 0.09, e - 0.02, s - 0.19, s + 0.19, m - L / 2, m + L / 2, True)
         self.u_stirn(e - 0.09, s, m - L / 2 + 0.2, 0.3)
         self.stirntext(BLAU, name, e - 0.092, s - g * 0.02, m + 0.18, g)
-        # Rollgitter
-        for i in range(int(h / 0.22)):
-            y = -t + 0.18 + i * 0.22
-            self.rohr(STAHL, [(e + 0.14, y, z0), (e + 0.14, y, z1)], 0.011, 4, False)
-        n = max(2, round((z1 - z0) / 0.32))
-        for i in range(n + 1):
-            z = z0 + (z1 - z0) * i / n
-            self.rohr(STAHL, [(e + 0.14, -t + 0.07, z), (e + 0.14, d, z)], 0.028 if i in (0, n) else 0.009, 4, False)
-        self.kiste(STAHL, e + 0.1, e + 0.18, -t + 0.07, -t + 0.17, z0, z1)
         # Läufe, dazwischen schräge Abdeckbleche
         frei = z0 + 0.02
         for q, b, roll in sorted(self.a['laufe']):
