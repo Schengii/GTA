@@ -71,6 +71,8 @@ export const SCHACHTE_ALLE: readonly Abgang[] = [...ABGAENGE, ...TREPPEN];
 export const EINSTIEGE: readonly Abgang[] = [...ABGAENGE, ...TREPPEN.filter((t) => ZUR_UBAHN.includes(t.model))];
 /** Schächte für den Kachelbau: Umriss und Bodenprofil in der Welt. */
 export const SCHAECHTE = SCHACHTE_ALLE.map((a) => { const [z0, z1] = a.innen, x0 = a.art === 'stein' ? 0 : -(a.vor ?? 0), m = (z0 + z1) / 2; return { ring: ([[x0, z0], [a.ende, z0], [a.ende, z1], [x0, z1]] as const).map(([x, z]) => welt(a, x, z)), line: profil(a).map(([x, y]) => { const [e, n] = welt(a, x, m); return [e, a.y + y, n] as [number, number, number]; }) }; });
+/** Weg hinunter (m ab der obersten Stufe), wenn (x, z) in einem Treppenschacht liegt, sonst −1; `rand` weitet ihn. */
+export const imSchacht = (x: number, z: number, rand = 0) => { for (const a of SCHACHTE_ALLE) { const dx = x - a.o[0], dz = z - a.o[1], s = dx * a.u[0] + dz * a.u[1], q = dz * a.u[0] - dx * a.u[1]; if (s >= -rand && s <= a.ende + rand && q >= a.innen[0] - rand && q <= a.innen[1] + rand) return Math.max(0, s); } return -1; };
 /** Mündung am Fuß einer Treppe: Dort öffnet sich die Wand des Schachts zum Gang, das Modell zeichnet den Sturz darüber. */
 export const muendung = (x: number, z: number) => SCHACHTE_ALLE.some((a) => { const dx = x - a.o[0], dz = z - a.o[1], s = dx * a.u[0] + dz * a.u[1], q = dz * a.u[0] - dx * a.u[1]; return Math.abs(s - a.ende) < 0.06 && q > a.innen[0] - 0.05 && q < a.innen[1] + 0.05; });
 

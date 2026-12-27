@@ -7,7 +7,7 @@ import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKi
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
 import { KERB, cutFloor, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
-import { muendung } from './ubahn';
+import { imSchacht, muendung } from './ubahn';
 import { BODEN } from './bodenzeichen';
 
 export const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
@@ -86,9 +86,12 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   const bedOf = (rings: readonly number[][]) => { let best: (typeof pools)[number] | undefined, bd = 1; for (const w of pools) for (const r of w.rings) for (let i = 0; i < r.length; i += 2) { const d = Math.hypot(r[i] - rings[0][0], r[i + 1] - rings[0][1]); if (d < bd) { bd = d; best = w; } } return best ? best.y - 0.14 : Infinity; };
   const lay = layAngles(t), state = new Uint8Array(N * N); // 1 = Rand des Vielecks in diesem Feld, 2 = ganz innen
   const cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), areas: c.areas, art: c.art, halb: c.halb / 100, lines: c.lines, tief: c.art === 2 ? tiefe(c.tore.map((q) => q.map((v) => v / 100))) : (_x: number, _z: number) => 0 }));
-  for (const [a, cut] of [...t.areas.map((q) => [q, null] as const), ...cuts.flatMap((c) => c.areas.map((q) => [q, c] as const))]) {
+  // In den Treppenschächten bringt das Modell Stufen und Podeste mit: Der Belag der Karte läge auf den unteren Stufen, darunter bleibt nur Beton (nicht, wo der Schacht schon vor der Treppe beginnt)
+  const schacht = (r: readonly number[]) => { let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += (r[i] * 2) / r.length; z += (r[i + 1] * 2) / r.length; } return imSchacht(ox + x, oz + z) >= 0; }, vorplatz = (r: readonly number[]) => r.some((_, i) => i % 2 === 0 && imSchacht(ox + r[i], oz + r[i + 1], 0.05) < 0), schaechte = new Set(cuts.filter((c) => !c.art && schacht(c.ring) && !vorplatz(c.ring)));
+  for (const [karte, cut] of [...t.areas.map((q) => [q, null] as const), ...cuts.flatMap((c) => c.areas.map((q) => [q, c] as const))]) {
+    const treppe = !!cut && schaechte.has(cut), a = treppe ? { ...karte, kind: Ground.beton } : karte, tiefer = (x: number, z: number) => (treppe ? Math.min(0.3, Math.max(0, imSchacht(ox + x, oz + z, 0.05))) : 0);
     const rings = a.rings.map((r) => r.map((v) => v / 100)), low = LOW.has(a.kind) || a.kind === Ground.steinwurf, pond = a.kind === Ground.teichgrund, bed = pond ? bedOf(rings) : Infinity, up = (x: number, z: number) => (low || pond ? 0 : drops.raise(x, z));
-    const unter = cut?.art === 2, tf = (x: number, z: number) => (cut ? cut.tief(x, z) : 0), high = (x: number, z: number) => (cut ? profile(cut.line, x, z) + (!cut.art || low || (!unter && cut.halb > 90) ? 0 : unter ? (cut.halb < 90 ? KERB : 0) : up(x, z)) : Math.min(bed, Y(x, z) + up(x, z)));
+    const unter = cut?.art === 2, tf = (x: number, z: number) => (cut ? cut.tief(x, z) : 0), high = (x: number, z: number) => (cut ? profile(cut.line, x, z) - tiefer(x, z) + (!cut.art || low || (!unter && cut.halb > 90) ? 0 : unter ? (cut.halb < 90 ? KERB : 0) : up(x, z)) : Math.min(bed, Y(x, z) + up(x, z)));
     if (!unter && (low || pond || cut || GRASS.has(a.kind))) scan(rings, 0.5, RN, (i0, i1, j) => raise.fill(low || pond || (cut?.art && cut.halb > 90) ? 0 : (GRASS.has(a.kind) ? 128 : 0) + Math.round(KERB * 100) + (a.kind === Ground.wiese ? 1 : a.kind === Ground.garten || a.kind === Ground.spielfeld ? -1 : 0), j * RN + i0, j * RN + i1 + 1));
     let x0 = N, x1 = -1, z0 = N, z1 = -1; state.fill(0);
     for (const r of rings) for (let i = 0, k = r.length - 2; i < r.length; k = i, i += 2) {
@@ -134,10 +137,23 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   }
   // Untergrund: schließt haarfeine Lücken zwischen den Belägen; an Teichen bleibt sein grobes Raster unter dem Spiegel
   const shores = pools.map((w) => w.rings.flatMap((r) => split([...r, r[0], r[1]], 5))), near = (p: readonly number[], x: number, z: number) => { for (let i = 0; i < p.length; i += 2) if ((p[i] - x) ** 2 + (p[i + 1] - z) ** 2 < 170) return true; return false; };
-  const sides = cuts.map((c) => split([...c.ring, c.ring[0], c.ring[1]], 5));
-  const deep = (x: number, z: number) => cuts.reduce((y, c, i) => (near(sides[i], x, z) || !dry([c.ring], x, z) ? Math.min(y, profile(c.line, x, z) - 0.4) : y), pools.reduce((y, w, i) => (near(shores[i], x, z) || !dry(w.rings, x, z) ? Math.min(y, w.y - 0.4) : y), Infinity));
-  { const S = 2, id: number[] = [], tief = (i: number, j: number) => { let y = Infinity; for (let b = Math.max(0, j - 1); b <= Math.min(N, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(N, i + 1); a++) y = Math.min(y, h[b * (N + 1) + a]); return y; }; /* tiefster Nachbar, sonst sticht das grobe Raster an Böschungen durch */
-    for (let j = 0; j <= N; j += S) for (let i = 0; i <= N; i += S) { id.push(vert(i * CELL, j * CELL, Math.min(tief(i, j) - 0.35, deep(i * CELL, j * CELL)), UNTEN)); } const W = N / S + 1; for (let j = 0; j < N / S; j++) for (let i = 0; i < N / S; i++) { const p = id[j * W + i], q = id[j * W + i + 1], r = id[(j + 1) * W + i], s = id[(j + 1) * W + i + 1]; g.tri(p, r, q); g.tri(q, r, s); } }
+  const deep = (x: number, z: number) => pools.reduce((y, w, i) => (near(shores[i], x, z) || !dry(w.rings, x, z) ? Math.min(y, w.y - 0.4) : y), Infinity);
+  // An Einschnitten endet er genau am Rand und liegt darin unter ihrem Boden: Schräg hinuntergezogen stäche er durch die Gänge der U-Bahn und die Treppen der Schächte
+  const gruben = cuts.map((c) => { const { pts, tris } = triangulate([c.ring]), box = [0, 1].flatMap((k) => { const l = c.ring.filter((_, i) => i % 2 === k); return [Math.min(...l), Math.max(...l)]; }), teile: { t: number[]; b: number[] }[] = []; for (let n = 0; n < tris.length; n += 3) { const q = [0, 1, 2].flatMap((k) => [pts[tris[n + k] * 2], pts[tris[n + k] * 2 + 1]]), a = area2(q); if (Math.abs(a) > 1e-4) teile.push({ t: a > 0 ? q : [q[0], q[1], q[4], q[5], q[2], q[3]], b: [Math.min(q[0], q[2], q[4]), Math.max(q[0], q[2], q[4]), Math.min(q[1], q[3], q[5]), Math.max(q[1], q[3], q[5])] }); } return { c, box, teile, unter: c.art || schacht(c.ring) ? 0.4 : 0.04 }; });
+  { const S = 2, id: number[] = [], hoch: number[] = [], tief = (i: number, j: number) => { let y = Infinity; for (let b = Math.max(0, j - 1); b <= Math.min(N, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(N, i + 1); a++) y = Math.min(y, h[b * (N + 1) + a]); return y; }; /* tiefster Nachbar, sonst sticht das grobe Raster an Böschungen durch */
+    for (let j = 0; j <= N; j += S) for (let i = 0; i <= N; i += S) { hoch.push(Math.min(tief(i, j) - 0.35, deep(i * CELL, j * CELL))); id.push(-1); } const W = N / S + 1, G = S * CELL, punkt = (k: number) => (id[k] < 0 ? (id[k] = vert((k % W) * G, Math.floor(k / W) * G, hoch[k], UNTEN)) : id[k]);
+    for (let j = 0; j < N / S; j++) for (let i = 0; i < N / S; i++) {
+      const k = j * W + i, x0 = i * G, z0 = j * G, um = (m: number) => gruben.filter(({ box: b, unter }) => (!m || unter > 0.1) && b[0] < x0 + G + m && b[1] > x0 - m && b[2] < z0 + G + m && b[3] > z0 - m), trifft = (b: number[], x: number, z: number, d: number) => b[0] < x + d && b[1] > x && b[2] < z + d && b[3] > z, nah = um(0).map((q) => ({ ...q, teile: q.teile.filter((t) => trifft(t.b, x0, z0, G)) })).filter((q) => q.teile.length); if (!nah.length && !um(20).length) { const p = punkt(k), q = punkt(k + 1), r = punkt(k + W), s = punkt(k + W + 1); g.tri(p, r, q); g.tri(q, r, s); continue; }
+      // In der Nähe von Einschnitten folgt er dem Gelände genau (Raster wie der Boden), denn dicht darunter können Gänge liegen
+      const FEIN = nah.length ? 4 : 2, eben = (x: number, z: number) => Math.min(Y(x, z) - 0.04, deep(x, z));
+      const lege = (p: number[], y: (x: number, z: number) => number) => { if (p.length < 6 || Math.abs(area2(p)) < 1e-4) return; const v: number[] = []; for (let n = 0; n < p.length; n += 2) v.push(vert(p[n], p[n + 1], y(p[n], p[n + 1]), UNTEN)); for (let n = 2; n < v.length; n++) if (area2(p) > 0) g.tri(v[0], v[n], v[n - 1]); else g.tri(v[0], v[n - 1], v[n]); };
+      const d = G / FEIN, ecke: number[] = [], eck = (a: number, b: number) => (ecke[b * 5 + a] ??= vert(x0 + a * d, z0 + b * d, eben(x0 + a * d, z0 + b * d), UNTEN));
+      for (let b = 0; b < FEIN; b++) for (let a = 0; a < FEIN; a++) if (!nah.some((q) => q.teile.some((t) => trifft(t.b, x0 + a * d, z0 + b * d, d)))) { const p = eck(a, b), q = eck(a + 1, b), r = eck(a, b + 1); g.tri(p, r, q); g.tri(q, r, eck(a + 1, b + 1)); } else for (const oben of [true, false]) {
+        const x = x0 + a * d, z = z0 + b * d; let reste = [oben ? [x, z, x + d, z, x, z + d] : [x + d, z, x + d, z + d, x, z + d]];
+        for (const { c, teile, unter } of nah) for (const { t, b: tb } of teile) { if (!trifft(tb, x, z, d)) continue; const neu: number[][] = []; for (const r of reste) { let p = r; const aus: number[][] = []; for (let e = 0; e < 6 && p.length; e += 2) { const f = (e + 2) % 6; aus.push(halb(p, t[e], t[e + 1], t[f], t[f + 1], -1)); p = halb(p, t[e], t[e + 1], t[f], t[f + 1], 1); } if (p.length < 6 || Math.abs(area2(p)) < 1e-4) { neu.push(r); continue; } neu.push(...aus.filter((q) => q.length >= 6)); lege(p, (X, Z) => Math.min(eben(X, Z), profile(c.line, X, Z) - unter)); /* unter abgesenkten Plätzen können Gänge liegen */ } reste = neu; }
+        for (const r of reste) lege(r, eben);
+      }
+    } }
   // Abgesenkte Stellen in der Höhenkarte
   for (const [key, l] of drops.cells) { const ci = Math.round(key / 1000), cj = key - ci * 1000; if (!l.length) continue; for (let j = Math.max(0, cj * 16); j < Math.min(RN, cj * 16 + 16); j++) for (let i = Math.max(0, ci * 16); i < Math.min(RN, ci * 16 + 16); i++) { const k = j * RN + i; if (raise[k]) raise[k] = (raise[k] & 128) + Math.round(drops.raise((i + 0.5) / 2, (j + 0.5) / 2) * 100); } }
   const Yc = cuts.length ? (x: number, z: number) => cutFloor(cuts, x, z) ?? Y(x, z) : Y;
@@ -145,6 +161,12 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   marks(t, m, Yc, ox, oz);
   for (const c of cuts) if (c.art === 2) { const u = { ...t, lines: c.lines, decks: [], things: [] }, F = (x: number, z: number) => profile(c.line, x, z); kerbs(u, g, F, new Drops(u), ox, oz, c.tief); marks(u, m, F, ox, oz); }
   return { ground: g.done(), marks: m.done(), raise };
+}
+
+/** Teil eines gewölbten Vielecks links (`seite` 1) oder rechts der Geraden von a nach b. */
+function halb(p: readonly number[], ax: number, az: number, bx: number, bz: number, seite: 1 | -1): number[] {
+  const o: number[] = [], d = (x: number, z: number) => ((bx - ax) * (z - az) - (bz - az) * (x - ax)) * seite;
+  for (let i = 0, k = p.length - 2; i < p.length; k = i, i += 2) { const u = d(p[k], p[k + 1]), v = d(p[i], p[i + 1]); if ((u > 0 && v < 0) || (u < 0 && v > 0)) { const t = u / (u - v); o.push(p[k] + (p[i] - p[k]) * t, p[k + 1] + (p[i + 1] - p[k + 1]) * t); } if (v >= 0) o.push(p[i], p[i + 1]); } return o;
 }
 
 /** Linienzug in Stücke von höchstens `max` m teilen. */
