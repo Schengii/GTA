@@ -7,6 +7,7 @@ import random
 from autos import TAU, lerp
 from bauwerk import DARK, L, ZINC, Bau, Loch, Wand, lit
 import bonn_barock as B
+import bonn_stockentor as T
 import bonn_werk as W
 from bonn_barock import WEISS, Fein
 from bonn_werk import EISEN, GOLDEN
@@ -384,8 +385,14 @@ def schloss():
     fluegel([(-110.02, -12.88), (-110.0, -4.35), (-106.05, -4.36), (-106.1, 34.5), (-68.82, 34.44), (-68.86, 0.0)], 11.02, (0, -1), {3: (4,), 4: (3,)})
     fluegel([(68.79, 0.4), (68.54, 35.43), (109.4, 35.53), (112.33, 33.38), (113.4, 29.7)], 11.12, (-1, 0), {0: (4,), 1: (4,)})
     # Verbindung zum Koblenzer Tor: gleiche Ordnung wie dort, mit Mansarddach und Gauben
-    fluegel([(120.3, 21.2), (76.71, -8.04), (70.2, -8.0)], 11.35, (0, -1), {0: (5,)})
+    fluegel([(76.71, -8.04), (70.2, -8.0)], 11.35, (-1, -1))
     w = Wand(n.on, (120.3, 21.2), (76.71, -8.04))
+    us = B.achsen(w.L, 4.2, 0.7)
+    q = Wand(n.on, w.P(7.0, 0)[::2], (76.71, -8.04))
+    B.gurt(w, GRAU2, 5.75, 0, -1, 0.22, 0.45)
+    niedrig_unten(q, [u - 7.0 for u in us if u > 7.9], (3,), 0xaaa89e)
+    niedrig_oben(w, us, 11.35, 0, -1, 0xaaa89e)
+    T.front(w, lambda x: -120.34 - x, [(x, hb, y - 0.2, ry) for x, hb, y, ry in (T.nord(T.GROSS), T.nord(T.WEST))], BASALT, FUGE, 0.0, 7.0)
     for u in B.achsen(w.L, 4.2, 0.7):
         B.dachhaus(n, w, u, 11.9, 1.45, 1.5, -0.02, 1.3, WEISS, SCHIEFER, 0.42, WEISS, True, zeilen=5)
     B.mansarddach(n, SCHIEFER, BLEI, -6.0, 52.6, [(11.55, 11.4), (11.2, 11.75), (10.3, 14.3), (5.6, 17.0), (0.9, 14.3), (0.0, 11.75), (-0.4, 11.4)], rahmen=(76.71, -8.04, math.atan2(29.24, 43.59)))

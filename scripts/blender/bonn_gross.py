@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 import bonn_werk as W  # noqa: E402
-from bauwerk import Bau, Loch, Wand, schrift  # noqa: E402
+from bauwerk import L, Bau, Loch, Wand, schrift  # noqa: E402
 
 GLAS = 'glas'
 
@@ -2976,6 +2976,9 @@ def roemerlager():
         dach(on, b, k, alle, 0xa09b91, 0xeceae4, tief=0.55, dick=0.3)
         if k.art == 'wohnen':
             dachlast(b, z, k, 2, k.y1 - 0.55, gross=2.2, hoch=1.6)
+    on(0xc9c6be).face([(-6.8, 4.2, -29), (7.9, 4.2, -29), (7.9, 4.2, -24.3), (-6.8, 4.2, -24.3)], (0, -1, 0))  # Decke der Durchfahrt
+    for x in (-3.5, 0.5, 4.5):
+        b.quader(L, x - 0.5, x + 0.5, 4.1, 4.19, -26.8, -26.5, True)
     for x, zz in ((-7, -11), (-2, -12)):
         b.dreh(0xb9bdbe, x, zz, [(0.07, 55), (0.05, 61)], 6)
     return b.t.skins

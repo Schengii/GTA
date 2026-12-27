@@ -1,4 +1,5 @@
 /** Verkehrsinseln an Überwegen, die die Karte nur als Angabe am Überweg führt (`crossing:island`): zwei Köpfe in Fahrbahnmitte, davor je Richtung „Rechts vorbei“ über einer Leitbake. */
+import { randspuren } from './hausabstand.mjs';
 import { RANK, isBridge, isTunnel, parkWidth } from './strassen.mjs';
 
 /** Trennlinie der Richtungen neben der Wegachse (m nach rechts in Wegrichtung) und Breite eines Fahrstreifens, wie `laneOffsets` in `trafficNet.ts`. */
@@ -10,13 +11,15 @@ function entlang(p, i, s, u) {
 }
 
 /** `auf`: Punkt → { w, i } wie in `prepare`; Ergebnis: Flächen wie `traffic_island` und Schilder wie in `zeichen.mjs`. */
-export function verkehrsinseln(D, auf, pk) {
+export function verkehrsinseln(D, auf, pk, strassen) {
+  /** Fährt hier ein Wagen? Hinter dem Wegende kann die Straße schmaler werden oder abbiegen. */
+  const spur = (x, z) => strassen.some((w) => { if (RANK[w.t.highway] > 6 || isBridge(w.t) || isTunnel(w.t)) return false; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], ex = w.p[i][0] - ax, ez = w.p[i][1] - az, l = Math.hypot(ex, ez) || 1, u = ((x - ax) * ex + (z - az) * ez) / l; if (u < -1 || u > l + 1) continue; const v = ((z - az) * ex - (x - ax) * ez) / l; if (Math.abs(v) > 15) continue; const o = randspuren(w); for (let k = 0; k < o.n; k++) if (Math.abs(o.links + (o.n > 1 ? ((o.rechts - o.links) * k) / (o.n - 1) : 0) - v) < 1.12) return true; } return false; });
   const da = [...D.wege.filter((w) => w.t['area:highway'] === 'traffic_island').map((w) => w.p), ...D.flaechen.filter((f) => f.t['area:highway'] === 'traffic_island').map((f) => f.aussen[0])], flaechen = [], schilder = [];
   for (const p of D.punkte) {
     if (p.t['crossing:island'] !== 'yes' && !/island/.test(p.t.traffic_calming ?? '')) continue; const o = auf.get(pk([p.x, p.z])); if (!o) continue; const { w, i } = o, k = RANK[w.t.highway];
     if (k < 2 || k > 5 || w.t.oneway === 'yes' || w.w < 7 || isBridge(w.t) || isTunnel(w.t)) continue; if (da.some((r) => r.some((q) => Math.hypot(q[0] - p.x, q[1] - p.z) < 9))) continue;
     const { v0, breit } = trennung(w), h = Math.min(w.w < 8 ? 0.6 : w.w < 9.5 ? 0.8 : 1, breit / 2 - 0.72); if (h < 0.4) continue; // zwischen parkenden Autos käme niemand vorbei
-    for (const s of [1, -1]) { // Kopf hinter dem Überweg in Richtung s, außen rund
+    for (const s of [1, -1]) { if (spur(...entlang(w.p, i, s, 4.55).slice(0, 2).map((q, k) => { const [, , dx, dz] = entlang(w.p, i, s, 4.55); return q + (k ? dx : -dz) * v0 * 1; }))) continue; // Kopf hinter dem Überweg in Richtung s, außen rund
       const at = (u, v) => { const [x, z, dx, dz] = entlang(w.p, i, s, u); return [x - dz * (v + v0), z + dx * (v + v0)]; }, r = [at(1.9, -h), at(4.4, -h), at(4.9, -h * 0.7), at(5.15, 0), at(4.9, h * 0.7), at(4.4, h), at(1.9, h)]; flaechen.push({ id: p.x * 1000 + s, t: { 'area:highway': 'traffic_island' }, r: [r] });
       const [x, z] = at(4.55, 0), [, , dx, dz] = entlang(w.p, i, s, 4.55); schilder.push({ x, z, dx: -dx * s, dz: -dz * s, t: 'keepright|bake:r', insel: true });
     }

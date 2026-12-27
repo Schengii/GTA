@@ -52,8 +52,14 @@ function flight(p: Parts, x0: number, y0: number, x1: number, y1: number, z0: nu
   (p.decks as object[]).push({ w: z1 - z0, pts: [x0, y0, (z0 + z1) / 2, x1, y1, (z0 + z1) / 2] }); const n = Math.ceil(Math.abs(x1 - x0) / 0.4), under = Math.max(0.3, 0.72 * Math.abs((y1 - y0) / (x1 - x0))), out = p.solids as { top: number; ring: number[] }[];
   for (let i = 0; i < n; i++) { const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n, y = Math.min(y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n); if (y > 0.35) out.push(box(Math.min(a, b), Math.max(a, b), z0, z1, y - under)); for (const z of rail) out.push(box(Math.min(a, b), Math.max(a, b), z - 0.05, z + 0.05, y + 0.95)); }
 }
+/** Stockentor im westlichen Flügel (schräg, Maße wie in `bonn_stockentor.py`): Pfeiler, zwei Säulenreihen, darüber der Flügel. */
+function stockentor() {
+  const x = (u: number, z: number) => u + ((z + 6.16) * 5.34) / 11.17, block = (a: number, b: number, z0: number, z1: number, top: number) => ({ top, ring: [x(a, z0), z0, x(b, z0), z0, x(b, z1), z1, x(a, z1), z1] });
+  const reihe = (a: number, b: number) => [block(a, b, -7.5, -6.1, 5), block(a, b, -17.4, -16, 5), ...[-9.24, -11.75, -14.25].map((z) => block((a + b) / 2 - 0.28, (a + b) / 2 + 0.28, z - 0.28, z + 0.28, 5))];
+  return [{ top: 17.8, ring: [-61.3, -6.1, -61.3, -17.4, x(-109.67, -17.4), -17.4, x(-109.67, -6.1), -6.1] }, block(-121.6, -120.7, -17.4, -6.1, 17.8), ...reihe(-119.2, -118.1), ...reihe(-111.7, -111.03), { top: 17.8, unten: 4.6, ring: [-121.4, -6.1, -121.4, -17.4, x(-109.67, -17.4), -17.4, x(-109.67, -6.1), -6.1] }];
+}
 /** Koblenzer Tor: Mauern zwischen den vier Durchgängen, Säulenpaare davor, darüber alles ab 9 m. */
-const gateSolids = () => [box(-121.4, -61.3, -17.4, -6.1, 17.8), box(-61.4, -16.3, -18.3, -1, 17.8), box(-11.6, -6.88, -19.4, -0.2, 16.4), box(-5.28, -2.27, -19.4, -0.2, 16.4), box(2.57, 5.6, -19.4, -0.2, 16.4), box(7.2, 61.7, -18.3, -1, 17.8), box(7.2, 10.35, -19.4, -0.2, 16.4),
+const gateSolids = () => [...stockentor(), box(-61.4, -16.3, -18.3, -1, 17.8), box(-11.6, -6.88, -19.4, -0.2, 16.4), box(-5.28, -2.27, -19.4, -0.2, 16.4), box(2.57, 5.6, -19.4, -0.2, 16.4), box(7.2, 61.7, -18.3, -1, 17.8), box(7.2, 10.35, -19.4, -0.2, 16.4),
   ...[-8.65, -3.25, 3.55, 8.98].map((x) => box(x - 1, x + 1, -0.3, 1.25, 12.3)), box(-16.4, -10, -18.3, -1, 17.8, 9), box(-10, 10.35, -19.4, -0.2, 17.5, 9)];
 /** Poppelsdorfer Schloss: vier Flügel um den Rundhof mit Arkaden, vorn die Durchfahrt; links die Gartenterrasse mit zwei Treppenläufen. */
 function roundCourt(): Parts {

@@ -184,9 +184,9 @@ export function house(h, c, cx, cz) {
       if (weg.length) f.polys = F.groups(F.minus(f.polys, F.union(weg.flatMap(([u, v]) => F.rect(Math.round(u < f.s0 + 2 ? u - 50 : u + 11), F.cm(h.base) - 3000, Math.round(v > f.s1 - 2 ? v + 50 : v - 11), o.y))))).map((g) => g[0]).filter((r) => Math.abs(F.area(r)) > 0.15);
     }
   }
-  const alleTore = F.union(tore.flatMap((o) => o.a)), koerper = (p, r) => { // Kollision: neben der offenen Stelle bis zum Boden, darüber erst ab der Decke
+  const alleTore = F.union(tore.flatMap((o) => o.a)), luecke = tore.length ? F.offset(alleTore, 0.04, 'miter') : [] /* knapp größer, sonst bliebe an der Hauskante eine hauchdünne Wand quer über der Durchfahrt */, koerper = (p, r) => { // Kollision: neben der offenen Stelle bis zum Boden, darüber erst ab der Decke
     const top = F.cm(p.y1), ring = r.flatMap(([x, z]) => [gx(x), gz(z)]), a = F.evenOdd([F.path(r, ox, oz)]); if (!tore.length || F.cut(a, alleTore).reduce((s, q) => s + F.area(q), 0) < 0.5) return [{ top, ring }]; const flach = (q) => q.flatMap((v) => [v.X, v.Y]);
-    return [...F.groups(F.minus(a, alleTore)).filter((g) => Math.abs(F.area(g[0])) > 0.05).map((g) => ({ top, ring: flach(g[0]) })), ...tore.flatMap((o) => F.groups(F.cut(a, o.a)).filter((g) => Math.abs(F.area(g[0])) > 0.05).map((g) => ({ top: Math.max(top, o.y + 30), unten: o.y, ring: flach(g[0]) })))];
+    return [...F.groups(F.minus(a, luecke)).filter((g) => Math.abs(F.area(g[0])) > 0.05).map((g) => ({ top, ring: flach(g[0]) })), ...tore.flatMap((o) => F.groups(F.cut(a, o.a)).filter((g) => Math.abs(F.area(g[0])) > 0.05).map((g) => ({ top: Math.max(top, o.y + 30), unten: o.y, ring: flach(g[0]) })))];
   };
   return {
     style: h.style, jahr: bau ? 0 : (h.jahr?.[0] ?? 0), color: h.jahr?.[2] || color(h.t['building:colour']) || (bau?.[1] ?? 0), roofColor: color(h.t['roof:colour']), base, eave: F.cm(h.base + h.eave), levels: levels > 0 && levels < 60 ? levels : 0, seed: h.seed, adr: h.adr.split(';')[0].slice(0, 60), name: h.name.slice(0, 60),

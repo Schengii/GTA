@@ -349,7 +349,7 @@ export const SENDEMAST = [
   ["haus", -1, 3.7, [0.5, 16.8, 7.3, 26.7]]
 ] as const satisfies readonly Koerper[];
 
-/** Wohnhochhaus Am Römerlager 4: gestaffelte weiße Baukörper mit Balkonen. */
+/** Wohnhochhaus Am Römerlager 4: gestaffelte weiße Baukörper mit Balkonen, unter dem nördlichen läuft die Straße durch (ab 4,2 m). */
 export const ROEMERLAGER = [
   ["wohnen", -1, 53.4, [-11.2, -4.9, 3.1, 4.7]],
   ["kern", -1, 55.9, [-12.1, -14.4, 3.1, -4.9]],
@@ -366,7 +366,8 @@ export const ROEMERLAGER = [
   ["wohnen", -1, 15.8, [16.9, 4.2, 27.2, 8.2]],
   ["wohnen", -1, 13.6, [12.4, 11.1, 32.1, 22.6]],
   ["wohnen", -1, 11, [13.7, 22.6, 30.3, 29.6]],
-  ["wohnen", -1, 16, [-6.8, -29, 7.9, -22.4]],
+  ["wohnen", 4.2, 16, [-6.8, -29, 7.9, -22.4]],
+  ["wohnen", -1, 4.2, [-6.8, -24.3, 7.9, -22.4]],
   ["wohnen", -1, 16.1, [-6.2, -31.9, 6.7, -29]],
   ["wohnen", -1, 24.1, [-40.4, 5.5, -33.3, 20.9]],
   ["wohnen", -1, 24.1, [-33.3, 4.4, -25.5, 20.9]],
@@ -447,7 +448,7 @@ export const GROSSBAUTEN: readonly Landmark[] = [
     over: [[-11722.5, -376.9], [-11752.1, -380.3], [-11643.6, -315.1], [-11667, -268.9], [-11735.3, -392.9], [-11702.4, -335.4], [-11736.4, -392.7], [-11751.8, -380.1], [-11727.4, -279.3], [-11748.3, -296.1], [-11715.1, -321.5], [-11713.3, -313.4], [-11731.4, -313.6], [-11708.5, -294.9], [-11708.8, -215], [-11612.4, -318.4], [-11628.2, -281.8], [-11613.9, -281.5], [-11614.3, -285], [-11657, -334.1], [-11654.1, -266.8]] },
   { model: 'Sendemast', file: 'skyline', a: [-10397, 2613], b: [-10377, 2613], y: 118.5, open: true, reach: 2600, solids: hindernis(SENDEMAST),
     over: [[-10397.6, 2616.9], [-10408.7, 2612.3], [-10386, 2634.3], [-10387, 2613]] },
-  { model: 'Roemerlager', file: 'skyline', a: [-10029.77, -1947.14], b: [-10010.23, -1942.86], y: 9.9, open: true, reach: 1100, solids: hindernis(ROEMERLAGER),
+  { model: 'Roemerlager', file: 'skyline', a: [-10029.77, -1947.14], b: [-10010.23, -1942.86], y: 9.9, open: true, reach: 1100, solids: hindernis(ROEMERLAGER).map((s) => (s.base ? { top: s.top, unten: s.base, ring: s.ring } : s)),
     over: [[-10016.8, -1940.7], [-10011.5, -1921.2], [-10014.9, -1975.9], [-10062.8, -1934.2], [-10020.9, -1969.1], [-10043, -1944]] },
   { model: 'Jesuitenhof', file: 'skyline', a: [-10127.77, -1957.13], b: [-10108.23, -1952.87], y: 7.9, open: true, reach: 1100, solids: hindernis(JESUITENHOF),
     over: [[-10126.2, -1932.2], [-10108.7, -2017.4]] },
