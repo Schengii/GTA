@@ -16,7 +16,7 @@ import { mustClear, patrolPlan } from '../traffic/trafficManager';
 import type { Lane } from './crossings';
 import { HaltKind, Way, WayFlag } from './mapFormat';
 import { ParkedFar } from './parkedFar';
-import { bonnGround, inBonn } from './region';
+import { bonnBelag, bonnGround, inBonn } from './region';
 import type { BonnTown } from './town';
 import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets, zweiSpur } from './trafficNet';
 import type { BonnBusse } from './busse';
@@ -192,7 +192,7 @@ export class BonnTraffic {
   /** Abgestellte Autos in der Ferne. */
   readonly parked: ParkedFar;
   /** Gehwege für die Passanten. */
-  walk(city: ChunkManager) { return new BonnWalk(new WalkNet(this.town.foot), this.town.crossings, city); }
+  walk(city: ChunkManager) { return new BonnWalk(new WalkNet(this.town.foot, bonnBelag), this.town.crossings, city); }
   constructor(readonly scene: THREE.Scene, readonly vehicles: Vehicle[], private town: BonnTown) { this.parked = new ParkedFar(scene); }
   get count() { return this.list.length; }
   get drivers(): readonly BonnDriver[] { return this.list; }

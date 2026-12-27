@@ -260,3 +260,11 @@ Freie Vergleichsfotos (Wikimedia Commons, Ablage im Vorlagenordner):
 | Stadtbahn | 2025-07 | CC BY-SA 4.0 | Aubrey |
 
 Dienstkleidung und Tonnen: nur über die Bildersuche angesehen (Bilder bis Dezember 2026), nichts gespeichert.
+
+## Friedhöfe, Parkhäuser und Tiefgaragen (Stand Dezember 2026)
+
+- **Friedhöfe**: Reihen mit Einfassung, Bodendeckern und bunten Blumen, Steine aus poliertem grauem, schwarzem und rotem Granit oder hellem Sandstein, dazwischen geschnittene Hecken, Kieswege und Alleen. Alter Friedhof: verwitterte Kreuze auf Sockeln, Obelisken, Stelen mit Medaillon, Engel, Efeu und niedrige Eisengitter. Kriegsgräber als flache Kissensteine mit Gruppen kurzer Kreuze.
+- **Parkhäuser**: Betonbrüstungen mit offenen dunklen Decks, Lamellen aus Aluminium oder Rankseile; Einfahrt mit Schranke, gelb-schwarzem Höhenband, Schild 2,0 m und blauem P. Betreiber und Firmenzeichen sind weggelassen.
+- **Tiefgaragen**: Rolltor oder Gitter im Betonrahmen, im Freien eine eingehauste Rampe.
+
+Lage der Friedhöfe, Wege, Tore, Brunnen, Ehrenmale und Garageneinfahrten: OpenStreetMap; Parkhäuser zusätzlich aus dem Liegenschaftskataster. Fotos nur über die Bildersuche angesehen (bis Dezember 2026), nichts gespeichert. Die einzelnen Gräber sind erfunden.

@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Friedhöfe in Bonn haben Gräber:** Rund 17 000 Grabreihen mit bepflanzten Beeten, Hecken, Urnengräbern, Brunnen und Toren stehen auf den Friedhöfen der Karte. Der Alte Friedhof und Poppelsdorf zeigen alte Kreuze, Obelisken und Engel, die jüdischen Friedhöfe schlichte Steine, der Nordfriedhof ein Feld mit Kriegsgräbern. Namen stehen auf keinem Stein.
+- **Parkhäuser und Tiefgaragen in Bonn:** 27 Parkhäuser haben offene Decks mit Brüstung, Lamellen oder Kletterpflanzen, 20 davon eine Einfahrt mit Schranken, Höhenband und P-Schild. Dazu kommen rund 180 Tore und Rampen von Tiefgaragen. Hineinfahren kann man nicht.
+- **Passanten in Bonn gehen auf dem Gehweg** statt auf einem Streifen am Fahrbahnrand. Sie überqueren Straßen in einem Zug und meiden Seiten ohne Gehweg.
 - **Bonner Dienstwagen:** Eigene Modelle nach aktuellen Fotos für Taxis, Polizei, Rettungsdienst, Feuerwehr und Stadtreinigung, 13 Wagen, mit Bonner Kennzeichen und rein blauem Blaulicht. Sie fahren im Verkehr und zu Einsätzen und stehen an ihren echten Wachen, Krankenhäusern, dem Betriebshof und den Taxiständen. Die Besatzungen tragen Bonner Dienstkleidung, die Feuerwehr mit Helm.
 - **Straßen- und Stadtbahn in Bonn** tragen die aktuelle Lackierung, und vor den Häusern stehen Mülltonnen in den Bonner Farben: grau, grün, blau und mit gelbem Deckel.
 - **U-Bahn-Stationen in Bonn nachgebessert:** Kein Erdreich ragt mehr in Gänge, Treppen und Hallen, an den Wandstößen sieht man nicht mehr ins Freie, Schilder passen in die Gänge, und auf den Treppen stehen keine Haltestellenmasten, Radbügel oder Bordsteine mehr.
