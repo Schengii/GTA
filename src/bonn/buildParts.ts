@@ -108,12 +108,13 @@ function krone(p: number[], y: number[]): number[] {
 }
 
 /** Treppe entlang einer Linie: Stufen folgen dem Hang, 16 cm hoch; flache Stücke bleiben Podest. */
-function stairs(k: Kit, raw: number[], w: number, Y: (x: number, z: number) => number, ox: number, oz: number) {
-  const p = split(raw, 0.32), n = p.length / 2; if (Math.abs(Y(p[0], p[1]) - Y(p[(n - 1) * 2], p[(n - 1) * 2 + 1])) < 0.25) return; const c: C3 = [158, 152, 142];
-  let level = Y(p[0], p[1]) + 0.03; const up = Y(p[(n - 1) * 2], p[(n - 1) * 2 + 1]) > level;
+/** Treppe. Quer zum Hang richtet sich jede Stufe nach der Bergseite (höchstens 45 cm über der Wegmitte), sonst sticht dort das Gelände durch. */
+function stairs(k: Kit, raw: number[], w: number, H: (x: number, z: number) => number, ox: number, oz: number) {
+  const p = split(raw, 0.32), n = p.length / 2, Y = (x: number, z: number, i = 0) => { const a = Math.max(0, i - 1) * 2, b = Math.min(n - 1, i + 1) * 2, dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1, m = H(x, z); return Math.min(m + 0.45, Math.max(m, H(x + (dz / l) * w, z - (dx / l) * w), H(x - (dz / l) * w, z + (dx / l) * w))); }; if (Math.abs(Y(p[0], p[1]) - Y(p[(n - 1) * 2], p[(n - 1) * 2 + 1], n - 1)) < 0.25) return; const c: C3 = [158, 152, 142];
+  let level = Y(p[0], p[1]) + 0.03; const up = Y(p[(n - 1) * 2], p[(n - 1) * 2 + 1], n - 1) > level;
   for (let i = 1; i < n; i++) {
-    const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1], g = up ? Y(bx, bz) + 0.03 : Y(ax, az) + 0.03; if (Math.abs(g - level) > 0.12) level = up ? Math.max(level, g) : Math.min(level, g);
-    const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, top = Math.max(level, Y((ax + bx) / 2, (az + bz) / 2) + 0.02); k.box(ox + (ax + bx) / 2, top - 0.5, oz + (az + bz) / 2, l / 2 + 0.005, 0.5, w, ux, uz, c, Part.beton);
+    const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2], bz = p[i * 2 + 1], g = up ? Y(bx, bz, i) + 0.03 : Y(ax, az, i - 1) + 0.03; if (Math.abs(g - level) > 0.12) level = up ? Math.max(level, g) : Math.min(level, g);
+    const l = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / l, uz = (bz - az) / l, top = Math.max(level, Y((ax + bx) / 2, (az + bz) / 2, i) + 0.02); k.box(ox + (ax + bx) / 2, top - 0.5, oz + (az + bz) / 2, l / 2 + 0.005, 0.5, w, ux, uz, c, Part.beton);
   }
 }
 

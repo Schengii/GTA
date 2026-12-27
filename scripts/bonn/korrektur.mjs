@@ -12,11 +12,15 @@ import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Museumsplatz: heller Granit neben dem Kies, Platten unter dem Vordach und in den Höfen des Kunstmuseums, Kopfstein an der Rückseite; fünf weiße Wellen im Pflaster. */
-/** Überdachte Becken des Klärwerks an der Nordbrücke: Im Geländemodell sind sie offene Gruben (Höhe der Abdeckung aus dem Oberflächenmodell). */
-const KLAERBECKEN = [[-30, -17], [-3.8, 7.8], [-38.6, 47.4], [-68, 18.8]];
+/** Höfe um die Becken des Klärwerks an der Nordbrücke, mit senkrechten Mauern eingelassen (Luftbild; die gerippten Abdeckungen sind die Modelle `Klaerbecken-…`). */
+const KLAERHOF = [
+  { boden: 3.15, rand: 6.45, ring: [[-10371, -2642.5], [-10332, -2681.6], [-10325.3, -2676.2], [-10302.8, -2654.6], [-10325.9, -2631], [-10323.9, -2628.8], [-10339.2, -2613.6], [-10367.6, -2638.5]] },
+  { boden: 0.65, rand: 6.1, ring: [[-10290, -2694.2], [-10254.3, -2730.8], [-10213.9, -2692.5], [-10229.3, -2676.9], [-10232.4, -2679.4], [-10242.6, -2669.4], [-10247.9, -2674.2], [-10254.9, -2667.2], [-10261.5, -2665.6]] },
+];
 const FLAECHEN = [
   // Plätze um die Zugänge der U-Bahn nach dem Luftbild (`um`: Umriss ab diesem Punkt in Spielmetern)
   { an: 'U-Elsaesser', belag: 'platten', ring: [[-9, -3.6], [0.3, -3.6], [0.3, 2.6], [-9, 2.6]] }, // Vorplatz unter dem Bahndamm
+  { um: [-7497, 2866], belag: 'grauplatten', ring: kreis(0, 0, 11) }, // Robert-Schuman-Platz: dunkler Kreis um die Blutbuche, liegt über dem Platz
   { um: [-7500, 2850], belag: 'platten', ring: [[-17, 7], [-9.5, -10], [-5.5, -12], [0, -12], [19, 0], [24, 5], [18, 10], [16, 22], [14, 36], [0, 40], [-5, 32], [-9, 24], [-14, 14]] }, // Robert-Schuman-Platz
   { um: [-9900, -100], belag: 'kopfstein', ring: [[-32, 10], [-24, 1], [-14, -4], [-7.5, -5.5], [-9, 4], [-2, 8.5], [4, 16], [6, 27], [-2, 29], [-10, 20], [-16, 18], [-24, 16]] }, // Vorplatz am Hofgarten
   { um: [-8650, 1700], belag: 'kopfstein', ring: [[-12, 95], [3, 73], [10, 70.5], [16, 72], [20, 77], [12.5, 84], [10.5, 100], [-10, 100]] }, // Heussallee: vier Ecken der Kreuzung und Welckerstraße
@@ -52,7 +56,7 @@ const FLAECHEN = [
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
   // Drachenfels: nackter Trachyt um die Ruine, Pflaster auf der Aussichtsterrasse
-  { um: [-10300, -2660], belag: 'platten', ring: KLAERBECKEN }, { um: [-10250, -2700], belag: 'platten', ring: [[-19, -15], [6.5, 10.5], [-11, 29], [-37.5, 4]] }, { um: [-10250, -2700], belag: 'platten', ring: [[-4, -31.5], [36.5, 8], [22, 22], [-18, -17]] }, // überdachte Becken des Klärwerks an der Nordbrücke
+  { um: [-7050, 1050], belag: 'grauplatten', ring: [[-21, -25], [-10, -19], [22.5, 9], [17, 23.4], [-34.7, 1.8]] }, // Telekom-Campus: dunkles Feld auf dem Vorplatz
   { um: [-2500, 7600], belag: 'steinwurf', ring: [[-16, -48], [-2, -44], [4, -42], [18, -25], [34, 3], [28, 6], [4, -10], [-10, -10], [-23, -15], [-24, -28], [-14, -34]] },
   { um: [-2500, 7600], belag: 'kleinpflaster', ring: [[-27, 64], [-20, 58], [-5, 56], [8, 50], [9, 18], [20, 17], [21, 55], [38, 55], [38, 40], [52, 32], [60, 55], [48, 82], [24, 87], [-13, 73], [-20, 75], [-26, 70]] },
   // Busbahnhof: Bussteige, darunter die ganze Fläche der Fahrgassen
@@ -89,6 +93,7 @@ const EINSCHNITTE = [
   { an: 'Alter-Zoll', ring: ZOLL_HANG, linien: ZOLL_LINIEN.map((l) => l.map(zoll)), belag: [] },
   { an: 'Alter-Zoll', ring: [[-9504,-358],[-9511.9,-367.4],[-9514.3,-370.4],[-9518.1,-386.7],[-9525.8,-411.8],[-9520.2,-413.5],[-9512.5,-388.3],[-9508.7,-372.2],[-9507.4,-371.1],[-9499.5,-361.7]].map(zoll), line: [[-9501.4,3.75,-360.2],[-9509.3,3.75,-369.6],[-9511,3.8,-371.5],[-9514.8,3.95,-387.6],[-9522.5,4.75,-412.8]].map(zoll), belag: [] }, // Beet und Gehweg am Fuß der Ziegelmauer (Konviktstraße)
   { an: 'Rosenbrunnen', ring: kreis(0.3, -1, 8.3, 32), line: [[-8, 15.7, -1], [8.6, 15.7, -1]], belag: [{ belag: 'teichgrund', ring: kreis(0.3, -1, 9, 32) }] },
+  ...KLAERHOF.map((k) => ({ um: [0, 0], ring: k.ring, line: [[k.ring[0][0], k.boden, k.ring[0][1]], [k.ring[2][0], k.boden, k.ring[2][1]]], belag: [{ belag: 'beton', ring: k.ring }] })),
 ];
 /** Geländepunkte auf fester Höhe (`fest`: auch neben Gleisen und Straßen, deren geebneter Rand sie sonst wieder anhebt): Terrasse über der Kaskade bis über die Mauer hinaus, damit das Gelände dahinter nicht schon abfällt. */
 const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3, -10], [11.4, -7.8], [6.7, -7.4], [0, -3.9], [-5, -6], [-7.3, -9], [-19.6, -14], [-24, -14], [-24, -3], [-14, 1.5], [-8, 5], [8, 5]] },
@@ -98,7 +103,7 @@ const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3,
   { an: 'Busbahnhof', ebene: EBENE, rand: 2.5, ring: UMRISS },
   { an: 'U-Elsaesser', y: 12.3, fest: true, ring: [[-10, -5], [-6, -6], [6, -6], [6, 1], [16, 1], [16, 4.5], [-10, 4.5]] }, // Vorplatz am Fuß des Bahndamms
   { an: 'U-Loebestrasse', y: 17.62, ring: [[0, -6], [18, -6], [18, 4], [0, 4]] }, { an: 'U-Deutsche-Bahn', y: 17.78, ring: [[0, -4], [17, -4], [17, 6], [0, 6]] }, // Das Geländemodell zeigt hier halbe Schächte
-  { um: [-10300, -2660], y: 5.35, ring: KLAERBECKEN },
+  ...KLAERHOF.map((k) => { const m = [0, 1].map((i) => k.ring.reduce((t, p) => t + p[i] / k.ring.length, 0)); return { um: m, y: k.rand, ring: k.ring.map((p) => [(p[0] - m[0]) * 1.14, (p[1] - m[1]) * 1.14]) }; }), // Kronen der Mauern um die Höfe (bis zum nächsten Rasterpunkt dahinter), der Boden darin ist ein Einschnitt
   { um: [-7756, -2157], y: 14.95, ring: [[-13, -9], [9, -13], [9, 10], [-13, 9]] }]; // Vilich: Baugrube am Widerlager der Stadtbahnbrücke
 /** Bänke, Leuchten und Wartehäuschen der Karte, wo ein Modell sie mitbringt: Umrisse im Maß des Wahrzeichens. */
 const MOEBLIERT = [...STEIGE.map((ring) => ({ an: 'Busbahnhof', ring })), ...[[41, -15.9], [32.1, 5.8], [46.9, 10.6]].map(([x, z]) => ({ an: 'Tulpenfeld', ring: [[x - 6, z - 6], [x + 6, z - 6], [x + 6, z + 6], [x - 6, z + 6]] }))];
@@ -146,9 +151,11 @@ function first(q) {
   const oben = FIRST[q.id]; if (!oben || q.y1 < oben + 3) return; const fuss = q.traufe < oben ? q.traufe : q.y0, Y = (y) => (y > fuss ? fuss + ((y - fuss) * (oben - fuss)) / (hoch - fuss) : y), hoch = q.y1;
   for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 1 ? Y(v) : v))); q.y1 = oben; q.traufe = Math.min(q.traufe, oben);
 }
+/** Klärwerk an der Nordbrücke: Was das Kataster „Überdachung“ nennt, sind begrünte Decken über geschlossenen Bauten, keine Dächer auf Stützen. */
+export const SICHTBETON = '51002_9998', KLAERDACH = [[-10400, -2740, -10205, -2580]];
 /** Berichtigt ein Haus aus `bau_*.v8` an Ort und Stelle. */
 export function hausmass(h) {
-  for (const q of h.l) first(q);
+  for (const q of h.l) { first(q); if (/1610|Überdachung/.test(q.fn + (q.art ?? '')) && KLAERDACH.some(([x0, z0, x1, z1]) => (q.x0 + q.x1) / 2 > x0 && (q.x0 + q.x1) / 2 < x1 && (q.z0 + q.z1) / 2 > z0 && (q.z0 + q.z1) / 2 < z1)) { q.fn = SICHTBETON; q.art = null; } }
   const b = BREITER.find(({ um: [x, z] }) => Math.hypot(h.x - x, h.z - z) < 2); if (!b) return h; const X = (x) => h.x + (x - h.x) * b.k, Z = (z) => h.z + (z - h.z) * b.k;
   for (const q of h.l) { for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 2 ? Z(v) : v))); q.umriss = q.umriss.map((r) => r.map(([x, z]) => [X(x), Z(z)])); q.foot *= b.k ** 2; [q.x0, q.x1, q.z0, q.z1] = [X(q.x0), X(q.x1), Z(q.z0), Z(q.z1)]; } return h;
 }
@@ -184,7 +191,7 @@ const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatM
 const an = (model) => { const f = frame(LANDMARKS.find((l) => l.model === model)); return ([x, z]) => toWorld(f, x, z); };
 /** Flächen wie aus der Karte: `t.belag` nennt den Belag aus `Ground`. */
 export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.belag }, r: [k.um ? k.ring.map(([x, z]) => [k.um[0] + x, k.um[1] + z]) : k.ring.map(an(k.an))] }));
-export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; }).concat(HALTE.map((h) => { // Gleisbett der Haltestellen an der B9 (20 cm unter der Schiene): Zwischen Bahnsteigen und Straßen ist es zu schmal für das Raster, unter den Dächern ist das Geländemodell nur überbrückt
+export const einschnitte = EINSCHNITTE.map((e) => { const f = e.um ? ([x, z]) => [e.um[0] + x, e.um[1] + z] : an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; }).concat(HALTE.map((h) => { // Gleisbett der Haltestellen an der B9 (20 cm unter der Schiene): Zwischen Bahnsteigen und Straßen ist es zu schmal für das Raster, unter den Dächern ist das Geländemodell nur überbrückt
   const f = an(h.model), r = bettring(h), x = r.map((p) => p[0]), a = Math.min(...x), b = Math.max(...x), l = [a, ...(h.eben ? [h.eben] : []), b]; return { bett: true, ring: r.map(f), belag: [], line: l.map((s) => { const [e, n] = f([s, 0]); return [e, h.y + schiene(h, s) - 0.2, n]; }) };
 })).concat(SCHAECHTE.map((s) => ({ bett: true, belag: [], ...s }))); // Treppenschächte der U-Bahn
 /** Baumreihe auf der Ufermauer der Rheinallee in Königswinter (Luftbild und Oberflächenmodell; auf Pflaster zählen gemessene Kronen sonst erst ab 7 m). */
