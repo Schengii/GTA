@@ -30,7 +30,7 @@ export class BonnWalk {
   }
   /** Neuer Passant `r0` bis `r1` Meter vom Spieler. */
   start(x: number, z: number, r0: number, r1: number, rnd: () => number): Track | null {
-    const k = rnd(), o = this.net.spot(x, z, r0, r1, rnd, k); if (!o) return null; const p = this.net.at(o.stroll, o.m); if (!inBonn(p.x, p.z) || !this.city.has(`${Math.floor(p.x / CHUNK_SIZE)},${Math.floor(p.z / CHUNK_SIZE)}`)) return null;
+    const k = rnd(), o = this.net.spot(x, z, r0, r1, rnd, k); if (!o) return null; const p = this.net.platz(o.stroll, o.m); if (!inBonn(p.x, p.z) || !this.city.has(`${Math.floor(p.x / CHUNK_SIZE)},${Math.floor(p.z / CHUNK_SIZE)}`)) return null;
     const w = this.net.way(o.stroll.edge); this.level = w.flags & WayFlag.tunnel ? -60 : w.flags & WayFlag.bruecke ? 900 : groundHeight(p.x, p.z, -50); if (!(w.flags & WayFlag.tunnel) && !(w.flags & WayFlag.bruecke) && groundHeight(p.x, p.z) - this.level > 0.6) return null; // unter oder auf einer Brücke: Höhe unklar
     const a = this.clear(p.x, p.z); if (!a) return null; const t: Track = { pts: [a, ...this.net.along(o.stroll, o.m + 2, this.clear)], stroll: o.stroll, k }; this.fill(t, 3, rnd); return t.pts.length > 1 ? t : null;
   }

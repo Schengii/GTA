@@ -14,6 +14,9 @@ export interface WalkPt extends P2 { cross?: number; /** zweite Fahrbahn im selb
 /** Rückt eine Stelle aus Hauswänden und Masten; null = dort kommt niemand durch. */
 export type Clear = (x: number, z: number) => P2 | null;
 
+/** Belag einer Stelle, siehe `bonnBelag`. */
+export type Belag = (x: number, z: number) => -1 | 0 | 1 | 2;
+
 const isRoad = (w: MapWay) => w.cls < Way.zone;
 /** Gehweg am Fahrbahnrand; in Spielstraßen, Zonen und auf Wegen läuft man auf der Fläche. `k` 0..1 verteilt die Leute quer. */
 export function strollOffset(w: MapWay, k: number): number {
@@ -27,7 +30,7 @@ export function strollWeight(w: MapWay): number {
 }
 
 export class WalkNet {
-  constructor(readonly graph: RoadGraph) {}
+  constructor(readonly graph: RoadGraph, private belag: Belag = () => -1) {}
   way(e: number) { return this.graph.ways[this.graph.edges[e].way]; }
   /** Straßenstück, auf dessen Fahrbahn die Stelle liegt (gleiche Ebene: Brücke, Tunnel oder Boden wie `flags`), sonst -1. */
   private drives(x: number, z: number, flags: number, own = -1): number {
@@ -55,6 +58,27 @@ export class WalkNet {
       const t = Math.min(1, q / l), tx = (dx / l) * s.dir, tz = (dz / l) * s.dir, o = s.off * s.side; return { x: p[k - 2] + dx * t - tz * o, z: p[k - 1] + dz * t + tx * o, tx, tz };
     }
   }
+  /**
+   * Abstand von der Mitte, in dem hier wirklich der Gehweg liegt: das erste gepflasterte Band neben der Fahrbahn, auch hinter Parkstreifen, Radspur
+   * und Grün. Die Breite aus der Karte sagt nur ungefähr, wo der Bordstein ist. Ohne geladene Kachel oder ohne Gehweg bleibt der Abstand aus der Karte.
+   */
+  private weit(s: Stroll, p: P2 & { tx: number; tz: number }): number {
+    const w = this.way(s.edge); if (!isRoad(w) || w.cls >= Way.spiel || w.flags & (WayFlag.bruecke | WayFlag.tunnel)) return s.off;
+    const h = w.w / 20, art = (o: number) => this.belag(p.x - p.tz * s.side * (o - s.off), p.z + p.tx * s.side * (o - s.off)); if (art(s.off) < 0) return s.off;
+    let von = -1, best = -1, breit = 0; for (let o = Math.max(1, h - 1.5); o <= h + 9; o += 0.25) {
+      if (art(o) === 1) { if (von < 0) von = o; if (o - von < 2.2) continue; } if (von < 0) continue; const b = o - von; if (b > breit) { breit = b; best = von; } if (b >= 1) break; von = -1; // breit genug: weiter außen liegen nur noch Vorgärten
+    }
+    if (breit < 0.5) return s.off; const k = Math.max(0, Math.min(1, (s.off - h - 0.75) / 0.7)), rand = Math.min(0.5, breit / 2), o = best + rand + k * Math.max(0, breit - 2 * rand);
+    return Math.abs(o - s.off) > 1.5 && this.drives(p.x - p.tz * s.side * (o - s.off), p.z + p.tx * s.side * (o - s.off), w.flags, s.edge) >= 0 ? s.off : o;
+  }
+  /** Wie `at`, aber auf dem gebauten Gehweg. */
+  platz(s: Stroll, m: number): P2 & { tx: number; tz: number } { const p = this.at(s, m), o = this.weit(s, p) - s.off; return o ? { ...p, x: p.x - p.tz * s.side * o, z: p.z + p.tx * s.side * o } : p; }
+  /** Rückt eine Stelle, die auf Fahrbahnhöhe oder im Gras liegt, auf das nächste Pflaster im Umkreis von 4 m. */
+  private aufPflaster(p: P2, n: P2): P2 {
+    if (this.belag(p.x, p.z) < 0 || this.belag(p.x, p.z) === 1) return p; const a0 = Math.atan2(p.z - n.z, p.x - n.x);
+    for (let r = 0.5; r <= 4; r += 0.5) for (let i = 0; i < 12; i++) { const a = a0 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * (Math.PI / 6), q = { x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r }; if (this.belag(q.x, q.z) === 1 && this.belag(q.x + Math.cos(a) * 0.4, q.z + Math.sin(a) * 0.4) === 1) return q; }
+    return p;
+  }
   /** Ecke am Knoten zwischen zwei benachbarten Straßen: Schnitt der beiden Gehweglinien, bei fast gerader Straße der Punkt neben dem Knoten. */
   private corner(n: number, a: P2, oa: number, b: P2, ob: number): P2 {
     const N = this.graph.nodes[n], pa = { x: N.x - a.z * oa, z: N.z + a.x * oa }, pb = { x: N.x + b.z * ob, z: N.z - b.x * ob }, det = a.x * b.z - a.z * b.x; // rechts von a, links von b (beide vom Knoten weg)
@@ -69,8 +93,10 @@ export class WalkNet {
   next(s: Stroll, rnd: () => number, k: number, flee?: P2): { pts: WalkPt[]; stroll: Stroll } {
     const n = this.end(s), star = this.star(n), i0 = star.findIndex((q) => q.edge === s.edge && q.dir === -s.dir), back = (): { pts: WalkPt[]; stroll: Stroll } => ({ pts: [], stroll: { ...s, dir: -s.dir as 1 | -1, side: -s.side as 1 | -1 } });
     if (i0 < 0 || star.length < 2) return back(); const m = star.length, off = (i: number) => (i === i0 ? s.off : strollOffset(this.way(star[i].edge), k)), N = this.graph.nodes[n];
+    /** Abstand des gebauten Gehwegs kurz vor der Kreuzung; `seite` 1 = rechts vom Knoten aus gesehen. */
+    const nah = (i: number, seite: 1 | -1) => { const x = star[i], t: Stroll = { edge: x.edge, dir: x.dir, side: seite, off: off(i) }; return this.weit(t, this.at(t, Math.min(9, this.graph.edges[x.edge].len / 2))); };
     // Ecke i liegt rechts von Straße i und links von Straße i + 1 (vom Knoten aus gesehen); er kommt links an, wenn er rechts ging
-    const ecke = (i: number) => { const a = star[(i + m) % m], b = star[(i + 1 + m) % m]; return this.corner(n, a.u, off((i + m) % m), b.u, off((i + 1 + m) % m)); };
+    const ecke = (i: number) => { const a = star[(i + m) % m], b = star[(i + 1 + m) % m]; return this.aufPflaster(this.corner(n, a.u, nah((i + m) % m, 1), b.u, nah((i + 1 + m) % m, -1)), N); };
     const start = s.side > 0 ? i0 - 1 : i0, wahl: { i: number; schritte: number; seite: 1 | -1; w: number }[] = [];
     for (let i = 0; i < m; i++) if (i !== i0) for (const seite of [-1, 1] as const) { // Straße i, vom Knoten aus rechts (1) oder links (-1): Ecke i bzw. i - 1
       const c = seite > 0 ? i : i - 1; let d = (((c - start) % m) + m) % m; if (d > m / 2) d -= m; let w = strollWeight(this.way(star[i].edge)); if (!w || this.shut(star[i].edge, star[i].dir * seite)) continue;
@@ -85,7 +111,7 @@ export class WalkNet {
   /** Punkte eines Gangs von `m0` bis kurz vor sein Ende (die Ecke kommt aus `next`). */
   along(s: Stroll, m0: number, clear?: Clear): WalkPt[] {
     const L = this.graph.edges[s.edge].len, cut = Math.min(L * 0.4, s.off + 1.5), out: WalkPt[] = [], step = 4, own = this.way(s.edge), quer = !isRoad(own); let gone = 0, over = -1, war = quer && this.drives(this.at(s, m0).x, this.at(s, m0).z, own.flags) < 0;
-    for (let m = Math.max(m0, cut); m < L - cut + step; m += step) { const p = this.at(s, Math.min(m, L - cut)), q = clear ? clear(p.x, p.z) : p; if (!q || Math.hypot(q.x - p.x, q.z - p.z) > 2.2) { if (++gone > 2) break; continue; }
+    for (let m = Math.max(m0, cut); m < L - cut + step; m += step) { const p = this.platz(s, Math.min(m, L - cut)), q = clear ? clear(p.x, p.z) : p; if (!q || Math.hypot(q.x - p.x, q.z - p.z) > 2.2 || (q !== p && !quer && this.belag(q.x, q.z) === 0 && this.belag(p.x, p.z) === 1)) { if (++gone > 2) break; continue; }
       if (quer) { const e = this.drives(q.x, q.z, own.flags); if (e >= 0) { over = e; continue; } } out.push({ x: q.x, z: q.z, ...(over >= 0 && war && { cross: over }) }); over = -1; war = true; } // Fußweg über eine Straße: Punkte auf der Fahrbahn entfallen, vorher wird gewartet
     if (over >= 0 && war) { const p = this.at(s, L); if (this.drives(p.x, p.z, own.flags) < 0) out.push({ x: p.x, z: p.z, cross: over }); }
     return out;
@@ -103,7 +129,7 @@ export class WalkNet {
   snap(x: number, z: number, r = 40): { stroll: Stroll; m: number; x: number; z: number; d: number } | null {
     let best: { stroll: Stroll; m: number; x: number; z: number; d: number } | null = null;
     for (const e of this.graph.near(x, z, r)) {
-      const w = this.way(e); if (!strollWeight(w)) continue; const p = this.graph.project(e, x, z); if (p.d > r) continue; const t = tangent(this.graph.edges[e].pts, p.s), hier = (x - p.x) * -t.z + (z - p.z) * t.x >= 0 ? 1 : -1, side: 1 | -1 = this.shut(e, hier) ? (-hier as 1 | -1) : hier; if (side !== hier && this.shut(e, side)) continue; const s: Stroll = { edge: e, dir: 1, side, off: strollOffset(w, 0.4) }, q = this.at(s, p.s), d = Math.hypot(q.x - x, q.z - z);
+      const w = this.way(e); if (!strollWeight(w)) continue; const p = this.graph.project(e, x, z); if (p.d > r) continue; const t = tangent(this.graph.edges[e].pts, p.s), hier = (x - p.x) * -t.z + (z - p.z) * t.x >= 0 ? 1 : -1, side: 1 | -1 = this.shut(e, hier) ? (-hier as 1 | -1) : hier; if (side !== hier && this.shut(e, side)) continue; const s: Stroll = { edge: e, dir: 1, side, off: strollOffset(w, 0.4) }, q = this.platz(s, p.s), d = Math.hypot(q.x - x, q.z - z);
       if (!best || d < best.d) best = { stroll: s, m: p.s, x: q.x, z: q.z, d };
     }
     return best;

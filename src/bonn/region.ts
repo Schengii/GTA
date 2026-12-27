@@ -132,6 +132,11 @@ export function bonnGrass(x: number, z: number): boolean {
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz));
   return !!g && g.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] > 127;
 }
+/** Belag unter den Füßen: 0 = Fahrbahnhöhe (Straße, Radspur, Parkplatz), 1 = Gehweg oder Platz, 2 = Gras, -1 = Kachel nicht geladen. */
+export function bonnBelag(x: number, z: number): -1 | 0 | 1 | 2 {
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz)); if (!g) return -1;
+  const r = g.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)]; return r > 127 ? 2 : r > 0 ? 1 : 0;
+}
 /** Bewuchs: 0 = kein Gras, 1 = Garten oder Sportplatz (immer kurz), 2 = Rasen, 3 = Wiese; `buildGround.ts` legt die Art im letzten Zentimeter der Höhe ab. */
 export function bonnGras(x: number, z: number): number {
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), r = fine.get(keyOf(cx, cz))?.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] ?? 0; return r < 128 ? 0 : Math.max(1, Math.min(3, r - 136));
