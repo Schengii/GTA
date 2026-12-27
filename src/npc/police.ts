@@ -4,6 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { CELL, groundHeight } from '../world/city';
 import { createHuman, uniformTraits, type Human } from './human';
 import { nearestNode, nodeCoord, stepToward } from './pedGraph';
+import { pickHeading } from './pickHeading';
 import { bonnTown, inBonn } from '../bonn/region';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import type { PoliceHeli } from './helicopter';
@@ -72,6 +73,7 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
 
 import { hier, istStreife } from '../vehicles/ortsSpec';
 import { findPath, type Pt } from './pathfind';
+export { pickHeading };
 import { laneAim, planRoute, type LaneState } from '../traffic/autodrive';
 const SPIKER_DELAY = 6; // s ohne Streifenwagen voraus, bevor einer von vorn anrückt (`sendSpiker`)
 
@@ -124,23 +126,6 @@ export const TANK_CD: readonly [number, number] = [4.5, 2];
 export const GUARD_RANGE = 26;
 /** Wachen schießen erst ab zwei Sternen (bei kleineren Vergehen halten sie dich nur auf Abstand) und langsamer als Streifen. */
 export const GUARD_MIN_STARS = 2, GUARD_CD: readonly [number, number] = [2.4, 1.2];
-const AVOID_OFFSETS = [0, 0.5, 1.0, 1.6, 2.2];
-
-/**
- * Hindernisumgehung ohne Karte: Richtung zum Ziel, bei Blockade seitlich ausweichen.
- * `side` (±1) merkt sich die Ausweichseite, damit der Läufer nicht hin und her springt.
- */
-export function pickHeading(blocked: (x: number, z: number) => boolean, x: number, z: number, desired: number, side: number, probes: readonly number[] = [1.5, 3.5]) {
-  const free = (a: number) => probes.every((d) => !blocked(x + Math.sin(a) * d, z + Math.cos(a) * d));
-  if (free(desired)) return { angle: desired, side }; // Seite merken, falls gleich wieder eine Wand kommt
-  const s = side || 1;
-  for (const k of AVOID_OFFSETS.slice(1)) {
-    if (free(desired + s * k)) return { angle: desired + s * k, side: s };
-    if (free(desired - s * k)) return { angle: desired - s * k, side: -s };
-  }
-  return { angle: desired + s * Math.PI, side: s }; // Sackgasse: zurück
-}
-
 /** Richtung zu Fuß durch Bonn: über die Fußwege der Karte zum Ziel, alle zwei bis drei Sekunden neu gesucht. Ohne Karte oder Weg geradewegs. */
 export function footHeading(o: Pick<Officer, 'x' | 'z' | 'way' | 'wayT'>, tx: number, tz: number, dt: number): number {
   if ((o.wayT = (o.wayT ?? 0) - dt) <= 0) { o.wayT = 2 + Math.random(); o.way = bonnTown.map?.route(o, { x: tx, z: tz }, null) ?? []; if (o.way.length > 1 && Math.hypot(o.way[0].x - o.x, o.way[0].z - o.z) < 6) o.way.shift(); } // der erste Punkt liegt neben ihm auf der Straßenmitte; aus einem Hof muss er erst dorthin
