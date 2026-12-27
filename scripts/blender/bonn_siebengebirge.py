@@ -180,7 +180,7 @@ def plateau():
     # Sitzstufen und Treppe zwischen oberem und unterem Platz
     kante = [((26 + 3 * i, 1.6), (31 + 2.3 * i, 26 - 3 * i)) for i in range(4)]
     for i, (p, q) in enumerate(kante):
-        y = 2.7 - 0.68 * i
+        y = 3.1 - 0.66 * i
         w = Wand(b.on, q, p)
         w.bar(WE, 0, w.L, -1.0, y, -0.6, 0, back=True, bottom=False)
         if i:
