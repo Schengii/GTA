@@ -126,7 +126,9 @@ const wheelMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
 const paxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const crewMats = new Map<number, THREE.MeshLambertMaterial>();
 /** Besatzung, Zierstreifen: je Farbe ein geteiltes, nie verändertes Material (wird wie die übrigen geteilten Materialien zusammengefasst). */
-const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); crewMats.set(c, m); SHARED_MATS.add(m); SHARED_NAMES.set(m, 'crew' + c.toString(16)); } return m; };
+const crewMat = (c: number) => { let m = crewMats.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); crewMats.set(c, m); SHARED_MATS.add(m); SHARED_NAMES.set(m, 'crew' + c.toString(16)); if (BUS_INNEN.includes(c)) m.emissive.set(c); } return m; };
+/** Innenraum der Bonner Busse (`scripts/blender/bonn_busse.py`): Stoff, Boden und Wände leuchten nachts in ihrer Farbe. */
+const BUS_INNEN = [0x2a4a87, 0x4a5059, 0xc9ccd1];
 const glassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0x8a9aaa, shininess: 120 }), 0.12, 'glass');
 /** Pkw-Scheiben: durchsichtig mit Blick auf Innenraum und Fahrer, im flachen Blick spiegeln sie (`patchGloss`); ab `CRACK_HP` mit Sprüngen. */
 const cabinGlassMat = patchGloss(new THREE.MeshPhongMaterial({ color: 0x16242e, specular: 0xaabccc, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false }), 0.07, 'cabin');
@@ -144,6 +146,7 @@ const LIGHT_BASE = [[headMat, new THREE.Color(0xe6ebe8)], [tailMat, new THREE.Co
 export function vehicleLightGlow(night: number) {
   const k = [1 + 1.6 * night, 1 + 1.4 * night, 1 + 2 * night];
   LIGHT_BASE.forEach(([m, c], i) => m.color.copy(c).multiplyScalar(k[i]));
+  for (const c of BUS_INNEN) { const m = crewMats.get(c); if (m) m.emissiveIntensity = night * 0.85; }
 }
 const trimMat = new THREE.MeshLambertMaterial({ color: 0x23262b });
 const plateMat = new THREE.MeshLambertMaterial({ color: 0xf1f1ea });
@@ -623,7 +626,7 @@ export class Vehicle {
       let mi = mats.indexOf(m);
       if (mi < 0) { mi = mats.length; mats.push(m); }
       // Einfarbige, nie veränderte Teile (Zierleisten, Chrom, Kennzeichen, Besatzung) teilen sich ein Mesh: Farbe je Ecke statt je Material
-      const flatColor = m !== bodyMat && m instanceof THREE.MeshLambertMaterial && !m.vertexColors && !m.transparent && !m.map;
+      const flatColor = m !== bodyMat && m instanceof THREE.MeshLambertMaterial && !m.vertexColors && !m.transparent && !m.map && !m.emissive.getHex();
       const key = `${flatColor ? 'flat' : m === bodyMat ? 'body' : mi}|${c.castShadow}`;
       let b = buckets.get(key);
       if (!b) buckets.set(key, b = { mat: m, cast: c.castShadow, meshes: [] });

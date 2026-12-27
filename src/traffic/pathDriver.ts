@@ -145,8 +145,8 @@ export abstract class PathDriver {
   protected passable(o: Vehicle): boolean {
     if (o.speed > 0.5) return false;
     if (o.wrecked || o.anchored) return true;
-    const ai = drivers.get(o);
-    return !(ai && o.aiControlled && LEGIT.has(ai.why)) && (o !== this.leader || this.leadStill > 1.2);
+    const z = o.towedBy ?? o, ai = drivers.get(z); // Nachläufer eines Gelenkbusses: Es zählt sein Vorderwagen
+    return !(ai && z.aiControlled && LEGIT.has(ai.why)) && (o !== this.leader || this.leadStill > 1.2);
   }
 
   /** Hindernisse auf der Fahrlinie suchen und den Versatz wählen, mit dem der Wagen daran vorbeikommt. */
@@ -208,7 +208,7 @@ export abstract class PathDriver {
     if (lead !== this.leader) { this.leader = lead; this.leadStill = 0; }
     if (lead) {
       this.leadStill = lead.speed < 0.5 && gapL < 14 ? this.leadStill + dt : 0;
-      const ai = drivers.get(lead), queued = !!ai && lead.aiControlled && LEGIT.has(ai.why), spare = this.passable(lead) ? 5 : 1.8;
+      const z = lead.towedBy ?? lead, ai = drivers.get(z), queued = !!ai && z.aiControlled && LEGIT.has(ai.why), spare = this.passable(lead) ? 5 : 1.8;
       limit(Math.min(brakeTo(gapL - spare, vl), Math.max(0, vl + (gapL - spare - vl * 0.8) * 0.8)), 'queue', queued && !this.inCircle());
     }
     let gapP = Infinity;

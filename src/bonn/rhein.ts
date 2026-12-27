@@ -28,7 +28,7 @@ function anleger(nr: number): Landmark {
 export const RHEINUFER: readonly Landmark[] = ANLEGER.map((_, i) => anleger(i));
 
 /** Mitte des Flusses von Süden (oberhalb) nach Norden, aus den Wasserflächen der Kacheln gemessen: x, z, … */
-const MITTE = [-4422, 5764, -4575, 5645, -4658, 5353, -4864, 5076, -4911, 4746, -5059, 4614, -5097, 4316, -5121, 4016, -5261, 3728, -5327, 3431, -5322, 3258, -5475, 2999, -5651, 2753, -5830, 2512, -6038, 2295, -6260, 2093, -6503, 1917, -6759, 1760, -7028, 1626, -7312, 1527, -7590, 1413, -7868, 1301, -8141, 1174, -8395, 1013, -8632, 828, -8841, 612, -9021, 372, -9153, 101, -9239, -187, -9310, -479, -9356, -775, -9393, -1076, -9485, -1362, -9568, -1652, -9635, -1944, -9717, -2234, -9855, -2501, -10027, -2748, -10254, -2947, -10511, -3102, -10770, -3255, -11004, -3443];
+const MITTE = [-3007, 8282, -3101, 8060, -3228, 7856, -3377, 7662, -3545, 7393, -3704, 7120, -3855, 6841, -4014, 6535, -4157, 6253, -4298, 5969, -4422, 5764, -4575, 5645, -4658, 5353, -4864, 5076, -4911, 4746, -5059, 4614, -5097, 4316, -5121, 4016, -5261, 3728, -5327, 3431, -5322, 3258, -5475, 2999, -5651, 2753, -5830, 2512, -6038, 2295, -6260, 2093, -6503, 1917, -6759, 1760, -7028, 1626, -7312, 1527, -7590, 1413, -7868, 1301, -8141, 1174, -8395, 1013, -8632, 828, -8841, 612, -9021, 372, -9153, 101, -9239, -187, -9310, -479, -9356, -775, -9393, -1076, -9485, -1362, -9568, -1652, -9635, -1944, -9717, -2234, -9855, -2501, -10027, -2748, -10254, -2947, -10511, -3102, -10770, -3255, -11004, -3443, -11173, -3581, -11343, -3735, -11527, -3869, -11832, -4138, -12088, -4291, -12338, -4455, -12576, -4624];
 const SCHRITT = 20;
 /** Geglättete Flussmitte, alle `SCHRITT` Meter ein Punkt. */
 const LAUF: number[] = (() => {
@@ -52,7 +52,7 @@ const MASS: Record<string, readonly [number, number]> = { 'Rhein-Frachter': [5.9
 /** So weit (m) sind Schiffe zu sehen; Tonnen und Tafeln `KLEIN`. */
 const WEIT = 900, KLEIN = 420;
 /** Alle in einer Richtung fahren gleich schnell, so läuft keins auf: flussab zügig, gegen den Strom langsam und deshalb dichter. */
-const AB = ['Rhein-Tanker', 'Rhein-Fahrgastschiff', 'Rhein-Container', 'Rhein-Frachter', 'Rhein-Container'], AUF = ['Rhein-Frachter', 'Rhein-Container', 'Rhein-Frachter', 'Rhein-Fahrgastschiff', 'Rhein-Tanker', 'Rhein-Frachter', 'Rhein-Container', 'Rhein-Tanker'];
+const AB = ['Rhein-Tanker', 'Rhein-Frachter', 'Rhein-Fahrgastschiff', 'Rhein-Container', 'Rhein-Frachter', 'Rhein-Container'], AUF = ['Rhein-Frachter', 'Rhein-Tanker', 'Rhein-Fahrgastschiff', 'Rhein-Container', 'Rhein-Frachter', 'Rhein-Fahrgastschiff', 'Rhein-Tanker', 'Rhein-Frachter', 'Rhein-Container', 'Rhein-Tanker'];
 const TAL = 5.4, BERG = 2.9, SPUR = 40;
 const teil = (model: string, x: number, z: number, ry: number, y = RHEIN_Y): Special => ({ model, x, y, z, ry, color: 0xffffff });
 
@@ -72,6 +72,8 @@ export class Rheinschiffe {
     for (const [km, q, y] of TAFELN) { const p = rheinPunkt(KM + (km - 651) * 1000, q), k = -Math.sign(q); this.fest.push(teil(`Rheinkilometer-${km}`, p.x, p.z, Math.atan2(-p.dz * k, p.dx * k), y)); } // Blick zum Fluss
     for (let s = 260, i = 0; s < RHEIN_LANG - 200; s += 430, i++) { const p = rheinPunkt(s, i % 2 ? -88 : 88); this.fest.push(teil(i % 2 ? 'Rhein-Tonne-gruen' : 'Rhein-Tonne-rot', p.x, p.z, 0)); } // rot = rechts der Fahrrinne, flussab gesehen
   }
+  /** Kommt in den nächsten `dauer` Sekunden ein Schiff an der Stelle (x, z) vorbei? */
+  kreuzt(x: number, z: number, dauer: number): boolean { const s = this.stelle(x, z); return this.fahren.some((f) => { const t = (s - f.s) / f.v, l = 75 / Math.abs(f.v); return t > -l && t < dauer + l; }); }
   private stelle(x: number, z: number) { let best = 0, bd = 1e9; for (let s = 0; s < RHEIN_LANG; s += 20) { const [a, b] = punkt(s), d = Math.hypot(a - x, b - z); if (d < bd) { bd = d; best = s; } } return best; }
   /** Schiffe weiterfahren; gibt zurück, was im Umkreis zu sehen ist. */
   update(dt: number, px: number, pz: number): readonly Special[] {
