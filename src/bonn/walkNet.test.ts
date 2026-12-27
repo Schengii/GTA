@@ -28,6 +28,24 @@ describe('Gehwege an einer Kreuzung', () => {
   it('am Ende der Straße kehrt man auf der anderen Seite um', () => { const s: Stroll = { edge: west, dir: -1, side: 1, off: 4 }, n = net.next(s, () => 0.5, 0.5); expect(n.stroll).toEqual({ edge: west, dir: 1, side: -1, off: 4 }); expect(net.at(n.stroll, 30).z).toBeCloseTo(net.at(s, 70).z, 3); });
 });
 
+describe('Gebauter Gehweg', () => {
+  /** Fahrbahn 5 m breit je Seite (die Karte sagt 3 m), dann 2 m Gehweg, dann Gras; `kahl`: südlich nur Asphalt. */
+  const belag = (kahl: boolean) => (x: number, z: number): 0 | 1 | 2 => { const a = Math.min(Math.abs(x - 100), Math.abs(z - 100)); return kahl && z > 100 && Math.abs(x - 100) > 5 ? 0 : a < 5 ? 0 : a < 7 ? 1 : 2; };
+  const netz = (kahl = false) => new WalkNet(new RoadGraph([way([0, 1000, 1000, 1000, 2000, 1000]), way([1000, 0, 1000, 1000, 1000, 2000])], 0, 0, true), belag(kahl));
+  const west = (n: WalkNet) => n.graph.edges.findIndex((e) => e.pts[0] === 0 && e.pts[1] === 100);
+  it('rückt von der Fahrbahn auf das Pflaster, auch wenn die Karte die Straße zu schmal angibt', () => {
+    const n = netz(), b = belag(false), rnd = makeRng(3); for (const k of [0, 0.5, 1]) for (const side of [1, -1] as const) { const s: Stroll = { edge: west(n), dir: 1, side, off: strollOffset(n.way(west(n)), k) }; expect(b(n.at(s, 40).x, n.at(s, 40).z)).toBe(0); const p = n.platz(s, 40); expect(b(p.x, p.z), `${k} ${side}`).toBe(1); }
+    const s: Stroll = { edge: west(n), dir: 1, side: 1, off: 4 }; for (let i = 0; i < 60; i++) for (const p of n.next(s, rnd, 0.5).pts) expect(b(p.x, p.z)).toBe(1); // auch die Ecken
+  });
+  it('Punkte auf der Fahrbahn zwischen zwei Gehwegen werden zu einer Überquerung', () => {
+    const n = netz(), g = n.glatt({ x: 40, z: 94 }, [{ x: 42, z: 98 }, { x: 43, z: 102 }, { x: 44, z: 106 }]); expect(g).toHaveLength(1); expect(g[0]).toMatchObject({ x: 44, z: 106 }); expect(g[0].cross).toBeDefined();
+    const weit = [{ x: 60, z: 100 }, { x: 90, z: 100 }, { x: 94, z: 106 }]; expect(n.glatt({ x: 40, z: 106 }, weit)).toHaveLength(3); // zu weit für einen Zug: Punkte bleiben
+  });
+  it('auf einer Seite ohne Gehweg geht niemand', () => {
+    const n = netz(true), rnd = makeRng(9); for (let i = 0; i < 200; i++) { const s = n.spot(60, 100, 0, 60, rnd, 0.5); if (s?.stroll.edge === west(n)) expect(s.stroll.dir * s.stroll.side).toBe(-1); }
+  });
+});
+
 describe('Gehwege in Bonn', () => {
   let net: WalkNet; beforeAll(() => { const t = new BonnTown(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/karte.bin')))); net = new WalkNet(t.foot); expect(BONN_BOX.x0).toBeLessThan(0); });
   it('Passanten entstehen im Umkreis, laufen lange Wege ohne Sprünge und bleiben neben der Fahrbahn', () => {

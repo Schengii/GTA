@@ -6,6 +6,7 @@
 import type { Ring } from '../world/partField';
 import { FREIZEIT, type FreizeitTeil } from './freizeit';
 import { GRABTEILE } from './friedhof';
+import { PARKTEILE } from './parkbauten';
 import { GARTENDINGE, type GartenTeil } from './gartendinge';
 import { BAY, type BonnTile, FENSTER, Ground, type House, LOW, type Line, LineKind, STOREY, Side, Style, type Thing, ThingKind } from './format';
 
@@ -27,7 +28,7 @@ export const TEILE = {
   // Gärten (`gartendinge.ts`)
   ...(Object.fromEntries(GARTENDINGE.map((g) => [g.name, g.ring])) as Record<GartenTeil, Ring>),
   // Tankstellen, Spiel- und Sportplätze, Freibäder, Schulhöfe (`freizeit.ts`)
-  ...(Object.fromEntries(FREIZEIT.map((f) => [f.name, f.ring])) as Record<FreizeitTeil, Ring>), ...GRABTEILE,
+  ...(Object.fromEntries(FREIZEIT.map((f) => [f.name, f.ring])) as Record<FreizeitTeil, Ring>), ...GRABTEILE, ...PARKTEILE,
 } as const satisfies Record<string, Ring>;
 export type Teil = keyof typeof TEILE;
 export const NAMEN = Object.keys(TEILE) as Teil[];

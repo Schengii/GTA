@@ -1,20 +1,21 @@
 /**
- * Tankstellen, Spielplätze, Sportplätze, Freibäder, Schulhöfe und Friedhöfe (`friedhof.ts`) in Bonn. `scripts/bonn/orte.mjs` legt fest, was wo steht (`public/bonn/orte.bin`, eine Datei für die
+ * Tankstellen, Spielplätze, Sportplätze, Freibäder, Schulhöfe, Friedhöfe (`friedhof.ts`) und Parkhäuser (`parkbauten.ts`) in Bonn. `scripts/bonn/orte.mjs` legt fest, was wo steht (`public/bonn/orte.bin`, eine Datei für die
  * ganze Stadt), `orteAnwenden` ergänzt damit beim Bau im Hintergrund die gelesene Kachel, `freizeitBauen` stellt die Modelle auf (`freizeit.bin` aus
- * `scripts/blender/bonn_freizeit.py`). So bleiben die Kacheldateien unverändert. Node liest diese Datei direkt, deshalb ohne Abhängigkeiten außer `format.ts` und `friedhof.ts`.
+ * `scripts/blender/bonn_freizeit.py`). So bleiben die Kacheldateien unverändert. Node liest diese Datei direkt, deshalb ohne Abhängigkeiten außer `format.ts`, `friedhof.ts` und `parkbauten.ts`.
  */
 import type { BeachPerson } from '../world/city';
 import type { Sammler } from './fassaden';
 import type { BonnTile, Deck, Line, Thing } from './format.ts';
 import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
-import { FLAECHE, Reader, Side, ThingKind, Writer } from './format.ts';
+import { PARKBAUTEN, PARKHAUS, type Raster } from './parkbauten.ts';
+import { FLAECHE, Reader, Side, Style, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
 export type Kasten = readonly [number, number, number, number, number, number?];
 export interface Freizeitding {
   /** Name des Modells */ name: string; /** Halbmesser (m), den es zum Aufstellen braucht */ r: number; /** Sichtweite (Ring in `fassaden.ts`) */ ring: 'fine' | 'mid' | 'wide';
   /** Hindernisse */ hart?: readonly Kasten[]; /** Begehbare Flächen: Breite und Mittellinie [x, y, z, …] im eigenen Maß */ decks?: readonly { w: number; pts: readonly number[] }[];
-  /** Länge und Breite (m), auf die das Modell gestreckt wird; 0 = feste Größe */ mass?: readonly [number, number]; /** Wirft Schatten */ wirft?: true; /** Weitere Teile davor und dahinter, jedes auf seiner Bodenhöhe */ dazu?: readonly Zusatz[];
+  /** Länge und Breite (m), auf die das Modell gestreckt wird; 0 = feste Größe */ mass?: readonly [number, number]; /** Wirft Schatten */ wirft?: true; /** Weitere Teile davor und dahinter, jedes auf seiner Bodenhöhe */ dazu?: readonly Zusatz[]; /** Wand aus Feldern: Länge und Höhe der Aufstellung geteilt durch dieses Maß */ raster?: Raster;
 }
 /** Vier Pfosten eines Rechtecks. */
 const pfosten = (a: number, b: number, h: number, d = 0.08): Kasten[] => [-1, 1].flatMap((s) => [-1, 1].map((t): Kasten => [s * a - d, s * a + d, t * b - d, t * b + d, h]));
@@ -102,7 +103,7 @@ export const FREIZEIT = [
   { name: 'Sitzstufen', r: 3, ring: 'mid', hart: [[-2.5, 2.5, -0.9, 0, 0.8], [-2.5, 2.5, 0, 0.6, 0.4]], wirft: true },
   { name: 'Pausendach', r: 3.6, ring: 'wide', hart: pfosten(2.7, 1.2, 2.6), wirft: true },
   { name: 'Fahrraddach', r: 3.2, ring: 'mid', hart: [[-2.9, -2.8, -0.9, -0.8, 2.2], [2.8, 2.9, -0.9, -0.8, 2.2], [-0.05, 0.05, -0.9, -0.8, 2.2]], wirft: true },
-  ...FRIEDHOF,
+  ...FRIEDHOF, ...PARKBAUTEN,
 ] as const satisfies readonly Freizeitding[];
 export type FreizeitTeil = (typeof FREIZEIT)[number]['name'];
 const NR = new Map<string, number>(FREIZEIT.map((f, i) => [f.name, i]));
@@ -154,7 +155,9 @@ const HAUT = [0xe0b48c, 0xd2a078, 0xc08a62, 0x8a5a3c, 0xf0c8a4], STOFF = [0x2f80
 export function orteAnwenden(t: Pick<BonnTile, 'lines' | 'things' | 'houses'>, o: OrteKachel) {
   const gruen: ReadonlySet<number> = new Set([ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch]); if (o.frei.length) t.things = t.things.filter((q) => !gruen.has(q.kind) || !o.frei.some(([x, z, r]) => Math.hypot(q.x - x, q.z - z) < r));
   t.lines.push(...o.lines); t.things.push(...o.things);
-  for (const [x, z, art] of o.laeden) { // die Wand, deren Mitte der Stelle am nächsten liegt
+  for (const [x, z, art] of o.laeden) {
+    if (art === PARKHAUS) { for (const h of t.houses) if (h.facades.some((f) => Math.hypot(f.x - x, f.z - z) < 3)) { h.style = Style.schuppen; h.color = 0xa09d95; h.gauben = []; for (const f of h.facades) { f.side = Side.blind; f.shops = []; } } continue; }
+    // die Wand, deren Mitte der Stelle am nächsten liegt
     let best = 1200, wahl: (typeof t.houses)[number]['facades'][number] | null = null, mitte = 0;
     for (const h of t.houses) for (const f of h.facades) { let a = Infinity, b = -Infinity; for (const p of f.polys) for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); } if (b - a < 300) continue; const m = (a + b) / 2, d = Math.hypot(f.x + (f.dx / 10000) * m - x, f.z + (f.dz / 10000) * m - z); if (d < best) { best = d; wahl = f; mitte = m; } }
     if (wahl) { wahl.side = (wahl.side & ~3) | Side.strasse; if (!wahl.shops.length) wahl.shops.push([mitte, art]); }
@@ -166,7 +169,12 @@ export function freizeitBauen(o: OrteKachel, aus: Sammler, boden: (x: number, z:
   const solids: { base: number; top: number; ring: number[]; unten?: number }[] = [], decks: Deck[] = [];
   for (const q of o.orte) {
     const f: Freizeitding = FREIZEIT[q.n], x = q.x / 100, z = q.z / 100, y = q.y === null ? boden(x, z) : q.y / 100, ry = (q.ry / 256) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry), sx = q.l && f.mass?.[0] ? q.l / 10 / f.mass[0] : 1, sz = q.b && f.mass?.[1] ? q.b / 10 / f.mass[1] : 1, cm = (a: number, b: number) => [Math.round((x + a * c + b * s) * 100), Math.round((z - a * s + b * c) * 100)];
-    aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, (f.dazu ? 3 : Math.max(f.r, q.l / 20, q.b / 20)) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);
+    if (f.raster) { // nur von vorn zu sehen, deshalb mit Außenrichtung
+      const { b, h, auch } = f.raster, L = q.l / 10, H = q.b / 10, nx = Math.max(1, Math.round(L / b)), ny = Math.max(1, Math.round(H / h)), w = L / nx, g = H / ny; aus.farbe = 0; aus.wand(ox + x, y + H / 2, oz + z, Math.hypot(L, H) / 2 + 1, s, c, FARBEN[0]);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const u = (i + 0.5) * w - L / 2, n = Math.floor(hash(ox + x + i * 7.3, oz + z + j * 3.1) * (auch.length + 1)); aus.teil(n ? auch[n - 1] : (f.name as FreizeitTeil), ox + x + u * c, y + j * g, oz + z - u * s, w / b, g / h, 1); }
+      continue;
+    }
+    aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, (f.dazu ? 3 : f.raster ? Math.hypot(q.l, q.b) / 20 : Math.max(f.r, q.l / 20, q.b / 20)) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);
     f.dazu?.forEach((d, i) => { // gleiche Drehung wie das Rückgrat; die hintere Reihe steht spiegelbildlich (Streckung −1 in beiden Richtungen = halbe Drehung)
       const a = x + d.z * s, b = z + d.z * c, k = d.um ? -1 : 1; aus.farbe = GRANIT[Math.floor(hash(ox + x, oz + z, 5 + i) * GRANIT.length)]; aus.teil(d.aus[Math.floor(hash(ox + x, oz + z, 11 + i) * d.aus.length)], ox + a, boden(a, b), oz + b, k, 1, k);
     });

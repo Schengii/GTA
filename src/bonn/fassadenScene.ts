@@ -10,6 +10,7 @@ import wohnUrl from './wohnhaus.bin?url';
 import gartenUrl from './garten.bin?url';
 import freizeitUrl from './freizeit.bin?url';
 import friedhofUrl from './friedhof.bin?url';
+import parkenUrl from './parken.bin?url';
 import { FREIZEIT } from './freizeit';
 
 /** Sichtweiten (m): Fenster und Kleinteile, Gliederung und Balkone, Erker und Gauben. */
@@ -18,7 +19,7 @@ const CASTS: ReadonlySet<Teil> = new Set<Teil>(['Steinbalkon', 'Eisenbalkon', 'S
   'Gartensitzgruppe', 'Sonnenschirm-Garten', 'Trampolin', 'Gartenschaukel', 'Kinderturm', 'Hochbeet', 'Gewaechshaus-Garten', 'Kompost', 'Holzstapel', 'Gartentor', 'Rundbecken',
   'Grabsteine-1', 'Grabsteine-2', 'Grabsteine-3', 'Grabsteine-4',
   ...FREIZEIT.filter((f) => 'wirft' in f).map((f) => f.name)]);
-export const loadFassaden = () => Promise.all([loadModels(url), loadModels(wohnUrl), loadModels(ladenUrl), loadModels(gartenUrl), loadModels(freizeitUrl), loadModels(friedhofUrl)]);
+export const loadFassaden = () => Promise.all([loadModels(url), loadModels(wohnUrl), loadModels(ladenUrl), loadModels(gartenUrl), loadModels(freizeitUrl), loadModels(friedhofUrl), loadModels(parkenUrl)]);
 
 /** Zahlenfeld einer Kachel → Wände mit Instanzmatrizen. */
 export function tafeln({ waende, teile }: FassadenDaten): Panel<Teil>[] {
