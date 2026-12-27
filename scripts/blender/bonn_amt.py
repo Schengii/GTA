@@ -645,6 +645,8 @@ class Amt:
         ring = d.ring if W.flaeche(d.plan) < 0 else d.ring[::-1]
         k = min(range(len(ring)), key=lambda i: (ring[i][1] + ring[(i + 1) % len(ring)][1]) / 2 - 0.01 * math.dist(ring[i], ring[(i + 1) % len(ring)]))
         a, b = ring[k], ring[(k + 1) % len(ring)]
+        if abs(a[1] - b[1]) > 0.6:  # Dreieckshälfte ohne Traufe: Gauben würden schweben
+            return
         w = Wand(s.on, a[::2], b[::2], a[1])
         for q in us:
             W.gaube(s.b, w, w.L * q, ein * d.steil, br, h, tief or h / max(0.4, d.steil) + 0.25, seite or dachmat, dachmat, rahmen, bogen=bogen, o=-ein, spalten=spalten, sprossen=sprossen)
