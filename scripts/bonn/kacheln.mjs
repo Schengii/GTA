@@ -275,12 +275,16 @@ function rohHoehe(c, x, z) {
 function bodenFn(H, unter, feld) { const c = { hoehe: H, unter }; return (x, z) => rohHoehe(c, x, z) + ebnung(feld, x, z); }
 /** Versatz durch geebnete Straßen und Gleise, außer wo die Höhe von Hand festliegt. */
 function ebnung(feld, x, z) { return hoehen.some((q) => q.fest && imRing(q.ring, x, z)) ? 0 : versatz(feld, x, z); }
+/** Vermessenes Schiff oder Ponton: in einem Ring von 6 bis 27 m liegt ringsum nur Wasser. Buhnen und Ufer kreuzen jeden Ring. */
+function schwimmt(c, x, z, flut) {
+  return [6, 9, 12, 15, 18, 22, 27].some((r) => { const n = Math.ceil(r * 2.1); for (let i = 0; i < n; i++) { const a = (i * 2 * Math.PI) / n; if (c.hoehe(x + r * Math.sin(a), z + r * Math.cos(a)) > flut + 0.05) return false; } return true; });
+}
 function tileHeight(c, x, z) {
   let h = rohHoehe(c, x, z) + ebnung(c.planum, x, z);
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
     if (h < 5 && fluss(c, x, z)) { // Rhein: Die Böschung bleibt, wie sie vermessen ist; wo das Geländemodell den Wasserspiegel zeigt, fällt das Bett stetig ab
-      const p = z < NORD ? pegel(c, x, z) : null, sieg = p === null && istSieg(x, z, h), flut = p ?? (sieg ? siegLinie(x) : flutlinie(x, z)); if (h > flut) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else if (c.hoehe(x + r * Math.sin(i * 0.785), z + r * Math.cos(i * 0.785)) > flut) { w = r; break; }
+      const p = z < NORD ? pegel(c, x, z) : null, sieg = p === null && istSieg(x, z, h), flut = p ?? (sieg ? siegLinie(x) : flutlinie(x, z)); if (h > flut && !schwimmt(c, x, z, flut)) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else { const a = x + r * Math.sin(i * 0.785), b = z + r * Math.cos(i * 0.785); if (c.hoehe(a, b) > flut && !schwimmt(c, a, b, flut)) { w = r; break; } }
       return flut - (sieg ? Math.min(4.6 + flut, w * 0.55) : Math.min(5.4, w * 0.3));
     }
     const y = h < 0.5 ? null : teich(c, x, z); // Teichgrund auch dort unter dem Spiegel, wo das Geländemodell am Ufer schon ansteigt
