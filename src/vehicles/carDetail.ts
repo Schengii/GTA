@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LOOKS } from '../npc/driverLook';
 import { carModel } from './carData';
 import type { BodyDamage, Hole } from './bodyDamage';
+import { plateText } from './kennzeichen';
 
 /** Ausschnitt von `Vehicle`, den die Darstellung braucht. */
 export interface DetailCar {
@@ -15,7 +16,7 @@ export interface DetailCar {
   seat: { x: number; y: number; z: number; s: number } | null;
   plates: readonly { y: number; z: number; rear: boolean }[];
   x: number; z: number; steer: number;
-  spec: { name: string; style?: string; kind?: string; hiddenBeacon?: boolean };
+  spec: { name: string; style?: string; kind?: string; hiddenBeacon?: boolean; roofSign?: boolean };
   group: THREE.Object3D;
   /** Schadensbild mit Einschüssen (`bodyDamage.ts`) und Frage nach fehlenden Bauteilen. */
   damageLook?: BodyDamage | null; lacks?(part: string): boolean;
@@ -51,20 +52,15 @@ export function occupants(c: DetailCar, driving: DetailCar | null, me: Look): (L
   const st = c.spec.style, t = c.tag;
   const work = workLook(c.spec);
   if (work && (st === 'police' || st === 'fire' || st === 'ambulance')) return [{ ...work, skin: pick(SKINS, t), side: 1 as const }, { ...work, skin: pick(SKINS, t / 5), side: -1 as const }].slice(0, Math.max(0, 2 - c.crewOut));
-  const own = work ?? (c.spec.name === 'Taxi' ? { shirt: LOOKS.taxi.shirt, hair: LOOKS.taxi.hair } : null);
+  const own = work ?? (c.spec.roofSign ? { shirt: LOOKS.taxi.shirt, hair: LOOKS.taxi.hair } : null);
   const out: (Look & { side: 1 | -1 })[] = [{ shirt: own?.shirt ?? pick(SHIRTS, t), skin: pick(SKINS, t / 7), hair: own?.hair ?? pick(HAIRS, t / 11), side: 1 }];
   if (!own && t % 10 < 3) out.push({ shirt: pick(SHIRTS, t / 13), skin: pick(SKINS, t / 17), hair: pick(HAIRS, t / 19), side: -1 });
   return out;
 }
 
 /** Zeichen des Atlas; Stelle 0 ist leer. */
+export { plateText } from './kennzeichen';
 export const GLYPHS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-';
-/** Acht Zeichen: Ortskürzel, Strich, zwei Buchstaben, drei bis vier Ziffern (Behörden ohne Buchstaben). */
-export function plateText(tag: number, style?: string): string {
-  const L = 'ABCDEFGHJKLMNPRSTUVWXYZ', n = L.length, d = String(100 + (tag * 7919) % 900);
-  if (style === 'police' || style === 'fire' || style === 'ambulance') return `S-${1 + tag % 9} ${d} `.slice(0, 8).padEnd(8);
-  return `S-${L[tag % n]}${L[Math.floor(tag / n) % n]} ${d}`.slice(0, 8);
-}
 
 /** Sitzfigur, Ursprung an der Hüfte, Blick nach +z; `aPart`: 0 Oberteil, 1 Haut, 2 Haar, 3 Hose. Das Lenkrad liegt links vor ihr (bei +x sitzt der Fahrer mittig davor). */
 function sitterGeometry() {

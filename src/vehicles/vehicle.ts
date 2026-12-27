@@ -27,6 +27,8 @@ const SOFT_ALWAYS_LENGTH = 6.5;
 export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
 import type { Collider } from '../world/city';
+import { bonnNah } from '../bonn/region';
+import { BONN_TAG } from './kennzeichen';
 import { carModel } from './carData';
 import { blenderCar, carGeometries, carShape, hasCap, profiledCar, wheelGeometry, type CarGeometries, type WheelKind, type WheelLook } from './carBody';
 import { tankGeometries, useVertexPaint } from './tankModel';
@@ -56,6 +58,8 @@ export interface VehicleSpec {
   engine?: EngineKind;
   /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
   kind?: 'bike' | 'bus' | 'tank' | 'boat';
+  /** Dienst, zu dem der Wagen gehört, wenn der Name es nicht sagt (Streifen, Bonner Dienstwagen). */
+  dienst?: 'police' | 'ambulance' | 'fire' | 'garbage';
   /** Panzer mit Blaulicht (Polizei und Armee). */
   beacon?: boolean;
   /** Eigenes Modell statt der Pkw-Karosserie (militaryModel.ts). */
@@ -202,6 +206,9 @@ const SHARED_MATS = new Set<THREE.Material>([wheelMat, glassMat, cabinGlassMat, 
 const mergedCache = new Map<string, THREE.BufferGeometry>();
 const SHARED_NAMES = new Map<THREE.Material, string>([[wheelMat, 'wheel'], [glassMat, 'glass'], [cabinGlassMat, 'cabin'], [headMat, 'head'], [tailMat, 'tail'], [trimMat, 'trim'], [plateMat, 'plate'], [signMat, 'sign'], [hubMat, 'hub'], [armorMat, 'armor'], [whiteBoxMat, 'white'], [blackMat, 'black'], [displayMat, 'display']]);
 
+/** Leuchte, die nur blau blitzt: Die Einsatzdienste schalten überall Rot und Blau, hier wird beides zu Blau (`blaulicht`). */
+function blaulicht() { const m = new THREE.MeshBasicMaterial({ color: 0x0b2a78 }), set = m.color.setHex.bind(m.color); m.color.setHex = (h) => set((h >> 16) > 0x90 || (h & 255) > 0x90 ? 0x3a6bff : 0x0b2a78); return m; }
+
 /** Felge je Bauart: Stahlrad mit Kappe für Alltag und Dienst, dunkle Sportfelge, Geländereifen. */
 const wheelKindOf = (s: VehicleSpec): WheelKind => s.style === 'police' || s.roofSign || s.name === 'Kleinwagen' ? 'steel' : s.name === 'Sportwagen' || s.style === 'muscle' ? 'sport' : s.name === 'Geländewagen' || s.style === 'pickup' || s.style === 'armored' ? 'offroad' : 'car';
 /** Rasterweite (m) der Räder in mittlerer Entfernung. */
@@ -300,7 +307,7 @@ export class Vehicle {
   gearbox: Drivetrain | null = null;
   private baseStats: { maxSpeed: number; accel: number; grip: number; brake: number; tough: number };
   /** Polizei-Lichtbalken: Materialien des roten und blauen Lichts (zum Blinken), sonst null. */
-  beacon: { red: THREE.MeshBasicMaterial; blue: THREE.MeshBasicMaterial; x: number; y: number; z: number } | null = null;
+  beacon: { red: THREE.MeshBasicMaterial; blue: THREE.MeshBasicMaterial; x: number; y: number; z: number; /** beide Leuchten blau (Bonn) */ blau?: boolean } | null = null;
   readonly group = new THREE.Group();
   x: number; z: number; heading: number;
   vx = 0; vz = 0;
@@ -454,7 +461,7 @@ export class Vehicle {
     this.x = x; this.z = z; this.heading = heading;
     this.paint = spec.color;
     this.baseStats = { maxSpeed: spec.maxSpeed, accel: spec.accel, grip: spec.grip, brake: spec.brake, tough: spec.tough ?? 1 };
-    this.tag = Math.abs(Math.round(x * 73.1) * 31 + Math.round(z * 91.7) * 17 + Math.round(heading * 100) * 7 + spec.color % 9973);
+    this.tag = Math.abs(Math.round(x * 73.1) * 31 + Math.round(z * 91.7) * 17 + Math.round(heading * 100) * 7 + spec.color % 9973) + (bonnNah(x, z) ? BONN_TAG : 0);
     this.wear = carWear(spec.length, spec.width, profiledCar(spec) ? carShape(spec).zWinFoot : !spec.kind && !spec.glass ? spec.length / 2 - 0.64 : 99, 0.35 + spec.bodyH, spec.kind === 'bike' || spec.kind === 'boat' ? 0 : ((this.tag * 0.61803) % 1) ** 2 * (spec.fixedColor ? 0.5 : 1), (this.tag * 0.377) % 10);
     const bodyMat = this.bodyMat = patchCarPaint(new THREE.MeshPhongMaterial({ color: spec.color, specular: 0x5a5a5a, shininess: 70 }), this.wear, military(spec)); // Klarlack spiegelt Himmel und Sonne
     ownRandom(() => this.build(spec, bodyMat)); // Zahl der Teile (UUIDs) verschiebt den Zufallsstrom des Spiels nicht
@@ -712,11 +719,12 @@ export class Vehicle {
     for (const p of parts) this.part(p.g, this.partMaterial(p.mat, bodyMat), p.mat === 'paint').userData.part = p.part;
   }
   private partMaterial(mat: CarGeometries['parts'][number]['mat'], bodyMat: THREE.Material, red = tailMat, blue = glassMat as THREE.Material) {
-    const named = { sign: signMat, red, blue, paint: bodyMat, glass: cabinGlassMat, dark: glassMat, head: headMat, tail: tailMat, amber: displayMat };
+    const named = { sign: signMat, red, blue, blauA: this.beacon?.red ?? glassMat, blauB: this.beacon?.blue ?? glassMat, paint: bodyMat, glass: cabinGlassMat, dark: glassMat, head: headMat, tail: tailMat, amber: displayMat };
     return typeof mat === 'number' ? crewMat(mat) : named[mat];
   }
   /** Fertige Karosserie (`carBody.ts`, `serviceBody.ts`) mit Brems- und Blinklicht, Fahrersitz und Kennzeichen. */
   private mountBody(g: CarGeometries, bodyMat: THREE.Material) {
+    if (g.blau) this.beacon = { red: blaulicht(), blue: blaulicht(), x: 0, y: g.blau[0], z: g.blau[1], blau: true };
     this.mount(g.parts, bodyMat);
     const bm = new THREE.Mesh(g.brake, brakeMat);
     bm.visible = false;
@@ -789,12 +797,7 @@ export class Vehicle {
     this.addHiddenDoor(g.door, bodyMat);
     for (const sx of [-1, 1]) for (const [i, az] of axles.entries()) this.addWheel(this.group, sx * (W / 2 - 0.2), 0.46, az, 1.3, i === 0, 1, army ? 'mil' : 'truck');
     if (st !== 'fire') return;
-    if (spec.fireKind === 'ladder') { // Leiter auf eigenem Gelenk über dem Drehkranz: hebt und schiebt sich beim Einsatz aus
-      const lad = this.ladder = new THREE.Group();
-      lad.position.set(0, 3.4, -L / 2 + 1.0);
-      for (const p of carModel('Drehleiter-Leiter')!.parts) lad.add(new THREE.Mesh(p.g, this.partMaterial(p.mat, bodyMat)));
-      this.group.add(lad);
-    }
+    if (spec.fireKind === 'ladder') this.addLadder(bodyMat);
     this.addLightBar(0.8, cabT + 0.13, cabR + 2.05);
   }
 
@@ -813,7 +816,22 @@ export class Vehicle {
     for (const az of [L / 2 - 0.92, -L / 2 + (camper ? 1.27 : 1.0)]) for (const sx of [-1, 1]) this.addWheel(this.group, sx * (W / 2 - (camper ? 0.24 : 0.16)), WHEEL_R, az, 1, az > 0, 1, 'van');
   }
 
+  /** Nutzfahrzeug, dessen Modell Räder und Blaulicht selbst mitbringt (`scripts/blender/bonn_einsatz.py`). */
+  private buildFertig(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial, g: ServiceGeometries) {
+    this.mountBody(g, bodyMat); this.addHiddenDoor(g.door, bodyMat);
+    if (g.raeder![0][4] === 'van') this.group.add(box(spec.width * 0.8, 0.06, spec.length * 0.86, blackMat, 0, 0.355, 0, false));
+    for (const [i, [x, y, z, k, art]] of g.raeder!.entries()) for (const sx of [-1, 1]) this.addWheel(this.group, sx * x, y, z, k, !i, 1, art);
+    if (spec.fireKind === 'ladder') this.addLadder(bodyMat);
+  }
+  /** Leiter auf eigenem Gelenk über dem Drehkranz: hebt und schiebt sich beim Einsatz aus. */
+  private addLadder(bodyMat: THREE.Material) {
+    const lad = this.ladder = new THREE.Group(); lad.position.set(0, 3.4, -this.spec.length / 2 + 1.0);
+    for (const p of carModel('Drehleiter-Leiter')!.parts) lad.add(new THREE.Mesh(p.g, this.partMaterial(p.mat, bodyMat)));
+    this.group.add(lad);
+  }
+
   private buildCar(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
+    const fertig = carModel(spec.name); if (fertig?.raeder) { this.buildFertig(spec, bodyMat, fertig as ServiceGeometries); return; }
     if (profiledCar(spec)) { this.buildProfiledCar(spec, bodyMat); return; }
     if (spec.style === 'truck' || spec.style === 'fire' || spec.style === 'garbage' || spec.style === 'flatbed') { this.buildCabOver(spec, bodyMat); return; }
     this.buildVan(spec, bodyMat); // Lieferwagen, Transporter, Rettungswagen, Wohnmobil
@@ -930,6 +948,7 @@ export class Vehicle {
         break;
       }
       case 'police': {
+        if (this.beacon) break;
         const by = cabY + spec.cabinH / 2 + 0.12, bz = L * spec.cabinZ;
         this.addLightBar(0.6, by, bz);
         break;
@@ -1237,7 +1256,7 @@ export class Vehicle {
   }
 
   /** Neues Kennzeichen (Werkstatt). */
-  replate() { this.tag = (this.tag * 7 + 4001) % 9999991; }
+  replate() { this.tag = (this.tag * 7 + 4001) % 9999991 + (this.tag >= BONN_TAG ? BONN_TAG : 0); }
   /** Neue Lackfarbe (Werkstatt). */
   recolor(color: number) {
     this.paint = color;

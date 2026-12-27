@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import { CHUNK_SIZE } from '../world/dims';
-import { POLICE_SPEC } from '../npc/police';
 import { VEHICLE_SPECS, Vehicle, roadConditions, type VehicleSpec } from '../vehicles/vehicle';
 import { LONG, STEP, type Dir, type Pt } from '../traffic/lanePath';
 import { shiftLimits } from '../traffic/obstacleAvoid';
@@ -23,11 +22,13 @@ import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets, zweiSpur } fro
 import type { BonnBusse } from './busse';
 import { WalkNet } from './walkNet';
 import { BonnWalk } from './walkers';
+import { istStreife } from '../vehicles/ortsSpec';
+import { ALLTAG, EINSATZ, streife } from './einsatz';
 import { townColor } from '../vehicles/parkedCars';
 
 const S = VEHICLE_SPECS;
 /** Verkehrsmix (gewichtet durch Wiederholung). */
-const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.hatch, S.wagon, S.wagon, S.wagon, S.suv, S.suv, S.van, S.van, S.taxi, S.bike, S.cabrio, S.sport, S.limo, S.truck, S.camper, S.garbage];
+const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.hatch, S.wagon, S.wagon, S.wagon, S.suv, S.suv, S.van, S.van, S.bike, S.cabrio, S.sport, S.truck, S.camper, ...ALLTAG];
 /** Vorausschau der Fahrlinie (Abtastpunkte) und des Wegs (m). */
 const SAMPLES = 64, AHEAD = 170;
 /** Einsetzen und Wegräumen: Abstände vom Spieler (m). */
@@ -238,7 +239,7 @@ export class BonnTraffic {
       for (const e of g.near(qx, qz, 45)) { if (!(net.good[e * 2] || net.good[e * 2 + 1]) || (big && g.ways[g.edges[e].way].cls > Way.sammel) || g.edges[e].len < 12) continue; const q = g.project(e, qx, qz); if (q.d < d0) { d0 = q.d; best = e; s = q.s; } } if (best < 0) continue;
       const e = g.edges[best], w = g.ways[e.way], fwd = net.good[best * 2] && (!net.good[best * 2 + 1] || Math.random() < 0.5), lane = best * 2 + (fwd ? 0 : 1), from = clamp(fwd ? s : e.len - s, 1, e.len - 8), at = net.at(lane, from);
       if (Math.hypot(at.x - px, at.z - pz) < NEAR - 10 || seen(at.x, at.z, 215)) continue;
-      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => d.vehicle.spec === POLICE_SPEC).length < 2, base = police ? POLICE_SPEC : SPECS[Math.floor(Math.random() * SPECS.length)]; if (base.length > LONG && w.cls > Way.sammel) continue;
+      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => istStreife(d.vehicle.spec)).length < 2, base = police ? streife(Math.random()) : SPECS[Math.floor(Math.random() * SPECS.length)]; if (base === EINSATZ.Kehrmaschine ? w.cls < Way.haupt : base.length > LONG && w.cls > Way.sammel) continue;
       if (this.einsetzen(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, lane, from, (v) => new BonnDriver(v, net, lane, from))) return;
     }
   }

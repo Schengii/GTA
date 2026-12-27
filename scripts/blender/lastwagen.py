@@ -76,10 +76,11 @@ def slab(p, mat, prof, x0, x1, cap=None):
 # ---------- Fahrerhaus ----------
 
 def cab(W, T, kind):
-    """Fahrerhaus, Front bei z = 0. kind: zivil, muell, feuer (mit Mannschaftskabine), militaer."""
-    fire, army = kind == 'feuer', kind == 'militaer'
+    """Fahrerhaus, Front bei z = 0. kind: zivil, muell, feuer (mit Mannschaftskabine), militaer; für Bonn feuerbonn (weißer Stoßfänger, gelbe Linie) und nieder (tiefe Kabine der Müllwagen)."""
+    bonn, tief = kind == 'feuerbonn', kind == 'nieder'
+    fire, army = kind == 'feuer' or bonn, kind == 'militaer'
     length = 2.9 if fire else 2.1
-    belt, wT, bot, zR, hw = T - 1.28, T - 0.34, 0.62, -length, W / 2
+    belt, wT, bot, zR, hw = T - (1.46 if tief else 1.28), T - 0.34, 0.62, -length, W / 2
     front = lambda y: curve([(bot, -0.07), (0.7, -0.012), (0.78, 0.0), (1.06, 0.0), (1.1, -0.02), (belt - 0.06, -0.03), (belt, -0.045), (wT, -0.24), (T - 0.16, -0.31),
                              (T - 0.08, -0.39), (T - 0.03, -0.5), (T, -0.68)], y)
     inset = lambda y: curve([(bot, 0.03), (0.76, 0.0), (belt, 0.0), (wT, 0.05), (T - 0.16, 0.08), (T - 0.08, 0.12), (T - 0.03, 0.19), (T, 0.3)], y)
@@ -107,7 +108,7 @@ def cab(W, T, kind):
     if army:
         b.on(RUBBER).tube([f(0, y, 0.002) for y in ws], 0.022, seg=4)
     # Kühlergrill: schwarzes Feld mit Lamellen, Emblem
-    g0, g1, gw = 1.14, belt - 0.13, hw * (0.62 if army else 0.76)
+    g0, g1, gw = (0.93 if tief else 1.14), belt - (0.27 if bonn else 0.13), hw * (0.62 if army else 0.44 if tief else 0.76)
     b.frame(CHROME if kind == 'zivil' else WHITE if fire else BLACK, b.patch(BLACK, f, (-gw, gw, g0, g0, g1, g1), 0.008, 10, 2), 0.012)
     if army:
         for k in range(-5, 6):
@@ -116,7 +117,7 @@ def cab(W, T, kind):
         n = 4
         for k in range(n):
             y = lerp(g0, g1, (k + 0.5) / n)
-            b.patch({'zivil': 'paint', 'muell': GREY}.get(kind, ALU), f, (-gw + 0.03, gw - 0.03, y - 0.026, y - 0.026, y + 0.014, y + 0.014), 0.022, 10, 1)
+            b.patch({'zivil': 'paint', 'muell': GREY, 'nieder': TRIM, 'feuerbonn': TRIM}.get(kind, ALU), f, (-gw + 0.03, gw - 0.03, y - 0.026, y - 0.026, y + 0.014, y + 0.014), 0.022, 10, 1)
         b.panel(CHROME, f, 0, (g0 + g1) / 2, 0.2, 0.2, 0.095, 0.03)
         b.panel(TRIM, f, 0, (g0 + g1) / 2, 0.15, 0.15, 0.07, 0.036)
     b.panel(BLACK, f, 0, 0.74, hw * 0.9, 0.09, 0.03, 0.01)
@@ -154,8 +155,12 @@ def cab(W, T, kind):
             b.line(SEAM, s, [(r1 - 0.06, wT + 0.03), (r1 - 0.06, 0.66), (-1.2 - ARCH - 0.06, 0.66)], 0.007)
             b.line(SEAM, s, [(r0 + 0.05, wT + 0.03), (r0 + 0.05, 1.04)], 0.007)
             grip(b, sx, r1 + 0.12, belt - 0.15)
-            b.patch(WHITE, s, (zR + 0.06, -0.24, 1.1, 1.1, 1.27, 1.27), 0.006, 10, 1)
-            b.patch(NEON, s, (zR + 0.06, -0.24, 1.29, 1.29, 1.33, 1.33), 0.006, 10, 1)
+            if bonn:
+                b.patch(WHITE, s, (zR + 0.06, -0.24, 1.09, 1.09, 1.13, 1.13), 0.006, 10, 1)
+                b.patch(YELLOW, s, (zR + 0.06, -0.24, 1.26, 1.26, 1.31, 1.31), 0.006, 10, 1)
+            else:
+                b.patch(WHITE, s, (zR + 0.06, -0.24, 1.1, 1.1, 1.27, 1.27), 0.006, 10, 1)
+                b.patch(NEON, s, (zR + 0.06, -0.24, 1.29, 1.29, 1.33, 1.33), 0.006, 10, 1)
             b.text(WHITE, s, '112', zR + 0.68, belt - 0.22, 0.2, 0.009, -sx)
         # Spiegel: zwei Arme, Haupt- und Weitwinkelspiegel
         x, y, z = hw + 0.17, belt + 0.38, -0.2
@@ -169,7 +174,7 @@ def cab(W, T, kind):
         with b.of(('mirrorL' if sx > 0 else 'mirrorR') + '!'):  # abgerissene Arme
             for dy in (-0.26, 0.3):
                 b.on(BLACK).tube([(sx * (hw - 0.09), y + dy, z - 0.12), (sx * (hw + 0.02), y + dy - 0.02 * dy, z - 0.05)], 0.018, seg=5)
-        if kind in ('zivil', 'muell'):  # Windabweiser an der A-Säule
+        if kind in ('zivil', 'muell', 'nieder'):  # Windabweiser an der A-Säule
             b.patch(TRIM, f, (sx * (a(1.3) + b.rF * 0.75), sx * (a(1.3) + b.rF * 1.25), 1.12, 1.12, belt - 0.04, belt - 0.04), 0.012, 3, 3)
     # Dach: Sonnenblende, Positionsleuchten, Druckluftfanfaren
     if kind != 'militaer':
@@ -188,7 +193,9 @@ def cab(W, T, kind):
             b.on(BLACK).tube([f(sx * 0.6, 0.72, 0.02), f(sx * 0.6, 0.76, 0.13), f(sx * 0.6, 1.5, 0.13), f(sx * 0.6, 1.56, 0.03)], 0.03, seg=6)
         for y in (0.86, 1.1, 1.36):
             b.on(BLACK).tube([f(d, y, 0.13) for d in (-0.95, -0.6, 0, 0.6, 0.95)], 0.024, seg=6)
-    cockpit(b, W, T, belt, zR, fire)
+    if bonn:
+        b.text(WHITE, f, 'FEUERWEHR', 0, belt - 0.16, 0.17, 0.012, 1, 1.35)
+    cockpit(b, W, T, belt, zR, fire, 0.9 if tief else 1.16)
     b.info = {'plate': f(0, 0.94, 0.03)[2], 'seat': [round(W * 0.23, 4), round(belt - 0.04, 4), -1.32, 1.02], 'door': [d0 + 0.04, d0 - d1 + 0.08, 1.08, round(belt, 4)]}
     return b
 
@@ -203,8 +210,8 @@ def window(b, sx, zr, zf, y0, y1):
     b.on(RUBBER).tube(path, 0.016, seg=4, caps=False)
 
 
-def cockpit(b, W, T, belt, zR, fire):
-    hw, zs, hip, floor = W / 2, -1.32, belt - 0.04, 1.16
+def cockpit(b, W, T, belt, zR, fire, floor=1.16):
+    hw, zs, hip = W / 2, -1.32, belt - 0.04
     x = hw - 0.09
     L = b.on(LINING)
     L.face([(-x, floor, zR + 0.07), (x, floor, zR + 0.07), (x, floor, -0.12), (-x, floor, -0.12)], (0, 1, 0))
@@ -408,7 +415,7 @@ def shutter(b, sx, z0, z1, y0, y1, depth):
     b.on(CHROME).tube([s(z0 + 0.12, y0 + 0.12, 0.01), s(z0 + 0.14, y0 + 0.12, 0.03), s(z1 - 0.14, y0 + 0.12, 0.03), s(z1 - 0.12, y0 + 0.12, 0.01)], 0.014, seg=5)
 
 
-def fire_body(L, W, zF, zR, T, axles, word='FEUERWEHR'):
+def fire_body(L, W, zF, zR, T, axles, word='FEUERWEHR', bonn=False):
     """Geräteaufbau: Rollläden in vertieften Feldern, Klappen unten, Warnmuster, Dachkante mit Umfeldbeleuchtung."""
     n = 3
     a0 = zR + 0.16
@@ -425,8 +432,11 @@ def fire_body(L, W, zF, zR, T, axles, word='FEUERWEHR'):
         s = b.s(sx)
         for z0, z1, _, _, d in fields:
             shutter(b, sx, z0, z1, y0, y1, d)
-        b.patch(WHITE, s, (zR + 0.1, zF - 0.05, 1.1, 1.1, 1.27, 1.27), 0.006, 12, 1)
-        b.patch(NEON, s, (zR + 0.1, zF - 0.05, T - 0.115, T - 0.115, T - 0.085, T - 0.085), 0.006, 6, 1)
+        if bonn:
+            b.patch(YELLOW, s, (zR + 0.1, zF - 0.05, 1.26, 1.26, 1.31, 1.31), 0.006, 12, 1)
+        else:
+            b.patch(WHITE, s, (zR + 0.1, zF - 0.05, 1.1, 1.1, 1.27, 1.27), 0.006, 12, 1)
+            b.patch(NEON, s, (zR + 0.1, zF - 0.05, T - 0.115, T - 0.115, T - 0.085, T - 0.085), 0.006, 6, 1)
         b.text(WHITE, s, word, (zR + zF) / 2, T - 0.215, 0.2, 0.008, -sx, 1.25)
         for k in range(4):
             b.on(WHITE).rbox((0.03, 0.035, 0.16), s(lerp(zR + 0.4, zF - 0.4, k / 3), T - 0.045, 0.01), 0.01)
@@ -435,7 +445,7 @@ def fire_body(L, W, zF, zR, T, axles, word='FEUERWEHR'):
             b.panel(TRIM, s, (za + zb) / 2, 0.86, zb - za - 0.1, 0.3, 0.03, 0.006, SEAM, 0.006)
             grip(b, sx, (za + zb) / 2, 0.93)
         b.on(TRIM).rbox((0.32, 0.05, 0.2), (sx * (hw - 0.26), T + 0.02, zR + 0.2), 0.015)
-        b.on(BLUE).rbox((0.29, 0.13, 0.16), (sx * (hw - 0.26), T + 0.09, zR + 0.2), 0.05)
+        b.on(('blauA' if sx > 0 else 'blauB') if bonn else BLUE).rbox((0.29, 0.13, 0.16), (sx * (hw - 0.26), T + 0.09, zR + 0.2), 0.05)
         b.on(WHITE).rbox((0.24, 0.09, 0.05), (sx * 0.72, T - 0.09, zR - 0.02), 0.015)
         b.on(BLUE).rbox((0.14, 0.05, 0.03), (sx * (hw - 0.2), T - 0.24, zR - 0.012), 0.01)
     chevrons(b, 0.5, hw - 0.08, 1.12, T - 0.3, NEON, RED, 0.16)
@@ -588,8 +598,7 @@ def fire(L, kind, zShift):
     return vehicle(b, 'Kabine-Feuer', L, 0.92, 'fire')
 
 
-def garbage():
-    L, W = 7.2, 2.4
+def garbage(L=7.2, W=2.4, cabin='Kabine-Müll', bonn=False):
     cabR = L / 2 - 0.02 - 2.1
     zF, zR = cabR - 0.25, -L / 2
     axles = [-L * 0.22, -L * 0.36]
@@ -610,9 +619,19 @@ def garbage():
         s = side(sx, hw * 1.0)
         for k in range(n - 1):
             a, b = (lerp(pR + 0.12, zF - 0.2, (k + d) / (n - 1)) + e for d, e in ((0, 0.05), (1, -0.05)))
-            p.patch(WHITE, s, (a, b, 1.62, 1.62, 1.72, 1.72), 0.006, 1, 1)
-        p.text(WHITE, side(sx, hw * 1.02), 'STADTREINIGUNG', (pR + zF) / 2, 2.12, 0.26, 0.006, -sx)
-        p.text(WHITE, side(sx, hw * 1.02), 'Sauber für alle', (pR + zF) / 2, 1.86, 0.15, 0.006, -sx)
+            if not bonn:
+                p.patch(WHITE, s, (a, b, 1.62, 1.62, 1.72, 1.72), 0.006, 1, 1)
+        if bonn:  # Werbetafel wie an den Bonner Wagen, Inhalt erfunden
+            t, zm = side(sx, hw * 1.02), (pR + zF) / 2
+            p.on(ALU).rbox((0.05, 1.12, 2.3), (sx * hw * 1.015, 1.95, zm), 0.01)
+            p.patch(0x2f7fc0, t, (zm - 1.1, zm + 1.1, 1.44, 1.44, 2.46, 2.46), 0.024, 1, 1)
+            p.patch(WHITE, t, (zm - 1.1, zm + 1.1, 1.44, 1.44, 1.6, 1.6), 0.028, 1, 1)
+            p.text(WHITE, t, 'RICHTIG', zm, 2.22, 0.3, 0.031, -sx)
+            p.text(WHITE, t, 'TRENNEN', zm, 1.92, 0.3, 0.031, -sx)
+            p.text(0x2f7fc0, t, 'für Bonn', zm, 1.52, 0.14, 0.034, -sx)
+        else:
+            p.text(WHITE, side(sx, hw * 1.02), 'STADTREINIGUNG', (pR + zF) / 2, 2.12, 0.26, 0.006, -sx)
+            p.text(WHITE, side(sx, hw * 1.02), 'Sauber für alle', (pR + zF) / 2, 1.86, 0.15, 0.006, -sx)
         p.on('amber').rbox((0.02, 0.05, 0.1), (sx * (hw * 0.96), 1.14, zF - 0.4), 0.008)
     # Schüttung: Seitenwangen mit schräger Oberkante, dunkle Öffnung, Presskolben
     wall = [(pR + 0.04, 0.98), (pR + 0.04, 3.2), (pR - 0.42, 3.2), (zR + 0.42, 2.92), (zR + 0.12, 2.55), (zR + 0.08, 1.75), (zR + 0.02, 1.3), (zR + 0.25, 0.98)]
@@ -649,7 +668,7 @@ def garbage():
     flank(p, W, axles[0] + 0.7, cabR + 0.12)
     p.on('amber').rbox((0.55, 0.12, 0.2), (0, 2.96, cabR + 1.05), 0.04)
     p.on(TRIM).rbox((0.66, 0.05, 0.26), (0, 2.88, cabR + 1.05), 0.015)
-    return vehicle(p, 'Kabine-Müll', L, 0.92, 'garbage')
+    return vehicle(p, cabin, L, 0.92, 'garbage')
 
 
 def truck(kind):

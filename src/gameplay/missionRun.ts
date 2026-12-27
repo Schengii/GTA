@@ -109,7 +109,7 @@ export function createMissionRun(env: MissionRunEnv) {
   /** Taxi-Fahrten: laufen nur im Taxi, solange keine Story-, Neben- oder Zufallsmission aktiv ist. */
   function updateTaxi(dt: number, px: number, pz: number) {
     const driving = env.driving(), interior = env.interior(), questBusy = env.questBusy();
-    const inTaxi = !!driving && driving.spec.name === 'Taxi' && !driving.wrecked;
+    const inTaxi = !!driving && !!driving.spec.roofSign && !driving.wrecked;
     if (!inTaxi) env.setTaxiDuty(false);
     const free = inTaxi && env.taxiDuty() && !interior && !questBusy && missions.phase !== 'active';
     const ev = taxiJob.update(dt, { active: free, x: px, z: pz, speed: driving?.speed ?? 0, hp: driving?.hp ?? 100 });

@@ -23,7 +23,8 @@ from unterboden import underbody  # noqa: E402
 
 # ---------- Kabine der Kastenwagen ----------
 
-def van_body(W, zF, zR, t, R, zCab, axles, press=(), extra=(), gate=None):
+def van_body(W, zF, zR, t, R, zCab, axles, press=(), extra=(), gate=None, tone=None, rows=()):
+    """tone(Abschnitt, y, z): eigene Farbe statt Lack (Beklebung ohne aufgesetzte Flächen), rows: Höhen ihrer Kanten."""
     belt, cowl, wT = t + 0.13, t + 0.25, R - 0.2
     front = lambda y: curve([(0.33, -0.09), (0.4, -0.02), (0.5, 0.0), (0.62, 0.0), (0.66, -0.018), (t - 0.15, -0.03), (t, -0.06), (t + 0.06, -0.12), (t + 0.13, -0.28),
                              (t + 0.2, -0.48), (cowl, -0.64), (wT, -1.22), (R - 0.1, -1.36), (R - 0.05, -1.5), (R - 0.02, -1.65), (R, -1.85)], y)
@@ -39,12 +40,12 @@ def van_body(W, zF, zR, t, R, zCab, axles, press=(), extra=(), gate=None):
             return 'glass' if seg == 'F' else 'paint'
         if seg == 'S' and belt < y < wT and cR < z < cF:
             return 'glass'
-        return 'paint'
+        return tone(seg, y, z) if tone else 'paint'
 
-    ys = [*(gate[1:] if gate else ()), 0.33, 0.37, 0.42, 0.5, 0.56, 0.62, 0.66, 0.72, t - 0.15, t - 0.07, t - 0.035, t, t + 0.03, t + 0.06, t + 0.1, belt, t + 0.165, t + 0.2, cowl,
+    ys = [*rows, *(gate[1:] if gate else ()), 0.33, 0.37, 0.42, 0.5, 0.56, 0.62, 0.66, 0.72, t - 0.15, t - 0.07, t - 0.035, t, t + 0.03, t + 0.06, t + 0.1, belt, t + 0.165, t + 0.2, cowl,
           lerp(cowl, wT, 0.33), lerp(cowl, wT, 0.67), wT, R - 0.15, R - 0.1, R - 0.07, R - 0.05, R - 0.03, R - 0.02, R]
     b = Body(W, zF, zR, ys, [cF, cR, zCab - 0.1, *extra], front, inset, rear, axles, piv=cR, press=press, cell=cell)
-    b.panes, b.gate = 'alle', gate
+    b.panes, b.gate, b.bunt = 'alle', gate, tone is not None
     b.t, b.R, b.belt, b.cowl, b.wT, b.zCab, b.cF, b.cR = t, R, belt, cowl, wT, zCab, cF, cR
     b.build()
     cab(b)
@@ -80,7 +81,8 @@ def cab(b):
         b.line(SEAM, s, [(z0, b.wT + 0.02), (z0, 0.42), (b.axles[0] - b.arch - 0.03, 0.42)], 0.006)
         b.line(SEAM, s, [(z1 - 0.02, b.belt - 0.02), (z1, 0.81)], 0.006)
         grip(b, sx, z0 + 0.15, t - 0.005)
-        b.patch(TRIM, s, (b.axles[1] + b.arch + 0.05 if len(b.axles) > 1 else b.zR + 0.05, b.axles[0] - b.arch - 0.05, 0.56, 0.56, 0.64, 0.64), 0.012, 12, 1)
+        if not b.bunt:
+            b.patch(TRIM, s, (b.axles[1] + b.arch + 0.05 if len(b.axles) > 1 else b.zR + 0.05, b.axles[0] - b.arch - 0.05, 0.56, 0.56, 0.64, 0.64), 0.012, 12, 1)
         # Spiegel: Arm, zweiteiliges Gehäuse, Glas nach hinten
         mz = b.side_z(b.cF, b.belt) - 0.06
         x = hw - b.inset(b.belt)
@@ -160,15 +162,15 @@ def tail_lamp(b, sx, d0, d1, y0, y1):
         broken(b, sx, r, q(0.03, 0.97), 7)
 
 
-def van(L, W, t, R, plain=True, press=True, flap=-0.2, gate=None):
-    """Kastenwagen (`vanShape`): Schiebetür rechts, zwei Hecktüren."""
+def van(L, W, t, R, plain=True, press=True, flap=-0.2, gate=None, tone=None, rows=(), extra=(), klappe=False):
+    """Kastenwagen (`vanShape`): Schiebetür rechts, zwei Hecktüren oder eine Heckklappe."""
     zF, zR = L / 2 - 0.02, -L / 2 + 0.02
     zCab = L / 2 - 1.3 - 0.85
     z1 = zCab - 0.09
     zd = z1 - 1.28  # hintere Kante der Schiebetür
     p0, p1 = t + 0.2, R - 0.3
     fields = [(zd + 0.1, z1 - 0.1, p0, p1, 0.02), (zR + 0.2, zd - 0.1, p0, p1, 0.02)] if press else []
-    b = van_body(W, zF, zR, t, R, zCab, [L / 2 - 0.9, -L / 2 + 1.0], fields, [zd], gate)
+    b = van_body(W, zF, zR, t, R, zCab, [L / 2 - 0.9, -L / 2 + 1.0], fields, [zd, *extra], gate, tone, rows)
     hw = W / 2
     s = b.s(-1)
     b.line(SEAM, s, [(z1, R - 0.17), (z1, 0.45), (zd, 0.45), (zd, R - 0.17), (z1, R - 0.17)], 0.006)
@@ -182,7 +184,10 @@ def van(L, W, t, R, plain=True, press=True, flap=-0.2, gate=None):
         tail_lamp(b, sx, hw - 0.2, hw + 0.02, t - 0.24, t + 0.34)
         if plain:
             b.panel('dark', b.r, sx * 0.4, lerp(t + 0.18, R - 0.24, 0.52), 0.58, R - t - 0.5, 0.07, 0.012, RUBBER)
-    if not gate:
+    if klappe:
+        b.line(SEAM, b.r, [(-hw + 0.22, R - 0.14), (-hw + 0.22, 0.58), (hw - 0.22, 0.58), (hw - 0.22, R - 0.14), (-hw + 0.22, R - 0.14)], 0.006)
+        b.panel(TRIM, b.r, 0, t - 0.1, 0.5, 0.06, 0.02, 0.012)
+    elif not gate:
         b.line(SEAM, b.r, [(0, 0.5), (0, R - 0.1)], 0.008)
         b.line(SEAM, b.r, [(-hw + 0.23, R - 0.12), (hw - 0.23, R - 0.12)], 0.006)
         b.panel(TRIM, b.r, -0.09, t - 0.03, 0.09, 0.2, 0.03, 0.012)
@@ -436,4 +441,5 @@ def main():
     print('NUTZ', size, {n: sum(len(p.vertices) - 2 for o in objs.values() for p in o.data.polygons) for n, (_, objs) in models.items()})
 
 
-main()
+if __name__ == '__main__':
+    main()

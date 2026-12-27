@@ -76,7 +76,8 @@ export function rayCylinder(r: Ray, cx: number, cz: number, rad: number, y0: num
 }
 
 /** Höhe des Trefferkörpers eines Fahrzeugs (Oberkante über dem Boden). */
-export function vehicleTop(spec: { bodyH: number; cabinH: number; kind?: string; style?: string }): number {
+export function vehicleTop(spec: { bodyH: number; cabinH: number; length?: number; kind?: string; style?: string }): number {
+  if ((spec.style === 'garbage' || spec.style === 'fire') && (spec.length ?? 9) < 6.5) return spec.style === 'fire' ? 2.45 : 2.2; // Kommandowagen, Kehrmaschine
   if (spec.style === 'garbage') return 3.1; // Pressaufbau
   if (spec.style === 'fire') return 3.5; // Drehleiter
   if (spec.style === 'camper') return 0.35 + spec.bodyH + 1.75; // Wohnaufbau

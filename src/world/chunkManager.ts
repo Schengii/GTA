@@ -919,9 +919,11 @@ export class ChunkManager {
 
   /** Geladene Bushaltestellen im Umkreis r. */
   get chunkCount() { return this.chunks.size; }
+  /** Abgestellte Dienstwagen in Bonn (`bonn/einsatz.ts`), sobald geladen. */
+  bonnDienst: ((x: number, z: number, r: number) => ChunkData['parking']) | null = null;
   /** Stellplätze abgestellter Autos im Umkreis r (Weltkoordinaten). */
   parkingNear(x: number, z: number, r: number) {
-    const out: ChunkData['parking'] = [];
+    const out: ChunkData['parking'] = this.bonnDienst?.(x, z, r) ?? [];
     for (const c of this.chunks.values()) for (const k of c.parking) if (Math.hypot(k.x - x, k.z - z) < r) out.push(k);
     return out;
   }

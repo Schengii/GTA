@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Vehicle, type VehicleSpec } from '../vehicles/vehicle';
+import { hier } from '../vehicles/ortsSpec';
 import { CHUNK_SIZE } from '../world/dims';
 import { isCityChunk } from '../world/terrain';
 import { isWild, wildSpawnSpot } from './wildAccess';
@@ -45,7 +46,7 @@ export function spawnAtStation(scene: THREE.Scene, vehicles: Vehicle[], spec: Ve
     const x = c.x - d.dx * 20 + o.x, z = c.z - d.dz * 20 + o.z;
     if (k < 4 && spawnView.hidden && !spawnView.hidden(x, z)) continue;
     if (Math.hypot(x - px, z - pz) < 40 || vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12)) continue;
-    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+    const v = new Vehicle(hier(spec, x, z), x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
     v.disposable = false;
     v.careful = true;
@@ -62,7 +63,7 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
   if (isWild(ax, az)) { // Umland: Anfahrt über die Landstraße
     const s = wildSpawnSpot(ax, az, range, (x, z) => Math.hypot(x - px, z - pz) >= 25 && !vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12));
     if (!s) return null;
-    const v = new Vehicle(spec, s.x, s.z, s.heading);
+    const v = new Vehicle(hier(spec, s.x, s.z), s.x, s.z, s.heading);
     v.group.position.y = groundHeight(s.x, s.z); v.sync();
     v.aiControlled = true; v.disposable = false; v.careful = true;
     scene.add(v.group); vehicles.push(v);
@@ -70,7 +71,7 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
   }
   let open: { x: number; z: number; d: (typeof DIRS)[number] } | null = null; // im Blick des Spielers: nur, wenn sich nichts Verdecktes findet
   const put = ({ x, z, d }: { x: number; z: number; d: (typeof DIRS)[number] }): Responder => {
-    const v = new Vehicle(spec, x, z, Math.atan2(d.dx, d.dz));
+    const v = new Vehicle(hier(spec, x, z), x, z, Math.atan2(d.dx, d.dz));
     v.aiControlled = true;
     v.disposable = false;
     v.careful = true;
