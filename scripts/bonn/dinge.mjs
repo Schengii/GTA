@@ -1,7 +1,7 @@
 /** Einzelne Dinge und Linien einer Kachel: Bäume, Laternen, Möbel, Markierungen, Zäune, Gleise, Brücken. */
 import { Ground, LOW, LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
 import { blick, malForm, malNummer, malRadius } from './denkmale.mjs';
-import { JUNGE_BAEUME, baumDazu, baumFalsch, leuchten, moebliert } from './korrektur.mjs';
+import { JUNGE_BAEUME, MODELLMAUERN, baumDazu, baumFalsch, leuchten, moebliert } from './korrektur.mjs';
 import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { BRUECKENLICHT, getragen } from './bruecken.mjs';
@@ -10,7 +10,7 @@ import { spurfrei } from './spurfrei.mjs';
 import { leuchtenform } from './leuchtenwahl.mjs';
 import { LEUCHTEN } from '../../src/bonn/leuchten.ts';
 import { GARTENDINGE } from '../../src/bonn/gartendinge.ts';
-import { RANK, isBridge, isRail, isTunnel, pathWidth } from './strassen.mjs';
+import { RANK, isBridge, isRail, isTunnel, isZahn, pathWidth } from './strassen.mjs';
 
 const num = (s) => { const v = parseFloat(String(s ?? '').replace(',', '.')); return v === v ? v : 0; };
 /** Fester Zufall aus der Lage. */
@@ -73,7 +73,7 @@ const POINT = [
 ];
 
 /** Böden, auf denen Bäume von selbst wachsen; überall sonst stehen nur Straßenbäume. */
-const WEICH = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.beet, Ground.erde]);
+const WEICH = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.beet, Ground.erde, Ground.efeu]);
 /** Aufschrift einer Haltestelle: „Name;Linie,Linie“ aus den Linienwegen der Karte, höchstens 15 Linien. */
 function haltText(c, p, name) {
   const nah = c.halteI.near(p.x - 60, p.z - 60, p.x + 60, p.z + 60).filter((h) => !name || !h.name || h.name === name).map((h) => [Math.hypot(h.x - p.x, h.z - p.z), h]).sort((a, b) => a[0] - b[0]); if (!nah.length) return name;
@@ -214,13 +214,13 @@ export function lines(c, cx, cz) {
   const height = (t, d) => Math.min(600, (num(t.height) || d) * 100), spur = spurfrei(c.strasseI.near(ox - 30, oz - 30, ox + SIZE + 30, oz + SIZE + 30));
   const neben = (kind, p, r, a, b) => { for (const q of spur.linie(p, r)) add(kind, q, a, b); };
   for (const w of near(c.linieI)) {
-    const b = w.t.barrier; if (isTunnel(w.t)) continue;
+    const b = w.t.barrier; if (isTunnel(w.t) || MODELLMAUERN.has(w.id)) continue;
     if (b === 'fence' || b === 'guard_rail' || b === 'railing') neben(L.zaun, w.p, 0.4, height(w.t, b === 'fence' ? 1.5 : 1), /chain/.test(w.t.fence_type ?? '') ? 2 : /wire/.test(w.t.fence_type ?? '') ? 3 : /wood/.test(`${w.t.fence_type};${w.t.material}`) ? 7 : /metal|railing/.test(`${w.t.fence_type};${w.t.material}`) ? 1 : 0);
     else if (/noise_barrier/.test(w.t.wall ?? '')) neben(L.mauer, w.p, 0.3, height(w.t, 3), 4);
     else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') neben(L.mauer, w.p, 0.45, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);
     else if (b === 'hedge') neben(L.hecke, w.p, Math.max(0.5, num(w.t.width) / 2 || 0.5), height(w.t, 1.5), Math.max(40, num(w.t.width) * 100 || 80));
-    else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
-    if (/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') && w.t.electrified === 'contact_line' && !isBridge(w.t)) add(L.draht, w.p, w.t.railway === 'rail' ? 1 : 0);
+    else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : isZahn(w.t) ? 2 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
+    if ((/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t)) && w.t.electrified === 'contact_line' && !isBridge(w.t)) add(L.draht, w.p, w.t.railway === 'rail' ? 1 : 0);
   }
   for (const m of c.mastI.near(ox, oz, ox + SIZE, oz + SIZE)) if (m[0] < ox + SIZE && m[1] < oz + SIZE) out.push({ kind: L.fahrmast, a: m[4], b: 0, pts: [m[0] - ox, m[1] - oz, m[2] - ox, m[3] - oz].map(F.cm), name: '' });
   for (const w of near(c.wegI)) if (w.t.highway === 'steps' && !isTunnel(w.t)) add(L.treppe, w.p, Math.max(120, num(w.t.width) * 100 || 250), 0);

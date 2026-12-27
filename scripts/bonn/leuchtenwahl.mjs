@@ -1,13 +1,13 @@
 /**
  * Welche Leuchte steht wo in Bonn? Nach den Angaben der Karte (Mastform, Zahl der Lampen, Seil), sonst nach Viertel und Straße, wie sie auf Fotos zu sehen sind:
  * Peitschenmasten an Hauptstraßen, kurze Ansatzleuchten in Wohnstraßen, grüne Laternen in der Südstadt, Kugelleuchten in der Innenstadt, Kandelaber am Markt,
- * dunkle Laternen in den Ortskernen, Pilzleuchten an Wegen. Bauformen: `src/bonn/leuchten.ts`.
+ * dunkle Laternen in den Ortskernen, Pilzleuchten an Wegen, Gabelmasten mit gewölbtem Segel an der Friedrich-Ebert-Allee. Bauformen: `src/bonn/leuchten.ts`.
  */
 import { leuchte } from '../../src/bonn/leuchten.ts';
 import { BIT } from './raster.mjs';
 import { RANK, isBridge, isTunnel } from './strassen.mjs';
 
-const N = Object.fromEntries(['Ansatzleuchte', 'Bogenleuchte', 'Doppelleuchte', 'Suedstadtlaterne', 'Stadtlaterne', 'Marktkandelaber', 'Kugelkandelaber', 'Rheinleuchte', 'Seilleuchte', 'Pilzleuchte'].map((n) => [n, leuchte(n)]));
+const N = Object.fromEntries(['Ansatzleuchte', 'Bogenleuchte', 'Doppelleuchte', 'Suedstadtlaterne', 'Stadtlaterne', 'Marktkandelaber', 'Kugelkandelaber', 'Rheinleuchte', 'Seilleuchte', 'Pilzleuchte', 'Segelleuchte'].map((n) => [n, leuchte(n)]));
 /** Viertel (Spielmeter): die Innenstadt im Cityring und die Südstadt beidseits der Bahn bis zur Reuterstraße. */
 export const INNENSTADT = [[-10450, -150], [-10395, -620], [-10010, -680], [-9640, -720], [-9560, -250], [-9790, -60], [-10060, 20], [-10250, -80]];
 const SUEDSTADT = [[-10060, 30], [-9790, -40], [-9560, 180], [-9010, 1290], [-9145, 1385], [-9500, 1370], [-10660, 915], [-10560, 560], [-10110, 60]];
@@ -39,6 +39,7 @@ export function leuchtenform(c, x, z, t = {}) {
     if (x < -9250 && x > -9640 && z > -1000 && z < 1300 && c.R.ray(x, z, 0.93, 0.36, 40, (b) => b & BIT.wasser) < 40) return { n: N.Rheinleuchte };
     return { n: N.Pilzleuchte };
   }
+  if (k <= 4 && s.w.t.name === 'Friedrich-Ebert-Allee') return { n: N.Segelleuchte };
   if (zahl === 2) return { n: k <= 4 ? N.Doppelleuchte : N.Ansatzleuchte };
   if (t.lamp_mount === 'bent_mast') return { n: N.Bogenleuchte };
   if (kern && k >= 5) return { n: N.Stadtlaterne };

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { E0, N0, lonLatToUtm } from './geo.mjs';
 import { houseInfo } from './haeuser.mjs';
+import { WANDFARBEN } from './korrektur.mjs';
 
 /** Mitte der Baujahrklassen des Zensus. */
 const KLASSE = [1892, 1932, 1955, 1965, 1975, 1985, 1995, 2005, 2012, 2019], GRENZE = [1919, 1950, 1960, 1970, 1980, 1990, 2000, 2010, 2016, 3000];
@@ -64,6 +65,7 @@ export function baujahre(dir, haeuser, log = () => {}) {
     if (KEINHAUS.test(d.was) && d.x === undefined) continue; const f = d.bild && farben[d.bild], fach = fachwerk.has(d.bild) || /fachwerk(haus|bau|hof|geb)/i.test(d.text + ' ' + d.was);
     for (const i of l) { if (i.foot < 30) continue; if (!i.fest) { treffer++; i.jahr = d.jahr || (fach ? 1790 : 1895); i.fest = true; } if (fach && i.eave < 9) i.fach = true; if (f && !i.farbe) { i.farbe = f[0]; i.stuck = f[1] ?? 0; gefaerbt++; } }
   }
+  for (const w of WANDFARBEN) for (const i of um(...w.um, 40)) if (i.h.l.some((p) => p.umriss.some((r) => innen(r, ...w.um)))) i.farbe = w.farbe; // vor Ort anders als vermutet
   // Zensus: Zählung je Zelle
   const zensus = new Map(JSON.parse(fs.readFileSync(path.join(dir, 'zensus.json'), 'utf8')).map((c) => [`${c[0]},${c[1]}`, c.slice(2)])), zellen = new Map(), ecken = new Map();
   for (const i of H) { if (i.foot < 40 || i.eave < 2.3 || (!i.wohnen && !i.fest)) continue; const [a, b] = zelle(i.x, i.z), k = `${a},${b}`; if (!zellen.has(k)) zellen.set(k, { a, b, l: [] }); zellen.get(k).l.push(i); for (const p of i.h.l) for (const r of p.umriss) for (const [x, z] of r) { const e = `${Math.round(x * 4)},${Math.round(z * 4)}`; if (!ecken.has(e)) ecken.set(e, new Set()); ecken.get(e).add(i); } }

@@ -1152,7 +1152,7 @@ const up = new THREE.Vector3(0, 1, 0);
 let lastFrameMs = performance.now();
 /** Einsteigbarer Wagen (Reichweite ab Fahrzeugrand, `gameplay/boarding.ts`); verkaufte Wagen gehören dem Käufer,
  * fahrende Autos lassen sich nicht entern (Streifenwagen schon, wenn sie stehen). */
-function boardTargets() { return boardingTargets(vehicles, player.position.x, player.position.z, (v) => soldCars.has(v) || (v as Vehicle).site || Math.abs((v as Vehicle).group.position.y - player.position.y) > 2.2); } // nicht durchs Brückendeck einsteigen
+function boardTargets() { return boardingTargets(vehicles, player.position.x, player.position.z, (v) => soldCars.has(v) || (v as Vehicle).site || ((v as Vehicle).towedBy && !(v as Vehicle).wrecked) || Math.abs((v as Vehicle).group.position.y - player.position.y) > 2.2); } // nicht durchs Brückendeck einsteigen
 function nearestVehicle(): Vehicle | null { return boardTargets().near; }
 /** Hinweis „zu weit weg“ nach F ohne erreichbaren Wagen (Restzeit in s). */
 let farHint = { text: '', t: 0 };
@@ -2642,7 +2642,7 @@ function clearTrack(v: Vehicle, trackZ: number) {
 function stepTraffic(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
-    if (v !== driving && !v.aiControlled && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
+    if (v !== driving && !v.aiControlled && !v.towedBy && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
   }
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();

@@ -1,7 +1,7 @@
-"""Modelliert die Regionalzüge in Bonn und schreibt src/bonn/zuege.bin: Endwagen (kopf), Mittelwagen (mitte) und Türflügel (tuer) von fünf Bauarten, dazu Faltenbalg und Drehgestell.
+"""Modelliert die Regionalzüge in Bonn und schreibt src/bonn/zuege.bin: Endwagen (kopf), Mittelwagen (mitte) und Türflügel (tuer) von sieben Bauarten, dazu Lok, Faltenbalg und Drehgestell.
 
 Aufruf:  blender -b --factory-startup -P scripts/blender/bonn_zuege.py
-Bauarten nach freien Fotos aus Bonn (Wikimedia Commons), Farben daran angelehnt, ohne Firmenzeichen: rrx (Endwagen einstöckig, Mittelwagen doppelstöckig), ml, tal, lint (Diesel), et.
+Bauarten nach freien Fotos aus Bonn (Wikimedia Commons), Farben daran angelehnt, ohne Firmenzeichen: rrx (Endwagen einstöckig, Mittelwagen doppelstöckig), ml, tal, lint (Diesel), et, ice (Fernzug mit langem Bug), ic (Reisezugwagen mit Lok).
 Maße stehen auch in src/bonn/bahnWagen.ts (`WAGEN`). y = 0 ist die Schienenoberkante, Fahrtrichtung +z; das Heck ist der gedrehte Endwagen.
 Materialien wie in bonn_bahn.py ('lampe': Kopf weiß, Heck rot).
 """
@@ -46,6 +46,22 @@ TYPEN = {
     # Rot, kantige schräge Front mit schwarzer Scheibe, heller Streifen
     'et': NS(**{**GRUND, 'rF': 0.42, 'bow': 0.2}, name='et', cab=2.5, sill=1.8, brow=3.0, inset=RUND, front=[(0.42, -0.2), (0.7, -0.08), (1.05, 0.0), (1.55, 0.0), (1.8, -0.06), (2.4, -0.42), (3.0, -0.82), (3.35, -1.08), (3.55, -1.3), (3.72, -1.66)],
              bug=ROT, wange=ROT, maske=BLACK, haube=ROT, seite=ROT, unten=0x53585d, band=ROT, tuer=0xe3e5e5, rahmen=ROT, oben=ROT, streifen=((0.98, 1.1, 0xd9dbdb),), anzeige=(2.72, 2.95), gehaeuse=((0.44, 0.98, 1.2, 1.2, 1.44, 1.44),), lampen=((0.58, 1.32, 0.085, 0.085, 'lampe'), (0.82, 1.32, 0.085, 0.085, 'lampe'))),
+    # Weiß, schwarzes Fensterband, roter Streifen, langer flacher Bug
+    'ice': NS(**{**GRUND, 'T': 3.86, 'rF': 0.95, 'bow': 0.75, 'kup': 0.5, 'dach': 0xc4c8ca, 'sitz': (0x3a4048, 0x56606a)}, name='ice', cab=5.8, sill=2.0, brow=2.86, inset=RUND[:-1] + [(3.72, 0.4), (3.86, 0.6)],
+              front=[(0.42, -0.95), (0.7, -0.34), (1.0, -0.06), (1.25, 0.0), (1.55, -0.24), (1.85, -0.84), (2.2, -1.62), (2.86, -3.0), (3.2, -3.72), (3.5, -4.4), (3.72, -4.98), (3.86, -5.5)],
+              bug=WEISS, wange=WEISS, maske=BLACK, haube=WEISS, seite=WEISS, unten=0xc9cccd, band=0x1b1d20, tuer=WEISS, rahmen=WEISS, oben=WEISS, streifen=((1.14, 1.32, ROT),), anzeige=(2.62, 2.8), mu=1.86,
+              gehaeuse=((0.5, 0.98, 1.24, 1.3, 1.46, 1.6),), lampen=((0.62, 1.38, 0.07, 0.05, 'lampe'), (0.8, 1.42, 0.07, 0.05, 'lampe')), kz=(0.35, 4.75)),
+    # Weiß mit rotem Streifen unter den Fenstern; Steuerwagen mit schwarzer Maske
+    'ic': NS(**{**GRUND, 'rF': 0.5, 'bow': 0.26, 'dach': 0x8b9195}, name='ic', cab=2.9, sill=1.92, brow=2.98, inset=RUND, front=[(0.42, -0.34), (0.7, -0.1), (1.05, 0.0), (1.55, -0.02), (1.95, -0.16), (2.5, -0.5), (3.0, -0.84), (3.4, -1.2), (3.6, -1.5), (3.72, -1.86)],
+             bug=WEISS, wange=WEISS, maske=BLACK, haube=WEISS, seite=WEISS, unten=0x9ea3a6, band=WEISS, tuer=WEISS, rahmen=WEISS, oben=WEISS, streifen=((1.2, 1.42, ROT),), anzeige=(3.04, 3.24),
+             gehaeuse=((0.5, 1.02, 1.22, 1.22, 1.44, 1.44),), lampen=((0.64, 1.33, 0.08, 0.075, 'lampe'), (0.88, 1.33, 0.08, 0.075, 'lampe'))),
+    # Lokomotive: rot, glatte Seiten mit Lüfterband, beide Enden schräg
+    'lok': NS(**{**GRUND, 'W': 2.95, 'rF': 0.4, 'bow': 0.22, 'dach': 0x7f8588}, name='lok', cab=2.3, sill=2.0, brow=2.96, inset=RUND, front=[(0.42, -0.1), (0.7, -0.03), (1.05, 0.0), (1.6, -0.06), (2.0, -0.26), (2.5, -0.62), (3.0, -0.98), (3.4, -1.32), (3.6, -1.6), (3.72, -1.9)],
+              bug=ROT, wange=ROT, maske=BLACK, haube=ROT, seite=ROT, unten=0x4b5055, band=ROT, tuer=ROT, rahmen=ROT, oben=ROT, streifen=(), anzeige=(3.04, 3.24), gehaeuse=((0.6, 1.08, 1.26, 1.26, 1.5, 1.5),), lampen=((0.72, 1.38, 0.085, 0.085, 'lampe'), (0.96, 1.38, 0.085, 0.085, 'lampe'))),
+    # Zahnradbahn: grün in zwei Tönen, fast senkrechte Front mit silbernem Winkel und einem Scheinwerfer
+    'zahn': NS(**{**GRUND, 'W': 2.36, 'HI': 2.62, 'T': 3.3, 'DOOR': 0.52, 'rF': 0.5, 'bow': 0.3, 'dach': 0xb3b8b6, 'sitz': (0x7a4a30, 0x8a5a3c)}, name='zahn', spur=0.52, cab=1.5, sill=1.7, brow=2.66, inset=[(0.42, 0.06), (0.62, 0.0), (1.6, 0.0), (2.6, 0.06), (2.95, 0.14), (3.15, 0.28), (3.3, 0.46)],
+               front=[(0.42, -0.08), (0.7, 0.0), (1.4, 0.0), (1.8, -0.06), (2.6, -0.24), (3.0, -0.42), (3.3, -0.7)], bug=0x216b5a, wange=0x216b5a, maske=0x7fae98, haube=0x7fae98, seite=0x216b5a, unten=0x216b5a, band=0x7fae98, tuer=0x216b5a, rahmen=0x216b5a, oben=0x7fae98, streifen=((1.5, 1.55, 0xc9cdca),), anzeige=(2.76, 2.92),
+               gehaeuse=(), lampen=((0.0, 1.16, 0.13, 0.13, 'lampe'), (0.78, 0.82, 0.05, 0.05, 0x8c1218)), kz=(0.2, 0.42)),
 }
 # Wagen je Bauart: Länge, Mitten der Türen, Mitten der eigenen Drehgestelle, Stromabnehmer (z), Dachkästen (z, Länge)
 WAGEN = {
@@ -59,7 +75,13 @@ WAGEN = {
     'lint-mitte': (25.6, (6.2, -6.2), (), None, ((7.4, 3.6), (0.0, 5.0), (-7.4, 3.6))),
     'et-kopf': (17.4, (3.4, -4.4), (5.6,), None, ((-0.6, 4.2), (-6.0, 2.6))),
     'et-mitte': (15.6, (3.9, -3.9), (), 5.4, ((-0.4, 4.6), (-5.4, 2.4))),
+    'ice-kopf': (28.6, (5.4, -12.4), (8.8, -9.9), None, ((-2.4, 5.6), (-9.0, 3.6))),
+    'ice-mitte': (27.9, (12.2, -12.2), (9.9, -9.9), None, ((3.2, 5.6), (-4.4, 5.6))),
+    'ice-strom': (27.9, (12.2, -12.2), (9.9, -9.9), 10.4, ((2.0, 5.6), (-5.4, 5.6))),
+    'ic-kopf': (26.4, (6.6, -11.4), (9.0, -9.2), None, ((-1.0, 3.6),)),
+    'ic-mitte': (26.4, (11.4, -11.4), (9.2, -9.2), None, ((3.4, 2.6), (-6.0, 2.6))),
 }
+LOK, ZAHN = 19.1, 11.6
 
 
 def fenster(last, first, doors, D, breit):
@@ -82,10 +104,14 @@ def wagen(K, L, nose, doors, bogies, panto, kaesten, doppel=False):
     if doppel:  # an den Wagenenden einstöckig, dazwischen unten und oben eine Fensterreihe
         innen = (min(doors) + D + 0.9, max(doors) - D - 0.9)
         reihen = [(LO, HI, fenster(last, min(doors) - D - 0.24, (), D, 1.5) + fenster(max(doors) + D + 0.24, first, (), D, 1.5)), (1.12, 1.92, fenster(*innen, (), D, 1.62)), (2.94, 3.72, fenster(*innen, (), D, 1.62))]
+    elif K.name == 'lok':
+        reihen = []
     else:
         reihen = [(LO, HI, fenster(last, first - 0.2, doors, D, 1.62))]
     glas = lambda y, z: any(lo < y < hi and any(a < z < b for a, b in w) for lo, hi, w in reihen)
     kz = (first + 0.22, zF - 2.35) if K.name == 'tal' else (first + 0.35, zF - (1.75 if K.name == 'ml' else 1.5))  # Seitenscheibe des Führerstands
+    if hasattr(K, 'kz'):
+        kz = (first + K.kz[0], zF - K.kz[1])
     mu = getattr(K, 'mu', K.sill - 0.12)  # Unterkante der Maske
 
     def cell(seg, y, z):
@@ -143,6 +169,12 @@ def wagen(K, L, nose, doors, bogies, panto, kaesten, doppel=False):
             if not tuer(z, 0.1):
                 b.line(SEAM, s, [(z, K.SK + 0.02), (z, 1.0)], 0.006)
             z += 1.55
+        if K.name == 'lok':  # Lüfterband unter dem Dach
+            for k in range(5):
+                a = last + 0.5 + k * 1.22
+                b.patch(DARK, s, (a, a + 1.06, 2.5, 2.5, 3.04, 3.04), 0.006, 2, 1, (sx, 0, 0))
+                for j in range(5):
+                    b.line(0x8d1217, s, [(a + 0.03, 2.55 + j * 0.105), (a + 1.03, 2.55 + j * 0.105)], 0.012, 0.004, 4)
         b.line(ALU, s, [(zR + 0.06, T - 0.34), (first, T - 0.34)], 0.014, 0.004, 4)
         for d in doors:  # Türrahmen, Trittstufe, Taster, Leuchten
             for e in (-1, 1):
@@ -162,7 +194,7 @@ def wagen(K, L, nose, doors, bogies, panto, kaesten, doppel=False):
                 b.line(BLAU, s, [(z, 3.1), (z + 0.1, HI + 0.12)], 0.016, 0.003, 4)
                 b.line(BLAU, s, [(z, LO - 0.12), (z - 0.16, 1.46)], 0.016, 0.003, 4)
         for bz in bogies:
-            drehgestell(b, sx, bz)
+            drehgestell(b, sx, bz, getattr(K, 'spur', 0.7175))
     frei = [z for z in [zR + 1.6 + 2.0 * k for k in range(int(L / 2))] if all(abs(z - q) > 2.6 for q in bogies) and zR + 1.7 < z < zF - (3.6 if nose else 1.7)]
     for k, z in enumerate(frei):  # Geräte unter dem Wagenboden
         b.on(UNTEN).rbox((2.3, 0.4, 1.6), (0, 0.56, z), 0.03)
@@ -171,13 +203,14 @@ def wagen(K, L, nose, doors, bogies, panto, kaesten, doppel=False):
                 b.on(DARK).rbox((0.02, 0.24, 0.22 if k % 2 else 1.0), (sx * 1.155, 0.56, z + (j - 1.5) * 0.34 * (k % 2)), 0.006)
     if nose:
         bug(b, K, f, zF, hw, first)
-    innenraum(b, K, doors, nose, first, zF, zR, hw, doppel)
+    if K.name != 'lok':
+        innenraum(b, K, doors, nose, first, zF, zR, hw, doppel)
     dach(b, K, L, T, panto, kaesten, doppel)
-    return {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': 2300}, b.skins
+    return {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': 2150 if L > 28 else 2300}, b.skins
 
 
-def drehgestell(b, sx, bz):
-    r, x = 0.42, 0.7175
+def drehgestell(b, sx, bz, spur=0.7175):
+    r, x = (0.42, 0.7175) if spur > 0.6 else (0.34, spur)
     for az in (-1.2, 1.2):
         b.on(BLACK).tube([(sx * (x - 0.02), r, bz + az), (sx * (x + 0.1), r, bz + az)], r, seg=18)
         b.on(GREY).tube([(sx * (x + 0.1), r, bz + az), (sx * (x + 0.112), r, bz + az)], r * 0.66, seg=14)
@@ -197,12 +230,17 @@ def out_(place, u, y):
 
 def bug(b, K, f, zF, hw, first):
     """Kupplung, Stoßkörper, Leuchten, Wischer und Führerstand."""
-    b.on(STAHL).tube([(0, 0.98, zF - 0.6), (0, 0.98, zF + 0.16)], 0.11, seg=10)
-    b.on(DARK).rbox((0.42, 0.36, 0.2), (0, 0.98, zF + 0.22), 0.04)
-    b.on(GREY).rbox((0.2, 0.16, 0.08), (0, 0.98, zF + 0.34), 0.03)
-    b.on(DARK).rbox((2.3, 0.22, 0.16), (0, 0.34, zF - 0.62), 0.04)  # Bahnräumer
+    ice = K.name == 'ice'
+    if ice:  # Kupplung hinter der Bugklappe
+        for u in (-0.36, 0.36):
+            b.line(SEAM, f, [(u, 0.72), (u, 1.2), (u * 0.7, 1.5)], 0.008, 0.002, 4)
+    else:
+        b.on(STAHL).tube([(0, 0.98, zF - 0.6), (0, 0.98, zF + 0.16)], 0.11, seg=10)
+        b.on(DARK).rbox((0.42, 0.36, 0.2), (0, 0.98, zF + 0.22), 0.04)
+        b.on(GREY).rbox((0.2, 0.16, 0.08), (0, 0.98, zF + 0.34), 0.03)
+    b.on(DARK).rbox((2.3 - 0.5 * ice, 0.22, 0.16), (0, 0.34, zF - 0.62 - 0.6 * ice), 0.04)  # Bahnräumer
     for sx in (-1, 1):
-        for k in range(4):  # Rippen der Stoßkörper
+        for k in range(0 if ice else 4):  # Rippen der Stoßkörper
             b.on(DARK).tube([f(sx * d, 0.68 + k * 0.095, 0.02) for d in (0.34, 0.5, 0.64, 0.76)], 0.036, seg=5)
         for u0, u1, b0, b1, t0, t1 in K.gehaeuse:
             b.patch(BLACK, f, (sx * u0, sx * u1, b0, b1, t0, t1), 0.006, 6, 2, out_(f, sx * (u0 + u1) / 2, b0))
@@ -312,6 +350,63 @@ def dach(b, K, L, T, panto, kaesten, doppel):
         b.on(BLACK).rbox((1.32, 0.035, 0.05), (0, top - 0.02, z(q)), 0.01)
 
 
+def lok():
+    """Lokomotive aus zwei Hälften, die Rücken an Rücken stehen; vorn Kopf, hinten Schluss ohne Licht"""
+    K, h = TYPEN['lok'], LOK / 2
+    meta, a = wagen(K, h, True, (), (-0.6,), None, ((-2.4, 3.6),))
+    _, e = wagen(K, h, True, (), (-0.6,), -0.9, ((-3.6, 1.6),))
+    for s in a.values():
+        s.verts = [(p[0], p[1], p[2] + h / 2 - 0.015) for p in s.verts]
+    for s in e.values():
+        s.verts = [(-p[0], p[1], -p[2] - h / 2 + 0.015) for p in s.verts]
+    e = {(0x4a4d50 if m == 'lampe' else m): s for m, s in e.items()}
+    return meta, zusammen(a, e)
+
+
+def zahnradwagen():
+    """Triebwagen der Drachenfelsbahn: an beiden Enden ein Führerstand, je Seite zwei Türen"""
+    K, h = TYPEN['zahn'], ZAHN / 2
+    meta, a = wagen(K, h, True, (0.35,), (0.4,), 0.9, ())
+    _, e = wagen(K, h, True, (0.35,), (0.4,), None, ((0.2, 2.4),))
+    for s in (*a.values(), *e.values()):  # Trennwand in der Mitte entfällt
+        s.faces = [f for f in s.faces if not all(abs(s.verts[i][2] + h / 2) < 0.02 for i in f)]
+    for s in a.values():
+        s.verts = [(p[0], p[1], p[2] + h / 2 - 0.015) for p in s.verts]
+    for s in e.values():
+        s.verts = [(-p[0], p[1], -p[2] - h / 2 + 0.015) for p in s.verts]
+    t = Teile()
+    for z in (1, -1):
+        for sx in (-1, 1):
+            t.on(0xc9cdca).tube([(0, 1.36, z * (h + 0.012)), (sx * 0.5, 1.56, z * (h - 0.05)), (sx * 0.98, 1.68, z * (h - 0.24))], 0.022, seg=5)
+    for sx in (-1, 1):  # Zahnrad als Zierde an der Seite
+        for k in range(12):
+            g = math.tau * k / 12
+            t.on(0xb99a3e).rbox((0.012, 0.05, 0.05), (sx * (K.W / 2 + 0.006), 1.12 + math.sin(g) * 0.24, -1.2 + math.cos(g) * 0.24), 0.004)
+        t.on(0xb99a3e).tube([(sx * (K.W / 2 + 0.008), 1.12 + math.sin(math.tau * k / 24) * 0.19, -1.2 + math.cos(math.tau * k / 24) * 0.19) for k in range(25)], 0.018, seg=4)
+    e = {(0x4a4d50 if m == 'lampe' else m): s for m, s in e.items()}
+    return meta, zusammen(a, e, t.skins)
+
+
+def kuppelstange():
+    p = Teile()
+    p.on(STAHL).tube([(0, 0.7, -0.5), (0, 0.7, 0.5)], 0.06, seg=8)
+    return {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': ''}, p.skins
+
+
+def zusammen(*teile):
+    out = {}
+    for skins in teile:
+        for mat, s in skins.items():
+            if mat not in out:
+                out[mat] = s
+                continue
+            o = out[mat]
+            n = len(o.verts)
+            o.verts = list(o.verts) + list(s.verts)
+            o.faces = list(o.faces) + [tuple(i + n for i in f) for f in s.faces]
+    return out
+
+
 def leaf(K):
     """Türflügel, Mitte bei z = 0, außen -x, y ab Schienenoberkante."""
     p, h, y0, y1 = Teile(), K.DOOR / 2, K.FL + 0.02, K.HI - 0.02
@@ -350,6 +445,7 @@ def alle():
     for name, (L, doors, bogies, panto, kaesten) in WAGEN.items():
         t, teil = name.split('-')
         out[f'Zug-{name}'] = wagen(TYPEN[t], L, teil == 'kopf', doors, bogies, panto, kaesten, name == 'rrx-mitte')
+    out['Zug-ic-lok'], out['Zug-zahn-kopf'], out['Zug-zahn-balg'] = lok(), zahnradwagen(), kuppelstange()
     for t, K in TYPEN.items():
         out[f'Zug-{t}-tuer'] = leaf(K)
     out['Zug-balg'], out['Zug-jakob'] = bellows(), jakob()
@@ -363,7 +459,7 @@ def main():
         objects = {}
         for mat, skin in skins.items():
             ob = objects[mat] = make(sc, f'{name}_{mat}', skin)
-            if name.endswith(('kopf', 'mitte')) and (mat == 'glass' or (isinstance(mat, int) and mat < INNEN)):
+            if name.endswith(('kopf', 'mitte', 'strom', 'lok')) and (mat == 'glass' or (isinstance(mat, int) and mat < INNEN)):
                 thin(ob, 0.15)
         models[name] = (meta, objects)
     size = export(models, os.path.normpath(os.path.join(HERE, '..', '..', 'src', 'bonn', 'zuege.bin')))

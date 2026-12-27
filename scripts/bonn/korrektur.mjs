@@ -4,6 +4,7 @@
  */
 import { Ground } from '../../src/bonn/format.ts';
 import { ABGAENGE, SCHAECHTE } from '../../src/bonn/ubahn.ts';
+import { LICHTER, unterDach } from '../../src/bonn/bahnsteig.ts';
 import { EBENE, LICHTMASTEN, MASTHOEHE, PLATZ, STEIGE, UMRISS, WESTBEET, WESTPLATZ } from '../../src/bonn/bushof.ts';
 import { HALTE, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
@@ -11,6 +12,8 @@ import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Museumsplatz: heller Granit neben dem Kies, Platten unter dem Vordach und in den Höfen des Kunstmuseums, Kopfstein an der Rückseite; fünf weiße Wellen im Pflaster. */
+/** Überdachte Becken des Klärwerks an der Nordbrücke: Im Geländemodell sind sie offene Gruben (Höhe der Abdeckung aus dem Oberflächenmodell). */
+const KLAERBECKEN = [[-30, -17], [-3.8, 7.8], [-38.6, 47.4], [-68, 18.8]];
 const FLAECHEN = [
   // Plätze um die Zugänge der U-Bahn nach dem Luftbild (`um`: Umriss ab diesem Punkt in Spielmetern)
   { an: 'U-Elsaesser', belag: 'platten', ring: [[-9, -3.6], [0.3, -3.6], [0.3, 2.6], [-9, 2.6]] }, // Vorplatz unter dem Bahndamm
@@ -48,6 +51,10 @@ const FLAECHEN = [
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[0.8, 4.8], [3, 2.6], [6.5, 0.4], [8.3, -0.6], [9.6, 0], [10.4, 2], [11.2, 4.2], [11.8, 6], [9.6, 5.8], [6.5, 5.5], [5.8, 8.2], [3.4, 8.4], [3.2, 11.3], [1.2, 10], [1.2, 7.2]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
+  // Drachenfels: nackter Trachyt um die Ruine, Pflaster auf der Aussichtsterrasse
+  { um: [-10300, -2660], belag: 'platten', ring: KLAERBECKEN }, { um: [-10250, -2700], belag: 'platten', ring: [[-19, -15], [6.5, 10.5], [-11, 29], [-37.5, 4]] }, { um: [-10250, -2700], belag: 'platten', ring: [[-4, -31.5], [36.5, 8], [22, 22], [-18, -17]] }, // überdachte Becken des Klärwerks an der Nordbrücke
+  { um: [-2500, 7600], belag: 'steinwurf', ring: [[-16, -48], [-2, -44], [4, -42], [18, -25], [34, 3], [28, 6], [4, -10], [-10, -10], [-23, -15], [-24, -28], [-14, -34]] },
+  { um: [-2500, 7600], belag: 'kleinpflaster', ring: [[-27, 64], [-20, 58], [-5, 56], [8, 50], [9, 18], [20, 17], [21, 55], [38, 55], [38, 40], [52, 32], [60, 55], [48, 82], [24, 87], [-13, 73], [-20, 75], [-26, 70]] },
   // Busbahnhof: Bussteige, darunter die ganze Fläche der Fahrgassen
   ...STEIGE.map((ring) => ({ an: 'Busbahnhof', belag: 'platten', ring })), { an: 'Busbahnhof', belag: 'gebuesch', ring: WESTBEET }, { an: 'Busbahnhof', belag: 'platten', ring: WESTPLATZ }, { an: 'Busbahnhof', belag: 'asphalt', ring: UMRISS }, // schiefe Ebene, damit Fahrgassen und Bussteige gerade sind; am Rand läuft sie auf 2,5 m aus
 ];
@@ -90,12 +97,15 @@ const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3,
   { an: 'Busbahnhof', ebene: EBENE, rand: 2.5, ring: UMRISS },
   { an: 'U-Elsaesser', y: 12.3, fest: true, ring: [[-10, -5], [-6, -6], [6, -6], [6, 1], [16, 1], [16, 4.5], [-10, 4.5]] }, // Vorplatz am Fuß des Bahndamms
   { an: 'U-Loebestrasse', y: 17.62, ring: [[0, -6], [18, -6], [18, 4], [0, 4]] }, { an: 'U-Deutsche-Bahn', y: 17.78, ring: [[0, -4], [17, -4], [17, 6], [0, 6]] }, // Das Geländemodell zeigt hier halbe Schächte
+  { um: [-10300, -2660], y: 5.35, ring: KLAERBECKEN },
   { um: [-7756, -2157], y: 14.95, ring: [[-13, -9], [9, -13], [9, 10], [-13, 9]] }]; // Vilich: Baugrube am Widerlager der Stadtbahnbrücke
 /** Bänke, Leuchten und Wartehäuschen der Karte, wo ein Modell sie mitbringt: Umrisse im Maß des Wahrzeichens. */
 const MOEBLIERT = [...STEIGE.map((ring) => ({ an: 'Busbahnhof', ring })), ...[[41, -15.9], [32.1, 5.8], [46.9, 10.6]].map(([x, z]) => ({ an: 'Tulpenfeld', ring: [[x - 6, z - 6], [x + 6, z - 6], [x + 6, z + 6], [x - 6, z + 6]] }))];
 /** Bäume nach dem Luftbild: `weg` [x, z, r] streicht falsche oder verschobene, `dazu` [x, z, Höhe] setzt fehlende. */
 const BAEUME = [{ an: 'U-Universitaet', weg: [[-5, 1, 3.4]], dazu: [] }, { an: 'Busbahnhof', weg: [[-36.5, -17.8, 4], [-2.8, -7.8, 1], [-6.1, 10.2, 1]], dazu: [[-9.6, 12.6, 11.5], [6.4, 18.6, 11], [17.6, 11.5, 9], [25.4, 15.4, 10]] }];
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
+/** Wandfarben nach Fotos für Häuser, die in keiner Denkmalliste stehen (`um`: Punkt im Haus). */
+export const WANDFARBEN = [{ um: [-6158.1, 5797.2], farbe: 0xf1f0ea }]; // weißer Flachbau neben der Stadthalle Bad Godesberg
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 /**
  * Straßen, die gerade abgerissen oder im Umbau sind, auf den Stand davor setzen: 2026 steht die Vorlandbrücke der A 565 am Rheinufer nicht mehr (Neubau bis 2028),
@@ -113,11 +123,11 @@ export function vorDemUmbau(wege) {
  * fehlt (Grüner Weg über der Stadtbahn in Oberkassel). Tunnel Oberkassel: drei Streifen zu 3 m je Röhre;
  * Rampe am Endenicher Ei neben der Stützmauer; Auffahrt zur Südbrücke; B 42 vor dem Tunnel Oberkassel zwischen zwei Mauern.
  */
-const FAHRBAHN = { 77954696: { breit: 6.8 }, 31876294: { breit: 6.8 }, 4471055: { breit: 9.4 }, 4471053: { breit: 9.4 }, 135303197: { breit: 9.4 }, 177272824: { breit: 9.4 }, 464930736: { breit: 10.2, quer: -2.4 }, 1118067630: { breit: 11.8 }, 314104791: { breit: 7, quer: 1.3 }, 1197082504: { offen: true }, 1161415429: { offen: true },
+const FAHRBAHN = { 77954696: { breit: 6.8 }, 31876294: { breit: 6.8 }, 4471055: { breit: 9.4 }, 4471053: { breit: 9.4 }, 135303197: { breit: 9.4 }, 177272824: { breit: 9.4 }, 464930736: { breit: 10.2, quer: -2.4 }, 1118067630: { breit: 11.8 }, 314104791: { breit: 7, quer: 1.3 }, 1197082504: { offen: true }, 552113575: { offen: true }, 43028019: { offen: true }, 1161415429: { offen: true },
   1112909570: { offen: true }, 1112909572: { offen: true }, 19719846: { bruecke: true }, 177272843: { bruecke: true }, 177272851: { bruecke: true }, 177272858: { bruecke: true } };
 export function fahrbahnmass(wege) {
   for (const w of wege) {
-    const m = FAHRBAHN[w.id]; if (!m) continue; w.t = { ...w.t, ...(m.breit && { width: String(m.breit) }) }; if (m.offen) { delete w.t.layer; if (w.t.railway) delete w.t.tunnel; } if (m.bruecke) w.t.bridge = 'yes'; if (!m.quer) continue;
+    const m = FAHRBAHN[w.id]; if (!m) continue; w.t = { ...w.t, ...(m.breit && { width: String(m.breit) }) }; if (m.offen) { delete w.t.layer; delete w.t.tunnel; } if (m.bruecke) w.t.bridge = 'yes'; if (!m.quer) continue;
     const s = [0]; for (let i = 1; i < w.p.length; i++) s.push(s[i - 1] + Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1])); const L = s.at(-1), R = Math.min(12, L / 3), an = [...new Set([...s, R, L - R])].sort((a, b) => a - b);
     w.p = an.map((t) => { const i = Math.max(1, s.findIndex((v) => v >= t - 1e-6)), a = w.p[i - 1], b = w.p[i], l = s[i] - s[i - 1] || 1, k = (t - s[i - 1]) / l, v = m.quer * Math.min(1, t / R, (L - t) / R); return [a[0] + (b[0] - a[0]) * k - ((b[1] - a[1]) / l) * v, a[1] + (b[1] - a[1]) * k + ((b[0] - a[0]) / l) * v]; });
   }
@@ -139,12 +149,16 @@ export function hausmass(h) {
   const b = BREITER.find(({ um: [x, z] }) => Math.hypot(h.x - x, h.z - z) < 2); if (!b) return h; const X = (x) => h.x + (x - h.x) * b.k, Z = (z) => h.z + (z - h.z) * b.k;
   for (const q of h.l) { for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 2 ? Z(v) : v))); q.umriss = q.umriss.map((r) => r.map(([x, z]) => [X(x), Z(z)])); q.foot *= b.k ** 2; [q.x0, q.x1, q.z0, q.z1] = [X(q.x0), X(q.x1), Z(q.z0), Z(q.z1)]; } return h;
 }
+/** Brücken, deren Tragwerk und Geländer ein Modell zeichnet (`Viadukt-Drachenfelsbahn`): Die Kachel legt nur das Gleis darauf. */
+export const MODELLVIADUKT = new Set([26378209]);
 /** Stege, die ganz aus einem Modell bestehen (`src/bonn/steg.ts`): Die Kachel zeichnet kein Deck. */
 export const MODELLSTEGE = new Set([56958062]);
+/** Mauern, die schon zum Modell gehören (Treppenschächte an der Quantiusstraße). */
+export const MODELLMAUERN = new Set([893415534, 893415535, 1000279153]);
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
-export const BRUECKENHOEHE = { 19713165: [15, 15], 176608436: [15, 15], /* Stadtbahn über der Bahn in Vilich: bei der Befliegung ausgebaut */ 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
+export const BRUECKENHOEHE = { 26378209: [[0, 160.4], [57.7, 168.8], [82.6, 172.45]], /* Viadukt der Drachenfelsbahn, oben auf dem Damm */ 19713165: [15, 15], 176608436: [15, 15], /* Stadtbahn über der Bahn in Vilich: bei der Befliegung ausgebaut */ 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
 /**
  * Rheinbrücken: Die Karte kennt nur Achsen, die echte Aufteilung der Fahrbahn stammt aus dem Luftbild. `um` ist die Brückenmitte, `achse` die Richtung, s = Meter
  * längs, v = Meter quer. `quer` verschiebt die Lage der Wege (v der Karte → v im Luftbild), `breit` ist ihre Breite. Zwischen `trag` bringt das Modell aus
@@ -160,7 +174,7 @@ export const QUERSCHNITT = [
 /** Leuchten anderer Modelle [x, z, Höhe] im Maß des Wahrzeichens: nur ihr Schein auf dem Boden. */
 const LEUCHTEN = [{ an: 'Godesburg', at: [[-13.5, 9.4, 4], [-6.2, 13.6, 4], [-4.9, -11, 4], [-0.3, -9.8, 4], [4.6, -8.5, 4], [9, -7.4, 4], [15.5, 7, 5], [22, 8, 5], [15, 16, 5]] },
   { an: 'Redoute', at: [[-12.9, 3.4, 3.2], [12.9, 3.4, 3.2], [-4.9, 3, 2.6], [4.9, 3, 2.6], [-6.5, -26, 2.5], [0, -28.6, 2.5], [6.5, -26, 2.5]] }, { an: 'Busbahnhof', at: LICHTMASTEN.map(([x, z]) => [x, z, MASTHOEHE]) },
-  ...HALTE.map((h) => ({ an: h.model, at: h.lampen.flatMap((s) => [-4.75, 4.75].map((v) => [s, v, 5.4])) })), ...ABGAENGE.filter((a) => a.dach).map((a) => ({ an: a.model, at: [[-0.4, (a.innen[0] + a.innen[1]) / 2, 2.6]] }))];
+  { an: 'Bonn-Bahnsteighalle', at: LICHTER }, ...HALTE.map((h) => ({ an: h.model, at: h.lampen.flatMap((s) => [-4.75, 4.75].map((v) => [s, v, 5.4])) })), ...ABGAENGE.filter((a) => a.dach).map((a) => ({ an: a.model, at: [[-0.4, (a.innen[0] + a.innen[1]) / 2, 2.6]] }))];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 
@@ -170,8 +184,10 @@ export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.bel
 export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; }).concat(HALTE.map((h) => { // Gleisbett der Haltestellen an der B9 (20 cm unter der Schiene): Zwischen Bahnsteigen und Straßen ist es zu schmal für das Raster, unter den Dächern ist das Geländemodell nur überbrückt
   const f = an(h.model), r = bettring(h), x = r.map((p) => p[0]), a = Math.min(...x), b = Math.max(...x), l = [a, ...(h.eben ? [h.eben] : []), b]; return { bett: true, ring: r.map(f), belag: [], line: l.map((s) => { const [e, n] = f([s, 0]); return [e, h.y + schiene(h, s) - 0.2, n]; }) };
 })).concat(SCHAECHTE.map((s) => ({ bett: true, belag: [], ...s }))); // Treppenschächte der U-Bahn
+/** Baumreihe auf der Ufermauer der Rheinallee in Königswinter (Luftbild und Oberflächenmodell; auf Pflaster zählen gemessene Kronen sonst erst ab 7 m). */
+const ALLEE = [[-3745.5, 6651.5, 5.5], [-3742.5, 6662.5, 6.2], [-3738.5, 6668.5, 5.3], [-3736.5, 6674.5, 5.4], [-3733.5, 6679.5, 4.9], [-3730.5, 6686.5, 5.2], [-3727.5, 6691.5, 5.2], [-3723.5, 6697.5, 6.1], [-3715.5, 6708.5, 4.2], [-3713.5, 6714.5, 4.7], [-3711.5, 6720.5, 5], [-3707.5, 6726.5, 5.7], [-3704.5, 6732.5, 4.8], [-3702.5, 6736.5, 5.6], [-3699.5, 6741.5, 4.5], [-3697.5, 6746.5, 4.3]];
 const MOEBEL_IN = MOEBLIERT.map((q) => q.ring.map(an(q.an))), BAUM_WEG = BAEUME.flatMap((q) => q.weg.map(([x, z, r]) => [...an(q.an)([x, z]), r])), drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
-export const moebliert = (x, z) => MOEBEL_IN.some((r) => drin(r, x, z)), baumFalsch = (x, z) => BAUM_WEG.some(([a, b, r]) => Math.hypot(a - x, b - z) < r), baumDazu = BAEUME.flatMap((q) => q.dazu.map(([x, z, h]) => [...an(q.an)([x, z]), h]));
+export const moebliert = (x, z) => MOEBEL_IN.some((r) => drin(r, x, z)), baumFalsch = (x, z) => unterDach(x, z, 2) || BAUM_WEG.some(([a, b, r]) => Math.hypot(a - x, b - z) < r), baumDazu = [...BAEUME.flatMap((q) => q.dazu.map(([x, z, h]) => [...an(q.an)([x, z]), h])), ...ALLEE];
 export const hoehen = HOEHEN.map((h) => { return { y: h.y, ring: h.ring.map(h.um ? ([x, z]) => [h.um[0] + x, h.um[1] + z] : an(h.an)), ebene: h.ebene && ((x, z) => h.ebene[0] + h.ebene[1] * (x - PLATZ[0]) + h.ebene[2] * (z - PLATZ[1])), rand: h.rand, fest: h.fest }; });
 /** Von Hand festgelegte Geländehöhe an dieser Stelle, sonst null. */
 export const handhoehe = (x, z) => { const q = hoehen.findLast((h) => drin(h.ring, x, z)); return q ? (q.ebene?.(x, z) ?? q.y) : null; };
@@ -180,6 +196,7 @@ export const steige = new Map([[44673619, 0, -1], [44673621, 0, 1], [44331756, 1
 const imHalt = (h, x, z) => { const a = x - h.at[0], b = z - h.at[1]; return [a * h.u[0] + b * h.u[1], b * h.u[0] - a * h.u[1]]; };
 /** Mast der Fahrleitung auf einem dieser Bahnsteige: rückt an die Mauer (neben die Leuchten), unter dem Dach entfällt er (null). */
 export function mastplatz(x, z) {
+  if (unterDach(x, z, 1)) return null; // Hauptbahnhof
   for (const h of HALTE) {
     let [s, v] = imHalt(h, x, z); if (Math.abs(v) > 6.4 || Math.abs(v) < 2.9 || s < Math.min(h.steig[0], h.rampe) || s > Math.max(h.steig[1], h.rampe)) continue;
     if (s > h.halle[0] - 1.5 && s < h.halle[1] + 1.5) return null; if (h.lampen.some((l) => Math.abs(l - s) < 1)) s += 1.6; const q = Math.sign(v) * 5.72; return [h.at[0] + h.u[0] * s - h.u[1] * q, h.at[1] + h.u[1] * s + h.u[0] * q];

@@ -16,6 +16,7 @@ import { dgmFeld, dgmReader } from './quellen.mjs';
 import { kronen, kronenSuchen } from './baeume.mjs';
 import { BIT, Raster } from './raster.mjs';
 import * as F from './flaechen.mjs';
+import { gaenge } from './unterwege.mjs';
 import { SIZE, baseKind, ground } from './boden.mjs';
 import { OFFEN, durchfahrten, house, houseInfo, keinHaus } from './haeuser.mjs';
 import { stellplaetze } from './parken.mjs';
@@ -28,7 +29,7 @@ import { baujahre, hausKey } from './baujahre.mjs';
 import { becken, weiter } from './baeder.mjs';
 import { stadionBoden } from './stadion.mjs';
 import { MODELLSTEGE, einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
-import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
+import { RANK, isBridge, isPath, isRoad, isTunnel, isZahn, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
 import { bahnlinien } from './linien.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
@@ -38,6 +39,7 @@ import { verkehrszeichen } from './zeichen.mjs';
 import { bodenzeichen } from './bodenzeichen.mjs';
 import { verkehrsinseln } from './inseln.mjs';
 import { wegweiser } from './wegweiser.mjs';
+import { vorwegweiser } from './vorwegweiser.mjs';
 import { gaerten, gartenfeld } from './gaerten.mjs';
 import { flurBand, flurstuecke } from './flur.mjs';
 import { gruenLeser } from './gruen.mjs';
@@ -65,7 +67,7 @@ function roteStreifen(R) {
     const bahn = teil((v) => v & BIT.fahrbahn) > 0.8; return bahn || (teil((v) => v & BIT.strasse && !(v & (BIT.fahrbahn | BIT.haus | BIT.bahn))) > 0.85 && b < 30) ? [{ b: b / 10, p, bahn }] : [];
   });
 }
-const ebenesGleis = (w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? '') && !isTunnel(w.t) && !isBridge(w.t);
+const ebenesGleis = (w) => (/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t)) && !isTunnel(w.t) && !isBridge(w.t);
 const pk = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 const save = (file, bytes) => { const z = zlib.gzipSync(bytes, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(file, z); return z.length; };
 
@@ -89,7 +91,7 @@ function prepare(D, R, H, verkehr) {
   for (const w of strassen) if (RANK[w.t.highway] < 7) w.kreuz = w.p.map((p, i) => (kreuz(p) ? i : -1)).filter((i) => i >= 0);
   for (const w of strassen) { const r = F.offset([F.path(w.p)], w.w / 2, 'butt', 'butt'); if (!isTunnel(w.t) && !isBridge(w.t) && RANK[w.t.highway] < 7) for (const g of F.groups(r)) R.fill(g.map((q) => q.map((p) => [p.X / 100, p.Y / 100])), BIT.fahrbahn); }
   // Brücken: Decks spannen sich zwischen den Höhen ihrer Enden
-  const deckWege = [...strassen, ...wege, ...D.wege.filter((w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? ''))].filter((w) => isBridge(w.t) && !isTunnel(w.t));
+  const deckWege = [...strassen, ...wege, ...D.wege.filter((w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t))].filter((w) => isBridge(w.t) && !isTunnel(w.t));
   for (const w of deckWege) w.deck = true;
   // Fußgängerbrücken so breit wie ihr Umriss in der Karte, falls sie allein darauf liegen
   const umrisse = [...D.wege.filter((w) => w.t.man_made === 'bridge' && w.p.length > 3).map((w) => w.p), ...D.flaechen.filter((f) => f.t.man_made === 'bridge').flatMap((f) => f.aussen)], mitte = (w) => { let s = length(w.p) / 2; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], [bx, bz] = w.p[i], l = Math.hypot(bx - ax, bz - az); if (s <= l) return [ax + ((bx - ax) * s) / (l || 1), az + ((bz - az) * s) / (l || 1)]; s -= l; } return w.p.at(-1); };
@@ -164,7 +166,7 @@ function prepare(D, R, H, verkehr) {
   const park = [...D.wege.filter((w) => w.zu).map((w) => ({ t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ t: f.t, r: [...f.aussen, ...f.innen] }))].filter((f) => /^parking(_space)?$/.test(f.t.amenity ?? ''));
   const zeichen = verkehrszeichen({ strassen, wege, D, R, ampeln: amp, halte, verkehr }), nahe = new Index(strassen.filter((w) => !isTunnel(w.t)), (w) => boxOf(w.p, 12));
   const gemalt = bodenzeichen({ strassen, verkehr: { halte: verkehr.halte.map((h) => ({ ...h, nah: nahe.near(h.x, h.z, h.x, h.z) })) }, quer, kreuz }); for (const l of gemalt.linien) mark.push(l); const rot = roteStreifen(R); for (const q of rot) if (q.bahn) for (const s of [1, -1]) { const l = shift(q.p, (s * q.b) / 2); if (l.every(([x, z]) => R.at(x, z) & BIT.fahrbahn)) mark.push({ kind: L.weiss, a: 20, b: 50, p: l }); } // Furten sind beidseits kurz gestrichelt
-  const inseln = verkehrsinseln(D, auf, pk); zeichen.push(...inseln.schilder);
+  const inseln = verkehrsinseln(D, auf, pk); zeichen.push(...inseln.schilder); zeichen.push(...vorwegweiser({ strassen, R }, zeichen));
   return { rot, strassen, wege, deckWege, mark, quer, ampeln: amp, halte, schilder, zeichen, boden: gemalt.zeichen, inseln: inseln.flaechen, weiser: wegweiser(D), linien: verkehr.halte, unter, steige: [], masten: fahrleitung(D, strassen, unter, R, BIT), platz: stellplaetze(strassen, park, quer, D.punkte, R) };
 }
 
@@ -239,7 +241,7 @@ if (isMainThread) {
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = Math.round(tileHeight(c, ox + ((i - 1) * SIZE) / 64, oz + ((j - 1) * SIZE) / 64) * 100);
       lap('tHoehe'); const houses = alle.filter((h) => h.x >= ox && h.x < ox + SIZE && h.z >= oz && h.z < oz + SIZE).map((h) => {
         const i = houseInfo(h.l, h.t); Object.assign(i, { x: h.x, z: h.z, laeden: h.laeden, jahr: jahre.get(hausKey(h)), seed: Math.floor(zufall(h.x, h.z) * 256), x0: Math.min(...h.l.map((p) => p.x0)), x1: Math.max(...h.l.map((p) => p.x1)), z0: Math.min(...h.l.map((p) => p.z0)), z1: Math.max(...h.l.map((p) => p.z1)) });
-        return ueberDemTunnel(house(i, c, cx, cz), c.unter.cuts, ox, oz);
+        return ueberDemTunnel(house(i, c, cx, cz), [...c.unter.cuts, ...gaenge], ox, oz);
       });
       lap('tHaus'); const tile = { heights, areas: b.areas, water: [...water(c, cx, cz), ...b.wasser], lines: ohneTrograender([...b.lines, ...lines(c, cx, cz), ...hof.lines], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops, b.areas, hof), cuts, spurfrei(c.strasseI.near(ox - 5, oz - 5, ox + SIZE + 5, oz + SIZE + 5)), ox, oz), houses };
       if (b.wasser.length) tile.things = tile.things.filter((o) => !c.becken.imBecken(ox + o.x / 100, oz + o.z / 100));
@@ -274,12 +276,16 @@ function rohHoehe(c, x, z) {
 function bodenFn(H, unter, feld) { const c = { hoehe: H, unter }; return (x, z) => rohHoehe(c, x, z) + ebnung(feld, x, z); }
 /** Versatz durch geebnete Straßen und Gleise, außer wo die Höhe von Hand festliegt. */
 function ebnung(feld, x, z) { return hoehen.some((q) => q.fest && imRing(q.ring, x, z)) ? 0 : versatz(feld, x, z); }
+/** Vermessenes Schiff oder Ponton: in einem Ring von 6 bis 27 m liegt ringsum nur Wasser. Buhnen und Ufer kreuzen jeden Ring. */
+function schwimmt(c, x, z, flut) {
+  return [6, 9, 12, 15, 18, 22, 27].some((r) => { const n = Math.ceil(r * 2.1); for (let i = 0; i < n; i++) { const a = (i * 2 * Math.PI) / n; if (c.hoehe(x + r * Math.sin(a), z + r * Math.cos(a)) > flut + 0.05) return false; } return true; });
+}
 function tileHeight(c, x, z) {
   let h = rohHoehe(c, x, z) + ebnung(c.planum, x, z);
   if (c.R.at(x, z) & BIT.wasser) { // im Wasser: Tiefe nach Abstand zum Ufer
     let d = 60; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; d = Math.min(d, c.R.ray(x, z, Math.sin(a), Math.cos(a), 60, (b) => !(b & BIT.wasser))); }
     if (h < 5 && fluss(c, x, z)) { // Rhein: Die Böschung bleibt, wie sie vermessen ist; wo das Geländemodell den Wasserspiegel zeigt, fällt das Bett stetig ab
-      const p = z < NORD ? pegel(c, x, z) : null, sieg = p === null && istSieg(x, z, h), flut = p ?? (sieg ? siegLinie(x) : flutlinie(x, z)); if (h > flut) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else if (c.hoehe(x + r * Math.sin(i * 0.785), z + r * Math.cos(i * 0.785)) > flut) { w = r; break; }
+      const p = z < NORD ? pegel(c, x, z) : null, sieg = p === null && istSieg(x, z, h), flut = p ?? (sieg ? siegLinie(x) : flutlinie(x, z)); if (h > flut && !schwimmt(c, x, z, flut)) return h; let w = 24; for (let i = 0; i < 8; i++) for (const r of [1.5, 3, 5, 8, 12, 17, 24]) if (r >= w) break; else { const a = x + r * Math.sin(i * 0.785), b = z + r * Math.cos(i * 0.785); if (c.hoehe(a, b) > flut && !schwimmt(c, a, b, flut)) { w = r; break; } }
       return flut - (sieg ? Math.min(4.6 + flut, w * 0.55) : Math.min(5.4, w * 0.3));
     }
     const y = h < 0.5 ? null : teich(c, x, z); // Teichgrund auch dort unter dem Spiegel, wo das Geländemodell am Ufer schon ansteigt
@@ -291,10 +297,10 @@ function tileHeight(c, x, z) {
   return h;
 }
 /** Nimmt die Beläge unter den Einschnitten dieser Kachel aus dem Gelände heraus und gibt die Einschnitte mit ihnen zurück. */
-const GRUEN = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.erde]);
+const GRUEN = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.erde, Ground.efeu]);
 function einschneiden(b, cx, cz, c) {
   const ox = cx * SIZE, oz = cz * SIZE, kachel = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [], flach = (r) => r.flatMap((q) => [q.X, q.Y]), area = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push({ X: r[i], Y: r[i + 1] }); return p; };
-  for (const e of [...einschnitte, ...c.unter.cuts, ...c.steige, ...c.becken.cuts]) {
+  for (const e of [...einschnitte, ...gaenge, ...c.unter.cuts, ...c.steige, ...c.becken.cuts]) {
     const x = e.ring.map((q) => q[0]), z = e.ring.map((q) => q[1]); if (Math.max(...x) < ox || Math.min(...x) > ox + SIZE || Math.max(...z) < oz || Math.min(...z) > oz + SIZE) continue;
     const da = e.line.map(([px, , pz], i, l) => [i - 1, i, i + 1].some((j) => l[j] && l[j][0] > ox - 30 && l[j][0] < ox + SIZE + 30 && l[j][2] > oz - 30 && l[j][2] < oz + SIZE + 30)), linie0 = e.tief && da.some(Boolean) ? e.line.slice(da.indexOf(true), da.lastIndexOf(true) + 1) : e.line; // lange Tunnel: nur das Stück dieser Kachel
     for (const [rand] of F.groups(F.cut(e.ohne ? F.minus(F.evenOdd([F.path(e.ring, ox, oz)]), e.ohne.map((r) => F.path(r, ox, oz))) : F.evenOdd([F.path(e.ring, ox, oz)]), kachel))) {
@@ -331,7 +337,12 @@ function ohneTrograender(lines, cuts) {
 }
 /** Häuser über einer Unterführung enden auf der Decke, statt mit ihren Mauern in den Tunnel zu reichen. */
 function ueberDemTunnel(h, cuts, ox, oz) {
-  let y = -Infinity; for (const e of cuts) { if (e.art !== 2 || !e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) continue; const r = [F.path(e.ring, ox, oz)]; if (h.solids.some((s) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); return F.cut(F.evenOdd([p]), F.evenOdd(r)).reduce((a, q) => a + Math.abs(F.area(q)), 0) > 1; })) { const [hx, hz] = [0, 1].map((k) => { const r0 = h.solids[0].ring; let s = 0; for (let i = k; i < r0.length; i += 2) s += r0[i]; return s / (r0.length / 2) / 100 + (k ? oz : ox); }), nah = e.tief ? e.line.filter((q) => Math.hypot(q[0] - hx, q[2] - hz) < 40) : e.line; y = Math.max(y, F.cm(Math.max(...nah.map((q) => q[1])) + e.dach + 0.45)); } }
+  const frei = new Set(), ueberGang = (e) => { // Fußgängerunterführung: Decke an der überbauten Stelle; darunter läuft man hindurch
+    let hoch = -Infinity; const r = F.evenOdd([F.path(e.ring, ox, oz)]); h.solids.forEach((s, k) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); const teile = F.cut(F.evenOdd([p]), r); if (teile.reduce((a, q) => a + Math.abs(F.area(q)), 0) < 0.05) return; frei.add(k);
+      for (const q of teile.flat()) { let d = Infinity, v = 0; for (let i = 1; i < e.line.length; i++) { const a = e.line[i - 1], b = e.line[i]; if (a[1] < -900 || b[1] < -900) continue; const x = q.X / 100 + ox, z = q.Y / 100 + oz, dx = b[0] - a[0], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1))), l = Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z); if (l < d) { d = l; v = a[1] + (b[1] - a[1]) * t; } } hoch = Math.max(hoch, F.cm(v + e.dach + 0.3)); } }); return hoch;
+  };
+  let y = -Infinity; for (const e of cuts) { if (e.art === 2 && e.halb >= 97 && gaenge.includes(e)) { if (e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) y = Math.max(y, ueberGang(e)); continue; } if (e.art !== 2 || !e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) continue; const r = [F.path(e.ring, ox, oz)]; if (h.solids.some((s) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); return F.cut(F.evenOdd([p]), F.evenOdd(r)).reduce((a, q) => a + Math.abs(F.area(q)), 0) > 1; })) { const [hx, hz] = [0, 1].map((k) => { const r0 = h.solids[0].ring; let s = 0; for (let i = k; i < r0.length; i += 2) s += r0[i]; return s / (r0.length / 2) / 100 + (k ? oz : ox); }), nah = e.tief ? e.line.filter((q) => Math.hypot(q[0] - hx, q[2] - hz) < 40) : e.line; y = Math.max(y, F.cm(Math.max(...nah.map((q) => q[1])) + e.dach + 0.45)); } }
+  if (frei.size) h = { ...h, solids: h.solids.map((s, k) => (frei.has(k) && s.unten === undefined ? { ...s, unten: Math.max(y, h.base) } : s)) };
   if (y <= h.base) return h; const auf = (v) => Math.max(v, y);
   return { ...h, base: auf(h.base), eave: auf(h.eave), facades: h.facades.map((f) => ({ ...f, polys: f.polys.map((p) => p.map((v, i) => (i % 2 ? auf(v) : v))).filter((p) => p.some((v, i) => i % 2 && v > y)) })).filter((f) => f.polys.length) };
 }

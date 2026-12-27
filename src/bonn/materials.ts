@@ -89,6 +89,9 @@ export const groundMat = bonnMat('bonn-ground', {
       }
       if (k1 > 0.0) { float h = vnoise(p * vec2(31.0, 17.0)) * 0.6 + vnoise(p.yx * vec2(43.0, 19.0)) * 0.4; c *= 1.0 + (h - 0.5) * 0.75 * k1; vec2 fl = floor(p / 0.16); if (kind < 3 && bhash(fl) > (kind == 1 ? 0.982 : 0.994)) c = mix(c, bhash(fl + 5.0) < 0.6 ? vec3(0.75, 0.74, 0.68) : vec3(0.75, 0.6, 0.06), k1 * (1.0 - smoothstep(0.016, 0.028, length(fract(p / 0.16) - 0.5) * 0.16))); }
       slick = 0.12;
+    } else if (kind == 45) { // Efeu: dichte glänzende Blätter, dazwischen Schatten, ältere Triebe rötlich, einzelne trockene Ahornblätter
+      vec3 v = cells(p / 0.085); c = mix(vec3(0.052, 0.088, 0.03), vec3(0.135, 0.18, 0.062), v.z); c = mix(c, vec3(0.17, 0.105, 0.05), smoothstep(0.5, 0.85, vnoise(p * 0.9 + 5.0) + (v.z - 0.5) * 0.3) * 0.45);
+      c = mix(vec3(0.088, 0.122, 0.045), c * mix(0.35, 1.15, smoothstep(0.0, 0.3, v.y)), 0.25 + 0.75 * k1) * (0.8 + 0.25 * big + 0.2 * mid); c = leafLitter(c, mod(p, 220.0), 0.35, k1); slick = 0.2;
     } else if (kind == 3) { // Waldboden
       c = mix(vec3(0.115, 0.085, 0.05), vec3(0.09, 0.12, 0.04), smoothstep(0.4, 0.7, mid)) * (0.8 + 0.4 * big); c *= 1.0 + (fine - 0.5) * 0.7 * k1; c = leafLitter(c, mod(p, 220.0), 0.75, k1); slick = 0.1;
     } else if (kind == 4) { // Feld

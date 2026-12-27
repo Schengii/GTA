@@ -175,7 +175,7 @@ describe('Bonn: Wahrzeichen', () => {
     // Bauten aus `bauten.ts`: nur nachsehen, ob unter jedem Punkt ein Haus steht (ganze Kacheln bauen dauert dafür zu lange), Stichprobe unten
     const roh = new Map<string, ReturnType<typeof readTile> | null>(), haus = (cx: number, cz: number) => { const k = `${cx}_${cz}`; if (!roh.has(k)) roh.set(k, bekannt.has(k) ? readTile(load(k)) : null); return roh.get(k); };
     const eigen = new Set(BAUTEN.slice(2).map((l) => l.model));
-    for (const l of LANDMARKS) if (l.file !== 'ubahn') for (const [x, z] of l.over) if (eigen.has(l.model)) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+    for (const l of LANDMARKS) if (l.file !== 'ubahn' && l.file !== 'unterwege') for (const [x, z] of l.over) if (eigen.has(l.model)) { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
       expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => haus(cx + i, cz + j)?.houses.some((h) => landmarkOf(h.solids, (cx + i) * CHUNK_SIZE, (cz + j) * CHUNK_SIZE) === l && h.solids.some((s) => inRing(s.ring, (x - (cx + i) * CHUNK_SIZE) * 100, (z - (cz + j) * CHUNK_SIZE) * 100))))), `${l.model} ${x} ${z}`).toBe(true);
     } else { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE); expect([0, -1, 1].some((i) => [0, -1, 1].some((j) => tile(cx + i, cz + j).far.some((f) => f.model === l.model && f.roofs.index.length > 0))), l.model).toBe(true); }
   });

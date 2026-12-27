@@ -7,6 +7,7 @@ import type { BonnTile, Cut } from './format';
 import { type Kit, Part } from './buildParts';
 import { split } from './buildGround';
 import { triangulate } from './mesh';
+import { GANGFARBEN } from './unterwege';
 import { profile } from './region';
 
 type Hoehe = (x: number, z: number) => number;
@@ -16,6 +17,8 @@ const BETON: C3 = [158, 154, 146], KAPPE: C3 = [178, 175, 167], STAHL: C3 = [86,
 const GELAENDER = 1.1;
 /** Ab dieser halben Breite (cm) ist es ein Bahntunnel (`halb` steht dort auf 99 m, damit es keinen Gehweg gibt). */
 const GLEIS = 9000;
+/** Fußgängertunnel (`unterwege.ts`): `halb` = 9700 + Nummer der Wandfarbe; Stirnwände und Geländer bringen dort die Modelle der Treppen mit. */
+const GANG = 9700, gang = (c: Cut) => (c.halb >= GANG && c.halb < GANG + GANGFARBEN.length ? GANGFARBEN[c.halb - GANG] : null);
 
 interface Kante { a: [number, number]; b: [number, number]; /** Einheitsvektor aus dem Umriss heraus */ nx: number; nz: number }
 /** Abstand (m) eines Punkts zu einer Strecke. */
@@ -112,7 +115,7 @@ export function buildTunnel(k: Kit, t: BonnTile, Y: Hoehe, ox: number, oz: numbe
       }
       continue;
     }
-    const tief = tiefe(c.tore.map(meter)), dach = c.dach / 100, n = line.length, hinten = c.tore.length === 1 && c.halb > GLEIS ? [line[n - 3] - line[n - 6], line[n - 1] - line[n - 4]] : null; // nur ein Portal: Bahntunnel, der dahinter weiterginge
+    const farbe = gang(c), tief = tiefe(c.tore.map(meter)), dach = c.dach / 100, n = line.length, hinten = c.tore.length === 1 && c.halb > GLEIS && !farbe ? [line[n - 3] - line[n - 6], line[n - 1] - line[n - 4]] : null; // nur ein Portal: Bahntunnel, der dahinter weiterginge
     const blind = (e: Kante) => !!hinten && (e.nx * hinten[0] + e.nz * hinten[1]) / (Math.hypot(hinten[0], hinten[1]) || 1) > 0.8;
     const sturz: { k: Kante; um: number }[] = [], zuege = seiten(c, t.cuts, undefined, sturz);
     for (const { k: e, um } of sturz) { const [ya, yb] = [F(...e.a) + dach, F(...e.b) + dach], v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]], h = Math.max(0, um) + 0.004, aus = (q: readonly [number, number]): [number, number] => [q[0] + e.nx * 0.2, q[1] + e.nz * 0.2], td = (): [number, number, number, number] => [tief(...e.a), tief(...e.b), tief(...e.b), tief(...e.a)];
@@ -121,13 +124,13 @@ export function buildTunnel(k: Kit, t: BonnTile, Y: Hoehe, ox: number, oz: numbe
     for (const zug of zuege) {
       let s = 0; for (const e of zug) {
         if (blind(e)) { const [fa, fb] = [F(...e.a), F(...e.b)], v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]]; k.quad(v(e.a, fa - 0.1), v(e.b, fb - 0.1), v(e.b, fb + dach), v(e.a, fa + dach), [-e.nx, 0, -e.nz], SCHWARZ, Part.glatt, [0, 0, 1, 1]); continue; }
-        const l = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), fa = F(...e.a), fb = F(...e.b), v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]]; k.quad(v(e.a, fa - 0.1), v(e.b, fb - 0.1), v(e.b, fb + dach), v(e.a, fa + dach), [-e.nx, 0, -e.nz], INNEN, Part.tunnel, [s, -0.1, s + l, dach], 0, [tief(...e.a), tief(...e.b), tief(...e.b), tief(...e.a)]);
+        const l = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), fa = F(...e.a), fb = F(...e.b), v = (q: readonly [number, number], y: number): C3 => [ox + q[0], y, oz + q[1]]; k.quad(v(e.a, fa - 0.1), v(e.b, fb - 0.1), v(e.b, fb + dach), v(e.a, fa + dach), [-e.nx, 0, -e.nz], (farbe as C3 | null) ?? INNEN, Part.tunnel, [s, -0.1, s + l, dach], 0, [tief(...e.a), tief(...e.b), tief(...e.b), tief(...e.a)]);
         for (let q = Math.ceil(s / 5) * 5; q < s + l; q += 5) { const m = (q - s) / l, x = e.a[0] + (e.b[0] - e.a[0]) * m - e.nx * 0.12, z = e.a[1] + (e.b[1] - e.a[1]) * m - e.nz * 0.12; k.box(ox + x, F(x, z) + dach - 0.42, oz + z, 0.75, 0.14, 0.09, -e.nz, e.nx, LICHT, Part.leuchte); }
         s += l;
       }
     }
     const { pts, tris } = gleichmaessig(triangulate([umriss(c).slice(0, -2)])), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(k.m.vert(ox + pts[i], F(pts[i], pts[i + 1]) + dach, oz + pts[i + 1], 0, -1, 0, ...DECKE, Part.tunnel, 0, 0, tief(pts[i], pts[i + 1]), pts[i], 9)); for (let i = 0; i < tris.length; i += 3) k.m.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]);
-    for (const q of portale(c, Y)) { // Stirnwand über der Öffnung
+    if (!farbe) for (const q of portale(c, Y)) { // Stirnwand über der Öffnung
       const dx = (q.t[2] - q.t[0]) / q.l, dz = (q.t[3] - q.t[1]) / q.l, h = q.oben + 0.1 - q.decke; if (h < 0.15) continue;
       k.box(ox + q.x - q.nx * 0.18, q.decke, oz + q.z - q.nz * 0.18, q.l / 2 + 0.3, h, 0.3, dx, dz, BETON, Part.trogwand); k.box(ox + q.x - q.nx * 0.14, q.oben + 0.1, oz + q.z - q.nz * 0.14, q.l / 2 + 0.36, 0.2, 0.36, dx, dz, KAPPE, Part.beton);
       if (q.oben - q.boden > 2) { const a: C3 = [ox + q.t[0] - q.nx * 0.14, q.oben + 0.3, oz + q.t[1] - q.nz * 0.14], b: C3 = [ox + q.t[2] - q.nx * 0.14, q.oben + 0.3, oz + q.t[3] - q.nz * 0.14]; k.quad(a, b, [b[0], b[1] + 1, b[2]], [a[0], a[1] + 1, a[2]], [q.nx, 0, q.nz], STAHL, Part.stabzaun, [0, 0, q.l, 1], 40); }
@@ -142,7 +145,7 @@ export function tunnelSolids(t: BonnTile, Y: Hoehe): { base: number; top: number
   for (const c of t.cuts) {
     if (!c.art) continue; const line = meter(c.line);
     for (const e of seiten(c, t.cuts).flat()) { const x = (e.a[0] + e.b[0]) / 2, z = (e.a[1] + e.b[1]) / 2, f = profile(line, x, z), o = oberkante(Y, e, [x, z]); if (c.art === 2) { wand(e, 0.4, f, Math.min(f + c.dach / 100, o - 0.4)); continue; } if (o - f > 0.5) wand(e, 0.3, f, o + (o - f > GELAENDER ? 1.2 : 0)); }
-    if (c.art === 2) for (const q of portale(c, Y)) if (q.oben - q.boden > 4.2) out.push({ base: cm(q.oben + 1), top: cm(q.oben + 1.3), ring: [q.t[0], q.t[1], q.t[2], q.t[3], q.t[2] - q.nx * 0.3, q.t[3] - q.nz * 0.3, q.t[0] - q.nx * 0.3, q.t[1] - q.nz * 0.3].map(cm) });
+    if (c.art === 2 && !gang(c)) for (const q of portale(c, Y)) if (q.oben - q.boden > 4.2) out.push({ base: cm(q.oben + 1), top: cm(q.oben + 1.3), ring: [q.t[0], q.t[1], q.t[2], q.t[3], q.t[2] - q.nx * 0.3, q.t[3] - q.nz * 0.3, q.t[0] - q.nx * 0.3, q.t[1] - q.nz * 0.3].map(cm) });
   }
   return out;
 }

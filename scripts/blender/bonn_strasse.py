@@ -1,4 +1,4 @@
-"""Straßenraum von Bonn nach src/bonn/strasse.bin: zehn Leuchten der Stadt, Haltestellenmast und Wartehalle, Poller, Mast der roten Fußgängerwegweiser.
+"""Straßenraum von Bonn nach src/bonn/strasse.bin: elf Leuchten der Stadt, Haltestellenmast und Wartehalle, Poller, Mast der roten Fußgängerwegweiser.
 
 Aufruf:  blender -b --factory-startup -P scripts/blender/bonn_strasse.py     (Probe: NUR=<Name,…>, BONN_OUT=<Pfad>)
 Vorbilder: Goebenstraße (grüne Laterne), Endenicher Allee (Bogenmast), Lievelingsweg (Ansatzleuchte), Markt, Am Boeselagerhof (Kugelkandelaber, Rheinleuchte),
@@ -106,6 +106,52 @@ def bogen_fern(seiten=(1,)):
     for s in seiten:
         t.on(ZINK).tube([(0, 6.9, 0), (s * 0.5, 7.85, 0), (s * 1.75, 8.25, 0)], 0.045, seg=3, caps=False)
         t.on(HELL).rbox((0.75, 0.12, 0.26), (s * 2.08, 8.26, 0), 0.0)
+    return t.skins
+
+
+SEGEL = [(-2.55, 7.62), (-2.0, 8.1), (-1.3, 8.45), (-0.65, 8.63), (0.0, 8.7), (0.65, 8.63), (1.3, 8.45), (2.0, 8.1), (2.55, 7.62)]  # Bogen des Segels: x, Höhe
+
+
+def segel(on, mat, unten, breit=0.52, dick=0.05):
+    """Dünnes gewölbtes Blech, an den Enden spitz zulaufend."""
+    def reihe(dy):
+        return [[(x, y + dy - 0.1 * k * k, breit * k * (1 - 0.62 * (abs(x) / 2.55) ** 3)) for k in (-1, -0.5, 0, 0.5, 1)] for x, y in SEGEL]
+    on(mat).grid(reihe(dick), lambda p: (0.0, 1.0, 0.0))
+    on(unten).grid(reihe(0.0), lambda p: (0.0, -1.0, 0.0))
+    for s in (0, 4):
+        o, u = reihe(dick), reihe(0.0)
+        on(mat).grid([[r[s] for r in o], [r[s] for r in u]], lambda p, s=s: (0.0, 0.0, 1.0 if s else -1.0))
+
+
+def segelleuchte():
+    """Friedrich-Ebert-Allee: Mast, der sich oben wie ein Y gabelt; die Arme tragen Strahler, die ein weites gewölbtes Segel von unten anleuchten."""
+    t = Teile()
+    on = t.on
+    mast(on, HELL, 0.105, 0.085, 6.3, tuer=True)
+    on(HELL).ellipsoid((0, 6.3, 0), (0.1, 0.12, 0.1), 10, 6)
+    for s in (-1, 1):
+        on(HELL).tube([(0, 6.28, 0), (s * 0.85, 6.95, 0), (s * 1.75, 7.62, 0), (s * 2.3, 7.88, 0)], lambda k: lerp(0.075, 0.04, k), seg=9)
+        on(ANTH).rbox((0.34, 0.12, 0.26), (s * 1.2, 7.36, 0), 0.03)
+    segel(on, 0xc9cdcf, 0xe4e6e4)
+    return t.skins
+
+
+def segel_licht():
+    t = Teile()
+    for s in (-1, 1):
+        t.on(GLAS).rbox((0.28, 0.03, 0.2), (s * 1.2, 7.44, 0), 0.008)
+        rows = [[(s * x, y - 0.012 - 0.1 * k * k, 0.3 * k) for k in (-1, 0, 1)] for x, y in ((0.75, 8.6), (1.3, 8.45), (2.0, 8.1))]
+        t.on(GLAS).grid(rows, lambda p: (0.0, -1.0, 0.0))
+    return t.skins
+
+
+def segel_fern():
+    t = Teile()
+    lathe(t.on(HELL), [(0.11, 0.0), (0.09, 6.3)], seg=4)
+    for s in (-1, 1):
+        t.on(HELL).tube([(0, 6.28, 0), (s * 2.2, 7.85, 0)], 0.055, seg=3, caps=False)
+        t.on(0xc9cdcf).rbox((1.35, 0.06, 0.95), (s * 0.66, 8.6, 0), 0.0)
+        t.on(0xc9cdcf).rbox((1.3, 0.06, 0.7), (s * 1.9, 8.05, 0), 0.0)
     return t.skins
 
 
@@ -448,6 +494,7 @@ BAUTEN = {
     'Rheinleuchte': rheinleuchte, 'Rheinleuchte-licht': rheinleuchte_licht, 'Rheinleuchte-fern': rhein_fern,
     'Seilleuchte': seilleuchte, 'Seilleuchte-licht': seil_licht, 'Seilleuchte-fern': seil_fern,
     'Pilzleuchte': pilzleuchte, 'Pilzleuchte-licht': pilz_licht, 'Pilzleuchte-fern': pilz_fern,
+    'Segelleuchte': segelleuchte, 'Segelleuchte-licht': segel_licht, 'Segelleuchte-fern': segel_fern,
     'Haltestellenmast': haltestelle, 'Wartehalle': wartehalle, 'Poller-Bonn': poller, 'Zeigermast': zeigermast,
 }
 

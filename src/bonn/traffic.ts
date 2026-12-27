@@ -192,7 +192,7 @@ export class BonnTraffic {
   readonly parked: ParkedFar;
   /** Gehwege für die Passanten. */
   walk(city: ChunkManager) { return new BonnWalk(new WalkNet(this.town.foot), this.town.crossings, city); }
-  constructor(private scene: THREE.Scene, private vehicles: Vehicle[], private town: BonnTown) { this.parked = new ParkedFar(scene); }
+  constructor(readonly scene: THREE.Scene, readonly vehicles: Vehicle[], private town: BonnTown) { this.parked = new ParkedFar(scene); }
   get count() { return this.list.length; }
   get drivers(): readonly BonnDriver[] { return this.list; }
   get aiVehicles() { return this.list.map((d) => d.vehicle); }

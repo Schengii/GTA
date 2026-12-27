@@ -4,6 +4,7 @@
  * Vorschlag für eine Zeile: `node scripts/bonn/eintrag.mjs "Modell|x,z vor der Schauseite|x,z im Haus|Sichtweite"`.
  */
 import type { Landmark } from './landmarks.ts';
+import { box } from './aue.ts';
 
 type Zeile = readonly [string, number, number, number, number, number, number, ...number[]];
 const DATEIEN: Partial<Record<NonNullable<Landmark['file']>, readonly Zeile[]>> = {
@@ -149,7 +150,50 @@ const DATEIEN: Partial<Record<NonNullable<Landmark['file']>, readonly Zeile[]>> 
     ['Basketball-Halle', -13010.28,2832.86, -12990.89,2918.51, 78.07, 900, -12964.1,2867.5,-13017.5,2850.7],
     ['Hardtberghalle', -13543.69,3147.48, -13535.36,3148.38, 103.2, 700, -13510,3110],
   ],
+  siebengebirge: [
+    ['Drachenfels-Ruine', -2499,7576, -2493.5,7584, 273, 2500, -2493.3,7578.2,-2506.8,7586.4,-2472.1,7548.1],
+    ['Drachenfels-Plateau', -2476.2,7633.79, -2476.42,7637.3, 242.11, 1500, -2471,7630,-2467.5,7655,-2467,7665],
+    ['Schloss-Drachenburg', -2759.35,7178.24, -2763.3,7180.28, 158.2, 3000, -2749.5,7182.7],
+    ['Vorburg-Drachenburg', -2724.2,7098.11, -2720.23,7105.33, 143.04, 900, -2710.6,7086.1,-2718.1,7099.6],
+    ['Burghof', -2476.67,7273.54, -2472.7,7271.37, 164.23, 700, -2477.7,7261.6,-2461.7,7261.6],
+    ['Nibelungenhalle', -2917.03,6932.72, -2913.98,6940.16, 112.49, 600, -2904.5,6931.7],
+    ['Petersberg-Hotel', -2606.38,5322.01, -2581.2,5329.74, 273.84, 3500, -2579.8,5315.5,-2639.3,5246.1,-2580.4,5298.1,-2592.3,5261.8,-2636.3,5223.5,-2653.2,5266.6],
+    ['Petersbergkapelle', -2565.67,5244.95, -2565.6,5255.4, 285.93, 600, -2551.7,5250.4],
+    ['Talstation-Drachenfelsbahn', -3287.37,6525.14, -3294.77,6516.95, 17.1, 600, -3295.4,6525.5,-3312.7,6520.2,-3302.9,6538.6,-3287,6536.9,-3298.9,6553.1,-3281.4,6559.1,-3277.8,6562.6,-3292,6569.1],
+    ['Remigiuskirche-Koenigswinter', -3598.45,6579.14, -3599.78,6575.71, 8.98, 1200, -3609.3,6581.4],
+    ['Rathaus-Koenigswinter', -3669.72,6568.78, -3662.49,6588.77, 8.34, 500, -3656.7,6575.7],
+    ['Duesseldorfer-Hof', -3815.68,6444.01, -3812.21,6453.35, 5.67, 1200, -3800.4,6460],
+    ['Rheinhotel-Koenigswinter', -3794.06,6499.59, -3787.8,6515.34, 4.98, 1200, -3778.8,6505.4],
+    ['Grosses-Rheinhotel', -3622.85,6852.28, -3615.48,6867.01, 5.3, 1500, -3603.9,6864.4],
+    ['Werksverwaltung-Koenigswinter', -3724.45,5788.46, -3721.75,5793.31, 13.3, 1200, -3712.7,5790.8],
+    ['Laurentiuskirche-Oberdollendorf', -3739.17,3780.66, -3738.7,3784.34, 31.58, 1200, -3729.1,3776.3],
+    ['Bahnhof-Koenigswinter', -3674.67,6020.71, -3671.66,6025.91, 12.52, 500, -3655.3,6039.9],
+    ['Aquarium-Koenigswinter', -3724.17,6651.47, -3720.2,6657.88, 4.82, 600, -3711.2,6648.7],
+    ['Christuskirche-Koenigswinter', -3459.45,6648.25, -3458.79,6651.59, 10.81, 1200, -3439.9,6646.2],
+    ['Hirschburg', -2734.3,6556.1, -2737.1,6577.6, 130.41, 1500, -2740,6568.2,-2740,6571.8,-2729.7,6566.5,-2722.9,6568.2],
+  ],
 };
 
+/** Offene Schächte über dem Tunnel Oberdollendorf: Mitte, Höhe des Geländes und Umriss (x nach Osten, z nach Süden). */
+const ROSTE: readonly (readonly [string, number, number, number, readonly number[]])[] = [
+  ['Nord', -4166, 4206, 12.1, [-11, -28, -9.3, -28, -2.5, -16, 5, -3, 12.5, 12, 14.5, 26, 11, 29.5, 8, 29, 1, 18, -7.5, 6, -12, -4, -12.5, -26]],
+  ['Mitte', -4120, 4335, 11.5, [-31.5, -85, -25.5, -86, -15, -70, -6, -48, 4, -15, 16, 23, 26.5, 57, 27.5, 84, 21, 86, 10, 65, -1, 27, -12, -8, -23, -43, -31, -63]],
+  ['Sued', -4061, 4516, 11.6, [-16, -38, -10, -39, -1, -24, 5, -3, 12, 21, 14.5, 38, 9.5, 39.5, -1, 21, -9, -4, -15, -18]],
+  ['Portal', -4020, 4640, 12.3, [-16.5, -38, -11, -39.5, -2.5, -27, 3, -7, 11, 17, 19.5, 32.5, -0.5, 32.5, -1, 21, -8, 2, -14, -18]],
+];
+
+/** Kreise entlang des Schachts: Dort stehen keine Bäume der Karte. */
+function frei(ring: readonly number[]) {
+  const out: [number, number, number][] = [], zs = ring.filter((_, i) => i % 2), z1 = Math.max(...zs);
+  for (let z = Math.min(...zs) + 1; z < z1; z += 5) { const xs: number[] = []; for (let i = 0; i < ring.length; i += 2) { const j = (i + 2) % ring.length, a = ring[i + 1], b = ring[j + 1]; if (a > z !== b > z) xs.push(ring[i] + ((ring[j] - ring[i]) * (z - a)) / (b - a)); } const l = Math.min(...xs), r = Math.max(...xs); out.push([(l + r) / 2, z, (r - l) / 2 + 1.5]); }
+  return out;
+}
+
 export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([file, l]) => l.map(([model, ax, az, bx, bz, y, reach, ...p]) =>
-  ({ model, file: file as Landmark['file'], a: [ax, az], b: [bx, bz], y, reach, over: p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]] as const])) }) satisfies Landmark));
+  ({ model, file: file as Landmark['file'], a: [ax, az], b: [bx, bz], y, reach, over: p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]] as const])) }) satisfies Landmark)).concat({
+  model: 'Viadukt-Drachenfelsbahn', file: 'siebengebirge', a: [-2603.73, 7241.46], b: [-2603.1, 7243.35], y: 164.7, over: [], reach: 900, open: true, // acht Bögen: Pfeiler alle 6,6 m, 0,146 m Steigung je Meter
+  solids: Array.from({ length: 9 }, (_, i) => { const x = 6.6 * (i - 4); return box(i ? x - 0.75 : x - 2.9, i < 8 ? x + 0.75 : x + 5.5, -2, 2, 0.1456 * x - 1.2); }),
+} as never, {
+  model: 'Bastion-Sterntor', file: 'west', a: [-10319.4, -715], b: [-10319.4, -704.6], y: 6.4, over: [], reach: 500, open: true, // Mauer am Annagraben, Spitze im Ursprung
+  solids: [{ top: 4.1, ring: [-23, -35.3, 0, 0, 41, -22.5, 52.5, -28.6, 53.1, -27.5, 41.6, -21.3, 0, 1.6, -24.1, -34.5] }],
+} as never, ...ROSTE.map(([name, x, z, y, ring]) => ({ model: `Lichtrost-${name}`, file: 'siebengebirge', a: [x - 1, z], b: [x + 1, z], y, over: [], reach: 700, open: true, clear: frei(ring), solids: [{ top: 1.1, ring }] }) as never));

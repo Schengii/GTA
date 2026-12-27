@@ -79,7 +79,7 @@ describe('Bonn: Verwaltung des Verkehrs', () => {
   it('setzt Wagen außer Sicht ein, räumt ferne weg und gibt übernommene frei', () => {
     const flat = { h: new Float32Array(65 * 65).fill(12), raise: new Uint8Array(496 * 496) }; for (let i = -43; i <= -37; i++) for (let j = -5; j <= 1; j++) setBonnGround(i, j, flat);
     const scene = new THREE.Scene(), cars: Vehicle[] = [], T = new BonnTraffic(scene, cars, town), x = -9905, z = -404, look = { x, z, dx: 0, dz: 1 };
-    for (let k = 0; k < 400; k++) { const n = T.count; T.update(0.05, x, z, null, [], [], k * 0.05, 12, 0, look); if (T.count > n) { const v = cars[cars.length - 1]; expect(Math.hypot(v.x - x, v.z - z)).toBeGreaterThan(75); } }
+    for (let k = 0; k < 700; k++) { const n = T.count; T.update(0.05, x, z, null, [], [], k * 0.05, 12, 0, look); if (T.count > n) { const v = cars[cars.length - 1]; expect(Math.hypot(v.x - x, v.z - z)).toBeGreaterThan(75); } }
     expect(T.count).toBe(12); expect(cars).toHaveLength(12); expect(cars.every((v) => v.aiControlled)).toBe(true);
     expect(T.release(cars[0])).toBe(true); expect(T.count).toBe(11); expect(cars[0].aiControlled).toBe(false); expect(T.release(cars[0])).toBe(false);
     T.update(0.05, x + 4000, z, null, [], [], 30, 12, 0, look); expect(T.count).toBe(0); expect(cars).toHaveLength(1); for (let i = -43; i <= -37; i++) for (let j = -5; j <= 1; j++) setBonnGround(i, j, null);

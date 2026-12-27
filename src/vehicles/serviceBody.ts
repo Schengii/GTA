@@ -38,8 +38,8 @@ export function vanGeometries(spec: VehicleSpec) {
 export const busGeometries = (spec: VehicleSpec) => (carModel(spec.name) ?? carModel('Linienbus')) as ServiceGeometries;
 /** Sitzreihen des Busses [Seite, z]; an den Türen bleibt die rechte Seite frei. */
 export function busSeats(spec: VehicleSpec): [1 | -1, number][] {
-  const out: [1 | -1, number][] = [], { doors } = busShape(spec);
-  for (const sx of [-1, 1] as const) for (let z = -spec.length * 0.38; z <= spec.length * 0.3; z += 1.05) if (sx > 0 || !doors.some((d) => Math.abs(z - d.z) < d.w / 2 + 0.3)) out.push([sx, z]);
+  const out: [1 | -1, number][] = [], { doors, sitze } = busShape(spec);
+  for (const sx of [-1, 1] as const) for (let z = sitze[0]; z <= sitze[1] + 1e-9; z += 1.05) if (sx > 0 || !doors.some((d) => Math.abs(z - d.z) < d.w / 2 + 0.3)) out.push([sx, z]);
   return out;
 }
 

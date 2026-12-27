@@ -5,7 +5,7 @@ import type { VehicleSpec } from './vehicle';
 /** Linienbus: Höhen und Achsen (z, vorn = +z). */
 export function busShape(spec: VehicleSpec) {
   const L = spec.length, y0 = 0.45;
-  if (spec.style === 'stadtbus') return { bot: 0.3, top: y0 + spec.bodyH, y0, winLo: 1.12, winHi: 2.34, doorLo: 0.36, axles: [3.28, -2.62], wheelY: 0.45, archR: 0.56, doors: [{ z: 4.92, w: 1.25 }, { z: -1.25, w: 1.25 }] }; // Bonn (`scripts/blender/bonn_busse.py`)
+  if (spec.style === 'stadtbus') return { bot: 0.3, top: y0 + spec.bodyH, y0, winLo: 1.12, winHi: 2.34, doorLo: 0.36, wheelY: 0.45, archR: 0.56, ...(L < 9 ? { axles: [-0.15], doors: [{ z: 2, w: 1.25 }], sitze: [-2.6, 1] } : { axles: [3.28, -2.62], doors: [{ z: 4.92, w: 1.25 }, { z: -1.25, w: 1.25 }], sitze: [spec.name.endsWith('Gelenk') ? -3.45 : -4.56, 3.6] }) }; // Bonn (`scripts/blender/bonn_busse.py`), kurz = Nachläufer des Gelenkbusses
   const top = y0 + spec.bodyH, bot = 0.32;
   return {
     bot, top, y0,
@@ -14,7 +14,7 @@ export function busShape(spec: VehicleSpec) {
     axles: [Math.min(L * 0.27, L / 2 - 2.145), -L * 0.3] /* vorn nie in der Tür des kurzen Busses */,
     wheelY: 0.45, archR: 0.56,
     /** Türen auf der rechten Seite (-x): Mitte und Breite. */
-    doors: [{ z: L / 2 - 0.95, w: 1.15 }, { z: -L * 0.06, w: 1.25 }],
+    doors: [{ z: L / 2 - 0.95, w: 1.15 }, { z: -L * 0.06, w: 1.25 }], /** Sitzreihen von … bis (z). */ sitze: [-L * 0.38, L * 0.3],
   };
 }
 

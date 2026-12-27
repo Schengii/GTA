@@ -9,22 +9,27 @@ import { isPath, isRail, isRoad, isTunnel, roadWidth } from './strassen.mjs';
  * Nummern der Wege in OpenStreetMap. `offen`: Das Geländemodell zeigt den Weg offen, weil die Brücke darüber herausgerechnet ist; die Überdeckung wird ergänzt.
  * `folge`: Die Achse folgt auch bei `offen` der Straße (gebogene Straßen), `kette`: weitere Wege, die denselben Tunnel fortsetzen, `mit`: Wege daneben im selben Trog.
  * `neben`: So viel Meter neben der Fahrbahn stehen die Wände unter der Decke (sonst so weit wie im Trog), `weit`: fester Abstand der Wände von der Achse [links, rechts],
- * `nachbar`: Wege der Röhre daneben (Wand auf halbem Weg), `tief`: Der Boden folgt dem Gelände mit genug Abstand für die Decke, `zu`: Lichtschlitz zwischen zwei Röhren
+ * `nachbar`: Wege der Röhre daneben (Wand auf halbem Weg; zwei Nummern in einer Klammer: Mitte zwischen zwei Gleisen), `tief`: Der Boden folgt dem Gelände mit genug Abstand für die Decke, `zu`: Lichtschlitz zwischen zwei Röhren
  * schließen, fester Boden liegt so weit [links, rechts] neben der Achse, `hoch`: So viel Meter über der Fahrbahn liegt das Gelände (bei `offen` die Überdeckung) darüber mindestens.
  * `gleis`: Bahntunnel mit Schotter statt Fahrbahn (`mit` und `paar`: zweites Gleis, die Achse liegt dazwischen), `blind`: Mündung am Anfang (0) oder Ende (1) des Wegs,
  * gebaut wird nur das erste Stück der Röhre (`STUMPF`), dahinter ist es schwarz; `halt`: Hier endet der offene Trog [x, z, y], weil ein Bahnsteig mit eigenen Mauern anschließt.
  * Verzweigungen unter der Erde: `innen` [Anfang, Ende]: Dort hat der Weg kein Portal, sondern mündet in die weiter oben genannten Tunnel `an` (Fahrbahn auf gleicher Höhe, keine
  * Wand dazwischen); `unter`: führt unter diesem Tunnel hindurch, `hoechstens`: höchste Lage der Fahrbahn an einzelnen Stellen [x, z, y], `steil`, `lichte`: eigene Werte statt
  * `STEIL` und `LICHTE`, `rampen`, `daneben`: Wege offener Rampen dicht daneben, deren Trog die Decke dieses Tunnels nicht drücken soll (`daneben`: nie darüber, bis 2,5 m näher).
+ * `vorfeld`: Länge des Trogs vor den Portalen mindestens, `frei`: So weit [links, rechts] stehen seine Wände mindestens weg (die Straße ist neuer als das Geländemodell).
  */
 export const TUNNEL = [
   { name: 'Poppelsdorfer Allee', weg: 4372666 }, { name: 'Marie-Kahle-Allee', weg: 4871030 }, { name: 'Bundeskanzlerplatz', weg: 4997206 }, { name: 'Martin-Luther-Allee', weg: 4997748, mit: [42865831] },
   { name: 'Endenicher Ei', weg: 23298452, mit: [23298454], paar: true }, { name: 'Herwarthstraße', weg: 23439935, mit: [169962329] },
   { name: 'Bröltalbahnweg West', weg: 19545354, offen: true },
   { name: 'Bröltalbahnweg Mitte', weg: 19545357, offen: true }, { name: 'Bröltalbahnweg Ost', weg: 19545359, offen: true }, { name: 'Belderberg', weg: 4887405, offen: true }, { name: 'Kaiserplatz', weg: 146372195, offen: true },
+  { name: 'Königswinter Süd', weg: 37140704, tief: true, lichte: 2.3, hoechstens: [[-3517, 6242.3, 10.2], [-3522, 6243.8, 10.2], [-3527, 6245.4, 10.2], [-3533, 6247.2, 10.2], [-3539.9, 6249.3, 10.2]] },
   { name: 'Lengsdorf', weg: 23245791 }, { name: 'Weberstraße', weg: 23376807 },
   { name: 'Oberkassel West', weg: 4471055, kette: [4471053], nachbar: [135303197, 177272824], neben: 0.9, tief: true, zu: [18, 7] }, { name: 'Oberkassel Ost', weg: 177272824, kette: [135303197], nachbar: [4471055, 4471053], neben: 0.9, tief: true, zu: [18, 7] },
   { name: 'Oberkassel Kreisel', weg: 28194772, nachbar: [28194436], offen: true, folge: true }, { name: 'Oberkassel Süd', weg: 28194436, nachbar: [28194772, 28194490], neben: 0.9, tief: true }, { name: 'Oberkassel Auffahrt', weg: 28194490, nachbar: [28194436], neben: 0.9, tief: true },
+  // Oberdollendorf: zwei Straßenröhren, dazwischen die Stadtbahn
+  { name: 'Oberdollendorf Ost', weg: 135303195, nachbar: [[96190903, 4470121], [96190906, 4470123], [177339769, 55341630]], neben: 0.35, tief: true, zu: [25, 7], vorfeld: 108, frei: [4.4, 5.2], hoechstens: [[-3999, 4676, 6.6], [-3997, 4682, 6.7], [-3995, 4688, 6.8], [-3993, 4694, 6.9], [-3991, 4700, 7]] }, { name: 'Oberdollendorf West', weg: 135303196, nachbar: [[96190903, 4470121], [96190906, 4470123], [177339769, 55341630]], neben: 0.35, tief: true, zu: [25, 7], frei: [4.4, 4.6] },
+  { name: 'Oberdollendorf Bahn', weg: 96190903, mit: [4470121], paar: true, gleis: true, nachbar: [135303195, 135303196, 4471052, 72874235, 96190901, 134243087], tief: true, zu: [16, 16] },
   { name: 'Godesberg Süd', weg: 27733359, kette: [567542401, 30753174, 179445887, 179445886, 43651417], nachbar: [178152050, 26819331, 4876878, 27733358, 235211285], rampen: [235211285], daneben: [26776090, 43651416, 43651428, 28359598], neben: 0.9, tief: true, hoechstens: [[-6725, 4691, 7.3]] },
   { name: 'Godesberg Nord', weg: 26819331, kette: [43651418, 179445891, 179445885, 178152050], nachbar: [27733359, 43651417, 27737006, 26686777, 235211285], rampen: [235211285], daneben: [26776090, 43651416, 43651428, 28359598], neben: 0.9, tief: true, hoechstens: [[-6690, 4722, 3.6]] },
   { name: 'Godesberg Mitte', weg: 235211285, nachbar: [27733359, 178152050], neben: 0.9, tief: true },
@@ -62,6 +67,8 @@ function glatt(a, m, n) { const med = a.map((_, i) => { const q = a.slice(Math.m
 const fuellen = (a, sonst = 4) => a.map((v, i) => { if (v === v) return v; for (let d = 1; d < a.length; d++) { if (a[i - d] === a[i - d] && i >= d) return a[i - d]; if (a[i + d] === a[i + d] && i + d < a.length) return a[i + d]; } return sonst; });
 /** Straße, Weg oder Gleis: Eine Achse setzt sich nur auf ihresgleichen fort. */
 const gattung = (t) => (isRoad(t) ? 0 : isRail(t) ? 2 : 1);
+/** Mittellinie zwischen zwei Wegen, die nebeneinander laufen. */
+function zwischen(p, q) { return p.map(([x, z]) => { let d = Infinity, m = [x, z]; for (let i = 1; i < q.length; i++) { const [ax, az] = q[i - 1], ex = q[i][0] - ax, ez = q[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), a = ax + ex * u, b = az + ez * u; if (hyp(a - x, b - z) < d) { d = hyp(a - x, b - z); m = [(x + a) / 2, (z + b) / 2]; } } return m; }); }
 const lang = (p) => p.reduce((s, q, i) => s + (i ? hyp(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
 /** Fortsetzung eines Wegs hinter seinem Ende `p` (Richtung `dx, dz`), so gerade wie möglich. */
@@ -92,7 +99,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
   const n = LANG * 2 + L, A = Array.from({ length: n + 1 }, (_, i) => { let x = 0, z = 0; for (let k = -2; k <= 2; k++) { const q = at(Math.max(0, Math.min(anfang + L + LANG, anfang - LANG + i + k))); x += q[0] / 5; z += q[1] / 5; } return [x, z]; }), i0 = LANG, i1 = LANG + L;
   const N = A.map((_, i) => { const [dx, dz] = rtg(A[Math.max(0, i - 1)], A[Math.min(n, i + 1)]); return [-dz, dx]; }), P = (i, v) => [A[i][0] + N[i][0] * v, A[i][1] + N[i][1] * v], h = (i, v) => H(...P(i, v));
   if (T.paar) { const M = A[(i0 + i1) >> 1], k = N[(i0 + i1) >> 1], q = mit[0].p.reduce((b, p) => (hyp(p[0] - M[0], p[1] - M[1]) < hyp(b[0] - M[0], b[1] - M[1]) ? p : b)), j = mit[0].p.indexOf(q), e = mit[0].p[j + 1] ?? mit[0].p[j - 1], l = rtg(q, e), t = (M[0] - q[0]) * l[0] + (M[1] - q[1]) * l[1], v = ((q[0] + l[0] * t - M[0]) * k[0] + (q[1] + l[1] * t - M[1]) * k[1]) / 2; A.forEach((p, i) => { p[0] += N[i][0] * v; p[1] += N[i][1] * v; }); } // zwei Richtungsfahrbahnen: Achse in die Mitte
-  const daneben = (T.nachbar ?? []).map((id) => alleWege.find((w) => w.id === id).p), nb = [-1, 1].map((r) => A.map((a, i) => { // halber Abstand zur Röhre daneben, sonst Infinity
+  const wegP = (id) => alleWege.find((w) => w.id === id).p, daneben = (T.nachbar ?? []).map((id) => (Array.isArray(id) ? zwischen(...id.map(wegP)) : wegP(id))), nb = [-1, 1].map((r) => A.map((a, i) => { // halber Abstand zur Röhre daneben, sonst Infinity
     let best = Infinity; for (const p of daneben) for (let j = 1; j < p.length; j++) { const [ax, az] = p[j - 1], ex = p[j][0] - ax, ez = p[j][1] - az, nx = N[i][0] * r, nz = N[i][1] * r, d = nx * ez - nz * ex; if (Math.abs(d) < 1e-6) continue; const v = ((ax - a[0]) * ez - (az - a[1]) * ex) / d, u = ((ax - a[0]) * nz - (az - a[1]) * nx) / d; if (u >= 0 && u <= 1 && v > 1 && v < 24) best = Math.min(best, v / 2); } return best; }));
   const boden = A.map((_, i) => Math.min(...[-1.5, -0.5, 0.5, 1.5].map((v) => h(i, v))));
   // Wände: erste Stelle quer zur Achse, an der das Gelände auf 1,5 m um mehr als 0,6 m steigt
@@ -115,7 +122,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
     tor.forEach((g, k) => { if (!(g.n > 7) || Math.abs(g.b) > 1.5) Object.assign(g, { a: k ? i1 : i0, b: Math.abs(tor[1 - k].b) < 1.5 ? tor[1 - k].b : 0, unklar: true }); }); // Portal im Gelände nicht zu erkennen: Ende laut Karte
     if (T.nachbar) for (const r of [0, 1]) w[r] = w[r].map(([v, st], i) => (nb[r][i] < 13 && (st < 0.8 || v > nb[r][i]) ? [nb[r][i] + 0.1, 0] : [v, st])); // knapp überlappend, damit zwischen den Fahrbahnen keine Fuge bleibt
     const ende = (i, d) => { let leer = 0; while (i > 1 && i < n - 1 && leer < 5) { i += d; leer = w[0][i][1] < 0.8 && w[1][i][1] < 0.8 ? leer + 1 : 0; } return i - d * leer; };
-    von = Math.min(ende(Math.round(tor[0].a) - 1, -1), Math.round(tor[0].a) - VORFELD); bis = Math.max(ende(Math.round(tor[1].a) + 1, 1), Math.round(tor[1].a) + VORFELD);
+    von = Math.min(ende(Math.round(tor[0].a) - 1, -1), Math.round(tor[0].a) - (T.vorfeld ?? VORFELD)); bis = Math.max(ende(Math.round(tor[1].a) + 1, 1), Math.round(tor[1].a) + VORFELD);
     if (T.blind !== undefined) bis = i1; if (T.halt) von = Math.max(von, A.reduce((b, p, i) => (hyp(p[0] - T.halt[0], p[1] - T.halt[1]) < hyp(A[b][0] - T.halt[0], A[b][1] - T.halt[1]) ? i : b), 0)); if (tor[0].innen) von = tor[0].a; if (tor[1].innen) bis = tor[1].a;
   }
   const t0 = tor[0].a, t1 = tor[1].a, offen = (i) => i >= von && i <= bis && (i < t0 - 1.5 || i > t1 + 1.5);
@@ -123,7 +130,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
   const teile = [T.weg, ...(T.kette ?? [])].map((id) => alleWege.find((q) => q.id === id)).map((q) => ({ p: q.p, w: q.w ?? roadWidth(q.t, 0) })), ab = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], ex = p[i][0] - ax, ez = p[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, hyp(ax + ex * u - x, az + ez * u - z)); } return d; };
   const roh1 = A.map(([x, z]) => teile.reduce((b, q) => { const d = ab(q.p, x, z); return d < b.d - 0.01 ? { d, w: q.w } : b; }, { d: Infinity, w: teile[0].w }).w), bahn = teile.length < 2 ? roh1 : roh1.map((_, i) => { const q = roh1.slice(Math.max(0, i - 12), i + 13); return q.reduce((s, v) => s + v, 0) / q.length; });
   const halb0 = bahn[0] / 2 + (T.neben ?? 0), innen = (i) => i > t0 - 0.5 && i < t1 + 0.5;
-  const breit = w.map((l, r) => { const roh2 = l.map((q, i) => (offen(i) ? q[0] : NaN)), m = (a, b) => fuellen(glatt(roh2.slice(a, b), 6, 3), T.neben === undefined ? 4 : halb0), k0 = Math.floor(t0), k1 = Math.ceil(t1), a = m(von, k0 - 1), b = m(k1 + 2, bis + 1), o = A.map(() => NaN); a.forEach((v, i) => (o[von + i] = v)); b.forEach((v, i) => (o[k1 + 2 + i] = v)); // zwischen den Portalen stetig von einer Weite zur anderen
+  const breit = w.map((l, r) => { const roh2 = l.map((q, i) => (offen(i) ? (T.frei ? Math.min(Math.max(q[0] || 0, T.frei[r]), nb[r][i] + 0.1) : q[0]) : NaN)), m = (a, b) => fuellen(glatt(roh2.slice(a, b), 6, 3), T.neben === undefined ? 4 : halb0), k0 = Math.floor(t0), k1 = Math.ceil(t1), a = m(von, k0 - 1), b = m(k1 + 2, bis + 1), o = A.map(() => NaN); a.forEach((v, i) => (o[von + i] = v)); b.forEach((v, i) => (o[k1 + 2 + i] = v)); // zwischen den Portalen stetig von einer Weite zur anderen
     const v0 = a.at(-1) ?? b[0] ?? 4, v1 = b[0] ?? v0; for (let i = k0 - 1; i < k1 + 2; i++) o[i] = v0 + ((v1 - v0) * (i - k0 + 1)) / (k1 - k0 + 3);
     if (T.neben !== undefined || T.weit) for (let i = von; i <= bis; i++) if (innen(i)) o[i] = T.weit ? T.weit[r] : Math.min(bahn[i] / 2 + (T.neben ?? 0), nb[r][i] - 0.12); return o; });
   // Oberkanten beidseits, 1,6 m hinter der Wand; bei `offen` auf der Schulter der Böschung

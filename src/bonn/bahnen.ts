@@ -13,7 +13,7 @@ import { type Ampellinie, ampelnAn, BahnBetrieb, type BahnDaten, Gleis, type Hin
 
 import { bonnTown } from './region';
 import { Roehre } from './roehre';
-import { ABGAENGE } from './ubahn';
+import { EINSTIEGE } from './ubahn';
 import type { Uebergaenge } from './uebergang';
 
 /** Bis zu diesem Abstand (m) sind Bahnen zu sehen, im Tunnel nur, wenn man mitfährt. */
@@ -115,11 +115,11 @@ export class BonnBahn implements TramSys {
     const s = k.halte[h].rechts ? 1 : -1, r = c.spec.width / 2 + 1.1, x = c.x - Math.cos(c.heading) * s * r, w = c.z + Math.sin(c.heading) * s * r; return { x, z: w, heading: Math.atan2(-Math.cos(c.heading) * s, Math.sin(c.heading) * s), y: groundHeight(x, w, c.group.position.y + 1.6) };
   }
   /** Nächster Zugang einer Station unter (x, z). */
-  private zugang(x: number, z: number) { let best: (typeof ABGAENGE)[number] | null = null, d0 = STATION; for (const a of ABGAENGE) { const d = Math.hypot(a.o[0] - x, a.o[1] - z); if (d < d0) { d0 = d; best = a; } } return best; }
+  private zugang(x: number, z: number) { let best: (typeof EINSTIEGE)[number] | null = null, d0 = STATION; for (const a of EINSTIEGE) { const d = Math.hypot(a.o[0] - x, a.o[1] - z); if (d < d0) { d0 = d; best = a; } } return best; }
   /** Haltestellen, an denen jemand bei (x, z) steht: am Bahnsteig oder am Zugang einer U-Bahn-Station. */
   private hier(x: number, z: number): Halteplatz[] {
     const l = this.plaetze.filter((p) => { if (p.tief) return false; const dx = x - p.x, dz = z - p.z; if (Math.abs(dx) > 70 || Math.abs(dz) > 70) return false; return Math.abs(dx * p.dx + dz * p.dz) < p.kurs.bauart.lang / 2 + 4 && Math.abs(dx * p.dz - dz * p.dx) < STEIG && (dz * p.dx - dx * p.dz > 0) === p.kurs.halte[p.h].rechts; }); if (l.length) return l;
-    const a = ABGAENGE.find((q) => { const dx = x - q.o[0], dz = z - q.o[1], s = dx * q.u[0] + dz * q.u[1], w = dz * q.u[0] - dx * q.u[1]; return s > -6 && s < TREPPE + 2 && w > q.innen[0] - 2 && w < q.innen[1] + 2; }); if (!a) return l;
+    const a = EINSTIEGE.find((q) => { const dx = x - q.o[0], dz = z - q.o[1], s = dx * q.u[0] + dz * q.u[1], w = dz * q.u[0] - dx * q.u[1]; return s > -6 && s < TREPPE + 2 && w > q.innen[0] - 2 && w < q.innen[1] + 2; }); if (!a) return l;
     let d0 = STATION, name = ''; for (const p of this.plaetze) if (p.tief) { const d = Math.hypot(p.x - a.o[0], p.z - a.o[1]); if (d < d0) { d0 = d; name = p.kurs.halte[p.h].name; } } return this.plaetze.filter((p) => p.tief && p.kurs.halte[p.h].name === name && Math.hypot(p.x - a.o[0], p.z - a.o[1]) < STATION + 60);
   }
   /** Einsteigen: haltende Bahn an der Haltestelle, an der man steht. */

@@ -220,6 +220,7 @@ for (const w of plaetze) {
 }
 
 // ---------------------------------------------------------------- Schulen und Kindergärten
+const anlage = ringe.filter((w) => /^(track|pitch)$/.test(w.t.leisure ?? '')).map((w) => w.r); // Laufbahnen und Spielfelder bleiben frei von Möbeln
 const HOF = new Set([G.pflaster, G.gehasphalt, G.platten, G.hofgrau, G.hofrot, G.terrasse, G.beton, G.asphalt, G.kopfstein, G.schotter, G.kies, G.tartan]);
 const schulart = (n) => (/grundschule|\bGGS\b|\bKGS\b/i.test(n) ? 'Grundschule' : /gymnasium/i.test(n) ? 'Gymnasium' : /gesamtschule|sekundarschule/i.test(n) ? 'Gesamtschule' : /realschule/i.test(n) ? 'Realschule' : /berufskolleg|berufsbildend|kolleg/i.test(n) ? 'Berufskolleg' : 'Schule');
 for (const w of schulen) {
@@ -227,7 +228,7 @@ for (const w of schulen) {
   // Schild am Rand des Grundstücks, wo die Straße am nächsten ist
   let best = null, bw = 1e9; const n = w.r.length; for (let i = 0; i < n; i++) { const [a, b] = w.r[i], [c, d] = w.r[(i + 1) % n], len = Math.hypot(c - a, d - b); for (let s = 0.8; s < len; s += 2) { const x = a + ((c - a) * s) / len, z = b + ((d - b) * s) / len, st = naechste(x, z, 40); if (!st) continue; const l = st.d || 1, ix = (x - st.x) / l, iz = (z - st.z) / l; for (const o of [0, 1, 2]) { const u = x + ix * o, v = z + iz * o, e = st.d + o * 2 + hash(u, v) * 3 + Math.hypot(u - mx, v - mz) * 0.06; if (e < bw && !strasse(u, v, 1.1) && frei(u, v, 0.95)) { bw = e; best = [u, v, Math.atan2(-ix, -iz)]; } } } }
   if (best) setze(`Schulschild-${art}`, ...best);
-  const pflaster = (x, z) => HOF.has(belag(x, z)), gruen = (x, z) => rasenArt.has(belag(x, z)), platzda = plaetze.some((p) => drin(w.r, ...mitte(p.r))), tisch = tischPunkte.filter(([x, z]) => drin(w.r, x, z)).length, f = (k) => ({ farbe: FA[Math.floor(h(k) * FA.length)] });
+  const sport = anlage.filter((p) => p.some((q) => drin(w.r, ...q))), pflaster = (x, z) => HOF.has(belag(x, z)) && !sport.some((p) => drin(p, x, z)), gruen = (x, z) => rasenArt.has(belag(x, z)), platzda = plaetze.some((p) => drin(w.r, ...mitte(p.r))), tisch = tischPunkte.filter(([x, z]) => drin(w.r, x, z)).length, f = (k) => ({ farbe: FA[Math.floor(h(k) * FA.length)] });
   if (kita) { if (!platzda) verteile(w.r, [['Sandkasten-Bonn', { l: 3.5, b: 3 }], [h(1) < 0.5 ? 'Nestschaukel' : 'Schaukel-Bonn', f(1)], ['Rutsche', f(2)], ['Spielhaus-Bonn', f(3)], ['Federtier-Ente', f(4)], ...(A > 1800 ? [['Kletterturm', f(5)], ['Sandtisch', {}], ['Balancierbalken', {}]] : [])], (x, z) => gruen(x, z) || pflaster(x, z)); continue; }
   const grund = art === 'Grundschule', eingang = best ? [best[0], best[1]] : null; verteile(w.r, [['Fahrraddach', f(6)], ...(A > 14000 ? [['Fahrraddach', f(6)]] : [])], pflaster, { rand: 0.5, naehe: eingang });
   verteile(w.r, [...(A > 9000 ? [['Pausendach', f(7)]] : []), ...(tisch < 2 ? Array(Math.min(3, 1 + Math.floor(A / 7000))).fill(['Tischtennisplatte', {}]) : []), ['Rundbank', {}], ...(A > 6000 ? [['Sitzstufen', {}], ['Rundbank', {}]] : []), ...(A > 15000 ? [['Rundbank', {}], ['Sitzstufen', {}]] : [])], pflaster, { rand: 0.6 });

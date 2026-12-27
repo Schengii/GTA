@@ -14,7 +14,7 @@ import { type BonnCut, cutFloor, meshHeight } from './region';
 import { split } from './buildGround';
 import { inCourt } from './landmarks';
 import { LEUCHTEN } from './leuchten';
-import { tafeln } from './zeichen';
+import { tafeln, weiserMass } from './zeichen';
 
 /** Höhe (m) der Baumform mit Maßstab 1 (`treeData.ts`). */
 const TREE_H = 5.6;
@@ -66,7 +66,15 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
         [[a, ry, 2.78], [b, (o.n / 256) * Math.PI * 2, 2.48]].forEach(([text, dir, h]) => { if (!text) return; const w = Math.min(2.1, Math.max(1.05, 0.3 + String(text).length * 0.085)), r = dir as number; d.labels.push({ x: x + Math.sin(r) * (w / 2 + 0.03), y: y + (h as number), z: z + Math.cos(r) * (w / 2 + 0.03), ry: r + Math.PI / 2, w, h: 0.27, text: String(text), style: 'street', sign }); }); break;
       }
       case T.zeichen: { // Verkehrszeichen: Vorderseite nach `ry`; die Einbahntafel liegt längs der Straße und zeigt von beiden Seiten in ihre Richtung
-        const q = tafeln(o.text ?? ''), sign = d.colliders.length, t0 = q.tafeln[0]; d.props.push({ x, y, z, w: 0.065, h: q.mast, d: 0.065, color: 0x8c9299, shape: 'cyl' }); col(x, z, 0.08, q.mast, y, { br: [d.props.length - 1, d.props.length], soft: 'sign', sign, plate: [t0.art === 'town' ? 0xf5bd0a : 0xe8e8e2, t0.w, t0.h] });
+        const q = tafeln(o.text ?? ''), sign = d.colliders.length, t0 = q.tafeln[0];
+        if (t0.art === 'weis' || t0.art === 'portal') { // Vorwegweiser auf zwei Pfosten, Schilderbrücke über der Fahrbahn (dieses Ding ist ihr rechter Pfosten)
+          const portal = t0.art === 'portal', breit = portal ? +t0.text.slice(7) / 10 : t0.w, dick = portal ? 0.32 : 0.09, hoch = portal ? 6.75 : q.mast;
+          for (const a of portal ? [0, -breit] : breit > 1.4 ? [0.3 - breit / 2, breit / 2 - 0.3] : [0]) { const [px, pz] = ort(x, z, ry, a, 0), py = Math.min(y, Y(px - ox, pz - oz)), n = d.props.length; d.props.push({ x: px, y: py, z: pz, w: dick, h: y + hoch - py, d: dick, color: 0x8c9299, ry, ...(!portal && { shape: 'cyl' as const }) }); col(px, pz, portal ? 0.24 : 0.09, hoch, py, portal ? {} : { br: [n, n + 1], soft: 'sign', sign, plate: [t0.text[5] === 'b' ? 0x123c7c : t0.text[5] === 'w' ? 0xe8e8e2 : 0xf5bd0a, t0.w, t0.h] }); }
+          if (portal) { const [bx, bz] = ort(x, z, ry, -breit / 2, -0.05); d.props.push({ x: bx, y: y + 6.1, z: bz, w: breit, h: 0.5, d: 0.3, color: 0x8c9299, ry }); }
+          for (const t of q.tafeln.slice(portal ? 1 : 0)) { const [px, pz] = ort(x, z, ry, portal ? weiserMass(t.text.slice(5)).seitlich : 0, portal ? 0.2 : 0.06); d.labels.push({ x: px, y: y + (portal ? 5.15 + t.h / 2 : t.y), z: pz, ry, w: t.w, h: t.h, text: t.text, style: 'weiser', ...(!portal && { sign }) }); }
+          break;
+        }
+        d.props.push({ x, y, z, w: 0.065, h: q.mast, d: 0.065, color: 0x8c9299, shape: 'cyl' }); col(x, z, 0.08, q.mast, y, { br: [d.props.length - 1, d.props.length], soft: 'sign', sign, plate: [t0.art === 'town' ? 0xf5bd0a : 0xe8e8e2, t0.w, t0.h] });
         const tafel = (r: number, p: (typeof q.tafeln)[number], text: string) => d.labels.push({ x: x + Math.sin(r) * 0.05, y: y + p.y, z: z + Math.cos(r) * 0.05, ry: r, w: p.w, h: p.h, text, style: 'tafel', sign });
         for (const p of q.tafeln) if (p.art === 'oneway') { tafel(ry + Math.PI / 2, p, 'oneway:l'); tafel(ry - Math.PI / 2, p, 'oneway:r'); } else tafel(ry, p, p.text); break;
       }
