@@ -4,6 +4,7 @@
  * Vorschlag für eine Zeile: `node scripts/bonn/eintrag.mjs "Modell|x,z vor der Schauseite|x,z im Haus|Sichtweite"`.
  */
 import type { Landmark } from './landmarks.ts';
+import { box } from './aue.ts';
 
 type Zeile = readonly [string, number, number, number, number, number, number, ...number[]];
 const DATEIEN: Partial<Record<NonNullable<Landmark['file']>, readonly Zeile[]>> = {
@@ -174,4 +175,7 @@ const DATEIEN: Partial<Record<NonNullable<Landmark['file']>, readonly Zeile[]>> 
 };
 
 export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([file, l]) => l.map(([model, ax, az, bx, bz, y, reach, ...p]) =>
-  ({ model, file: file as Landmark['file'], a: [ax, az], b: [bx, bz], y, reach, over: p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]] as const])) }) satisfies Landmark));
+  ({ model, file: file as Landmark['file'], a: [ax, az], b: [bx, bz], y, reach, over: p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]] as const])) }) satisfies Landmark)).concat({
+  model: 'Viadukt-Drachenfelsbahn', file: 'siebengebirge', a: [-2603.73, 7241.46], b: [-2603.1, 7243.35], y: 164.7, over: [], reach: 900, open: true, // acht Bögen: Pfeiler alle 6,6 m, 0,146 m Steigung je Meter
+  solids: Array.from({ length: 9 }, (_, i) => { const x = 6.6 * (i - 4); return box(i ? x - 0.75 : x - 2.9, i < 8 ? x + 0.75 : x + 5.5, -2, 2, 0.1456 * x - 1.2); }),
+} as never);

@@ -171,6 +171,7 @@ function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, 
       { o: [s * w, s > 0 ? -T : 0.18] as [number, number], q: [s * w, s > 0 ? 0.18 : -T] as [number, number], n: [s, 0] as [number, number], col: con, kind: Part.beton }, { o: [s * (w - cap), s > 0 ? 0.18 : 0] as [number, number], q: [s * (w - cap), s > 0 ? 0 : 0.18] as [number, number], n: [-s, 0] as [number, number], col: con, kind: Part.beton }]),
     { o: [-w, -T], q: [w, -T], n: [0, -1], col: [140, 136, 130], kind: Part.beton, v: [0, 2 * w] },
   ]);
+  if (trag && art === 7) return; // auch das Geländer gehört zum Modell
   for (const s of [1, -1]) if (!zu(s)) k.sweep(world, y, [{ o: [s * (w - 0.12), 0.18], q: [s * (w - 0.12), 1.23], n: [1, 0], col: red ? [172, 62, 58] : trag ? [86, 126, 156] : [70, 82, 92], kind: Part.stabzaun, k: 42, v: [0, 1.05] }, ...(red || trag ? [{ o: [s * (w - 0.12) + 0.05, 1.25] as [number, number], q: [s * (w - 0.12) - 0.05, 1.25] as [number, number], n: [0, 1] as [number, number], col: (red ? [178, 70, 64] : [96, 138, 168]) as C3, kind: Part.glatt }] : [])]);
   if (trag) return;
   if (!foot) for (let i = 1; i < y.length; i++) { // Hohlraum unter 2,2 m: Stützwand bis zum Boden

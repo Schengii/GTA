@@ -145,6 +145,8 @@ export function hausmass(h) {
   const b = BREITER.find(({ um: [x, z] }) => Math.hypot(h.x - x, h.z - z) < 2); if (!b) return h; const X = (x) => h.x + (x - h.x) * b.k, Z = (z) => h.z + (z - h.z) * b.k;
   for (const q of h.l) { for (const f of q.f) f.r = f.r.map((r) => r.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 2 ? Z(v) : v))); q.umriss = q.umriss.map((r) => r.map(([x, z]) => [X(x), Z(z)])); q.foot *= b.k ** 2; [q.x0, q.x1, q.z0, q.z1] = [X(q.x0), X(q.x1), Z(q.z0), Z(q.z1)]; } return h;
 }
+/** Brücken, deren Tragwerk und Geländer ein Modell zeichnet (`Viadukt-Drachenfelsbahn`): Die Kachel legt nur das Gleis darauf. */
+export const MODELLVIADUKT = new Set([26378209]);
 /** Stege, die ganz aus einem Modell bestehen (`src/bonn/steg.ts`): Die Kachel zeichnet kein Deck. */
 export const MODELLSTEGE = new Set([56958062]);
 /** Mauern, die schon zum Modell gehören (Treppenschächte an der Quantiusstraße). */
@@ -152,7 +154,7 @@ export const MODELLMAUERN = new Set([893415534, 893415535]);
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
-export const BRUECKENHOEHE = { 19713165: [15, 15], 176608436: [15, 15], /* Stadtbahn über der Bahn in Vilich: bei der Befliegung ausgebaut */ 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
+export const BRUECKENHOEHE = { 26378209: [[0, 160.4], [57.7, 168.8], [82.6, 172.45]], /* Viadukt der Drachenfelsbahn, oben auf dem Damm */ 19713165: [15, 15], 176608436: [15, 15], /* Stadtbahn über der Bahn in Vilich: bei der Befliegung ausgebaut */ 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
 /**
  * Rheinbrücken: Die Karte kennt nur Achsen, die echte Aufteilung der Fahrbahn stammt aus dem Luftbild. `um` ist die Brückenmitte, `achse` die Richtung, s = Meter
  * längs, v = Meter quer. `quer` verschiebt die Lage der Wege (v der Karte → v im Luftbild), `breit` ist ihre Breite. Zwischen `trag` bringt das Modell aus

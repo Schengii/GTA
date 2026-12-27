@@ -1500,5 +1500,81 @@ def aquarium():
     return a.fertig()
 
 
+def viadukt():
+    """Viadukt der Drachenfelsbahn (Fotos 2013 bis Juni 2024): acht Segmentbögen aus Bruchstein, Kämpfer waagerecht, Krone in der Steigung des Gleises.
+    x bergauf, y = 0 Schienenbett in der Mitte; Boden nach dem Geländemodell. Das Gleis zeichnet die Kachel (`MODELLVIADUKT`)."""
+    b, z = Bau(), random.Random(7)
+    STEIG, HALB, FELD, LICHT, STICH, GRUEN = 0.1456, 1.78, 6.6, 5.1, 1.75, 0x24594a
+    boden = linie((-29.5, -6.4), (-24.5, -6.7), (-19.5, -6.2), (-14, -5.7), (-8.9, -5.2), (-3.7, -4.7), (1.5, -4.2), (6.5, -3.65), (11.8, -2.85), (17, -2.0), (22.1, -1.0), (30, 0.4))
+    oben = lambda x: STEIG * x
+    x0, x1 = -FELD * 4, FELD * 4
+    mitten = [x0 + FELD * (i + 0.5) for i in range(8)]
+    r = (LICHT * LICHT / 4 + STICH * STICH) / (2 * STICH)
+    kaempf = lambda m: oben(m) - 1.0 - STICH
+    def bogen(m, k=0.0, n=14):
+        """Punkte der Leibung (k = weiter außen) von links nach rechts"""
+        g = math.asin(LICHT / 2 / r)
+        return [(m + (r + k) * math.sin(-g + 2 * g * i / n), kaempf(m) - (r - STICH) + (r + k) * math.cos(-g + 2 * g * i / n)) for i in range(n + 1)]
+    for s in (1, -1):  # beide Ansichtsflächen
+        w = Wand(b.on, (-s * 40, s * HALB), (s * 40, s * HALB))
+        U = lambda x: 40 + s * x
+        S = lambda mat, pts, o=0.0: w.poly(mat, [(U(x), y) for x, y in pts], o)
+        for m in mitten:
+            P = bogen(m)
+            for (xa, ya), (xb, yb) in zip(P, P[1:]):
+                S(TRACHYT[0], [(xa, ya), (xb, yb), (xb, oben(xb)), (xa, oben(xa))])
+            Q, n = bogen(m, 0.0, 15), 15
+            for i in range(n):  # Keilsteine, abwechselnd groß
+                R = bogen(m, 0.5 + 0.16 * (i % 2) + 0.06 * z.random(), 15)
+                S((0x9c9686, 0x8f8a7c, 0xa8a08c, 0x948c7a)[int(z.random() * 4)], [Q[i], Q[i + 1], R[i + 1], R[i]], 0.035)
+        for i in range(9):  # Pfeiler mit Anlauf, an den Enden Widerlager
+            m = x0 + FELD * i
+            a, e = (m - (FELD - LICHT) / 2 if i else x0 - 2.9), (m + (FELD - LICHT) / 2 if i < 8 else x1 + 5.5)
+            k = kaempf(mitten[min(i, 7)]) if i < 8 else kaempf(mitten[7])
+            tief = boden(m) - 1.2
+            for p, q in ((a, m), (m, e)):
+                S(TRACHYT[0], [(p, k), (q, k), (q, oben(q)), (p, oben(p))])
+            u = sorted((U(a), U(e)))
+            w.prof(TRACHYT[0], [(0.0, k), (0.24, tief)], *u)
+            if 0 < i < 8:
+                w.bar(0x7f7a68, u[0] - 0.14, u[1] + 0.14, tief, boden(m) + 0.22, 0, 0.42)
+                for d in (0.0, 1.0):  # hellere Ecksteine
+                    for j in range(3):
+                        y = k - 0.55 * (j + 1)
+                        if y > boden(m) + 0.3:
+                            c = u[0] if d == 0 else u[1]
+                            t = 0.5 if j % 2 else 0.34
+                            o = 0.24 * (k - y) / (k - tief) + 0.012
+                            w.q(0x9c9686, c if d == 0 else c - t, c + t if d == 0 else c, y, y + 0.5, o)
+        # Abdeckplatte und Geländer
+        n = 30
+        xs = [x0 - 2.9 + (x1 + 5.5 - x0 + 2.9) * i / n for i in range(n + 1)]
+        for xa, xb in zip(xs, xs[1:]):
+            for o0, o1, h0, h1, mat in ((-0.42, 0.16, -0.02, 0.215, 0x6f6c62),):
+                P = lambda x, h, o: w.P(U(x), oben(x) + h, o)
+                b.on(mat).face([P(xa, h1, o0), P(xb, h1, o0), P(xb, h1, o1), P(xa, h1, o1)], (0, 1, 0))
+                b.on(mat).face([P(xa, h0, o1), P(xb, h0, o1), P(xb, h1, o1), P(xa, h1, o1)], w.V(0, 0, 1))
+                b.on(mat).face([P(xa, h0, 0), P(xb, h0, 0), P(xb, h0, o1), P(xa, h0, o1)], (0, -1, 0))
+                b.on(mat).face([P(xa, 0, o0), P(xb, 0, o0), P(xb, h1, o0), P(xa, h1, o0)], w.V(0, 0, -1))
+            b.on(GRUEN).tube([P(xa, 0.2, 0.0), P(xa, 1.28, 0.0)], 0.035, seg=6)
+        b.on(GRUEN).tube([P(xs[-1], 0.2, 0.0), P(xs[-1], 1.28, 0.0)], 0.035, seg=6)
+        for h in (0.72, 1.26):
+            b.on(GRUEN).tube([P(xs[0], h, 0.0), P(xs[-1], h, 0.0)], 0.03, seg=6)
+    for i, m in enumerate(mitten):  # Leibungen und Pfeilerseiten
+        P = bogen(m)
+        for (xa, ya), (xb, yb) in zip(P, P[1:]):
+            b.on(TRACHYT[2]).face([(xa, ya, -HALB), (xb, yb, -HALB), (xb, yb, HALB), (xa, ya, HALB)], (m - (xa + xb) / 2, -1, 0))
+        for e, j in ((-1, i), (1, i + 1)):
+            x, t = m + e * LICHT / 2, boden(x0 + FELD * j) - 1.2
+            k = kaempf(m)
+            b.on(TRACHYT[2]).face([(x, t, -HALB - 0.24), (x, t, HALB + 0.24), (x, k, HALB), (x, k, -HALB)], (-e, 0, 0))
+            if j < 8 and e > 0:  # Stufe zwischen den verschieden hohen Kämpfern
+                k2 = kaempf(m + FELD)
+                b.on(TRACHYT[2]).face([(x, k, -HALB), (x, k, HALB), (x, k2, HALB), (x, k2, -HALB)], (-1, 0, 0))
+    for x in (x0 - 2.9, x1 + 5.5):
+        b.on(TRACHYT[0]).face([(x, boden(x) - 2, -HALB), (x, boden(x) - 2, HALB), (x, oben(x), HALB), (x, oben(x), -HALB)], (1 if x > 0 else -1, 0, 0))
+    return b.t.skins
+
+
 if __name__ == '__main__':
-    W.schreibe({'Drachenfels-Ruine': ruine, 'Drachenfels-Plateau': plateau, 'Schloss-Drachenburg': drachenburg, 'Vorburg-Drachenburg': vorburg, 'Burghof': burghof, 'Nibelungenhalle': nibelungen, 'Petersberg-Hotel': petersberg, 'Petersbergkapelle': petersbergkapelle, 'Talstation-Drachenfelsbahn': talstation, 'Remigiuskirche-Koenigswinter': remigius, 'Christuskirche-Koenigswinter': christus, 'Rathaus-Koenigswinter': rathaus, 'Duesseldorfer-Hof': duesseldorf, 'Rheinhotel-Koenigswinter': rheinhotel, 'Grosses-Rheinhotel': grossesrheinhotel, 'Werksverwaltung-Koenigswinter': werksverwaltung, 'Laurentiuskirche-Oberdollendorf': laurentius, 'Hirschburg': hirschburg, 'Bahnhof-Koenigswinter': bahnhof, 'Aquarium-Koenigswinter': aquarium}, 'siebengebirge.bin')
+    W.schreibe({'Drachenfels-Ruine': ruine, 'Drachenfels-Plateau': plateau, 'Schloss-Drachenburg': drachenburg, 'Vorburg-Drachenburg': vorburg, 'Burghof': burghof, 'Nibelungenhalle': nibelungen, 'Petersberg-Hotel': petersberg, 'Petersbergkapelle': petersbergkapelle, 'Talstation-Drachenfelsbahn': talstation, 'Remigiuskirche-Koenigswinter': remigius, 'Christuskirche-Koenigswinter': christus, 'Rathaus-Koenigswinter': rathaus, 'Duesseldorfer-Hof': duesseldorf, 'Rheinhotel-Koenigswinter': rheinhotel, 'Grosses-Rheinhotel': grossesrheinhotel, 'Werksverwaltung-Koenigswinter': werksverwaltung, 'Laurentiuskirche-Oberdollendorf': laurentius, 'Hirschburg': hirschburg, 'Bahnhof-Koenigswinter': bahnhof, 'Aquarium-Koenigswinter': aquarium, 'Viadukt-Drachenfelsbahn': viadukt}, 'siebengebirge.bin')

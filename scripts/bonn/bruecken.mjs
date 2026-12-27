@@ -5,7 +5,7 @@
  * meisten Punkte der Brücke liegen. An den Enden läuft das Deck auf der anschließenden Straße weiter, bis es das Gelände erreicht.
  */
 import { H0, toUtm } from './geo.mjs';
-import { BRUECKENHOEHE, QUERSCHNITT, ROTE_GELAENDER, handhoehe } from './korrektur.mjs';
+import { BRUECKENHOEHE, MODELLVIADUKT, QUERSCHNITT, ROTE_GELAENDER, handhoehe } from './korrektur.mjs';
 import { BIT } from './raster.mjs';
 import { isPath, isRoad, isTunnel, isZahn, pathWidth } from './strassen.mjs';
 
@@ -67,7 +67,7 @@ export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
     for (const o of s) { o.y = amt(o.p[0], o.p[1], gerade(o) + 2); if (o.y !== null) n++; }
     const vor = BRUECKENHOEHE[w.id];
     w.guete = vor || n >= Math.max(2, s.length * 0.3) ? 2 : 0;
-    if (vor) for (const o of s) o.y = vor[0] + ((vor[1] - vor[0]) * o.t) / l;
+    if (vor) for (const o of s) o.y = vor[0].length ? vor.reduce((y, [t, h], i) => (i && o.t > vor[i - 1][0] ? vor[i - 1][1] + ((h - vor[i - 1][1]) * Math.min(1, (o.t - vor[i - 1][0]) / (t - vor[i - 1][0]))) : y), vor[0][1]) : vor[0] + ((vor[1] - vor[0]) * o.t) / l;
     else if (n >= Math.max(2, s.length * 0.3)) { // Lücken zwischen den Bauwerksteilen überbrücken; außerhalb gilt an den Enden das Gelände
       log.amtlich++; const fest = s.filter((o) => o.y !== null);
       for (const o of s) if (o.y === null) { const v = fest.filter((q) => q.t < o.t).at(-1), h = fest.find((q) => q.t > o.t); if (v && h) o.y = v.y + ((h.y - v.y) * (o.t - v.t)) / (h.t - v.t); else { const q = v ?? h, end = v ? s.at(-1) : s[0], e = boden(...end.p), k = Math.min(1, Math.abs(o.t - q.t) / Math.max(0.1, Math.abs(end.t - q.t))); o.y = Math.abs(e - q.y) < 2.5 ? q.y + (e - q.y) * k : q.y; } }
@@ -160,7 +160,7 @@ export function verbinden(deckWege) {
   for (const w of deckWege) {
     const [art, breit] = deckart(w), d = w.d, f = [d[0]]; w.art = art; w.halb = breit / 2;
     for (let i = 1; i < d.length; i++) { const a = d[i - 1], c = d[i], n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[2] - a[2]) / 6)); for (let k = 1; k <= n; k++) f.push(a.map((v, j) => v + ((c[j] - v) * k) / n)); }
-    w.d = f; w.frei = f.slice(1).map((b, i) => (getragen((b[0] + f[i][0]) / 2, (b[2] + f[i][2]) / 2) ? 4 : 0)); /* Bit 2: Tragwerk aus einem Modell */ w.fuell = [];
+    w.d = f; w.frei = f.slice(1).map((b, i) => (MODELLVIADUKT.has(w.id) || getragen((b[0] + f[i][0]) / 2, (b[2] + f[i][2]) / 2) ? 4 : 0)); /* Bit 2: Tragwerk aus einem Modell */ w.fuell = [];
     for (let i = 1; i < f.length; i++) { const k = `${Math.floor((f[i][0] + f[i - 1][0]) / 2 / G)},${Math.floor((f[i][2] + f[i - 1][2]) / 2 / G)}`; if (!feld.has(k)) feld.set(k, []); feld.get(k).push([w, f[i - 1], f[i]]); }
   }
   deckWege.forEach((w, nr) => { w.nr = nr; });
