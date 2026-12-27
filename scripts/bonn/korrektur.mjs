@@ -12,6 +12,8 @@ import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Museumsplatz: heller Granit neben dem Kies, Platten unter dem Vordach und in den Höfen des Kunstmuseums, Kopfstein an der Rückseite; fünf weiße Wellen im Pflaster. */
+/** Überdachte Becken des Klärwerks an der Nordbrücke: Im Geländemodell sind sie offene Gruben (Höhe der Abdeckung aus dem Oberflächenmodell). */
+const KLAERBECKEN = [[-30, -17], [-3.8, 7.8], [-38.6, 47.4], [-68, 18.8]];
 const FLAECHEN = [
   // Plätze um die Zugänge der U-Bahn nach dem Luftbild (`um`: Umriss ab diesem Punkt in Spielmetern)
   { an: 'U-Elsaesser', belag: 'platten', ring: [[-9, -3.6], [0.3, -3.6], [0.3, 2.6], [-9, 2.6]] }, // Vorplatz unter dem Bahndamm
@@ -50,6 +52,7 @@ const FLAECHEN = [
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[14.6, -4], [17.4, -5], [18.1, -7], [19, -8.6], [21.4, -8.6], [21.6, -5.4], [19.2, -1], [18.2, 2], [17.2, 5], [15.4, 8.6], [14.7, 4.4], [15, 3.1], [14.7, -1.7]] },
   { an: 'Japanischer-Garten', belag: 'wildpflaster', ring: [[-2.3, -7.9], [-2, -5.8], [-1.1, -4.1], [0, -3.9], [1.5, -3.9], [4, -4.9], [5.3, -6.2], [6.9, -10], [5.9, -9.6], [4.6, -8], [1.9, -7.4], [-0.9, -7.9]] },
   // Drachenfels: nackter Trachyt um die Ruine, Pflaster auf der Aussichtsterrasse
+  { um: [-10300, -2660], belag: 'platten', ring: KLAERBECKEN }, { um: [-10250, -2700], belag: 'platten', ring: [[-19, -15], [6.5, 10.5], [-11, 29], [-37.5, 4]] }, { um: [-10250, -2700], belag: 'platten', ring: [[-4, -31.5], [36.5, 8], [22, 22], [-18, -17]] }, // überdachte Becken des Klärwerks an der Nordbrücke
   { um: [-2500, 7600], belag: 'steinwurf', ring: [[-16, -48], [-2, -44], [4, -42], [18, -25], [34, 3], [28, 6], [4, -10], [-10, -10], [-23, -15], [-24, -28], [-14, -34]] },
   { um: [-2500, 7600], belag: 'kleinpflaster', ring: [[-27, 64], [-20, 58], [-5, 56], [8, 50], [9, 18], [20, 17], [21, 55], [38, 55], [38, 40], [52, 32], [60, 55], [48, 82], [24, 87], [-13, 73], [-20, 75], [-26, 70]] },
   // Busbahnhof: Bussteige, darunter die ganze Fläche der Fahrgassen
@@ -94,6 +97,7 @@ const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3,
   { an: 'Busbahnhof', ebene: EBENE, rand: 2.5, ring: UMRISS },
   { an: 'U-Elsaesser', y: 12.3, fest: true, ring: [[-10, -5], [-6, -6], [6, -6], [6, 1], [16, 1], [16, 4.5], [-10, 4.5]] }, // Vorplatz am Fuß des Bahndamms
   { an: 'U-Loebestrasse', y: 17.62, ring: [[0, -6], [18, -6], [18, 4], [0, 4]] }, { an: 'U-Deutsche-Bahn', y: 17.78, ring: [[0, -4], [17, -4], [17, 6], [0, 6]] }, // Das Geländemodell zeigt hier halbe Schächte
+  { um: [-10300, -2660], y: 5.35, ring: KLAERBECKEN },
   { um: [-7756, -2157], y: 14.95, ring: [[-13, -9], [9, -13], [9, 10], [-13, 9]] }]; // Vilich: Baugrube am Widerlager der Stadtbahnbrücke
 /** Bänke, Leuchten und Wartehäuschen der Karte, wo ein Modell sie mitbringt: Umrisse im Maß des Wahrzeichens. */
 const MOEBLIERT = [...STEIGE.map((ring) => ({ an: 'Busbahnhof', ring })), ...[[41, -15.9], [32.1, 5.8], [46.9, 10.6]].map(([x, z]) => ({ an: 'Tulpenfeld', ring: [[x - 6, z - 6], [x + 6, z - 6], [x + 6, z + 6], [x - 6, z + 6]] }))];
