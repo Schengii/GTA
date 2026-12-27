@@ -29,3 +29,8 @@ it('Leitplanken folgen der Kurve und schneiden sie nicht ab', () => {
   const bogen = (r: number): P[] => Array.from({ length: 31 }, (_, i) => [r * Math.sin((i / 30) * 1.2), r * Math.cos((i / 30) * 1.2)]), w = { ...strasse(1, bogen(200), 10), t: { highway: 'secondary' } }, stuecke = spurfrei([w]).linie(bogen(204), 0.4) as P[][];
   expect(stuecke).toHaveLength(1); for (let i = 1; i < stuecke[0].length; i++) { const [a, b] = [stuecke[0][i - 1], stuecke[0][i]]; expect(Math.hypot((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)).toBeGreaterThan(205.2); }
 });
+
+it('ein Gartenzaun, der schräg über die Achse läuft, liegt nicht quer auf der Fahrbahn', () => {
+  const s = spurfrei([strasse(1, [[0, 0], [100, 0]])]), stuecke = s.linie([[20, -6], [30, -1.2], [36, 1.2], [46, 6]], 0.12) as P[][];
+  for (const q of stuecke) for (let i = 1; i < q.length; i++) for (let k = 0; k <= 20; k++) expect(Math.abs(q[i - 1][1] + ((q[i][1] - q[i - 1][1]) * k) / 20)).toBeGreaterThan(2.7);
+});

@@ -59,17 +59,18 @@ export function gleichmaessig<T extends { pts: ArrayLike<number>; tris: number[]
 }
 /**
  * Seiten eines Umrisses als zusammenhängende Züge, ohne Portale, Enden und Kachelränder, in Stücken von höchstens 3 m. `ende` bekommt die Stücke am oberen Ende eines Trogs.
+ * (Auch zwischen Trog und Röhre, wenn die Böden gleich hoch liegen: Der Trog einer Fahrbahn endet oft neben der Röhre der anderen.)
  * Wo gleich daneben ein zweiter Trog liegt (`alle`: Richtungsfahrbahnen in einem gemeinsamen Einschnitt) oder eine Röhre auf derselben Höhe abzweigt, steht keine Wand;
  * `sturz` bekommt dort die Stücke samt dem Höhenunterschied zur Decke der anderen Röhre.
  */
 function seiten(c: Cut, alle: readonly Cut[], ende?: Kante[], sturz?: { k: Kante; um: number }[]): Kante[][] {
-  const e = CHUNK_SIZE - 0.02, tore = c.tore.map(meter), neben = alle.filter((o) => o !== c && o.art === c.art && !(c.art === 2 && c.halb > GLEIS)).map((o) => ({ r: meter(o.ring), l: meter(o.line), dach: o.dach / 100 })), eigen = meter(c.line), weit = c.art === 1 ? 0.4 : 0.1, p = umriss(c, c.art === 2 ? neben.map((o) => o.r) : []); let fl = 0; for (let i = 2; i < p.length; i += 2) fl += p[i - 2] * p[i + 1] - p[i] * p[i - 1];
+  const e = CHUNK_SIZE - 0.02, tore = c.tore.map(meter), neben = alle.filter((o) => o !== c && o.art && !(c.art === 2 && c.halb > GLEIS) && (o.art === c.art || o.halb < GLEIS)).map((o) => ({ art: o.art,  r: meter(o.ring), l: meter(o.line), dach: o.dach / 100 })), eigen = meter(c.line), weit = c.art === 1 ? 0.4 : 0.1, p = umriss(c, c.art === 2 ? neben.map((o) => o.r) : []); let fl = 0; for (let i = 2; i < p.length; i += 2) fl += p[i - 2] * p[i + 1] - p[i] * p[i - 1];
   const s = fl > 0 ? 1 : -1, zuege: Kante[][] = []; let zug: Kante[] = [];
   for (let i = 2; i < p.length; i += 2) {
     const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.01) continue;
     const k: Kante = { a: [ax, az], b: [bx, bz], nx: ((bz - az) / l) * s, nz: (-(bx - ax) / l) * s }, rand = (ax < 0.02 && bx < 0.02) || (az < 0.02 && bz < 0.02) || (ax > e && bx > e) || (az > e && bz > e), t = tore.findIndex((q) => abstand(q, ax, az) < 0.12 && abstand(q, bx, bz) < 0.12);
-    const mx = (ax + bx) / 2, mz = (az + bz) / 2, o = rand || t >= 0 ? undefined : neben.find((o) => imUmriss(o.r, mx + k.nx * weit, mz + k.nz * weit) && (c.art === 1 || Math.abs(profile(o.l, mx, mz) - profile(eigen, mx, mz)) < 1));
-    if (o && c.art === 2) { const um = profile(o.l, mx, mz) + o.dach - profile(eigen, mx, mz) - c.dach / 100; sturz?.push({ k, um }); }
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2, o = rand || t >= 0 ? undefined : neben.find((o) => imUmriss(o.r, mx + k.nx * weit, mz + k.nz * weit) && ((c.art === 1 && o.art === 1) || Math.abs(profile(o.l, mx, mz) - profile(eigen, mx, mz)) < 1));
+    if (o && c.art === 2 && o.art === 2) { const um = profile(o.l, mx, mz) + o.dach - profile(eigen, mx, mz) - c.dach / 100; sturz?.push({ k, um }); }
     if (rand || t >= 0 || o) { if (zug.length) zuege.push(zug); zug = []; if (!rand && t === 1) ende?.push(k); continue; }
     zug.push(k);
   }

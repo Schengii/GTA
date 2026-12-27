@@ -122,15 +122,15 @@ export function vorDemUmbau(wege) {
 /**
  * Fahrbahnen (Nummer des Wegs in OpenStreetMap), deren geschätzte Breite nicht zwischen die gemessenen Wände passt: `breit` in Metern, `quer` rückt die Achse
  * nach rechts (an den Enden läuft sie auf die Lage der Karte zurück), `offen`: liegt nur unter einer Brücke, kein Tunnel, `bruecke`: führt über eine Brücke, die in der Karte
- * fehlt (Grüner Weg über der Stadtbahn in Oberkassel). Tunnel Oberkassel: drei Streifen zu 3 m je Röhre;
+ * fehlt, `lage`: Punkte zwischen Anfang und Ende nach dem Luftbild (Wendeschleife um den Tunnelkopf der Koblenzer Straße) (Grüner Weg über der Stadtbahn in Oberkassel). Tunnel Oberkassel: drei Streifen zu 3 m je Röhre;
  * Rampe am Endenicher Ei neben der Stützmauer; Auffahrt zur Südbrücke; B 42 vor dem Tunnel Oberkassel zwischen zwei Mauern.
  */
-const FAHRBAHN = { 77954696: { breit: 6.8 }, 31876294: { breit: 6.8 }, 4471055: { breit: 9.4 }, 4471053: { breit: 9.4 }, 135303197: { breit: 9.4 }, 177272824: { breit: 9.4 }, 464930736: { breit: 10.2, quer: -2.4 }, 1118067630: { breit: 11.8 }, 314104791: { breit: 7, quer: 1.3 }, 1197082504: { offen: true }, 552113575: { offen: true }, 43028019: { offen: true }, 1161415429: { offen: true },
+const FAHRBAHN = { 27737008: { lage: [[-5768, 5807.6], [-5772.6, 5807.6], [-5776.4, 5809.8], [-5778, 5813.2], [-5777, 5817.6]] }, 77954696: { breit: 6.8 }, 31876294: { breit: 6.8 }, 4471055: { breit: 9.4 }, 4471053: { breit: 9.4 }, 135303197: { breit: 9.4 }, 177272824: { breit: 9.4 }, 464930736: { breit: 10.2, quer: -2.4 }, 1118067630: { breit: 11.8 }, 314104791: { breit: 7, quer: 1.3 }, 1197082504: { offen: true }, 552113575: { offen: true }, 43028019: { offen: true }, 1161415429: { offen: true },
   1112909570: { offen: true }, 1112909572: { offen: true }, 19719846: { bruecke: true }, 177272843: { bruecke: true }, 177272851: { bruecke: true }, 177272858: { bruecke: true } };
 export function fahrbahnmass(wege) {
   for (const w of wege) {
     if (w.t.service && w.t.highway !== 'service') { w.t = { ...w.t }; delete w.t.service; } // Kölnstraße: Rest einer früheren Einstufung als Einfahrt
-    const m = FAHRBAHN[w.id]; if (!m) continue; w.t = { ...w.t, ...(m.breit && { width: String(m.breit) }) }; if (m.offen) { delete w.t.layer; delete w.t.tunnel; } if (m.bruecke) w.t.bridge = 'yes'; if (!m.quer) continue;
+    const m = FAHRBAHN[w.id]; if (!m) continue; w.t = { ...w.t, ...(m.breit && { width: String(m.breit) }) }; if (m.offen) { delete w.t.layer; delete w.t.tunnel; } if (m.lage) w.p = [w.p[0], ...m.lage, w.p.at(-1)]; if (m.bruecke) w.t.bridge = 'yes'; if (!m.quer) continue;
     const s = [0]; for (let i = 1; i < w.p.length; i++) s.push(s[i - 1] + Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1])); const L = s.at(-1), R = Math.min(12, L / 3), an = [...new Set([...s, R, L - R])].sort((a, b) => a - b);
     w.p = an.map((t) => { const i = Math.max(1, s.findIndex((v) => v >= t - 1e-6)), a = w.p[i - 1], b = w.p[i], l = s[i] - s[i - 1] || 1, k = (t - s[i - 1]) / l, v = m.quer * Math.min(1, t / R, (L - t) / R); return [a[0] + (b[0] - a[0]) * k - ((b[1] - a[1]) / l) * v, a[1] + (b[1] - a[1]) * k + ((b[0] - a[0]) / l) * v]; });
   }
@@ -138,7 +138,7 @@ export function fahrbahnmass(wege) {
 /** Bauten, die das amtliche Modell zu schmal führt: Mitte [x, z] und Faktor für den Grundriss (Bergfried der Godesburg: 5 m statt 10 m, Maß aus dem Oberflächenmodell). */
 const BREITER = [{ um: [-6634, 5256], k: 1.9 }];
 /** Häuser, die auf einer Brücke stehen und im amtlichen Modell bis zum Boden reichen: Mitte [x, z] und Höhe ihres Bodens (Ladenzeile auf der Stadthausbrücke über dem Berliner Platz). */
-export const AUFGESTAENDERT = [{ um: [-10458.6, -546.9], y: 16.15 }];
+export const AUFGESTAENDERT = [{ um: [-10458.6, -546.9], y: 16.15 }, { um: [-10453.9, -531.8], y: 16.15 }];
 /** Dachspitzen, die das amtliche Modell viel zu hoch setzt (DENW46AL2rn000IW steht unter der Siebengebirgsbrücke, gemessen wurde deren Fahrbahn; die Höhe ist angenommen) (gemessen am Oberflächenmodell): Kennung des Hauses und wahre Höhe des Firsts. Kirchturmhelme und Masten sind keine Fehler, dort trifft das Oberflächenmodell die Spitze nicht. */
 const FIRST = { DENW46AL2rn000IW: 20, DENW36AL10009nOK: 30.6, DENW36AL1000A77Y: 25, DENW36AL1000Eu5K: 132.8, DENW36AL10009ncN: 17.3, DENWAT01D0006DEB: 101.3, DENW36AL1DT0008u: 44.3, DENW46AL1000NU7Q: 39.8, DENW36AL1000GQMS: 117.2, DENW36AL10000DFu: 29, DENW36AL10006HYQ: 25.8, DENW36AL10006s0u: 26.8, DENW36AL100059H8: 24.6, DENW36AL1000J5Xh: 26.5 };
 /** Staucht ein zu hohes Dach (oder den ganzen Baukörper, wenn schon die Traufe zu hoch liegt) auf den wahren First. */

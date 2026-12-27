@@ -192,10 +192,12 @@ for (const w of bahnen) {
 const EINZEL = { swing: 'Schaukel-Bonn', basketswing: 'Nestschaukel', baby_swing: 'Schaukel-Bonn', slide: 'Rutsche', climbingframe: 'Klettergeruest', structure: 'Kletterturm', seesaw: 'Wippe-Bonn', springy: 'Federtier-Pferd', roundabout: 'Karussell', zipwire: null, playhouse: 'Spielhaus-Bonn', balancebeam: 'Balancierbalken', horizontal_bar: 'Reckstangen', sandpit: 'Sandkasten-Bonn', climbing_net: 'Seilpyramide', digger: 'Sandbagger', aerialrotator: 'Karussell' };
 const geraete = [...D.punkte.filter((p) => p.t.playground).map((p) => ({ x: p.x, z: p.z, a: p.t.playground })), ...ringe.filter((w) => w.t.playground).map((w) => { const [x, z] = mitte(w.r); return { x, z, a: w.t.playground, r: w.r }; })];
 /** Verteilt Geräte auf einer Fläche: große zuerst und in die Mitte, kleine in die Lücken. `ok(x, z)`: zulässiger Grund. */
+/** Straßen führen auch über Schulgelände (Otto-Kühne-Platz): Abstand zur Achse und kein Asphalt unter dem Rand. */
+const aufStrasse = (x, z, r) => { const st = naechste(x, z, r + 2.9, 6); return !!st || Array.from({ length: 8 }, (_, k) => k * 0.785).some((a) => strasse(x + r * 0.9 * Math.cos(a), z + r * 0.9 * Math.sin(a))); };
 function verteile(r, liste, ok, { rand = 0.75, naehe = null } = {}) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } const raum = (x1 - x0) * (z1 - z0), schritt = Math.max(1.1, Math.sqrt(raum / 700)), orte = []; for (let x = x0 + 0.5; x < x1; x += schritt) for (let z = z0 + 0.5; z < z1; z += schritt) if (drin(r, x, z) && ok(x, z)) orte.push([x, z, amRand(r, x, z)]); let n = 0;
   for (const [name, mehr] of liste) {
-    const q = R.get(name) || 3.6; let best = null, bw = -Infinity; for (const [x, z, d] of orte) { if (d < q * rand) continue; const w = Math.min(d, 9) * (q > 3 ? 0.9 : 0.25) + hash(x, z, q + n) * 5 - (naehe ? Math.hypot(x - naehe[0], z - naehe[1]) * 0.25 : 0); if (w > bw && frei(x, z, q * 0.96, { eben: 0.5 + q * 0.12 })) { bw = w; best = [x, z]; } }
+    const q = R.get(name) || 3.6; let best = null, bw = -Infinity; for (const [x, z, d] of orte) { if (d < q * rand) continue; const w = Math.min(d, 9) * (q > 3 ? 0.9 : 0.25) + hash(x, z, q + n) * 5 - (naehe ? Math.hypot(x - naehe[0], z - naehe[1]) * 0.25 : 0); if (w > bw && frei(x, z, q * 0.96, { eben: 0.5 + q * 0.12 }) && !aufStrasse(x, z, q)) { bw = w; best = [x, z]; } }
     if (best) { const st = naechste(...best, 60), grund = st ? Math.atan2(st.x - best[0], st.z - best[1]) : 0; setze(name, ...best, grund + (Math.floor(hash(...best) * 4) * Math.PI) / 2, mehr); n++; }
   } return n;
 }

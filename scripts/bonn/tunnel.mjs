@@ -16,6 +16,7 @@ import { isPath, isRail, isRoad, isTunnel, roadWidth } from './strassen.mjs';
  * Verzweigungen unter der Erde: `innen` [Anfang, Ende]: Dort hat der Weg kein Portal, sondern mündet in die weiter oben genannten Tunnel `an` (Fahrbahn auf gleicher Höhe, keine
  * Wand dazwischen); `unter`: führt unter diesem Tunnel hindurch, `hoechstens`: höchste Lage der Fahrbahn an einzelnen Stellen [x, z, y], `steil`, `lichte`: eigene Werte statt
  * `STEIL` und `LICHTE`, `rampen`, `daneben`: Wege offener Rampen dicht daneben, deren Trog die Decke dieses Tunnels nicht drücken soll (`daneben`: nie darüber, bis 2,5 m näher).
+ * `schub`: So viel Meter weiter außen als gemessen steht das Portal am [Anfang, Ende] (eine Straße führt dicht dahinter über den Tunnel).
  * `vorfeld`: Länge des Trogs vor den Portalen mindestens, `frei`: So weit [links, rechts] stehen seine Wände mindestens weg (die Straße ist neuer als das Geländemodell).
  */
 export const TUNNEL = [
@@ -45,7 +46,7 @@ export const TUNNEL = [
   { name: 'Rüngsdorfer Straße', weg: 5063871, neben: 2.2 },
   { name: 'Radweg Duisdorf', weg: 1279050814, mit: [18772551], offen: true, folge: true }, { name: 'Endenich Nord', weg: 252862241, offen: true, folge: true }, { name: 'Röttgener Straße', weg: 172446300, offen: true, folge: true },
   { name: 'Vilich-Müldorf', weg: 176608450, offen: true, folge: true }, { name: 'Duisdorf Süd', weg: 31697606, offen: true, folge: true }, { name: 'Brüser Berg', weg: 4972385, kette: [779274976], offen: true, folge: true },
-  { name: 'Hardt', weg: 23482955, weit: [2.4, 2.4] }, { name: 'Mehlem Bahn', weg: 28163286 }, { name: 'Mehlem Süd', weg: 36975577 }, { name: 'Duisdorf Bahn', weg: 52419607 },
+  { name: 'Hardt', weg: 23482955, weit: [2.4, 2.4] }, { name: 'Mehlem Bahn', weg: 28163286 }, { name: 'Mehlem Süd', weg: 36975577, schub: [0, 4.6] }, { name: 'Duisdorf Bahn', weg: 52419607 },
   // Stadtbahn, Straßenbahn und Eisenbahn
   { name: 'Bahn Stadthaus', weg: 170213966, mit: [170213965], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Ollenhauerstraße', weg: 170213967, mit: [171056957], paar: true, gleis: true, blind: 0, halt: [-8264, 2294.8, 12.13] },
   { name: 'Bahn Robert-Schuman-Platz', weg: 171056976, mit: [171056944], paar: true, gleis: true, blind: 0 }, { name: 'Bahn Rheinaue', weg: 26728348, mit: [171056960], paar: true, gleis: true, blind: 0 },
@@ -59,6 +60,8 @@ export const TUNNEL = [
 const LICHTE = 4.7, DECKE = 0.75, STEIL = 0.055;
 /** Länge der gebauten Röhre hinter einer blinden Mündung und ihr Gefälle. */
 const STUMPF = 64, GEFAELLE = 0.04;
+/** So viel Platz (m) bleibt im offenen Trog zwischen Fahrbahnrand und Wand mindestens; laufen zwei Tröge zusammen, fällt die Wand dazwischen weg. */
+const SAUM = 0.3;
 const LANG = 170, VORFELD = 12, RAND = 1.6, HAUPT = 5.6;
 const hyp = Math.hypot, mitte = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
 /** Gleitender Median, dann Mittel; Lücken (NaN) bleiben außen vor. */
@@ -120,6 +123,7 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
     }
     if (T.neben !== undefined) tor.forEach((g) => { g.b = 0; });
     tor.forEach((g, k) => { if (!(g.n > 7) || Math.abs(g.b) > 1.5) Object.assign(g, { a: k ? i1 : i0, b: Math.abs(tor[1 - k].b) < 1.5 ? tor[1 - k].b : 0, unklar: true }); }); // Portal im Gelände nicht zu erkennen: Ende laut Karte
+    if (T.schub) { tor[0].a -= T.schub[0]; tor[1].a += T.schub[1]; }
     if (T.nachbar) for (const r of [0, 1]) w[r] = w[r].map(([v, st], i) => (nb[r][i] < 13 && (st < 0.8 || v > nb[r][i]) ? [nb[r][i] + 0.1, 0] : [v, st])); // knapp überlappend, damit zwischen den Fahrbahnen keine Fuge bleibt
     const ende = (i, d) => { let leer = 0; while (i > 1 && i < n - 1 && leer < 5) { i += d; leer = w[0][i][1] < 0.8 && w[1][i][1] < 0.8 ? leer + 1 : 0; } return i - d * leer; };
     von = Math.min(ende(Math.round(tor[0].a) - 1, -1), Math.round(tor[0].a) - (T.vorfeld ?? VORFELD)); bis = Math.max(ende(Math.round(tor[1].a) + 1, 1), Math.round(tor[1].a) + VORFELD);
@@ -130,8 +134,12 @@ export function messen(T, alleWege, H, kreuzend, HO = H, eben = H, fertig = []) 
   const teile = [T.weg, ...(T.kette ?? [])].map((id) => alleWege.find((q) => q.id === id)).map((q) => ({ p: q.p, w: q.w ?? roadWidth(q.t, 0) })), ab = (p, x, z) => { let d = Infinity; for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], ex = p[i][0] - ax, ez = p[i][1] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, hyp(ax + ex * u - x, az + ez * u - z)); } return d; };
   const roh1 = A.map(([x, z]) => teile.reduce((b, q) => { const d = ab(q.p, x, z); return d < b.d - 0.01 ? { d, w: q.w } : b; }, { d: Infinity, w: teile[0].w }).w), bahn = teile.length < 2 ? roh1 : roh1.map((_, i) => { const q = roh1.slice(Math.max(0, i - 12), i + 13); return q.reduce((s, v) => s + v, 0) / q.length; });
   const halb0 = bahn[0] / 2 + (T.neben ?? 0), innen = (i) => i > t0 - 0.5 && i < t1 + 0.5;
+  // Fahrbahnen, die mit im Trog liegen (`mit` samt ihrer Fortsetzung vor den Portalen): So weit muss die Wand mindestens stehen
+  const kette = [T.weg, ...(T.kette ?? [])], dazu = T.mit?.length && !T.gleis ? [...mit, ...alleWege.filter((q) => isRoad(q.t) && !kette.includes(q.id) && !mit.includes(q) && mit.some((m) => [m.p[0], m.p.at(-1)].some((e) => [q.p[0], q.p.at(-1)].some((f) => hyp(e[0] - f[0], e[1] - f[1]) < 0.3))))] : [];
+  const mitRand = (i, r) => { let s = 0; const n = N[i], a = A[i]; for (const q of dazu) for (let j = 1; j < q.p.length; j++) { const [bx, bz] = q.p[j - 1], ex = q.p[j][0] - bx, ez = q.p[j][1] - bz, d = n[0] * ez - n[1] * ex, l = hyp(ex, ez); if (Math.abs(d) < 0.8 * l) continue; const v = ((bx - a[0]) * ez - (bz - a[1]) * ex) / d, u = ((bx - a[0]) * n[1] - (bz - a[1]) * n[0]) / d; if (u >= 0 && u <= 1 && (r ? v > 1 : v < -1) && Math.abs(v) < 24) s = Math.max(s, Math.abs(v) + (q.w ?? roadWidth(q.t, 0)) / 2 + SAUM); } return s; };
   const breit = w.map((l, r) => { const roh2 = l.map((q, i) => (offen(i) ? (T.frei ? Math.min(Math.max(q[0] || 0, T.frei[r]), nb[r][i] + 0.1) : q[0]) : NaN)), m = (a, b) => fuellen(glatt(roh2.slice(a, b), 6, 3), T.neben === undefined ? 4 : halb0), k0 = Math.floor(t0), k1 = Math.ceil(t1), a = m(von, k0 - 1), b = m(k1 + 2, bis + 1), o = A.map(() => NaN); a.forEach((v, i) => (o[von + i] = v)); b.forEach((v, i) => (o[k1 + 2 + i] = v)); // zwischen den Portalen stetig von einer Weite zur anderen
     const v0 = a.at(-1) ?? b[0] ?? 4, v1 = b[0] ?? v0; for (let i = k0 - 1; i < k1 + 2; i++) o[i] = v0 + ((v1 - v0) * (i - k0 + 1)) / (k1 - k0 + 3);
+    if (!T.gleis && isRoad(W.t)) { let mehr = 0; const soll = A.map((_, i) => Math.max(bahn[i] / 2 + SAUM, mitRand(i, r))); for (let i = von; i <= bis; i++) { let s = 0; for (let k = Math.max(von, i - 12); k <= Math.min(bis, i + 12); k++) if (!innen(k)) s = Math.max(s, soll[k] - Math.max(0, Math.abs(k - i) - 2) * 0.25); if (!innen(i) && o[i] < s) { mehr = Math.max(mehr, s - o[i]); o[i] = s; } } if (process.env.TROG && mehr) console.log(`Trog ${T.name} Seite ${r}: bis ${mehr.toFixed(2)} m breiter`); }
     if (T.neben !== undefined || T.weit) for (let i = von; i <= bis; i++) if (innen(i)) o[i] = T.weit ? T.weit[r] : Math.min(bahn[i] / 2 + (T.neben ?? 0), nb[r][i] - 0.12); return o; });
   // Oberkanten beidseits, 1,6 m hinter der Wand; bei `offen` auf der Schulter der Böschung
   const oben = [0, 1].map((r) => A.map((_, i) => { if (i < von || i > bis) return NaN; let v = breit[r][i] + RAND; const s = r ? 1 : -1; if (T.offen && i > t0 - 1 && i < t1 + 1) { while (v < 24 && (h(i, s * (v + 2)) - h(i, s * v) > 0.35 || h(i, s * v) < boden[i] + 2.4)) v += 0.5; } return h(i, s * v); }));
