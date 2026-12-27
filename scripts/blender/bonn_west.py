@@ -1468,4 +1468,45 @@ def bastion():
     return b.t.skins
 
 
-W.schreibe({'Bastion-Sterntor': bastion, 'Burg-Endenich': endenich, 'Schumannhaus': schumann, 'Magdalenenkirche': magdalena, 'Trinitatiskirche': trinitatis, 'Marterkapelle': marter, 'Burg-Medinghoven': medinghoven, 'Burg-Dransdorf': dransdorf, 'Burgkapelle-Dransdorf': burgkapelle, 'Graurheindorfer-Burg': graurheindorf, 'Hardthoehe-Pyramide': pyramide, 'Hardthoehe-Kreuzbau': kreuzbau, 'Basketball-Halle': basketball, 'Hardtberghalle': hardtberg, 'Laurentiuskirche': laurentius, 'Augustinuskirche': augustinus, 'Feuerwache-1': wache1, 'Feuerwache-2': wache2, 'Feuerwache-3': wache3, 'Polizei-Ramersdorf': polizei, 'Marienhospital': marienhospital, 'Johanneshospital': johannes, 'Elisabethkrankenhaus': elisabeth, 'Josefhospital': josefhospital, 'Johanniterkrankenhaus': johanniter, 'Waldkrankenhaus': waldklinik}, 'west.bin')
+def klaerbecken(felder, um, hoch):
+    """Abgedeckte Becken des Klärwerks an der Nordbrücke (Luftbild 2025): Felder aus gerippten, graugrünen Kunststoffplatten auf Betonwänden, in der Mitte eine Rinne,
+    am Rand Geländer. Felder als Ecken W, N, O, S in Spielmetern, Rippen laufen von W nach N. x nach Osten, z nach Süden, y = 0 auf dem Boden des Hofs."""
+    def bau():
+        b = Bau()
+        on, PLATTE, RIPPE, BETON, RINNE = b.on, 0xa7ab98, 0x959a87, 'stein#a39f96', 0x6d7067
+        for ecken in felder:
+            w, n, o, s = [(x - um[0], z - um[1]) for x, z in ecken]
+            ring = W.links([w, n, o, s])
+            for p, q in zip(ring, ring[1:] + ring[:1]):
+                f = Wand(on, p, q)
+                f.bar(BETON, -0.1, f.L + 0.1, -0.4, hoch - 0.22, -0.25, 0.1, back=True)
+            lang = math.dist(w, s)
+            zahl = round(lang / 1.04)
+
+            def P(u, t, y):  # u von W nach N, t von W nach S
+                a = [w[i] + (n[i] - w[i]) * u for i in (0, 1)]
+                c = [s[i] + (o[i] - s[i]) * u for i in (0, 1)]
+                return (a[0] + (c[0] - a[0]) * t, y, a[1] + (c[1] - a[1]) * t)
+            for u0, u1 in ((0.0, 0.488), (0.512, 1.0)):
+                for i in range(zahl):  # Trapezrippe: Tal, Flanke, Rücken, Flanke
+                    for a, c, ya, yc, mat in ((0, 0.24, 0, 0, RIPPE), (0.24, 0.36, 0, 0.2, PLATTE), (0.36, 0.88, 0.2, 0.2, PLATTE), (0.88, 1, 0.2, 0, PLATTE)):
+                        ta, tc = (i + a) / zahl, (i + c) / zahl
+                        d = P(u0, tc, 0)[0] - P(u0, ta, 0)[0], P(u0, tc, 0)[2] - P(u0, ta, 0)[2]
+                        l = math.hypot(*d)
+                        k = -(yc - ya) / l
+                        on(mat).face([P(u0, ta, hoch - 0.2 + ya), P(u1, ta, hoch - 0.2 + ya), P(u1, tc, hoch - 0.2 + yc), P(u0, tc, hoch - 0.2 + yc)], (d[0] / l * k, 1, d[1] / l * k))
+                    # Stirnseiten der Rippe
+                    for u, z in ((u0, -1), (u1, 1)):
+                        r = (P(1, 0, 0)[0] - P(0, 0, 0)[0], P(1, 0, 0)[2] - P(0, 0, 0)[2])
+                        on(RIPPE).face([P(u, (i + 0.24) / zahl, hoch - 0.2), P(u, (i + 1) / zahl, hoch - 0.2), P(u, (i + 0.88) / zahl, hoch), P(u, (i + 0.36) / zahl, hoch)], (r[0] * z, 0, r[1] * z))
+            on(RINNE).face([P(0.488, 0, hoch - 0.21), P(0.512, 0, hoch - 0.21), P(0.512, 1, hoch - 0.21), P(0.488, 1, hoch - 0.21)], (0, 1, 0))
+        return b.t.skins
+    return bau
+
+
+KLAER = {
+    'Klaerbecken-Sued': (((-10365.3, -2641.2), (-10351.6, -2655.5), (-10324.9, -2629.5), (-10339.1, -2615.75)), ((-10348.25, -2656.6), (-10329.5, -2675.75), (-10306.6, -2653.25), (-10325.3, -2634.5))),
+    'Klaerbecken-Nord': (((-10287.6, -2694.9), (-10269.3, -2714.0), (-10244.0, -2688.9), (-10262.2, -2670.7)), ((-10267.0, -2716.7), (-10253.8, -2730.1), (-10216.1, -2693.5), (-10229.5, -2680.5))),
+}
+
+W.schreibe({'Klaerbecken-Sued': klaerbecken(KLAER['Klaerbecken-Sued'], (-10336, -2646), 2.25), 'Klaerbecken-Nord': klaerbecken(KLAER['Klaerbecken-Nord'], (-10252, -2700), 2.4), 'Bastion-Sterntor': bastion, 'Burg-Endenich': endenich, 'Schumannhaus': schumann, 'Magdalenenkirche': magdalena, 'Trinitatiskirche': trinitatis, 'Marterkapelle': marter, 'Burg-Medinghoven': medinghoven, 'Burg-Dransdorf': dransdorf, 'Burgkapelle-Dransdorf': burgkapelle, 'Graurheindorfer-Burg': graurheindorf, 'Hardthoehe-Pyramide': pyramide, 'Hardthoehe-Kreuzbau': kreuzbau, 'Basketball-Halle': basketball, 'Hardtberghalle': hardtberg, 'Laurentiuskirche': laurentius, 'Augustinuskirche': augustinus, 'Feuerwache-1': wache1, 'Feuerwache-2': wache2, 'Feuerwache-3': wache3, 'Polizei-Ramersdorf': polizei, 'Marienhospital': marienhospital, 'Johanneshospital': johannes, 'Elisabethkrankenhaus': elisabeth, 'Josefhospital': josefhospital, 'Johanniterkrankenhaus': johanniter, 'Waldkrankenhaus': waldklinik}, 'west.bin')

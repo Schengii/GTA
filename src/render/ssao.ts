@@ -123,6 +123,7 @@ export class SceneAOPass extends Pass {
         float lin(float d) { float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
         void main() {
           vec4 col = texture2D(tColor, vUv);
+          if (!(dot(abs(col.rgb), vec3(1.0)) < 6e4)) col.rgb = vec3(1.0); // ungültiger Bildpunkt: Das Leuchten verteilte ihn über das ganze Bild
           col.rgb += uShaftColor * texture2D(tAO, vUv).g; // Sonnenstrahlen (weich durch bilineare halbe Auflösung)
           if (uUseAO < 0.5) { gl_FragColor = col; return; }
           float z0 = lin(texture2D(tDepth, vUv).x);

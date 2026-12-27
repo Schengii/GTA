@@ -184,6 +184,12 @@ const ROSTE: readonly (readonly [string, number, number, number, readonly number
   ['Portal', -4020, 4640, 12.3, [-16.5, -38, -11, -39.5, -2.5, -27, 3, -7, 11, 17, 19.5, 32.5, -0.5, 32.5, -1, 21, -8, 2, -14, -18]],
 ];
 
+/** Abgedeckte Becken des Klärwerks an der Nordbrücke: Ursprung, Boden des Hofs, Höhe der Abdeckung und Felder in Spielmetern, dieselben Zahlen wie `KLAER` in `bonn_west.py`; der Hof selbst ist `KLAERHOF` in `korrektur.mjs`. */
+const KLAER: readonly (readonly [string, number, number, number, number, readonly (readonly number[])[]])[] = [
+  ['Sued', -10336, -2646, 3.15, 2.25, [[-10365.3, -2641.2, -10351.6, -2655.5, -10324.9, -2629.5, -10339.1, -2615.75], [-10348.25, -2656.6, -10329.5, -2675.75, -10306.6, -2653.25, -10325.3, -2634.5]]],
+  ['Nord', -10252, -2700, 0.65, 2.4, [[-10287.6, -2694.9, -10269.3, -2714, -10244, -2688.9, -10262.2, -2670.7], [-10267, -2716.7, -10253.8, -2730.1, -10216.1, -2693.5, -10229.5, -2680.5]]],
+];
+
 /** Kreise entlang des Schachts: Dort stehen keine Bäume der Karte. */
 function frei(ring: readonly number[]) {
   const out: [number, number, number][] = [], zs = ring.filter((_, i) => i % 2), z1 = Math.max(...zs);
@@ -209,4 +215,4 @@ export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([fil
     { top: 2.7, ring: [31.07, -1.16, 38.63, -1.68, 38.63, -2.38, 31.07, -1.86] }],
 } as never, {
   model: 'Stadtmauerrest', file: 'innenstadt', a: [-9537.2, -435.3], b: [-9536.2, -430.7], y: 5.25, over: [], reach: 250, open: true,
-} as never, ...ROSTE.map(([name, x, z, y, ring]) => ({ model: `Lichtrost-${name}`, file: 'siebengebirge', a: [x - 1, z], b: [x + 1, z], y, over: [], reach: 700, open: true, clear: frei(ring), solids: [{ top: 1.1, ring }] }) as never));
+} as never, ...KLAER.map(([name, x, z, y, top, felder]) => ({ model: `Klaerbecken-${name}`, file: 'west', a: [x - 1, z], b: [x + 1, z], y, over: [], reach: 900, open: true, solids: felder.map((ring) => ({ top, ring: ring.map((v, i) => v - (i % 2 ? z : x)) })) }) as never), ...ROSTE.map(([name, x, z, y, ring]) => ({ model: `Lichtrost-${name}`, file: 'siebengebirge', a: [x - 1, z], b: [x + 1, z], y, over: [], reach: 700, open: true, clear: frei(ring), solids: [{ top: 1.1, ring }] }) as never));

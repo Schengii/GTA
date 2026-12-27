@@ -17,6 +17,8 @@ const RAND = 64;
 const N = (SIZE + 2 * RAND) / CELL;
 /** Pflanzenindex: bis hier Pflaster, ab hier sicher Pflanzen; dazwischen Schatten, trockener Rasen und Mischpunkte. */
 const HART = 136, GRUEN = 149;
+/** Grenze auf Rasenflächen und Höfen öffentlicher Bauten: Belag misst 95 bis 122, trockener Rasen 125 bis 145. Mit `HART` lagen dort graue Flecken im Rasen. */
+const TROCKEN = 124;
 const bruch = (v) => v - Math.floor(v), wuerfel = (s, k) => bruch(Math.sin(s * 917.31 + k * 78.233) * 43758.5453);
 /** Wer an einer gemeinsamen Grenze den Zaun stellt: Wohnen vor öffentlichen Bauten vor Gewerbe, unter Gleichen der feste Zufall. */
 const RANG = { W: 3, O: 2, G: 1 };
@@ -48,10 +50,11 @@ export function gartenfeld(c, cx, cz) {
 const HAUS = BIT.haus | BIT.dach, hart = (f, k) => f.v[k] > 0 && f.v[k] <= HART && !(f.b[k] & (HAUS | BIT.wasser));
 
 /** Umrisse (Ringe in cm ab der Kachelecke, gerade-ungerade) aller Felder, für die `an(k)` gilt, geglättet und auf 25 cm vereinfacht. */
-function umrisse(f, rand, an) {
+function umrisse(f, rand, an, weich = 1) {
   const i0 = (RAND - rand) / CELL, n = (SIZE + 2 * rand) / CELL, roh = new Uint8Array(n * n), g = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) roh[j * n + i] = an((j + i0) * N + i + i0) ? 1 : 0;
   for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i; g[k] = (roh[k] * 2 + roh[k - 1] + roh[k + 1] + roh[k - n] + roh[k + n] + (roh[k - n - 1] + roh[k - n + 1] + roh[k + n - 1] + roh[k + n + 1]) * 0.5) / 8; }
+  for (let t = 1; t < weich; t++) { const h = g.slice(); for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i; g[k] = (h[k] * 4 + (h[k - 1] + h[k + 1] + h[k - n] + h[k + n]) * 2 + h[k - n - 1] + h[k - n + 1] + h[k + n - 1] + h[k + n + 1]) / 16; } } // ruhige Ränder
   // Höhenlinie 0,5: Kanten zwischen zwei Feldmitten heißen 2k (waagerecht) und 2k + 1 (senkrecht)
   const next = new Map(), punkt = (e) => { const k = e >> 1, i = k % n, j = (k - i) / n, a = g[k], b = e & 1 ? g[k + n] : g[k + 1], t = (0.5 - a) / (b - a); return [(i + 0.5 + (e & 1 ? 0 : t)) * CELL - rand, (j + 0.5 + (e & 1 ? t : 0)) * CELL - rand]; };
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
@@ -78,6 +81,8 @@ const terrasse = (p) => { const w = wuerfel(p.s, 2); return p.a > 1300 ? (w < 0.
  */
 export function hofbelag(f, P, houses, { wohn, rasen, hof }) {
   const out = [], glatt = (a) => F.offset(F.offset(a, -0.75, 'miter'), 0.75, 'miter'), sauber = (a) => F.groups(a).filter((q) => Math.abs(F.area(q[0])) > 5).flat(); if (!wohn.length && !rasen.length && !hof.length) return out;
+  /** Ohne Inseln und Löcher unter 14 m²: Das sind Baumkronen, Autos und Schatten, keine Beete. */
+  const ruhig = (a) => F.groups(a).filter((q) => Math.abs(F.area(q[0])) > 14).flatMap((q) => q.filter((r, i) => !i || Math.abs(F.area(r)) > 14)), boden = (gruen) => umrisse(f, 14, (k) => (f.b[k] & HAUS ? !gruen : gruen ? f.v[k] > TROCKEN && f.v[k] < 255 : (f.v[k] > 0 && f.v[k] <= TROCKEN && !(f.b[k] & BIT.wasser)) || (f.b[k] & (BIT.strasse | BIT.fahrbahn)) !== 0), 6);
   const fest = glatt(umrisse(f, 14, (k) => hart(f, k) || (f.b[k] & (HAUS | BIT.strasse | BIT.fahrbahn)) !== 0)), frei = F.minus(fest, houses);
   if (wohn.length) {
     const u = glatt(F.cut(F.union(wohn), frei)), arten = [new Map(), new Map()], teile = [[], []], dran = (x, z) => { for (const [a, b] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) { const k = f.at(x + a, z + b); if (k >= 0 && f.zu[k]) return true; } return false; };
@@ -85,8 +90,8 @@ export function hofbelag(f, P, houses, { wohn, rasen, hof }) {
     for (const p of f.flur) if (p.u === 'W' || p.u === 'O' || p.u === 'G') [zufahrt(p), terrasse(p)].forEach((k, i) => { if (!arten[i].has(k)) arten[i].set(k, []); arten[i].get(k).push(...p.p.flatMap((r) => F.evenOdd(r.map(P)))); });
     teile.forEach((a, i) => { if (a.length) for (const [k, g] of [...arten[i]].sort((x, y) => x[0] - y[0])) { const q = sauber(F.cut(a, F.union(g))); if (q.length) out.push([k, q]); } });
   }
-  if (rasen.length) { const q = sauber(F.cut(F.union(rasen), frei)); if (q.length) out.push([G.pflaster, q]); }
-  if (hof.length) { const q = sauber(F.cut(F.union(hof), glatt(umrisse(f, 14, (k) => f.v[k] >= GRUEN && f.v[k] < 255 && !(f.b[k] & HAUS))))); if (q.length) out.push([G.rasen, q]); }
+  if (rasen.length) { const q = sauber(F.cut(F.union(rasen), F.minus(ruhig(boden(false)), houses))); if (q.length) out.push([G.pflaster, q]); }
+  if (hof.length) { const q = sauber(F.cut(F.union(hof), ruhig(boden(true)))); if (q.length) out.push([G.rasen, q]); }
   return out;
 }
 

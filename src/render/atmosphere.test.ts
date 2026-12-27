@@ -38,6 +38,7 @@ describe('Atmosphäre', () => {
   it('in der Hauptstadt reicht die Sicht bis zu den Bergen, Nebel schließt sie wieder', () => {
     const klar = setup({ weit: () => 1 }), zu = setup({ weit: () => 0 }); klar.atm.apply(); zu.atm.apply(); expect(klar.env.fog.far).toBeGreaterThan(8000); expect(klar.env.fog.far).toBeLessThan(450 * farView(1)); expect(zu.env.fog.far).toBeLessThan(450);
     expect(THREE.ShaderChunk.fog_fragment).toContain('fogFar > 1300.0'); // der Baustein von Three.js heißt noch wie erwartet
+    expect(THREE.ShaderChunk.fog_fragment).toContain('exp(-abs(vFogDepth)'); // negative Tiefe an Dreieckskanten: sonst unendlich hell
   });
   it('bei weiter Sicht zeichnet Three.js Fernes nur, wenn das Material dafür gemacht ist', () => {
     const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 14000); cam.updateMatrixWorld(); const f = new THREE.Frustum().setFromProjectionMatrix(cam.projectionMatrix), s = new THREE.Scene();

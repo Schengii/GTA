@@ -64,8 +64,9 @@ export interface AtmosphereEnv {
 const WEIT_NEBEL = 9000, WEIT_SICHT = 31;
 export const farView = (weit: number) => 1 + (WEIT_SICHT - 1) * weit;
 // Bei weiter Sicht nimmt der Dunst stetig zu, statt an einer Grenze zuzumachen, und lässt ferne Berge als Umriss stehen.
+// `abs`: An der Kante von Dreiecken, die bis hinter die Kamera reichen, kommt die Tiefe negativ an; exp() wurde dann unendlich und das Leuchten färbte das ganze Bild weiß.
 THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );', /* glsl */ `float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
-    if (fogFar > 1300.0) { float weit = smoothstep(1300.0, 5000.0, fogFar); fogFactor = mix(fogFactor, mix(1.0, 0.86, weit) * (1.0 - exp(-vFogDepth / (fogFar * 0.5))), weit); }`);
+    if (fogFar > 1300.0) { float weit = smoothstep(1300.0, 5000.0, fogFar); fogFactor = mix(fogFactor, mix(1.0, 0.86, weit) * (1.0 - exp(-abs(vFogDepth) / (fogFar * 0.5))), weit); }`);
 
 /**
  * Bei weiter Sicht reicht die Fernebene über alles hinweg, was sie sonst abschneidet (Züge, geparkte Wagen und Schiffe der alten

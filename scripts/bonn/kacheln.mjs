@@ -21,6 +21,7 @@ import { SIZE, baseKind, ground } from './boden.mjs';
 import { OFFEN, durchfahrten, house, houseInfo, keinHaus } from './haeuser.mjs';
 import { stellplaetze } from './parken.mjs';
 import { along, length, lines, part, shift, things, zufall } from './dinge.mjs';
+import { verflechter } from './verflechtung.mjs';
 import { deckhoehen, istBruecke, querschnitt, verbinden } from './bruecken.mjs';
 import { buildMap } from './karte.mjs';
 import { HaltKind } from '../../src/bonn/mapFormat.ts';
@@ -107,11 +108,12 @@ function prepare(D, R, H, verkehr, waende) {
     let at = 0; gaps = gaps.sort((p, q) => p[0] - q[0]); const ll = length(line), f = ll / total;
     for (const [g0, g1] of [...gaps, [total, total]]) { if (g0 - at > 2) mark.push({ kind: L.weiss, a, b, p: part(line, at * f, Math.min(g0, total) * f) }); at = Math.max(at, g1); }
   };
+  const verflechtung = verflechter(strassen);
   const spuren = (w) => {
     const k = RANK[w.t.highway]; if (k > 5 || w.t.junction === 'roundabout') return;
     const one = w.t.oneway === 'yes', lanes = Math.max(1, Math.round(parseFloat(w.t.lanes) || (k === 0 ? 2 : one ? 1 : w.w > 5.6 ? 2 : 1)));
     if (k === 5 && !(w.t.lanes > 1 && w.w > 6 && w.t.maxspeed !== '30')) return; // Wohnstraßen haben keine Mittellinie
-    if (k <= 1) { const e = w.w / 2 - (k === 0 ? 0.6 : 0.3), lw = 3.6; cut(w, shift(w.p, -e), 15, 0); cut(w, shift(w.p, k === 0 ? e - 2.2 : e), 15, 0); for (let i = 1; i < lanes; i++) cut(w, shift(w.p, -e + i * lw), 15, 600); return; }
+    if (k <= 1) { const e = w.w / 2 - (k === 0 ? 0.6 : 0.3), lw = 3.6, ab = mark.length; cut(w, shift(w.p, -e), 15, 0); cut(w, shift(w.p, k === 0 ? e - 2.2 : e), 15, 0); for (let i = 1; i < lanes; i++) cut(w, shift(w.p, -e + i * lw), 15, 600); if (!isTunnel(w.t)) mark.push(...verflechtung(w, mark.splice(ab))); return; }
     if (lanes < 2) return;
     const back = one ? 0 : Math.floor(lanes / 2), step = Math.min(3.5, w.w / lanes), x0 = -(lanes * step) / 2;
     for (let i = 1; i < lanes; i++) cut(w, shift(w.p, x0 + i * step), 12, !one && i === back && lanes > 2 ? 0 : 300);

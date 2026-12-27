@@ -3,7 +3,7 @@ import { SHOPS, STOREY, Side, Style } from '../../src/bonn/format.ts';
 import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { SIZE } from './boden.mjs';
-import { AUFGESTAENDERT } from './korrektur.mjs';
+import { AUFGESTAENDERT, SICHTBETON } from './korrektur.mjs';
 import { gauben } from './gauben.mjs';
 import { RANK, isPassage, isTunnel } from './strassen.mjs';
 
@@ -164,7 +164,7 @@ export function house(h, c, cx, cz) {
     facades.push({ q, dx, dz, side, polys, s0, s1, L });
   }
   const bau = BAUWERK.find(([re]) => re.test(h.fn)); if (bau) for (const f of facades) f.side = Side.blind;
-  h.party = party; h.style = bau ? Style.schuppen : styleOf(h, c);
+  h.party = party; h.style = h.fn === SICHTBETON ? Style.modern : bau ? Style.schuppen : styleOf(h, c); // fensterlos verputzt oder als Schuppen
   // Läden: Karte nennt die Lage, die Wand zur Straße bekommt das Schaufenster
   const shops = new Map();
   for (const p of h.laeden ?? []) {
