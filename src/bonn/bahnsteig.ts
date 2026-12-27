@@ -23,6 +23,11 @@ export const STUETZEN: readonly (readonly [number, number, number, number])[] = 
   ...Array.from({ length: HALLE.n + 1 }, (_, i) => HALLE.z.map((z) => [HALLE.von + 0.3 + (i * (HALLE.n * HALLE.feld - 0.6)) / HALLE.n, z, 0.24, HALLE.kaempfer] as [number, number, number, number])).flat(),
   ...RANDSAEULEN.map((x) => [x, GLASDACH[3] - 0.2, 0.14, 5] as [number, number, number, number]), ...DAECHER.flatMap(([a, b, , , y, z, , f]) => saeulenreihe(a, b, f).map((x) => [x, z, 0.2, y - 0.5] as [number, number, number, number])),
 ];
+/** Lichter unter den Dächern [x, z, Höhe über dem Boden]. */
+export const LICHTER: readonly (readonly [number, number, number])[] = [
+  ...Array.from({ length: HALLE.n }, (_, i) => [[HALLE.von + HALLE.feld * (i + 0.5), 5.2, 4.1], [HALLE.von + HALLE.feld * (i + 0.5), -9.4, 3.6]] as [number, number, number][]).flat(),
+  ...DAECHER.flatMap(([a, b, , , y, z, boden, f]) => saeulenreihe(a, b, f).slice(1).map((x) => [x - f / 2, z + (z > 0 || z < -30 ? -1.2 : 1.2), y - boden - 0.5] as [number, number, number])),
+];
 /** Lage im Hallenmaß. */
 export const inHalle = (x: number, z: number): [number, number] => { const a = x - NULLPUNKT[0], b = z - NULLPUNKT[1]; return [a * RICHTUNG[0] + b * RICHTUNG[1], b * RICHTUNG[0] - a * RICHTUNG[1]]; };
 /** Liegt der Punkt unter einem der Dächer? Dort steht kein Mast der Fahrleitung und kein Baum. */

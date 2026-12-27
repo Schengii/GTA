@@ -4,7 +4,7 @@
  */
 import { Ground } from '../../src/bonn/format.ts';
 import { ABGAENGE, SCHAECHTE } from '../../src/bonn/ubahn.ts';
-import { unterDach } from '../../src/bonn/bahnsteig.ts';
+import { LICHTER, unterDach } from '../../src/bonn/bahnsteig.ts';
 import { EBENE, LICHTMASTEN, MASTHOEHE, PLATZ, STEIGE, UMRISS, WESTBEET, WESTPLATZ } from '../../src/bonn/bushof.ts';
 import { HALTE, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
@@ -147,6 +147,8 @@ export function hausmass(h) {
 }
 /** Stege, die ganz aus einem Modell bestehen (`src/bonn/steg.ts`): Die Kachel zeichnet kein Deck. */
 export const MODELLSTEGE = new Set([56958062]);
+/** Mauern, die schon zum Modell gehören (Treppenschächte an der Quantiusstraße). */
+export const MODELLMAUERN = new Set([893415534, 893415535]);
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
@@ -166,7 +168,7 @@ export const QUERSCHNITT = [
 /** Leuchten anderer Modelle [x, z, Höhe] im Maß des Wahrzeichens: nur ihr Schein auf dem Boden. */
 const LEUCHTEN = [{ an: 'Godesburg', at: [[-13.5, 9.4, 4], [-6.2, 13.6, 4], [-4.9, -11, 4], [-0.3, -9.8, 4], [4.6, -8.5, 4], [9, -7.4, 4], [15.5, 7, 5], [22, 8, 5], [15, 16, 5]] },
   { an: 'Redoute', at: [[-12.9, 3.4, 3.2], [12.9, 3.4, 3.2], [-4.9, 3, 2.6], [4.9, 3, 2.6], [-6.5, -26, 2.5], [0, -28.6, 2.5], [6.5, -26, 2.5]] }, { an: 'Busbahnhof', at: LICHTMASTEN.map(([x, z]) => [x, z, MASTHOEHE]) },
-  ...HALTE.map((h) => ({ an: h.model, at: h.lampen.flatMap((s) => [-4.75, 4.75].map((v) => [s, v, 5.4])) })), ...ABGAENGE.filter((a) => a.dach).map((a) => ({ an: a.model, at: [[-0.4, (a.innen[0] + a.innen[1]) / 2, 2.6]] }))];
+  { an: 'Bonn-Bahnsteighalle', at: LICHTER }, ...HALTE.map((h) => ({ an: h.model, at: h.lampen.flatMap((s) => [-4.75, 4.75].map((v) => [s, v, 5.4])) })), ...ABGAENGE.filter((a) => a.dach).map((a) => ({ an: a.model, at: [[-0.4, (a.innen[0] + a.innen[1]) / 2, 2.6]] }))];
 /** Rundet einen Linienzug durch Eckenabschneiden (zwei Durchgänge). */
 const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)]; return p; };
 

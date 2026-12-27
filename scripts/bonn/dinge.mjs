@@ -1,7 +1,7 @@
 /** Einzelne Dinge und Linien einer Kachel: Bäume, Laternen, Möbel, Markierungen, Zäune, Gleise, Brücken. */
 import { Ground, LOW, LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
 import { blick, malForm, malNummer, malRadius } from './denkmale.mjs';
-import { JUNGE_BAEUME, baumDazu, baumFalsch, leuchten, moebliert } from './korrektur.mjs';
+import { JUNGE_BAEUME, MODELLMAUERN, baumDazu, baumFalsch, leuchten, moebliert } from './korrektur.mjs';
 import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { BRUECKENLICHT, getragen } from './bruecken.mjs';
@@ -214,7 +214,7 @@ export function lines(c, cx, cz) {
   const height = (t, d) => Math.min(600, (num(t.height) || d) * 100), spur = spurfrei(c.strasseI.near(ox - 30, oz - 30, ox + SIZE + 30, oz + SIZE + 30));
   const neben = (kind, p, r, a, b) => { for (const q of spur.linie(p, r)) add(kind, q, a, b); };
   for (const w of near(c.linieI)) {
-    const b = w.t.barrier; if (isTunnel(w.t)) continue;
+    const b = w.t.barrier; if (isTunnel(w.t) || MODELLMAUERN.has(w.id)) continue;
     if (b === 'fence' || b === 'guard_rail' || b === 'railing') neben(L.zaun, w.p, 0.4, height(w.t, b === 'fence' ? 1.5 : 1), /chain/.test(w.t.fence_type ?? '') ? 2 : /wire/.test(w.t.fence_type ?? '') ? 3 : /wood/.test(`${w.t.fence_type};${w.t.material}`) ? 7 : /metal|railing/.test(`${w.t.fence_type};${w.t.material}`) ? 1 : 0);
     else if (/noise_barrier/.test(w.t.wall ?? '')) neben(L.mauer, w.p, 0.3, height(w.t, 3), 4);
     else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') neben(L.mauer, w.p, 0.45, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);

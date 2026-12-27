@@ -84,7 +84,7 @@ function abgang(a: Abgang): Landmark {
   if (a.art === 'pavillon') for (const [x, z] of PAVILLON) solids.push(box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 3));
   if (a.zeichen) solids.push(box(a.zeichen[0] - 0.08, a.zeichen[0] + 0.08, a.zeichen[1] - 0.08, a.zeichen[1] + 0.08, 4));
   const m = (z0 + z1) / 2, breit = z1 - z0; return { model: a.model, file: a.durch ? 'unterwege' : 'ubahn', a: welt(a, -1, 0), b: welt(a, 1, 0), y: a.y, over: (a.haus ?? []).map(([x, z]) => welt(a, x, z)), reach: 230, open: true, solids,
-    decks: a.laufe.map(([z, b]) => ({ w: b + 0.1, pts: profil(a).filter(([x]) => x >= 0).flatMap(([x, y], i) => [x, y + (i ? 0.08 : 0), z]) })), clear: frei(breit / 2 + 0.35, [a.art === 'offen' ? -2.4 : a.art === 'rot' ? -1.4 : 0.3, m], [a.ende, m]).map(([x, z, r]) => [x, z, r, 2] as const) };
+    decks: a.laufe.map(([z, b]) => ({ w: b + 0.1, pts: profil(a).filter(([x]) => x >= 0).flatMap(([x, y], i) => [x, y + (i ? 0.08 : 0), z]) })), clear: frei(breit / 2 + 0.35, [a.art === 'offen' ? -2.4 : a.art === 'rot' ? -1.4 : 0.3, m], [a.ende, m]).map(([x, z, r]) => [x, z, r, 2] as const).concat(a.durch && a.art !== 'steig' ? [[-1.6, m, breit / 2 + 1.1, 1], [-3.6, m, breit / 2 + 1.1, 1]] as never[] : []) }; // davor stehen in der Karte noch die Mauern des längeren Schachts
 }
 /** Ecken des Pavillons am Hofgarten. */
 export const PAVILLON: readonly (readonly [number, number])[] = [[-1.4, -3.7], [5, -7.7], [11.7, -4.3], [12, 3.2], [5.7, 7.2], [-1, 3.8]];
