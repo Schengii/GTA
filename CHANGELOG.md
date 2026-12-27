@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **U-Bahn-Stationen in Bonn nachgebessert:** Kein Erdreich ragt mehr in Gänge, Treppen und Hallen, an den Wandstößen sieht man nicht mehr ins Freie, Schilder passen in die Gänge, und auf den Treppen stehen keine Haltestellenmasten, Radbügel oder Bordsteine mehr.
 - **Weißes Bild behoben:** In Bonn wurde an wenigen Stellen (gefunden an der A 565 östlich der Nordbrücke) das ganze Bild weiß, weil der Dunst an einer Dreieckskante unendlich hell rechnete und das Leuchten den Punkt verteilte.
 - **Elf U-Bahn-Stationen in Bonn sind begehbar**, vom Hauptbahnhof bis Bad Godesberg Stadthalle: Durch jeden der 28 Zugänge geht es über Gänge, Verteiler und Treppen bis auf den Bahnsteig. Dort fahren die Bahnen unter der Erde ein, halten und nehmen dich mit (B), ausgestiegen wird ebenfalls unten. Platten, Decken und Schilder nach Fotos, wo es freie gibt.
 - **Bonner Brücken sind dicht:** Geländer halten Autos und Fußgänger auf, in Kurven und zwischen zwei Brückenstücken klafft kein Loch mehr, und Rampen sind so breit wie die Straße darauf. Rund 1 150 Brückenpfeiler stehen jetzt neben den Fahrbahnen, Gleisen und Wegen darunter statt mittendrin, je zwei tragen einen Querbalken.
