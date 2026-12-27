@@ -4,6 +4,7 @@
  */
 import { Ground } from '../../src/bonn/format.ts';
 import { ABGAENGE, SCHAECHTE } from '../../src/bonn/ubahn.ts';
+import { unterDach } from '../../src/bonn/bahnsteig.ts';
 import { EBENE, LICHTMASTEN, MASTHOEHE, PLATZ, STEIGE, UMRISS, WESTBEET, WESTPLATZ } from '../../src/bonn/bushof.ts';
 import { HALTE, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
@@ -176,7 +177,7 @@ export const einschnitte = EINSCHNITTE.map((e) => { const f = an(e.an); return {
   const f = an(h.model), r = bettring(h), x = r.map((p) => p[0]), a = Math.min(...x), b = Math.max(...x), l = [a, ...(h.eben ? [h.eben] : []), b]; return { bett: true, ring: r.map(f), belag: [], line: l.map((s) => { const [e, n] = f([s, 0]); return [e, h.y + schiene(h, s) - 0.2, n]; }) };
 })).concat(SCHAECHTE.map((s) => ({ bett: true, belag: [], ...s }))); // Treppenschächte der U-Bahn
 const MOEBEL_IN = MOEBLIERT.map((q) => q.ring.map(an(q.an))), BAUM_WEG = BAEUME.flatMap((q) => q.weg.map(([x, z, r]) => [...an(q.an)([x, z]), r])), drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
-export const moebliert = (x, z) => MOEBEL_IN.some((r) => drin(r, x, z)), baumFalsch = (x, z) => BAUM_WEG.some(([a, b, r]) => Math.hypot(a - x, b - z) < r), baumDazu = BAEUME.flatMap((q) => q.dazu.map(([x, z, h]) => [...an(q.an)([x, z]), h]));
+export const moebliert = (x, z) => MOEBEL_IN.some((r) => drin(r, x, z)), baumFalsch = (x, z) => unterDach(x, z, 2) || BAUM_WEG.some(([a, b, r]) => Math.hypot(a - x, b - z) < r), baumDazu = BAEUME.flatMap((q) => q.dazu.map(([x, z, h]) => [...an(q.an)([x, z]), h]));
 export const hoehen = HOEHEN.map((h) => { return { y: h.y, ring: h.ring.map(h.um ? ([x, z]) => [h.um[0] + x, h.um[1] + z] : an(h.an)), ebene: h.ebene && ((x, z) => h.ebene[0] + h.ebene[1] * (x - PLATZ[0]) + h.ebene[2] * (z - PLATZ[1])), rand: h.rand, fest: h.fest }; });
 /** Von Hand festgelegte Geländehöhe an dieser Stelle, sonst null. */
 export const handhoehe = (x, z) => { const q = hoehen.findLast((h) => drin(h.ring, x, z)); return q ? (q.ebene?.(x, z) ?? q.y) : null; };
@@ -185,6 +186,7 @@ export const steige = new Map([[44673619, 0, -1], [44673621, 0, 1], [44331756, 1
 const imHalt = (h, x, z) => { const a = x - h.at[0], b = z - h.at[1]; return [a * h.u[0] + b * h.u[1], b * h.u[0] - a * h.u[1]]; };
 /** Mast der Fahrleitung auf einem dieser Bahnsteige: rückt an die Mauer (neben die Leuchten), unter dem Dach entfällt er (null). */
 export function mastplatz(x, z) {
+  if (unterDach(x, z, 1)) return null; // Hauptbahnhof
   for (const h of HALTE) {
     let [s, v] = imHalt(h, x, z); if (Math.abs(v) > 6.4 || Math.abs(v) < 2.9 || s < Math.min(h.steig[0], h.rampe) || s > Math.max(h.steig[1], h.rampe)) continue;
     if (s > h.halle[0] - 1.5 && s < h.halle[1] + 1.5) return null; if (h.lampen.some((l) => Math.abs(l - s) < 1)) s += 1.6; const q = Math.sign(v) * 5.72; return [h.at[0] + h.u[0] * s - h.u[1] * q, h.at[1] + h.u[1] * s + h.u[0] * q];

@@ -16,6 +16,7 @@ import { dgmFeld, dgmReader } from './quellen.mjs';
 import { kronen, kronenSuchen } from './baeume.mjs';
 import { BIT, Raster } from './raster.mjs';
 import * as F from './flaechen.mjs';
+import { gaenge } from './unterwege.mjs';
 import { SIZE, baseKind, ground } from './boden.mjs';
 import { OFFEN, durchfahrten, house, houseInfo, keinHaus } from './haeuser.mjs';
 import { stellplaetze } from './parken.mjs';
@@ -239,7 +240,7 @@ if (isMainThread) {
       for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = Math.round(tileHeight(c, ox + ((i - 1) * SIZE) / 64, oz + ((j - 1) * SIZE) / 64) * 100);
       lap('tHoehe'); const houses = alle.filter((h) => h.x >= ox && h.x < ox + SIZE && h.z >= oz && h.z < oz + SIZE).map((h) => {
         const i = houseInfo(h.l, h.t); Object.assign(i, { x: h.x, z: h.z, laeden: h.laeden, jahr: jahre.get(hausKey(h)), seed: Math.floor(zufall(h.x, h.z) * 256), x0: Math.min(...h.l.map((p) => p.x0)), x1: Math.max(...h.l.map((p) => p.x1)), z0: Math.min(...h.l.map((p) => p.z0)), z1: Math.max(...h.l.map((p) => p.z1)) });
-        return ueberDemTunnel(house(i, c, cx, cz), c.unter.cuts, ox, oz);
+        return ueberDemTunnel(house(i, c, cx, cz), [...c.unter.cuts, ...gaenge], ox, oz);
       });
       lap('tHaus'); const tile = { heights, areas: b.areas, water: [...water(c, cx, cz), ...b.wasser], lines: ohneTrograender([...b.lines, ...lines(c, cx, cz), ...hof.lines], cuts), decks: deckTiles(c, cx, cz), cuts, things: ausDemTrog(things(c, cx, cz, b.drops, b.areas, hof), cuts, spurfrei(c.strasseI.near(ox - 5, oz - 5, ox + SIZE + 5, oz + SIZE + 5)), ox, oz), houses };
       if (b.wasser.length) tile.things = tile.things.filter((o) => !c.becken.imBecken(ox + o.x / 100, oz + o.z / 100));
@@ -294,7 +295,7 @@ function tileHeight(c, x, z) {
 const GRUEN = new Set([Ground.rasen, Ground.wiese, Ground.garten, Ground.wald, Ground.gebuesch, Ground.acker, Ground.erde, Ground.efeu]);
 function einschneiden(b, cx, cz, c) {
   const ox = cx * SIZE, oz = cz * SIZE, kachel = F.rect(0, 0, F.cm(SIZE), F.cm(SIZE)), out = [], flach = (r) => r.flatMap((q) => [q.X, q.Y]), area = (r) => { const p = []; for (let i = 0; i < r.length; i += 2) p.push({ X: r[i], Y: r[i + 1] }); return p; };
-  for (const e of [...einschnitte, ...c.unter.cuts, ...c.steige, ...c.becken.cuts]) {
+  for (const e of [...einschnitte, ...gaenge, ...c.unter.cuts, ...c.steige, ...c.becken.cuts]) {
     const x = e.ring.map((q) => q[0]), z = e.ring.map((q) => q[1]); if (Math.max(...x) < ox || Math.min(...x) > ox + SIZE || Math.max(...z) < oz || Math.min(...z) > oz + SIZE) continue;
     const da = e.line.map(([px, , pz], i, l) => [i - 1, i, i + 1].some((j) => l[j] && l[j][0] > ox - 30 && l[j][0] < ox + SIZE + 30 && l[j][2] > oz - 30 && l[j][2] < oz + SIZE + 30)), linie0 = e.tief && da.some(Boolean) ? e.line.slice(da.indexOf(true), da.lastIndexOf(true) + 1) : e.line; // lange Tunnel: nur das Stück dieser Kachel
     for (const [rand] of F.groups(F.cut(e.ohne ? F.minus(F.evenOdd([F.path(e.ring, ox, oz)]), e.ohne.map((r) => F.path(r, ox, oz))) : F.evenOdd([F.path(e.ring, ox, oz)]), kachel))) {
@@ -331,7 +332,12 @@ function ohneTrograender(lines, cuts) {
 }
 /** Häuser über einer Unterführung enden auf der Decke, statt mit ihren Mauern in den Tunnel zu reichen. */
 function ueberDemTunnel(h, cuts, ox, oz) {
-  let y = -Infinity; for (const e of cuts) { if (e.art !== 2 || !e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) continue; const r = [F.path(e.ring, ox, oz)]; if (h.solids.some((s) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); return F.cut(F.evenOdd([p]), F.evenOdd(r)).reduce((a, q) => a + Math.abs(F.area(q)), 0) > 1; })) { const [hx, hz] = [0, 1].map((k) => { const r0 = h.solids[0].ring; let s = 0; for (let i = k; i < r0.length; i += 2) s += r0[i]; return s / (r0.length / 2) / 100 + (k ? oz : ox); }), nah = e.tief ? e.line.filter((q) => Math.hypot(q[0] - hx, q[2] - hz) < 40) : e.line; y = Math.max(y, F.cm(Math.max(...nah.map((q) => q[1])) + e.dach + 0.45)); } }
+  const frei = new Set(), ueberGang = (e) => { // Fußgängerunterführung: Decke an der überbauten Stelle; darunter läuft man hindurch
+    let hoch = -Infinity; const r = F.evenOdd([F.path(e.ring, ox, oz)]); h.solids.forEach((s, k) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); const teile = F.cut(F.evenOdd([p]), r); if (teile.reduce((a, q) => a + Math.abs(F.area(q)), 0) < 0.05) return; frei.add(k);
+      for (const q of teile.flat()) { let d = Infinity, v = 0; for (let i = 1; i < e.line.length; i++) { const a = e.line[i - 1], b = e.line[i]; if (a[1] < -900 || b[1] < -900) continue; const x = q.X / 100 + ox, z = q.Y / 100 + oz, dx = b[0] - a[0], dz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1))), l = Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z); if (l < d) { d = l; v = a[1] + (b[1] - a[1]) * t; } } hoch = Math.max(hoch, F.cm(v + e.dach + 0.3)); } }); return hoch;
+  };
+  let y = -Infinity; for (const e of cuts) { if (e.art === 2 && e.halb >= 97 && gaenge.includes(e)) { if (e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) y = Math.max(y, ueberGang(e)); continue; } if (e.art !== 2 || !e.ring.some(([x, z]) => x > ox - 60 && x < ox + SIZE + 60 && z > oz - 60 && z < oz + SIZE + 60)) continue; const r = [F.path(e.ring, ox, oz)]; if (h.solids.some((s) => { const p = []; for (let i = 0; i < s.ring.length; i += 2) p.push({ X: s.ring[i], Y: s.ring[i + 1] }); return F.cut(F.evenOdd([p]), F.evenOdd(r)).reduce((a, q) => a + Math.abs(F.area(q)), 0) > 1; })) { const [hx, hz] = [0, 1].map((k) => { const r0 = h.solids[0].ring; let s = 0; for (let i = k; i < r0.length; i += 2) s += r0[i]; return s / (r0.length / 2) / 100 + (k ? oz : ox); }), nah = e.tief ? e.line.filter((q) => Math.hypot(q[0] - hx, q[2] - hz) < 40) : e.line; y = Math.max(y, F.cm(Math.max(...nah.map((q) => q[1])) + e.dach + 0.45)); } }
+  if (frei.size) h = { ...h, solids: h.solids.map((s, k) => (frei.has(k) && s.unten === undefined ? { ...s, unten: Math.max(y, h.base) } : s)) };
   if (y <= h.base) return h; const auf = (v) => Math.max(v, y);
   return { ...h, base: auf(h.base), eave: auf(h.eave), facades: h.facades.map((f) => ({ ...f, polys: f.polys.map((p) => p.map((v, i) => (i % 2 ? auf(v) : v))).filter((p) => p.some((v, i) => i % 2 && v > y)) })).filter((f) => f.polys.length) };
 }

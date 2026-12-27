@@ -22,6 +22,7 @@ export const TUNNEL = [
   { name: 'Endenicher Ei', weg: 23298452, mit: [23298454], paar: true }, { name: 'Herwarthstraße', weg: 23439935, mit: [169962329] },
   { name: 'Bröltalbahnweg West', weg: 19545354, offen: true },
   { name: 'Bröltalbahnweg Mitte', weg: 19545357, offen: true }, { name: 'Bröltalbahnweg Ost', weg: 19545359, offen: true }, { name: 'Belderberg', weg: 4887405, offen: true }, { name: 'Kaiserplatz', weg: 146372195, offen: true },
+  { name: 'Königswinter Süd', weg: 37140704, tief: true, lichte: 2.3, hoechstens: [[-3517, 6242.3, 10.2], [-3522, 6243.8, 10.2], [-3527, 6245.4, 10.2], [-3533, 6247.2, 10.2], [-3539.9, 6249.3, 10.2]] },
   { name: 'Lengsdorf', weg: 23245791 }, { name: 'Weberstraße', weg: 23376807 },
   { name: 'Oberkassel West', weg: 4471055, kette: [4471053], nachbar: [135303197, 177272824], neben: 0.9, tief: true, zu: [18, 7] }, { name: 'Oberkassel Ost', weg: 177272824, kette: [135303197], nachbar: [4471055, 4471053], neben: 0.9, tief: true, zu: [18, 7] },
   { name: 'Oberkassel Kreisel', weg: 28194772, nachbar: [28194436], offen: true, folge: true }, { name: 'Oberkassel Süd', weg: 28194436, nachbar: [28194772, 28194490], neben: 0.9, tief: true }, { name: 'Oberkassel Auffahrt', weg: 28194490, nachbar: [28194436], neben: 0.9, tief: true },

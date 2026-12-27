@@ -39,6 +39,8 @@ import rheinUrl from './rhein.bin?url';
 import halteUrl from './halte.bin?url';
 import bushofUrl from './bushof.bin?url';
 import ubahnUrl from './ubahn.bin?url';
+import unterwegeUrl from './unterwege.bin?url';
+import bahnsteigUrl from './bahnsteig.bin?url';
 import grossUrl from './gross.bin?url';
 import skylineUrl from './skyline.bin?url';
 import innenstadtUrl from './innenstadt.bin?url';
@@ -54,7 +56,7 @@ import stromUrl from './strom.bin?url';
 import faehrenUrl from './faehren.bin?url';
 
 /** Modelldateien der Wahrzeichen; jede wird erst geladen, wenn eines davon in der Nähe steht. */
-const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, halte: halteUrl, bushof: bushofUrl, steg: stegUrl, strom: stromUrl, faehren: faehrenUrl, stadion: stadionUrl, gross: grossUrl, skyline: skylineUrl, innenstadt: innenstadtUrl, suedstadt: suedstadtUrl, bundesviertel: bundesviertelUrl, godesberg: godesbergUrl, beuel: beuelUrl, west: westUrl, siebengebirge: siebengebirgeUrl, ubahn: ubahnUrl, park: parkUrl, rhein: rheinUrl };
+const FILES = { markt: marktUrl, schloss: schlossUrl, bund: bundUrl, aue: aueUrl, mal: malUrl, zoll: zollUrl, bruecken: brueckenUrl, aussen: aussenUrl, halte: halteUrl, bushof: bushofUrl, steg: stegUrl, strom: stromUrl, faehren: faehrenUrl, stadion: stadionUrl, gross: grossUrl, skyline: skylineUrl, innenstadt: innenstadtUrl, suedstadt: suedstadtUrl, bundesviertel: bundesviertelUrl, godesberg: godesbergUrl, beuel: beuelUrl, west: westUrl, siebengebirge: siebengebirgeUrl, ubahn: ubahnUrl, unterwege: unterwegeUrl, bahnsteig: bahnsteigUrl, park: parkUrl, rhein: rheinUrl };
 
 /** Wahrzeichen in einer Kachel: Modell, seine einfache Fassung und der Abstand, ab dem sie gilt. */
 interface Sight { s: Special; file: keyof typeof FILES; reach: number; far: THREE.Mesh[]; /** Eins von vielen gleichen Stücken */ viele?: true; /** Nur am Tag (Picknick, Boote) */ tags?: boolean; /** Erscheint erst ab diesem Abstand (einfache Fassung für die Ferne) */ ab?: number }

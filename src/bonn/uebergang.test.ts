@@ -10,7 +10,7 @@ import { bonnTown, setBonnBase } from './region';
 import { BonnTown } from './town';
 import { BonnDriver } from './traffic';
 import { TrafficNet } from './trafficNet';
-import { ABGAENGE } from './ubahn';
+import { EINSTIEGE } from './ubahn';
 import { BAUM, Schranke, Uebergaenge, baumlaenge, masse } from './uebergang';
 
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
@@ -75,5 +75,5 @@ describe('Bahnen im Spiel', () => {
     for (let t = 0; t < 40 && !car; t += 0.05) { bahn.update(0.05, u); car = bahn.boardable(steig.x, steig.z); } expect(car).toBeTruthy(); expect(bahn.atStop(car!)).toBe(true); expect(bahn.nextStop(car!).name).toBe(k.halte[h].name);
     for (let t = 0; t < 200; t += 0.05) { bahn.update(0.05, { ...u, mit: car, px: car!.x, pz: car!.z }); if (z.halt === h + 1 && bahn.atStop(car!)) break; } expect(bahn.nextStop(car!).name).toBe(k.halte[h + 1].name); const aus = bahn.stopSpot(car!.tram, car!), e = stelle(k, k.halte[h + 1].s); expect(Math.hypot(aus.x - e.x, aus.z - e.z)).toBeLessThan(25);
   });
-  it('an jedem Zugang der U-Bahn fährt eine Linie', () => { const bahn = new BonnBahn(new THREE.Group(), daten, zufall(9)); for (const a of ABGAENGE) { const r = bahn.prompt(a.o[0] - a.u[0] * 1.5, a.o[1] - a.u[1] * 1.5); expect(r, a.model).toBeTruthy(); expect(r!.hint, a.model).toMatch(/ nach /); } });
+  it('an jedem Zugang der U-Bahn fährt eine Linie', () => { const bahn = new BonnBahn(new THREE.Group(), daten, zufall(9)); for (const a of EINSTIEGE) { const r = bahn.prompt(a.o[0] - a.u[0] * 1.5, a.o[1] - a.u[1] * 1.5); expect(r, a.model).toBeTruthy(); expect(r!.hint, a.model).toMatch(/ nach /); } });
 });

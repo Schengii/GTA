@@ -6,9 +6,11 @@
  */
 import type { Landmark } from './landmarks.ts';
 import { type Solid, box, frei } from './aue.ts';
+import { TREPPEN, ZUR_UBAHN } from './unterwege.ts';
 
 export interface Abgang {
-  model: string; /** Haltestelle auf den Schildern */ name: string; art: 'dunkel' | 'offen' | 'glas' | 'traeger' | 'pavillon' | 'bogen' | 'stein' | 'platz';
+  model: string; /** Haltestelle auf den Schildern */ name: string; art: 'dunkel' | 'offen' | 'glas' | 'traeger' | 'pavillon' | 'bogen' | 'stein' | 'platz' | 'steig' | 'rot' | 'ziegel' | 'schlicht' | 'halle' | 'huette' | 'rampe';
+  /** Unterführung: Der Gang am Fuß ist offen (`unterwege.ts`) */ durch?: boolean;
   /** Oberste Stufe und Richtung hinunter. */ o: readonly [number, number]; u: readonly [number, number]; y: number;
   /** Lichte Weite des Schachts quer, Ende der Treppe, Ende der Öffnung, Tiefe. */ innen: readonly [number, number]; l: number; ende: number; t: number;
   /** Podest auf halber Höhe */ podest?: boolean; /** Ebener Vorplatz vor der ersten Stufe (m): wird mit eingeschnitten, unter dem Bahndamm steht dort nur die Mauer */ vor?: number;
@@ -63,23 +65,27 @@ export function tiefe(a: Abgang, x: number): number { return -profil(a).reduce((
 /** Bodenprofil des Schachts [x, y]. */
 export const profil = (a: Abgang): [number, number][] => [[-(a.vor ?? 0.01), 0], [0, 0], ...(a.podest ? [[a.l / 2 - 0.7, -a.t / 2], [a.l / 2 + 0.7, -a.t / 2]] as [number, number][] : []), [a.l, -a.t], [a.ende, -a.t]];
 const welt = (a: Abgang, x: number, z: number): [number, number] => [a.o[0] + a.u[0] * x - a.u[1] * z, a.o[1] + a.u[1] * x + a.u[0] * z];
+/** Zugänge der U-Bahn und Treppen der Unterführungen. */
+export const SCHACHTE_ALLE: readonly Abgang[] = [...ABGAENGE, ...TREPPEN];
+/** Treppen, an denen man in die U-Bahn steigt. */
+export const EINSTIEGE: readonly Abgang[] = [...ABGAENGE, ...TREPPEN.filter((t) => ZUR_UBAHN.includes(t.model))];
 /** Schächte für den Kachelbau: Umriss und Bodenprofil in der Welt. */
-export const SCHAECHTE = ABGAENGE.map((a) => { const [z0, z1] = a.innen, x0 = a.art === 'stein' ? 0 : -(a.vor ?? 0), m = (z0 + z1) / 2; return { ring: ([[x0, z0], [a.ende, z0], [a.ende, z1], [x0, z1]] as const).map(([x, z]) => welt(a, x, z)), line: profil(a).map(([x, y]) => { const [e, n] = welt(a, x, m); return [e, a.y + y, n] as [number, number, number]; }) }; });
+export const SCHAECHTE = SCHACHTE_ALLE.map((a) => { const [z0, z1] = a.innen, x0 = a.art === 'stein' ? 0 : -(a.vor ?? 0), m = (z0 + z1) / 2; return { ring: ([[x0, z0], [a.ende, z0], [a.ende, z1], [x0, z1]] as const).map(([x, z]) => welt(a, x, z)), line: profil(a).map(([x, y]) => { const [e, n] = welt(a, x, m); return [e, a.y + y, n] as [number, number, number]; }) }; });
 /** Mündung am Fuß einer Treppe: Dort öffnet sich die Wand des Schachts zum Gang, das Modell zeichnet den Sturz darüber. */
-export const muendung = (x: number, z: number) => ABGAENGE.some((a) => { const dx = x - a.o[0], dz = z - a.o[1], s = dx * a.u[0] + dz * a.u[1], q = dz * a.u[0] - dx * a.u[1]; return Math.abs(s - a.ende) < 0.06 && q > a.innen[0] - 0.05 && q < a.innen[1] + 0.05; });
+export const muendung = (x: number, z: number) => SCHACHTE_ALLE.some((a) => { const dx = x - a.o[0], dz = z - a.o[1], s = dx * a.u[0] + dz * a.u[1], q = dz * a.u[0] - dx * a.u[1]; return Math.abs(s - a.ende) < 0.06 && q > a.innen[0] - 0.05 && q < a.innen[1] + 0.05; });
 
 const DICK = 0.24, stufen = (a: Abgang, x: number) => (a.rand ?? [[0, 0]]).reduce((h, [px, ph], i, p) => (i && x > p[i - 1][0] ? p[i - 1][1] + (ph - p[i - 1][1]) * Math.min(1, (x - p[i - 1][0]) / (px - p[i - 1][0])) : i ? h : ph), 0);
 function abgang(a: Abgang): Landmark {
-  const [z0, z1] = a.innen, unten = -a.t - 1, hoch = a.art === 'offen' || a.art === 'platz' || a.art === 'bogen' ? 1.1 : 2.6, solids: Solid[] = [], w = (p: number, q: number, r: number, s: number, top: number) => solids.push(box(p, q, r, s, top, unten));
-  for (let x = 0; x < a.ende - 0.1; x += 3) { const e = Math.min(a.ende, x + 3), top = hoch + stufen(a, e); w(x, e, z0 - DICK, z0, top); w(x, e, z1, z1 + DICK, top); } w(a.ende, a.ende + DICK, z0 - DICK, z1 + DICK, hoch + stufen(a, a.ende));
+  const [z0, z1] = a.innen, unten = -a.t - 1, hoch = a.art === 'dunkel' || a.art === 'glas' || a.art === 'traeger' || a.art === 'pavillon' || a.art === 'stein' || a.art === 'halle' || a.art === 'huette' ? 2.6 : 1.1, solids: Solid[] = [], w = (p: number, q: number, r: number, s: number, top: number) => solids.push(box(p, q, r, s, top, unten));
+  for (let x = 0; x < a.ende - 0.1; x += 3) { const e = Math.min(a.ende, x + 3), top = hoch + stufen(a, e); w(x, e, z0 - DICK, z0, top); w(x, e, z1, z1 + DICK, top); } if (a.durch) solids.push({ ...box(a.ende, a.ende + DICK, z0 - DICK, z1 + DICK, hoch, 2.4 - a.t), unten: 2.4 - a.t }); else w(a.ende, a.ende + DICK, z0 - DICK, z1 + DICK, hoch + stufen(a, a.ende));
   if (a.vor && a.dach) { w(-a.vor, 0, z0 - DICK, z0, 2.6); }
   const quer = [...a.laufe].sort((p, q) => p[0] - q[0]); // Wangen der Rolltreppen
   for (const [z, b, roll] of quer) if (roll) for (const s of [-1, 1]) { const q = z + s * (b / 2 + 0.12); if (q > z0 + 0.1 && q < z1 - 0.1) for (let x = 0; x < a.l; x += 1.2) solids.push(box(x, x + 1.2, q - 0.08, q + 0.08, 0.95 - tiefe(a, x), unten)); }
   if (a.art === 'pavillon') for (const [x, z] of PAVILLON) solids.push(box(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 3));
   if (a.zeichen) solids.push(box(a.zeichen[0] - 0.08, a.zeichen[0] + 0.08, a.zeichen[1] - 0.08, a.zeichen[1] + 0.08, 4));
-  const m = (z0 + z1) / 2, breit = z1 - z0; return { model: a.model, file: 'ubahn', a: welt(a, -1, 0), b: welt(a, 1, 0), y: a.y, over: (a.haus ?? []).map(([x, z]) => welt(a, x, z)), reach: 230, open: true, solids,
-    decks: a.laufe.map(([z, b]) => ({ w: b + 0.1, pts: profil(a).filter(([x]) => x >= 0).flatMap(([x, y], i) => [x, y + (i ? 0.08 : 0), z]) })), clear: frei(breit / 2 + 0.35, [a.art === 'offen' ? -2.4 : 0.3, m], [a.ende, m]).map(([x, z, r]) => [x, z, r, 2] as const) };
+  const m = (z0 + z1) / 2, breit = z1 - z0; return { model: a.model, file: a.durch ? 'unterwege' : 'ubahn', a: welt(a, -1, 0), b: welt(a, 1, 0), y: a.y, over: (a.haus ?? []).map(([x, z]) => welt(a, x, z)), reach: 230, open: true, solids,
+    decks: a.laufe.map(([z, b]) => ({ w: b + 0.1, pts: profil(a).filter(([x]) => x >= 0).flatMap(([x, y], i) => [x, y + (i ? 0.08 : 0), z]) })), clear: frei(breit / 2 + 0.35, [a.art === 'offen' ? -2.4 : a.art === 'rot' ? -1.4 : 0.3, m], [a.ende, m]).map(([x, z, r]) => [x, z, r, 2] as const) };
 }
 /** Ecken des Pavillons am Hofgarten. */
 export const PAVILLON: readonly (readonly [number, number])[] = [[-1.4, -3.7], [5, -7.7], [11.7, -4.3], [12, 3.2], [5.7, 7.2], [-1, 3.8]];
-export const UBAHN: readonly Landmark[] = [...ABGAENGE.map(abgang), ...AUFZUEGE.map((l): Landmark => ({ model: `U-Aufzug-${l.art}`, file: 'ubahn', a: [l.at[0] - l.u[0], l.at[1] - l.u[1]], b: [l.at[0] + l.u[0], l.at[1] + l.u[1]], y: l.y, over: l.haus ?? [], reach: 200, open: true, solids: [box(-1.15, 1.15, -1.1, 1.1, 3.4)], clear: [[0, 0, 1.4, 2]] }))];
+export const UBAHN: readonly Landmark[] = [...SCHACHTE_ALLE.map(abgang), ...AUFZUEGE.map((l): Landmark => ({ model: `U-Aufzug-${l.art}`, file: 'ubahn', a: [l.at[0] - l.u[0], l.at[1] - l.u[1]], b: [l.at[0] + l.u[0], l.at[1] + l.u[1]], y: l.y, over: l.haus ?? [], reach: 200, open: true, solids: [box(-1.15, 1.15, -1.1, 1.1, 3.4)], clear: [[0, 0, 1.4, 2]] }))];
