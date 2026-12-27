@@ -1,5 +1,5 @@
 /**
- * Parkhäuser und Tiefgaragen in Bonn (Modelle `scripts/blender/bonn_parken.py` → `parken.bin`), Einträge der Liste `FREIZEIT`; Lage aus `scripts/bonn/parken.mjs`.
+ * Parkhäuser und Tiefgaragen in Bonn (Modelle `scripts/blender/bonn_parken.py` → `parken.bin`), Einträge der Liste `FREIZEIT`; Lage aus `scripts/bonn/parkbauten.mjs`.
  * Eine Deckfassade ist in `orte.bin` ein einziger Eintrag je Wand: Länge und Höhe in Zehntelmetern, `raster` teilt sie in Felder. Nur Gestaltung: Die Decks sind nicht befahrbar.
  */
 import type { Freizeitding } from './freizeit.ts';

@@ -1,63 +1,69 @@
 /**
- * Parkhäuser und Tiefgaragen für `orte.mjs`. Parkhäuser sind Gebäude mit der Funktion 2461 im Kataster oder `parking=multi-storey` in OpenStreetMap; ihre Wände bekommen Decks.
- * Einfahrten kommen aus den Punkten `amenity=parking_entrance`: an der nächsten Hauswand ein Tor, im Freien eine eingehauste Rampe, wenn der Weg im Boden verschwindet.
+ * Stellplätze aus der Karte: Parkstreifen am Fahrbahnrand (`parking:left` …), Parkbuchten neben der Straße, einzeln eingetragene Plätze und
+ * Parkplätze (Reihen entlang der Fahrgassen). Das Spiel stellt dort abgestellte Autos hin. Straßen ohne Angabe bleiben leer.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import v8 from 'node:v8';
-import { Ground as G, LOW } from '../../src/bonn/format.ts';
-import { PARKHAUS } from '../../src/bonn/parkbauten.ts';
+import { BIT } from './raster.mjs';
+import { RANK, isBridge, isTunnel } from './strassen.mjs';
 
-const GRUEN = new Set([G.rasen, G.wiese, G.wald, G.beet, G.gebuesch, G.efeu, G.garten, G.acker]);
-/** Im Kataster als Parkhaus geführt, tatsächlich aber anders genutzt (Kantine). */
-const NICHT = [[-10511, -2245]];
-const OFFEN = /^(yes|public|customers|permissive)$/;
+/** Art eines Platzes: längs, quer oder schräg zur Straße; Raum je Wagen (m) und halbe Maße des Wagens beim Prüfen. */
+const LAENGS = 0, QUER = 1, SCHRAEG = 2, SCHRITT = [5.9, 2.6, 3], HL = 2.25, HB = 0.95;
+const imRing = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+const zufall = (x, z, k = 0) => { const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
+const laenge = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return s; };
+/** Punkt und Richtung nach `s` Metern. */
+const auf = (p, s) => { for (let i = 1; ; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz) || 1e-6; if (s <= l || i === p.length - 1) return [p[i - 1][0] + (dx / l) * s, p[i - 1][1] + (dz / l) * s, dx / l, dz / l]; s -= l; } };
 
-export function parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin }) {
-  const orte = []; for (const f of fs.readdirSync(dir).filter((q) => /^bau_.*\.v8$/.test(q))) for (const b of v8.deserialize(fs.readFileSync(path.join(dir, f)))) if (b.l?.some((l) => /_2461$/.test(String(l.fn)))) orte.push([b.x, b.z]);
-  for (const w of ringe) if (w.t.parking === 'multi-storey') orte.push([w.r.reduce((a, p) => a + p[0], 0) / w.r.length, w.r.reduce((a, p) => a + p[1], 0) / w.r.length]);
-  /** Wände eines Hauses in Weltmetern: Mitte, Richtung, Außenrichtung, Länge, Fuß und Oberkante. */
-  const waende = (k, h) => h.facades.flatMap((f) => f.polys.map((p) => { let a = 1e9, b = -1e9, y0 = 1e9, y1 = -1e9, F = 0; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); const j = (i + 2) % p.length; F += p[i] * p[j + 1] - p[j] * p[i + 1]; } const dx = f.dx / 1e4, dz = f.dz / 1e4, m = (a + b) / 200; return { x: k.ox + f.x / 100 + dx * m, z: k.oz + f.z / 100 + dz * m, dx, dz, nx: -dz, nz: dx, L: (b - a) / 100, y0: y0 / 100, y1: y1 / 100, voll: Math.abs(F / 2) / ((b - a) * (y1 - y0) || 1) }; }));
-  const haeuser = new Map(); let n = 0;
-  for (const [x, z] of orte) {
-    if (NICHT.some(([a, b]) => Math.hypot(a - x, b - z) < 20)) continue;
-    for (const k of um(x, z, 5)) for (const h of k.t.houses) { if (haeuser.has(h) || (h.eave - h.base) / 100 < 4.4 || !h.solids.some((s) => { const r = []; for (let i = 0; i < s.ring.length; i += 2) r.push([k.ox + s.ring[i] / 100, k.oz + s.ring[i + 1] / 100]); return drin(r, x, z); })) continue; haeuser.set(h, { k, x, z, waende: waende(k, h) }); }
+/** `flaechen`: Parkflächen `{ t, r: Ringe }`, `quer`: Überwege `{ x, z, w }`. Ergebnis: `[x, z, Drehung 0–255, Art]`. */
+export function stellplaetze(strassen, flaechen, quer, punkte, R) {
+  const out = [], Z = 8, feld = new Map(), key = (x, z) => Math.floor(x / Z) * 100003 + Math.floor(z / Z);
+  const G = 40, netz = new Map(), gk = (i, j) => i * 100003 + j; // Straßenstücke in Feldern zu 40 m
+  const wege = strassen.filter((w) => !isTunnel(w.t) && !isBridge(w.t)); for (const w of wege) { let s = 0; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], [bx, bz] = w.p[i], l = Math.hypot(bx - ax, bz - az); if (l < 0.01) continue; const q = { w, ax, az, dx: (bx - ax) / l, dz: (bz - az) / l, l, s, k: RANK[w.t.highway] }; s += l; for (let a = Math.floor((Math.min(ax, bx) - 9) / G); a <= Math.floor((Math.max(ax, bx) + 9) / G); a++) for (let b = Math.floor((Math.min(az, bz) - 9) / G); b <= Math.floor((Math.max(az, bz) + 9) / G); b++) { const e = netz.get(gk(a, b)); if (e) e.push(q); else netz.set(gk(a, b), [q]); } } }
+  const nah = (x, z) => netz.get(gk(Math.floor(x / G), Math.floor(z / G))) ?? [], abst = (q, x, z) => { const u = Math.max(0, Math.min(q.l, (x - q.ax) * q.dx + (z - q.az) * q.dz)); return Math.hypot(q.ax + q.dx * u - x, q.az + q.dz * u - z); };
+  /** Stellt einen Platz auf, wenn dort Raum ist; `rand`: so weit darf der Wagen auf die Fahrbahn ragen (m), `selbst`: Straße, an der er steht. */
+  const setzen = (x, z, dx, dz, art, rand = 0, selbst = null) => {
+    for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) { const px = x + dx * HL * a - dz * HB * b, pz = z + dz * HL * a + dx * HB * b; if (R.at(px, pz) & (BIT.haus | BIT.wasser | BIT.bahn)) return false; for (const q of nah(px, pz)) if (q.w !== selbst && abst(q, px, pz) < q.w.w / 2 - (q.k === 7 ? 0.3 : 0.1) - rand) return false; }
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of feld.get(key(x + i * Z, z + j * Z)) ?? []) { // Rechtecke zweier Wagen
+      const ex = o[0] - x, ez = o[1] - z; if (ex * ex + ez * ez > 26) continue; const sep = (ux, uz) => { const c = Math.abs(ux * dx + uz * dz), s = Math.abs(-ux * dz + uz * dx), c2 = Math.abs(ux * o[2] + uz * o[3]), s2 = Math.abs(-ux * o[3] + uz * o[2]); return Math.abs(ex * ux + ez * uz) > c * HL + s * HB + c2 * HL + s2 * HB + 0.12; }; if (!(sep(dx, dz) || sep(-dz, dx) || sep(o[2], o[3]) || sep(-o[3], o[2]))) return false; }
+    const k = key(x, z), v = [x, z, dx, dz]; if (feld.has(k)) feld.get(k).push(v); else feld.set(k, [v]); out.push([x, z, Math.round((Math.atan2(dx, dz) / (2 * Math.PI)) * 256) & 255, art]); return true;
+  };
+  /** Wagen quer oder schräg: meist mit der Nase zum Rand. */
+  const richtung = (art, tx, tz, seite, x, z) => { if (art === LAENGS) return seite > 0 ? [tx, tz] : [-tx, -tz]; const nx = -tz * seite, nz = tx * seite, f = zufall(x, z, 5) < 0.72 ? 1 : -1; if (art === QUER) return [nx * f, nz * f]; const g = seite > 0 ? 1 : -1, sx = (tx * g + nx) * Math.SQRT1_2, sz = (tz * g + nz) * Math.SQRT1_2; return [sx, sz]; };
+  const artVon = (t, breit) => (/perpendicular/.test(t) ? QUER : /diagonal/.test(t) ? SCHRAEG : /parallel/.test(t) ? LAENGS : breit > 4.1 ? QUER : LAENGS);
+
+  // Einzeln eingetragene Plätze
+  const rechteck = (r) => { let best = null; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const dx = r[i][0] - r[j][0], dz = r[i][1] - r[j][1], l = Math.hypot(dx, dz); if (l < 1) continue; const c = dx / l, s = dz / l; let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const [x, z] of r) { const a = x * c + z * s, b = -x * s + z * c; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); } const F = (a1 - a0) * (b1 - b0); if (!best || F < best.F) best = { F, c, s, L: a1 - a0, B: b1 - b0, x: ((a0 + a1) / 2) * c - ((b0 + b1) / 2) * s, z: ((a0 + a1) / 2) * s + ((b0 + b1) / 2) * c }; } if (best && best.B > best.L) { [best.L, best.B] = [best.B, best.L]; [best.c, best.s] = [-best.s, best.c]; } return best; };
+  for (const f of flaechen) if (f.t.amenity === 'parking_space' && f.t.parking !== 'underground') { const q = rechteck(f.r[0]); if (!q || q.L < 3.8 || q.L > 9 || q.B > 4.5) continue; const v = zufall(q.x, q.z, 5) < 0.5 ? 1 : -1; setzen(q.x, q.z, q.c * v, q.s * v, QUER, 0.4); }
+  // Parkbuchten neben der Straße: der Reihe nach entlang der nächsten Straße
+  const bucht = (f) => {
+    const r = f.r[0], cx = r.reduce((s, p) => s + p[0], 0) / r.length, cz = r.reduce((s, p) => s + p[1], 0) / r.length, w = f.t.orientation ?? ''; let nahe = null, d0 = 16;
+    for (const q of nah(cx, cz)) { const d = abst(q, cx, cz) + (q.k === 7 ? 1.5 : 0); if (d < d0) { d0 = d; nahe = q.w; } } if (!nahe) return 0;
+    let s0 = 1e9, s1 = -1e9, seite = 0; const p = nahe.p, dicht = []; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)); for (let k = 0; k < n; k++) dicht.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }
+    for (const [x, z] of dicht) { let s = 0, best = 1e9, at = 0, v = 0; for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz) || 1e-6, u = Math.max(0, Math.min(l, ((x - p[i - 1][0]) * dx + (z - p[i - 1][1]) * dz) / l)), d = Math.hypot(p[i - 1][0] + (dx / l) * u - x, p[i - 1][1] + (dz / l) * u - z); if (d < best) { best = d; at = s + u; v = (-dz * (x - p[i - 1][0]) + dx * (z - p[i - 1][1])) / l; } s += l; } s0 = Math.min(s0, at); s1 = Math.max(s1, at); seite += Math.sign(v); }
+    seite = Math.sign(seite) || 1; const schnitt = (s) => { const [x, z, tx, tz] = auf(p, s); let a = null, b = null; for (let d = 0.5; d < 14; d += 0.25) if (imRing(r, x - tz * d * seite, z + tx * d * seite)) { a ??= d; b = d; } else if (a !== null) break; return a === null ? null : { x, z, tx, tz, m: (a + b) / 2, breit: b - a + 0.25 }; };
+    const proben = []; for (let s = s0 + 0.5; s < s1; s += Math.max(1, (s1 - s0) / 9)) { const q = schnitt(s); if (q) proben.push(q.breit); } if (!proben.length) return 0; proben.sort((a, b) => a - b); const breit = proben[proben.length >> 1], art = artVon(w, breit), l = s1 - s0, viel = +f.t.capacity || Infinity, n = Math.min(viel, Math.max(1, Math.floor((l + 0.5) / SCHRITT[art]))), step = l / n; let da = 0;
+    for (let i = 0; i < n; i++) { const q = schnitt(s0 + (i + 0.5) * step); if (!q || q.breit < (art === LAENGS ? 1.5 : 3)) continue; const d = art === LAENGS ? q.m : Math.max(q.m, q.m - q.breit / 2 + 2.45), x = q.x - q.tz * d * seite, z = q.z + q.tx * d * seite, [hx, hz] = richtung(art, q.tx, q.tz, seite, x, z); if (setzen(x, z, hx, hz, art, 0.35)) da++; }
+    return da;
+  };
+  for (const f of flaechen) if (f.t.amenity === 'parking' && /^(street_side|lane|on_kerb|half_on_kerb)$/.test(f.t.parking ?? '')) bucht(f);
+  // Parkplätze: beidseits der Fahrgassen, ohne Gassen in Reihen entlang der langen Seite
+  for (const f of flaechen) {
+    if (f.t.amenity !== 'parking' || !/^(surface|carports|sheds|)$/.test(f.t.parking ?? '') || f.t.access === 'no') continue; const r = f.r[0], loch = f.r.slice(1), drin = (x, z) => imRing(r, x, z) && !loch.some((q) => imRing(q, x, z)), xs = r.map((p) => p[0]), zs = r.map((p) => p[1]), art = artVon(f.t.orientation ?? 'perpendicular', 5);
+    const passt = (x, z, dx, dz) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([a, b]) => drin(x + dx * 2 * a - dz * 0.7 * b, z + dz * 2 * a + dx * 0.7 * b)), n0 = out.length, gassen = new Set(); for (let x = Math.min(...xs); x < Math.max(...xs) + G; x += G) for (let z = Math.min(...zs); z < Math.max(...zs) + G; z += G) for (const q of nah(x, z)) if (q.k === 7) gassen.add(q.w);
+    for (const w of gassen) for (const seite of [1, -1]) { const L = laenge(w.p), halb = Math.max(2.6, Math.min(3.2, w.w / 2)); for (let s = 1.5; s < L - 0.5; s += SCHRITT[art]) { const [x, z, tx, tz] = auf(w.p, s), d = halb + (art === LAENGS ? 1.05 : art === QUER ? 2.4 : 2.2), px = x - tz * d * seite, pz = z + tx * d * seite, [hx, hz] = richtung(art, tx, tz, seite, px, pz); if (passt(px, pz, hx, hz)) setzen(px, pz, hx, hz, art, 0.1, null); } }
+    if (out.length > n0) continue; const q = rechteck(r); if (!q || q.B < 2.2) continue; // Bucht ohne eigene Gasse
+    const reihen = q.B < 4.2 ? [[0, LAENGS]] : q.B < 13.5 ? [[-q.B / 2 + 2.5, QUER]] : Array.from({ length: Math.floor(q.B / 16) + 1 }, (_, i) => [[-q.B / 2 + 2.5 + i * 16, QUER], [-q.B / 2 + 13.6 + i * 16, QUER]]).flat().filter(([v]) => v < q.B / 2 - 2);
+    for (const [v, a] of reihen) for (let u = -q.L / 2 + SCHRITT[a] / 2; u < q.L / 2 - SCHRITT[a] / 2 + 0.1; u += SCHRITT[a]) { const x = q.x + q.c * u - q.s * v, z = q.z + q.s * u + q.c * v, g = zufall(x, z, 5) < 0.5 ? 1 : -1, [dx, dz] = a === LAENGS ? [q.c, q.s] : [-q.s * g, q.c * g]; if (passt(x, z, dx, dz)) setzen(x, z, dx, dz, a, 0.1); }
   }
-  for (const [h, q] of haeuser) { // Deckfassaden
-    const f0 = h.facades[0]; if (!f0) continue; n++; teil(q.x, q.z); const t = teil(q.k.ox + 1, q.k.oz + 1); t.laeden.push([f0.x, f0.z, PARKHAUS]); const wahl = hash(q.x, q.z, 1), art = wahl < 0.5 ? 'Parkfeld-1' : wahl < 0.82 ? 'Lamellenfeld-1' : 'Rankfeld';
-    for (const w of q.waende) if (w.L > 2.4 && w.y1 - w.y0 > 2.2 && w.voll > 0.86) { setze(art, w.x, w.z, Math.atan2(w.nx, w.nz), { y: w.y0, l: w.L, b: w.y1 - w.y0 }); zahl.Deckwaende = (zahl.Deckwaende ?? 0) + 1; }
-  }
-  zahl.Parkhaeuser = n;
-  // Zufahrt eines Parkhauses: die Wand, vor der ein Fahrweg endet oder am nächsten vorbeiführt, möglichst nahe am Einfahrtspunkt der Karte
-  const gesetzt = [], nah = (x, z, r) => gesetzt.some(([a, b]) => Math.hypot(a - x, b - z) < r), fahrweg = D.wege.filter((w) => w.t.highway === 'service' && !w.t.tunnel), eins = D.punkte.filter((p) => p.t.amenity === 'parking_entrance');
-  const mast = (x, z, nx, nz, name) => { for (const [u, v] of [[4.8, 2.5], [-4.8, 2.5], [4.8, 5], [-4.8, 5], [6.5, 1.5], [-6.5, 1.5]]) { const a = x - nz * u + nx * v, b = z + nx * u + nz * v; if (!strasse(a, b, 0.8) && frei(a, b, 0.75)) { setze(name, a, b, Math.atan2(nx, nz)); return; } } };
-  for (const q of haeuser.values()) {
-    const wegpunkte = fahrweg.flatMap((w) => w.p.filter(([a, b]) => Math.hypot(a - q.x, b - q.z) < 90)), tore = eins.filter((p) => Math.hypot(p.x - q.x, p.z - q.z) < 80); let best = null;
-    for (const w of q.waende) if (w.L > 8 && w.y1 - w.y0 > 3.4) for (let u = -w.L / 2 + 4; u <= w.L / 2 - 4 + 0.01; u += Math.max(1, Math.min(2, w.L / 2 - 4))) {
-      const x = w.x + w.dx * u, z = w.z + w.dz * u, y = hoehe(x + w.nx * 1.5, z + w.nz * 1.5); if (Math.abs(y - w.y0) > 1.6 || GRUEN.has(belag(x + w.nx * 2, z + w.nz * 2)) || GRUEN.has(belag(x + w.nx * 5, z + w.nz * 5)) || !frei(x + w.nx * 2.6, z + w.nz * 2.6, 1.5, { baum: false })) continue;
-      const vor = (l, r) => l.reduce((d, [a, b]) => ((a - x) * w.nx + (b - z) * w.nz > -2 ? Math.min(d, Math.hypot(a - x - w.nx * 2, b - z - w.nz * 2)) : d), r), d = vor(wegpunkte, 40) + 1.5 * vor(tore.map((p) => [p.x, p.z]), 40) + (LOW.has(belag(x + w.nx * 4, z + w.nz * 4)) ? 0 : 6); if (!best || d < best.d) best = { d, x, z, y, w };
+  // Streifen am Fahrbahnrand; Abstand zu Kreuzungen, Überwegen, Haltestellen und Einfahrten
+  const halt = [...quer.map((q) => [q.x, q.z, 7]), ...punkte.filter((p) => p.t.highway === 'bus_stop' || p.t.railway === 'tram_stop').map((p) => [p.x, p.z, 16])], hf = new Map(); for (const h of halt) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = gk(Math.floor(h[0] / 20) + i, Math.floor(h[1] / 20) + j); if (hf.has(k)) hf.get(k).push(h); else hf.set(k, [h]); }
+  for (const w of wege) {
+    const t = w.t, k = RANK[t.highway]; if (k > 6 || k < 2) continue; const L = laenge(w.p), ecken = []; { let s = 0; w.p.forEach((p, i) => { if (i) s += Math.hypot(p[0] - w.p[i - 1][0], p[1] - w.p[i - 1][1]); if (w.kreuz?.includes(i)) ecken.push(s); }); }
+    for (const [name, seite] of [['right', 1], ['left', -1]]) {
+      const v = t[`parking:${name}`] ?? t['parking:both']; if (!/^(lane|yes|on_kerb|half_on_kerb|shoulder|parallel)$/.test(v ?? '') || /no_(parking|stopping)/.test(t[`parking:${name}:restriction`] ?? t['parking:both:restriction'] ?? '')) continue;
+      const art = artVon(t[`parking:${name}:orientation`] ?? t['parking:both:orientation'] ?? 'parallel', 0), tief = art === LAENGS ? 1 : 2.35, d = v === 'on_kerb' || v === 'shoulder' ? w.w / 2 + tief + 0.1 : v === 'half_on_kerb' ? w.w / 2 + tief - 0.45 : w.w / 2 - tief;
+      for (let s = 4; s < L - 4; s += SCHRITT[art]) { if (ecken.some((e) => Math.abs(e - s) < 9)) continue; const [x, z, tx, tz] = auf(w.p, s), [, , vx, vz] = auf(w.p, Math.max(0, s - 7)), [, , nx, nz] = auf(w.p, Math.min(L, s + 7)); if (vx * nx + vz * nz < 0.96) continue; // in engen Kurven parkt niemand
+        const px = x - tz * d * seite, pz = z + tx * d * seite; if ((hf.get(gk(Math.floor(px / 20), Math.floor(pz / 20))) ?? []).some((h) => Math.hypot(h[0] - px, h[1] - pz) < h[2])) continue; const [hx, hz] = richtung(art, tx, tz, seite, px, pz); setzen(px, pz, hx, hz, art, 0, w); }
     }
-    if (!best) { console.log('Parkhaus ohne Einfahrt', Math.round(q.x), Math.round(q.z)); continue; } const { x, z, y, w } = best; setze('Parkhauseinfahrt', x, z, Math.atan2(w.nx, w.nz), { y }); gesetzt.push([x, z]); mast(x, z, w.nx, w.nz, 'Parkmast-Parkhaus');
   }
-  // ---- Einfahrten
-  const wege = new Map(); for (const w of D.wege) if (w.t.highway) w.p.forEach((p, i) => { for (const j of [i - 1, i + 1]) if (w.p[j]) { const k = `${Math.round(p[0] * 2)}_${Math.round(p[1] * 2)}`; if (!wege.has(k)) wege.set(k, []); wege.get(k).push({ w, zu: w.p[j] }); } });
-  const ohne = {}; const fehl = (g) => { ohne[g] = (ohne[g] ?? 0) + 1; };
-  for (const p of D.punkte) {
-    if (p.t.amenity !== 'parking_entrance' || !um(p.x, p.z, 1).length) continue; if (nah(p.x, p.z, 4)) { fehl('doppelt'); continue; }
-    const oeff = OFFEN.test(p.t.access ?? '') || (!p.t.access && !!p.t.name), haus = p.t.parking === 'multi-storey'; let best = null;
-    for (const k of um(p.x, p.z, 9)) for (const h of k.t.houses) for (const w of waende(k, h)) { if (w.L < 3.9 || w.y1 - w.y0 < 2.9) continue; const u = (p.x - w.x) * w.dx + (p.z - w.z) * w.dz, v = (p.x - w.x) * w.nx + (p.z - w.z) * w.nz, a = w.L / 2 - 1.95, c = Math.max(-a, Math.min(a, u)), d = Math.hypot(u - c, v); if (d < (haus ? 9 : 6) && (!best || d < best.d)) best = { d, w, u: c, h }; }
-    const schild = (x, z, nx, nz) => { if (oeff) mast(x, z, nx, nz, 'Parkmast-Tiefgarage'); };
-    if (best && haeuser.has(best.h)) continue; // hat seine Einfahrt schon
-    if (best) {
-      const { w } = best, breit = oeff && w.L > 7.9, uu = breit ? Math.max(-w.L / 2 + 3.9, Math.min(w.L / 2 - 3.9, best.u)) : best.u, x = w.x + w.dx * uu, z = w.z + w.dz * uu, vor = (o) => belag(x + w.nx * o, z + w.nz * o), y = hoehe(x + w.nx * 1.2, z + w.nz * 1.2); if (nah(x, z, 5)) { fehl('doppelt'); continue; }
-      if (GRUEN.has(vor(1.6)) || vor(1.6) < 0) { fehl('Grün vor der Wand'); continue; } if (Math.abs(y - w.y0) > 1.5 || !frei(x + w.nx * 2.2, z + w.nz * 2.2, breit ? 1.6 : 1.3, { baum: true })) { fehl('kein Platz vor der Wand'); continue; }
-      setze(breit ? 'Tiefgarageneinfahrt' : hash(x, z, 2) < 0.55 ? 'Tiefgaragentor' : 'Tiefgaragengitter', x, z, Math.atan2(w.nx, w.nz), { y }); gesetzt.push([x, z]); schild(x, z, w.nx, w.nz); continue;
-    }
-    // frei stehend: Der Weg führt ab hier unter die Erde
-    const l = wege.get(`${Math.round(p.x * 2)}_${Math.round(p.z * 2)}`) ?? [], tief = l.find((q) => q.w.t.tunnel || +(q.w.t.layer ?? 0) < 0), her = l.find((q) => q !== tief && !q.w.t.tunnel); const zu = tief?.zu ?? (her && l.length === 1 ? [2 * p.x - her.zu[0], 2 * p.z - her.zu[1]] : null); if (!zu) { fehl('Richtung unbekannt'); continue; }
-    const g = Math.hypot(zu[0] - p.x, zu[1] - p.z) || 1, ix = (zu[0] - p.x) / g, iz = (zu[1] - p.z) / g, platz = [-0.5, 2, 4.5, 6].every((o) => frei(p.x + ix * o, p.z + iz * o, 2.3)) && ![1, 4, 7].some((o) => LOW.has(belag(p.x + ix * o - iz * 2, p.z + iz * o + ix * 2)) && LOW.has(belag(p.x + ix * o + iz * 2, p.z + iz * o - ix * 2)) && (naechste(p.x + ix * o, p.z + iz * o, 12)?.d ?? 99) < 5);
-    if (!platz || Math.abs(hoehe(p.x, p.z) - hoehe(p.x + ix * 7, p.z + iz * 7)) > 1.1) { fehl('kein Platz für die Rampe'); continue; }
-    setze(oeff ? 'Tiefgaragenrampe-P' : 'Tiefgaragenrampe', p.x, p.z, Math.atan2(-ix, -iz)); gesetzt.push([p.x, p.z]); schild(p.x, p.z, -ix, -iz);
-  }
-  console.log(`Parkhäuser: ${n}, Einfahrten: ${gesetzt.length}, ausgelassen: ${JSON.stringify(ohne)}`); return [...haeuser.values()];
+  return out;
 }

@@ -1,5 +1,5 @@
 /**
- * Ausstattung der Tankstellen, Spiel- und Sportplätze, Freibäder, Schulhöfe, Friedhöfe (`friedhof.mjs`) und Parkhäuser (`parken.mjs`) von Bonn als `public/bonn/orte.bin` (gelesen in `src/bonn/freizeit.ts`).
+ * Ausstattung der Tankstellen, Spiel- und Sportplätze, Freibäder, Schulhöfe, Friedhöfe (`friedhof.mjs`) und Parkhäuser (`parkbauten.mjs`) von Bonn als `public/bonn/orte.bin` (gelesen in `src/bonn/freizeit.ts`).
  * Lage und Größe der Plätze, Einzelgeräte, Flutlichtmasten und Luftsäulen stammen aus OpenStreetMap; was die Karte nicht kennt (Aufteilung eines Spielplatzes, Preismast),
  * verteilt das Skript nach Fläche und Umgebung. Es liest dazu die fertigen Kacheln: nach jedem Neubau von Kacheln und nach jeder Änderung der Liste `FREIZEIT` neu laufen lassen.
  *   node --no-warnings scripts/bonn/orte.mjs <Datenordner> (rund eine halbe Minute)
@@ -13,7 +13,7 @@ import { beckenListe } from './baeder.mjs';
 import { FREIZEIT, leer, ort, person, writeOrte } from '../../src/bonn/freizeit.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 import { isRoad, RANK } from './strassen.mjs';
-import { parken } from './parken.mjs';
+import { parken } from './parkbauten.mjs';
 import { friedhoefe } from './friedhof.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
