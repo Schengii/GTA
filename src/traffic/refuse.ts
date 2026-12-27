@@ -68,7 +68,7 @@ export class RefuseCrew {
 
   constructor(private scene: THREE.Object3D, readonly truck: Vehicle, private ground: (x: number, z: number) => number) {
     this.workers = [0, 1].map((k) => {
-      const h = ownRandom(() => createHuman({ ...LOOKS.works, ...uniformTraits(truck.x + truck.z + k * 3.7), hair: 0xd8a010, hairStyle: 3 }));
+      const h = ownRandom(() => createHuman({ ...LOOKS.works, ...uniformTraits(truck.x + truck.z + k * 3.7), hair: 0xd8a010, hairStyle: 3, ...truck.spec.tracht }));
       scene.add(h.group);
       return { h, x: 0, z: 0, face: truck.heading, step: 1 };
     });

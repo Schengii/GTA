@@ -20,7 +20,7 @@ from nutzfahrzeuge import meta, tail_lamp, van, van_body  # noqa: E402
 import rettung  # noqa: E402
 from unterboden import underbody  # noqa: E402
 
-BLAU, SILBER, ROT, ELFENBEIN, ORANGE, TINTE = 0x0b56b4, 0xc3c7cb, 0xee3a1c, 0xe9dfc0, 0xf07a12, 0x26282c
+BLAU, SILBER, ROT, ELFENBEIN, ORANGE, TINTE = 0x0b56b4, 0xc3c7cb, 0xf2552c, 0xe9dfc0, 0xf07a12, 0x26282c
 GELB = 0xd9ef1e  # Neongelb der Polizei und Warnstreifen
 
 

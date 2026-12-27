@@ -60,6 +60,8 @@ export interface VehicleSpec {
   kind?: 'bike' | 'bus' | 'tank' | 'boat';
   /** Dienst, zu dem der Wagen gehört, wenn der Name es nicht sagt (Streifen, Bonner Dienstwagen). */
   dienst?: 'police' | 'ambulance' | 'fire' | 'garbage';
+  /** Abweichende Dienstkleidung der Besatzung (Bonn), siehe `npc/driverLook.ts`. */
+  tracht?: Partial<import('../npc/human').HumanOpts>;
   /** Panzer mit Blaulicht (Polizei und Armee). */
   beacon?: boolean;
   /** Eigenes Modell statt der Pkw-Karosserie (militaryModel.ts). */

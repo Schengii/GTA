@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHuman, type Human } from '../npc/human';
+import { createHuman, type Human, type HumanOpts } from '../npc/human';
 import { gear } from './emsGear';
 
 /**
@@ -12,7 +12,7 @@ export type CrewPhase = 'doors' | 'out' | 'approach' | 'turn' | 'treat' | 'lower
 
 /** Fahrzeug aus Sicht der Besatzung: Rettungswagen oder Rettungshubschrauber; weitere Liegeplätze hat nur der Rettungswagen. */
 export interface CrewVehicle {
-  x: number; z: number; heading: number; group: THREE.Object3D; spec: { length: number; width: number };
+  x: number; z: number; heading: number; group: THREE.Object3D; spec: { length: number; width: number; tracht?: Partial<HumanOpts> };
   setGate?(k: number): void; readonly gateSpec?: { x: number; y0: number; y1: number }; readonly racks?: readonly [number, number, number][];
 }
 /** Opfer: liegt (fall(1)), Füße bei (x, z), Kopf in Richtung -z der Gruppe. Tote (`dead`) werden zugedeckt statt versorgt. */
@@ -97,7 +97,7 @@ export function buildStretcher(): THREE.Group & { userData: { setLift(k: number)
 }
 
 /** Kleidung der Rettungskräfte: Sanitäter k. */
-export const medicLook = (k: number) => ({ shirt: 0xe0401c, pants: 0x222833, skin: k ? 0xc49068 : 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2, ...(k ? { hairStyle: 2 as const, hair: 0x2a1c12 } : {}) });
+export const medicLook = (k: number, tracht?: Partial<HumanOpts>): HumanOpts => ({ shirt: 0xe0401c, pants: 0x222833, skin: k ? 0xc49068 : 0xe0b48c, scale: 1.08, top: 6 as const, accent: 0xd8e2e2, ...(k ? { hairStyle: 2 as const, hair: 0x2a1c12 } : {}), ...tracht });
 
 const ease = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -154,7 +154,7 @@ export class StretcherCrew {
 
   constructor(private scene: THREE.Scene, private v: CrewVehicle, private patient: CrewPatient | null, private ground: (x: number, z: number) => number, private obstacles: () => readonly CrewBox[] = () => [], private away?: { x: number; z: number }, private opts: CrewOpts = {}) {
     this.bay = opts.bay ?? new Bay(v); this.team = opts.team ?? 0; this.slot = this.team;
-    this.medics = [createHuman(medicLook(0)), createHuman(medicLook(1))];
+    this.medics = [createHuman(medicLook(0, v.spec.tracht)), createHuman(medicLook(1, v.spec.tracht))];
     this.stretcher = buildStretcher();
     this.stretcher.visible = false;
     scene.add(this.stretcher);

@@ -15,6 +15,7 @@ import bpy  # noqa: F401
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from autos import BLACK, CHROME, SEAM, curve, export, lerp, make, scene  # noqa: E402
+from bonn_busse import tupfen  # noqa: E402
 from karosserie import ALU, GREY, RUBBER, WHITE, YELLOW, Body, Teile, thin  # noqa: E402
 
 RED, HELL, ROOF, DARK, UNTEN = 0xc8202c, 0xdfe2e3, 0xb9bec2, 0x22262b, 0x2f3338
@@ -30,6 +31,9 @@ NF = NS(name='nf', W=2.4, BOT=0.24, SK=0.4, FL=0.4, LO=1.2, HI=2.48, T=3.42, DOO
 SB = NS(name='sb', W=2.65, BOT=0.62, SK=0.78, FL=1.0, LO=1.9, HI=2.92, T=3.46, DOOR=0.66, rF=0.3, bow=0.12, joint=0.7,
         front=[(0.62, -0.16), (0.85, -0.03), (1.1, 0.0), (1.78, 0.0), (1.92, -0.04), (2.78, -0.3), (3.12, -0.4), (3.3, -0.52), (3.4, -0.72), (3.46, -1.1)],
         inset=[(0.62, 0.12), (0.8, 0.02), (1.0, 0.0), (1.9, 0.0), (2.92, 0.05), (3.1, 0.08), (3.25, 0.16), (3.36, 0.28), (3.46, 0.5)], cab=1.7, sill=1.84, brow=3.12)
+
+
+K_TUER = NF.DOOR
 
 
 def section(K, L, nose, doors, bogies, panto):
@@ -56,21 +60,23 @@ def section(K, L, nose, doors, bogies, panto):
             if nf:
                 if y < 1.06:
                     return HELL
-                return BLACK if y < K.sill or y > K.brow else 'glass'
-            if y < 1.02:
-                return RED
-            if K.sill < y < 2.74:
-                return 'glass' if seg == 'F' else HELL
-            return BLACK if 2.74 < y < 3.1 and seg == 'F' else RED if y < K.sill else HELL
+                if seg == 'C':  # heller Holm neben der Scheibe, rotes Dach läuft um die Ecke
+                    return BLACK if y < K.sill else HELL if y < 2.62 else RED
+                return RED if y > 3.3 else BLACK if y < K.sill or y > K.brow else 'glass'
+            if seg == 'C':
+                return HELL if y < K.sill else RED
+            if y < K.sill:
+                return RED if y < 1.3 else HELL
+            return 'glass' if y < 2.74 else BLACK if y < 3.1 else RED
         if seg == 'S':
             if nose and z > first:  # Seitenscheibe des Führerstands
                 if LO - (0.0 if nf else 0.02) < y < HI and first + 0.14 < z < zF - (1.0 if nf else 0.55):
                     return 'glass'
-                return (BLACK if nf and 1.06 < y < 2.62 else HELL if (nf and y < 1.06) or (not nf and y > LO - 0.1) else RED)
+                return (BLACK if nf and 1.06 < y < 2.62 else HELL if y < (1.06 if nf else LO) else RED)
             if LO < y < HI:
                 if tuer(z):
                     return BLACK
-                return (BLACK if nf else HELL) if z < last or z > first - 0.05 or any(abs(z - q) < P for q in posts) else 'glass'
+                return (BLACK if nf else RED) if z < last or z > first - 0.05 or any(abs(z - q) < P for q in posts) else 'glass'
         if seg == 'D' and LO < y < HI:
             return BLACK
         if seg in 'FR' and not (nose and seg == 'F'):
@@ -83,13 +89,13 @@ def section(K, L, nose, doors, bogies, panto):
             return RED if tuer(z, 0.9) else HELL
         if y > 3.1:
             return ROOF
-        return HELL if y > LO - 0.1 else RED
+        return HELL if nose and z > first - 1.0 and y < LO else RED
 
     ys = [K.BOT, K.SK, K.FL, K.FL + 0.1, 0.7, 0.85, 1.02, 1.06, 1.3, K.sill, 1.6, LO - 0.1, LO, 2.0, 2.3, 2.62, 2.74, HI, K.brow, 3.02, 3.1, 3.2, 3.3, 3.36, T]
-    ys = [y for y in ys if y >= K.BOT and not (not nf and y in (1.3, 1.06)) and not (not nose and y in (K.sill, K.brow))]
+    ys = [y for y in ys if y >= K.BOT and not (not nf and (y == 1.06 or y == 1.3 and not nose)) and not (not nose and y in (K.sill, K.brow))]
     zs = [first, last, *(d + e * D for d in doors for e in (-1, 1)), *(d + e * (D + 0.9) for d in doors for e in (-1, 1) if nf), *(q + d for q in posts for d in (-P, P))]
     if nose:
-        zs += [first + 0.14, zF - (1.0 if nf else 0.55)]
+        zs += [first + 0.14, zF - (1.0 if nf else 0.55), *(() if nf else (first - 1.0,))]
     b = Body(K.W, zF, zR, ys, [z for z in zs if zR + 0.08 < z < zF - (0.5 if nose else 0.08)], front, inset, rF=K.rF if nose else 0.05, rR=0.05, bow=K.bow if nose else 0.0, piv=first, crown=0.05, cell=cell, lean=0.1, yLean=1.1 if nf else 1.8)
     b.roof = ROOF
     b.gap = lambda sx, seg, y, z: (seg == 'S' and K.FL < y < HI and tuer(z)) or (seg == 'F' and not nose and K.FL < y < HI + 0.14)
@@ -115,13 +121,17 @@ def section(K, L, nose, doors, bogies, panto):
             if 1.0 < z1 - z0 < 1.95 and not any(z0 < d < z1 for d in doors):
                 b.line(BLACK, s, [(z0 + 0.06, HI - 0.28), (z1 - 0.06, HI - 0.28)], 0.012, 0.0, 4)
         b.line(ALU, s, [(zR + 0.05, HI + 0.2), (first, HI + 0.2)], 0.013, 0.004, 4)
-        if nf and L > 8:  # Dachband: helle Schrägstreifen, die zum Bug hin dichter werden
-            for k in range(9):
-                z = lerp(-1.6, first - 0.2, (k / 8) ** 0.8)
-                h = lerp(0.05, 0.16, k / 8)
-                b.patch(HELL, s, (z - h, z + h, 2.74, 2.74, 3.02, 3.02), 0.005, 1, 2)
-        if not nf:
-            b.patch(HELL, s, (zR + 0.1, first, 1.28, 1.28, 1.36, 1.36), 0.004, 8, 1)  # Zierstreifen
+        if nose:
+            beklebung(b, s, sx, nf, first, zF, doors)
+        for bz in bogies if nf else ():  # helle Blenden vor den Drehgestellen, an den Türen ausgespart
+            z0, z1 = bz - 1.2, bz + 1.2
+            for d in doors:
+                z0 = max(z0, d + D + 0.06) if d < bz else z0
+                z1 = min(z1, d - D - 0.06) if d > bz else z1
+            b.on(BLACK).rbox((0.03, 0.44, z1 - z0 + 0.1), s((z0 + z1) / 2, 0.42, -0.004), 0.01)
+            b.on(HELL).rbox((0.07, 0.34, z1 - z0 - 0.04), s((z0 + z1) / 2, 0.4, 0.006), 0.03)
+            for z in (z0 + 0.25, z1 - 0.25):
+                b.on(GREY).ellipsoid(s(z, 0.46, 0.044), (0.008, 0.022, 0.022), 8, 4)
         for d in doors:  # Türrahmen, Trittkante, Taster, Warnleuchte
             for e in (-1, 1):
                 b.on(BLACK).tube([s(d + e * (D + 0.02), K.FL, 0.0), s(d + e * (D + 0.02), LO, 0.0), s(d + e * (D + 0.02), HI, 0.0)], 0.024, seg=4)
@@ -131,8 +141,9 @@ def section(K, L, nose, doors, bogies, panto):
             b.on(0x38c060).ellipsoid(s(d + D + 0.18, LO - 0.21, 0.02), (0.012, 0.03, 0.03), 8, 4)
             b.on(0xd8641c).ellipsoid(s(d, HI + 0.1, 0.01), (0.02, 0.03, 0.05), 8, 4)
         if nose:
-            b.panel(WHITE, s, first - 0.35, LO - 0.32, 0.34, 0.16, 0.03, 0.006)
-            b.text(RED, s, 'BONN', first - 0.35, LO - 0.32, 0.1, 0.012, -sx, 1.2)
+            zt, yt = (first + 0.6, 0.86) if nf else (first - 0.35, LO - 0.32)
+            b.panel(WHITE, s, zt, yt, 0.34, 0.16, 0.03, 0.006)
+            b.text(RED, s, 'BONN', zt, yt, 0.1, 0.012, -sx, 1.2)
         for bz in bogies:
             drehgestell(b, K, sx, bz)
     if not nf:  # Geräte unter dem Wagenboden
@@ -147,6 +158,34 @@ def section(K, L, nose, doors, bogies, panto):
     interior(b, K, L, doors, bogies, nose, first, zF, zR, hw)
     roof(b, K, L, nose, panto)
     return {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': '', 'scale': 4000}, b.skins
+
+
+def beklebung(b, s, sx, nf, first, zF, doors):
+    """Weiße Tupfen auf Rot, vom Bug nach hinten kleiner und seltener."""
+    D = K_TUER
+    frei = lambda z: all(abs(z - d) > D + 0.1 for d in doors)
+    if nf:
+        for k in range(15):  # Dachband
+            z, q = zF - 1.25 - 0.27 * k, 1 - k / 16
+            for j in range(3):
+                y = 2.76 + 0.15 * j + (0.07 if k % 2 else 0)
+                if y < 3.14 and (k * 5 + j * 3) % 7 > (1 if k < 7 else 3):
+                    tupfen(b, s, sx, z, y, 0.05 + 0.075 * q, 0.022 + 0.034 * q, 0.35 - 0.05 * k)
+        for d in doors:  # rote Felder neben den Türen
+            for k in range(5):
+                z, q = d - D - 0.86 + 0.13 * k, 1 - k / 6
+                for j in range(2):
+                    tupfen(b, s, sx, z, 0.7 + 0.2 * j + (0.1 if k % 2 else 0), 0.012 + 0.034 * q, 0.02 + 0.055 * q, 0.1)
+        return
+    for k in range(17):  # Übergang vom weißen Bug ins Rot
+        z, q = first - 1.06 - 0.19 * k, 1 - k / 18
+        for j in range(5):
+            y = 0.94 + 0.19 * j + (0.095 if k % 2 else 0)
+            if frei(z) and y < 1.8 and (k < 5 or (k * 3 + j * 5) % 7 > 1 + k // 5):
+                tupfen(b, s, sx, z, y, 0.012 + 0.055 * q, 0.02 + 0.078 * q, 0.15)
+    for k in range(12):  # über den Fenstern
+        z, q = zF - 0.75 - 0.24 * k, 1 - k / 13
+        tupfen(b, s, sx, z, 3.0 + (0.04 if k % 2 else -0.01), 0.03 + 0.06 * q, 0.016 + 0.03 * q, 0.5)
 
 
 def drehgestell(b, K, sx, bz):
@@ -169,8 +208,9 @@ def cockpit(b, K, f, zF, hw, first):
         b.on(RUBBER).tube([f(ax * k / 5, 1.06, 0.002) for k in range(-7, 8)], 0.012, seg=5)
         b.panel(HELL, f, 0, 0.62, 1.5, 0.24, 0.06, 0.006, SEAM, 0.005)
         lampen, yL = ((0.62, 0.07), (0.79, 0.055)), 1.24
-    else:  # runde Lampen paarweise im roten Feld, Kupplung
-        b.patch(BLACK, f, (-0.99, 0.99, 0.99, 0.99, 1.25, 1.25), 0.008, 20, 2)
+    else:  # runde Lampen paarweise im roten Band, Kupplung
+        for sx in (-1, 1):
+            b.patch(BLACK, f, (sx * 0.48, sx * 0.92, 1.01, 1.01, 1.23, 1.23), 0.008, 6, 2)
         b.on(DARK).tube([(0, 0.66, zF - 0.5), (0, 0.66, zF + 0.3)], 0.09, seg=10)
         b.on(DARK).rbox((0.34, 0.3, 0.16), (0, 0.66, zF + 0.34), 0.03)
         b.on(GREY).rbox((0.16, 0.12, 0.06), (0, 0.66, zF + 0.44), 0.02)
@@ -327,14 +367,21 @@ def bellows(K, bogie):
     return {'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': ''}, p.skins
 
 
-def main():
-    sc = scene()
-    models = {}
-    for name, (meta, skins) in {
+def teile():
+    return {
         'Bonn-nf-kopf': section(NF, 10.6, True, (2.35, -2.9), (3.35, -0.3), False), 'Bonn-nf-mitte': section(NF, 5.4, False, (0.0,), (), True),
         'Bonn-sb-kopf': section(SB, 13.2, True, (2.3, -3.3), (3.4,), True), 'Bonn-nf-tuer': leaf(NF), 'Bonn-sb-tuer': leaf(SB),
         'Bonn-nf-balg': bellows(NF, False), 'Bonn-sb-balg': bellows(SB, True),
-    }.items():
+    }
+
+
+MODELS = {'Bonn-nf-kopf': lambda: section(NF, 10.6, True, (2.35, -2.9), (3.35, -0.3), False)[1], 'Bonn-sb-kopf': lambda: section(SB, 13.2, True, (2.3, -3.3), (3.4,), True)[1]}
+
+
+def main():
+    sc = scene()
+    models = {}
+    for name, (meta, skins) in teile().items():
         objects = {}
         for mat, skin in skins.items():
             ob = objects[mat] = make(sc, f'{name}_{mat}', skin)

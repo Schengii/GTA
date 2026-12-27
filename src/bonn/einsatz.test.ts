@@ -38,7 +38,7 @@ describe('Bonner Dienstwagen', () => {
     expect(istStreife(hier(POLICE_SPEC, X, Z))).toBe(true); expect(hier(VEHICLE_SPECS.sedan, X, Z)).toBe(VEHICLE_SPECS.sedan); expect(hier(FIRE_LADDER_SPEC, X, Z).fireKind).toBe('ladder'); orts.wagen = null;
   });
   it('Fahrer, Dienst und Kennzeichen passen', () => {
-    expect(driverLookFor(EINSATZ.Großraumtaxi).shirt).toBe(LOOKS.taxi.shirt); expect(driverLookFor(EINSATZ.Kehrmaschine).shirt).toBe(LOOKS.works.shirt);
+    expect(driverLookFor(EINSATZ.Großraumtaxi).hairStyle).not.toBe(LOOKS.taxi.hairStyle); expect(driverLookFor(EINSATZ.Kehrmaschine).pants).toBe(driverLookFor(EINSATZ.Kehrmaschine).shirt);
     const v = new Vehicle(EINSATZ.Notarztwagen, X, Z, 0); expect(dutyKindOf(v)).toBe('ambulance'); expect(v.tag).toBeGreaterThanOrEqual(BONN_TAG); v.replate(); expect(v.tag).toBeGreaterThanOrEqual(BONN_TAG);
     expect(plateText(v.tag, 'ambulance')).toMatch(/^BN-2\d{3} $/); expect(plateText(v.tag, 'police')).toMatch(/^NRW5-\d{3}$/); expect(plateText(v.tag)).toMatch(/^BN-[A-Z] \d{3}$/); expect(plateText(new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0).tag)).toMatch(/^S-/);
   });

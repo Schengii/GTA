@@ -16,7 +16,7 @@ export interface DetailCar {
   seat: { x: number; y: number; z: number; s: number } | null;
   plates: readonly { y: number; z: number; rear: boolean }[];
   x: number; z: number; steer: number;
-  spec: { name: string; style?: string; kind?: string; hiddenBeacon?: boolean; roofSign?: boolean };
+  spec: { name: string; style?: string; kind?: string; hiddenBeacon?: boolean; roofSign?: boolean; tracht?: { shirt?: number } };
   group: THREE.Object3D;
   /** Schadensbild mit Einschüssen (`bodyDamage.ts`) und Frage nach fehlenden Bauteilen. */
   damageLook?: BodyDamage | null; lacks?(part: string): boolean;
@@ -33,7 +33,8 @@ const SKINS = [0xf0c8a0, 0xe0b48c, 0xc68e62, 0x8d5a38, 0x5c3a26], HAIRS = [0x2a1
 const pick = (a: readonly number[], h: number) => a[Math.floor(h) % a.length];
 
 /** Berufskleidung am Steuer (wie `driverLookFor`, wenn die Person aussteigt), sonst null. */
-function workLook({ name, style, kind }: DetailCar['spec']): { shirt: number; hair: number } | null {
+function workLook({ name, style, kind, tracht }: DetailCar['spec']): { shirt: number; hair: number } | null {
+  if (tracht?.shirt) return { shirt: tracht.shirt, hair: 0x2a1c12 };
   if (style === 'police') return { shirt: LOOKS.police.shirt, hair: LOOKS.police.hair };
   if (style === 'fire') return { shirt: LOOKS.fire.shirt, hair: 0x2a1c12 };
   if (style === 'ambulance') return { shirt: LOOKS.ambulance.shirt, hair: 0x2a1c12 };

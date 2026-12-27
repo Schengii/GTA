@@ -24,8 +24,8 @@ export const BONE = { root: 0, head: 1, legL: 2, kneeL: 3, legR: 4, kneeR: 5, ar
 
 /** Oberteil: 0 schlicht, 1 gestreift, 2 Hemd (Knopfleiste, Brusttasche), 3 offene Jacke, 4 Kapuzenpulli, 5 kariert, 6 Warnkleidung (Reflexstreifen), 7 Mantel. */
 export type TopStyle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
-/** Hose: 0 Jeans (Nähte, Taschen), 1 Stoffhose (Bügelfalte), 2 Rock bis zum Knie. */
-export type LegStyle = 0 | 1 | 2;
+/** Hose: 0 Jeans (Nähte, Taschen), 1 Stoffhose (Bügelfalte), 2 Rock bis zum Knie, 3 Warnhose (Reflexstreifen in der Zweitfarbe). */
+export type LegStyle = 0 | 1 | 2 | 3;
 /**
  * Frisur: 0 kahl, 1 kurz, 2 lang, 3 Schirmmütze, 4 Pferdeschwanz, 5 Dutt, 6 Locken, 7 Bob, 8 Seitenscheitel,
  * 9 Strickmütze, 10 Haarkranz, 11 Kopftuch, 12 lange Wellen, 13 geschoren, 14 Rastazöpfe.
@@ -170,6 +170,7 @@ const flareSkin: Skin = (v) => {
 };
 
 /** Schnitt des Oberteils: 0 fällt über die Hose, 1 eingesteckt (Gürtel sichtbar, Kragen), 2 Jacke, 3 Kapuzenpulli, 4 Mantel. */
+const legCloth = (l: BodyLook) => (l.legs === 3 ? 2 : Math.min(l.legs, 1));
 const cutOf = (top: TopStyle) => (top === 2 || top === 6 ? 1 : top === 3 ? 2 : top === 4 ? 3 : top === 7 ? 4 : 0);
 
 /** `far`: grobe Fassung für die Ferne (gleiches Skelett, weniger Segmente, ohne Finger, Gesichtsteile und Kleinteile). */
@@ -215,9 +216,9 @@ function bodyParts(l: BodyLook, far: boolean): THREE.BufferGeometry[] {
   }
   for (const sx of [-1, 1]) {
     const mirror = sx < 0, a = mirror ? BONE.legL : BONE.legR, k = mirror ? BONE.kneeL : BONE.kneeR;
-    const knee = B.hipY - B.thigh, shortEnd = knee + 0.06, bend = joint(a, k, knee + 0.04, knee - 0.04), cloth = () => CLOTH_LEG + Math.min(l.legs, 1);
+    const knee = B.hipY - B.thigh, shortEnd = knee + 0.06, bend = joint(a, k, knee + 0.04, knee - 0.04), cloth = () => CLOTH_LEG + legCloth(l);
     if (l.shorts) parts.push(finish(part('leg', mirror), (v) => (v.y < shortEnd ? l.skin : l.pants), bend, 0, (v) => (v.y < shortEnd ? 0 : cloth())));
-    if (!l.shorts || l.legs !== 2) parts.push(finish(l.shorts ? extra('trouserS', mirror) : part('trouser', mirror), l.pants, bend, 0, cloth)); // langes Hosenbein ersetzt das Bein
+    if (!l.shorts || l.legs !== 2) parts.push(finish(l.shorts ? extra('trouserS', mirror) : part('trouser', mirror), l.pants, bend, 0, cloth, l.accent)); // langes Hosenbein ersetzt das Bein
     const foot = fixed(mirror ? BONE.footL : BONE.footR);
     parts.push(finish(part('shoe', mirror), l.shoes, foot));
     parts.push(finish(part('sole', mirror), dark(l.shoes, 0.45), foot));
@@ -394,7 +395,7 @@ export function bodyGeometryFor(l: BodyLook, far = false): THREE.BufferGeometry 
     const c = pal[t.aRole[k]], f = t.aRole[k + 1];
     if (t.aRole[k] > 0) { colors[i * 3] = c.r * f; colors[i * 3 + 1] = c.g * f; colors[i * 3 + 2] = c.b * f; }
     const x = cl[i * 4]; // Muster: Art des Teils (Zehner) aus der Vorlage, Stil aus dem Look
-    cl[i * 4] = x < 10 ? (x > 0 ? l.top || 9 : 0) : x < 20 ? CLOTH_SLEEVE + l.top : x < 30 ? CLOTH_LEG + Math.min(l.legs, 1) : x < 40 ? CLOTH_PELVIS + Math.min(l.legs, 1) : x;
+    cl[i * 4] = x < 10 ? (x > 0 ? l.top || 9 : 0) : x < 20 ? CLOTH_SLEEVE + l.top : x < 30 ? CLOTH_LEG + legCloth(l) : x < 40 ? CLOTH_PELVIS + Math.min(l.legs, 1) : x;
     const a = pal[t.aRole[k + 2]], on = t.aRole[k + 2] > 0 ? 1 : 0;
     cl[i * 4 + 1] = a.r * on; cl[i * 4 + 2] = a.g * on; cl[i * 4 + 3] = a.b * on;
   }
@@ -470,6 +471,7 @@ export const bodyMat = (() => {
             if (lx < 0.0 && abs(p.z) < 0.004) diffuseColor.rgb *= 0.82;
           }
           if (pc == 21 && front && abs(lx) < 0.003) diffuseColor.rgb = min(diffuseColor.rgb * 1.15, vec3(1.0)); // Bügelfalte
+          if (pc == 22 && (abs(p.y - 0.4) < 0.022 || abs(p.y - 0.27) < 0.022)) diffuseColor.rgb = acc; // Warnhose
           if (pc == 30) { // Jeans: Vordertaschen, Hosenschlitz, Gesäßtaschen
             float ax = abs(p.x);
             if (front && ax > 0.05 && ax < 0.13 && abs(p.y - 0.865 + (ax - 0.05) * 0.9) < 0.004) diffuseColor.rgb = min(diffuseColor.rgb * 1.35 + 0.03, vec3(1.0));

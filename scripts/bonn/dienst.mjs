@@ -60,8 +60,8 @@ function wache(m, ring, flotte, was) {
   const eigene = []; for (const art of flotte) {
     let best = null; for (let i = -23; i <= 23; i++) for (let j = -23; j <= 23; j++) {
       const x = m[0] + i * 2.2, z = m[1] + j * 2.2; let d = 1e9, k = null; for (const q of kanten) { const e = strecke(...q.slice(0, 4), x, z); if (e < d && Math.hypot(q[2] - q[0], q[3] - q[1]) > 4) { d = e; k = q; } } if (!k || d > 34) continue;
-      const w = eigene.length ? eigene[0].ry : Math.atan2(-(k[3] - k[1]), k[2] - k[0]), nah = eigene.length ? Math.min(...eigene.map((o) => Math.hypot(o.x - x, o.z - z))) : 0, score = d + nah * 0.7; if (best && score >= best.score) continue;
-      for (const ry of [w, w + Math.PI / 2]) if (passt(x, z, ry, MASS[art], 6.2)) { best = { score, x, z, ry }; break; }
+      const w = eigene.length ? eigene[0].ry : Math.atan2(-(k[3] - k[1]), k[2] - k[0]), nah = eigene.length ? Math.min(...eigene.map((o) => Math.hypot(o.x - x, o.z - z))) : 0, s0 = d + nah * 0.7;
+      for (const [ry, quer] of [[w, 0], [w + Math.PI / 2, eigene.length ? 14 : 0]]) { const score = s0 + quer; if (!(best && score >= best.score) && passt(x, z, ry, MASS[art], 6.2)) { best = { score, x, z, ry }; break; } } // gleich ausgerichtet wie der erste
     } if (best) { eigene.push(best); merke(art, best.x, best.z, best.ry, was); }
   } if (!eigene.length) zahl[`${was} ohne Platz`] = (zahl[`${was} ohne Platz`] ?? 0) + 1;
 }

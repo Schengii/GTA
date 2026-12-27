@@ -299,7 +299,7 @@ export class RescueService {
     if (car) {
       const sn = Math.sin(car.heading), cs = Math.cos(car.heading);
       for (const k of [-1, 1]) { // Fahrer und Beifahrer steigen links und rechts aus
-        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
+        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, ...car.spec.tracht });
         const x = car.x + cs * k * (car.spec.width / 2 + 0.6), z = car.z - sn * k * (car.spec.width / 2 + 0.6);
         human.group.position.set(x, groundHeight(x, z), z); human.group.rotation.y = car.heading;
         this.scene.add(human.group);
@@ -566,7 +566,7 @@ export class RescueService {
     if (car) {
       const sn = Math.sin(car.heading), cs = Math.cos(car.heading);
       for (const k of [-1, 1]) {
-        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
+        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, ...car.spec.tracht });
         const x = car.x + cs * k * (car.spec.width / 2 + 0.6), z = car.z - sn * k * (car.spec.width / 2 + 0.6);
         human.group.position.set(x, groundHeight(x, z), z); human.group.rotation.y = car.heading;
         this.scene.add(human.group);

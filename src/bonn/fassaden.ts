@@ -151,7 +151,7 @@ export function vorgarten(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: Wa
   // Grenze zum Nachbargarten, Sträucher, Mülltonnen
   if (w(25) < 0.55 && gruen(L + 0.5, 1) && !um.linie(...p(L, a / 2), 100)) ziel.lines.push({ kind: w(26) < 0.6 ? LineKind.hecke : LineKind.zaun, a: 85, b: w(26) < 0.6 ? 45 : 1, pts: [...p(L - 0.04, 0.25), ...p(L - 0.04, rand(L) - 0.35)] });
   const n = Math.min(3, Math.floor((L * a) / 9 + w(27))); for (let k = 0; k < n; k++) { const u = 0.5 + w(30 + k) * (L - 1), tief = 0.55 + w(35 + k) * Math.max(0, a - 1.6); if (tuer && Math.abs(u - tuer.u) < 1.25) continue; const [x, z] = p(u, tief); ziel.things.push({ kind: ThingKind.busch, x, z, ry: 0, n: Math.round(6 + w(40 + k) * 7) }); }
-  if (w(28) < 0.32 && a > 1.9 && L > 5) { const u = tuer ? (tuer.u < L / 2 ? tuer.u + 1.9 : tuer.u - 1.9) : 1.2; if (u > 1 && u < L - 1) teil('Haustonnen', u, rand(u) - 0.75); }
+  if (w(28) < 0.32 && a > 1.9 && L > 5) { const u = tuer ? (tuer.u < L / 2 ? tuer.u + 2 : tuer.u - 2) : 1.4; if (u > 1.25 && u < L - 1.25) teil('Haustonnen', u, rand(u) - 0.75); }
 }
 
 /** Handwerkszeug für eine Wandfläche: Lage `u` ab der linken Kante, `o` nach außen, Höhen über dem Hausfuß. */
