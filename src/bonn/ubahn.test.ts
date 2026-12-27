@@ -28,13 +28,13 @@ describe('Bonn: Zugänge der U-Bahn', () => {
           const [p, q] = ort(x, z), t = kachel(p, q), g = bonnSurface(p, q, Number.isNaN(y) ? Infinity : y + 0.4), soll = a.y - tiefe(a, x);
           if (Math.abs(g - y) > 0.3) fehler.push(`${a.model} ${x.toFixed(1)}/${z}: Stufe ${(g - y).toFixed(2)}`); if (Math.abs(g - soll) > 0.25) fehler.push(`${a.model} ${x.toFixed(1)}/${z}: Boden ${(g - soll).toFixed(2)}`); if (solidPush(t.solids, p, q, 0.3, g + 0.1)) fehler.push(`${a.model} ${x.toFixed(1)}/${z} versperrt: ${wer(t.solids, p, q, g + 0.1)}`); y = g;
         }
-        if (!a.durch && !halt(a.ende, z, a.y - a.t + 0.1)) fehler.push(`${a.model}: Gitter offen`);
+        if (halt(a.ende, z, a.y - a.t + 0.1)) fehler.push(`${a.model}: Gang versperrt`); if (!a.durch && !halt(a.ende + 0.1, z, a.y - a.t + 2.5)) fehler.push(`${a.model}: kein Sturz über dem Gang`);
       }
       for (let x = 0.5; x < a.ende; x += 2) for (const z of [a.innen[0] - 0.1, a.innen[1] + 0.1]) for (const h of [0.1, 0.1 - tiefe(a, x)]) if (!halt(x, z, a.y + h + (h > 0 && a.rand ? 1.2 : 0))) fehler.push(`${a.model} ${x}/${z.toFixed(1)}: Brüstung offen bei ${h.toFixed(1)}`);
     }
     return fehler;
   };
-  it('jeder Lauf führt vom Gehweg bis zum Rollgitter, dort und an den Brüstungen ist Schluss', () => { expect(laeufe(ABGAENGE)).toEqual([]); });
+  it('jeder Lauf führt vom Gehweg bis in den Gang der Station, an den Brüstungen ist Schluss', () => { expect(laeufe(ABGAENGE)).toEqual([]); });
   it('Unterführungen: Jede Treppe führt in den Gang, und der ist auf ganzer Länge frei', () => {
     const fehler = laeufe(TREPPEN), prueft = (name: string, p: number, q: number, soll: number) => { const t = kachel(p, q), g = bonnSurface(p, q, soll + 0.6); if (Math.abs(g - soll) > 0.3) fehler.push(`${name} ${p.toFixed(1)}/${q.toFixed(1)}: Boden ${(g - soll).toFixed(2)}`); if (solidPush(t.solids, p, q, 0.3, g + 0.1)) fehler.push(`${name} ${p.toFixed(1)}/${q.toFixed(1)} versperrt: ${wer(t.solids, p, q, g + 0.1)}`); };
     for (const t of TREPPEN) { const l = Math.hypot(t.zu[0] - t.o[0], t.zu[1] - t.o[1]), z = t.laufe[0][0]; for (let s = t.ende - 0.4; s < l; s += 0.4) { const p = t.o[0] + t.u[0] * s - t.u[1] * z, q = t.o[1] + t.u[1] * s + t.u[0] * z; prueft(t.model, p, q, t.y - t.t); } }

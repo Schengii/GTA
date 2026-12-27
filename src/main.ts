@@ -2664,7 +2664,7 @@ function stepTraffic(dt: number) {
     if (foot) { player.position.x = foot.x; player.position.z = foot.z; }
     obstacles.push(...bahn.obstaclePoints());
   }
-  if (!driving && !flying && !interior) obstacles.push({ x: player.position.x, z: player.position.z });
+  if (!driving && !flying && !interior && !bahn?.imBahnhof) obstacles.push({ x: player.position.x, z: player.position.z });
   for (const v of vehicles) if (isCashVan(v.spec) && v.aiControlled && !v.wrecked && (v.hp < 60 || vans?.aimedAt(v))) { traffic.release(v); banner('DER FAHRER HÄLT AN'); } // Fahrer gibt auf
   if (!driving && !flying && !interior && !riding && gunDown() && pedestrians.intimidate(player.position.x, player.position.z, player.rotation.y) > 0) banner('ZEUGE EINGESCHÜCHTERT');
   for (const v of vehicles) if (v.wrecked && v.burn > 0 && Math.hypot(v.x - player.position.x, v.z - player.position.z) < 150) obstacles.push({ x: v.x, z: v.z }); // Fahrer umfahren Brandherde

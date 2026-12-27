@@ -1,6 +1,6 @@
 /**
  * Bahnübergänge in Bonn (nachgeladen mit den Bahnen): stellt Andreaskreuze, Lichtzeichen und Schranken aus `scripts/blender/bonn_schranken.py`
- * (`schranken.bin`) an die 49 Übergänge aus `bahn.bin` und schaltet sie nach der Ankunft der Züge: erst Gelb, dann Rot, dann senken sich die Bäume.
+ * (`schranken.bin`) an die Übergänge aus `bahn.bin` und schaltet sie nach der Ankunft der Züge: erst Gelb, dann Rot, dann senken sich die Bäume.
  * Autos halten über `Crossings.bahn` (`traffic.ts`), Fußgänger über `wartet`.
  */
 import * as THREE from 'three';

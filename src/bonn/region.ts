@@ -36,7 +36,7 @@ export const bonnNah = (x: number, z: number) => x < BONN_EAST && bonnFade(x, z)
 export const Land = { wiese: 0, ort: 1, feld: 2, wein: 3, wald: 4, wasser: 5 } as const;
 
 /** Karte und Straßennetz (`town.ts`), sobald nachgeladen; Minikarte, Navi und Ortsanzeige fragen hier. */
-export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null; /** Bahnübergänge: Fußgänger warten vor geschlossenen Schranken */ bahn: Pick<import('./uebergang').Uebergaenge, 'wartet'> | null } = { map: null, drive: null, spawn: null, spot: null, walk: null, bahn: null };
+export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null; /** Bahnübergänge: Fußgänger warten vor geschlossenen Schranken */ bahn: Pick<import('./uebergang').Uebergaenge, 'wartet'> | null; /** Begehbare U-Bahn-Stationen (`station.ts`) */ unten: import('./station').Stationen | null } = { map: null, drive: null, spawn: null, spot: null, walk: null, bahn: null, unten: null };
 
 /** Grobes Höhenraster (31 m) der Stadt und `UMLAND` Kacheln ringsum; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
 export const UMLAND = 10;
@@ -138,6 +138,7 @@ export function bonnGras(x: number, z: number): number {
 }
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {
+  if (y < 1e4 && bonnTown.unten) { const b = bonnTown.unten.boden(x, z, y); if (b !== null) return b; } // in einer U-Bahn-Station
   const t = bonnHeight(x, z), cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, g = fine.get(keyOf(cx, cz)); let best = t;
   if (g?.cuts && y < t) best = unterBoden(g.cuts, lx, lz, y) ?? t; // unter der Decke einer Unterführung
   // Decks gehören zu der Kachel, in der ihre Mitte liegt, und ragen über deren Rand hinaus: am Rand auch die Nachbarn fragen, sonst klafft dort ein Loch in der Brücke.
@@ -147,6 +148,7 @@ export function bonnSurface(x: number, z: number, y = Infinity): number {
 }
 /** Dach über einer Stelle in Höhe `y`: 2 = Unterführung, 1 = Brücke, 0 = freier Himmel. */
 export function bonnCover(x: number, y: number, z: number): 0 | 1 | 2 {
+  if (bonnTown.unten?.innen(x, y, z)) return 2;
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), g = fine.get(keyOf(cx, cz)); if (!g || !inBonn(x, z)) return 0;
   if (g.cuts && unterBoden(g.cuts, x - cx * CHUNK_SIZE, z - cz * CHUNK_SIZE, y) !== null) return 2;
   const d = g.deck?.(x, z, Infinity); return d !== undefined && d !== null && y < d - 0.5 ? 1 : 0;
