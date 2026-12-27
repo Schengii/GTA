@@ -22,6 +22,7 @@ import { RescueHeli, type RoofPad } from './rescueHeli';
 import { CELL, BLOCK } from '../world/dims';
 /** Dachlandeplatz des Krankenhauses (`addHospital` in `world/civic.ts`: Mitte des Blocks +10/+3, Oberkante 22,25 über dem Boden). */
 const hospitalPad = (): RoofPad => ({ x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2 + 10, z: HOSPITAL_BLOCK.j * CELL + BLOCK / 2 + 3, y: 0.25 + 22.25 });
+import { hier } from '../vehicles/ortsSpec';
 import { FIRE_COMMAND_SPEC, FIRE_LADDER_SPEC, FIRE_RESCUE_SPEC, FIRE_TANKER_SPEC, isFireFleet } from '../vehicles/fireFleet';
 import { MajorIncident } from './majorIncident';
 import { BLOCK_MIN, BLOCK_WAIT, EARLY_TOW_MAX_DRIVING, blockScore, pickClearFirst, type RoadKind } from './clearOrder';
@@ -298,7 +299,7 @@ export class RescueService {
     if (car) {
       const sn = Math.sin(car.heading), cs = Math.cos(car.heading);
       for (const k of [-1, 1]) { // Fahrer und Beifahrer steigen links und rechts aus
-        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
+        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, ...car.spec.tracht });
         const x = car.x + cs * k * (car.spec.width / 2 + 0.6), z = car.z - sn * k * (car.spec.width / 2 + 0.6);
         human.group.position.set(x, groundHeight(x, z), z); human.group.rotation.y = car.heading;
         this.scene.add(human.group);
@@ -565,7 +566,7 @@ export class RescueService {
     if (car) {
       const sn = Math.sin(car.heading), cs = Math.cos(car.heading);
       for (const k of [-1, 1]) {
-        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4 });
+        const human = createHuman({ shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, ...car.spec.tracht });
         const x = car.x + cs * k * (car.spec.width / 2 + 0.6), z = car.z - sn * k * (car.spec.width / 2 + 0.6);
         human.group.position.set(x, groundHeight(x, z), z); human.group.rotation.y = car.heading;
         this.scene.add(human.group);
@@ -1045,7 +1046,7 @@ export class RescueService {
     let car: Responder | null = null;
     const spot = crew.car;
     if (spot && !this.vehicles.some((v) => Math.hypot(v.x - spot.x, v.z - spot.z) < 5)) {
-      const v = new Vehicle(SCENE_CAR, spot.x, spot.z, spot.heading);
+      const v = new Vehicle(hier(SCENE_CAR, spot.x, spot.z), spot.x, spot.z, spot.heading);
       v.aiControlled = true; v.disposable = false; v.anchored = true;
       this.scene.add(v.group); this.vehicles.push(v);
       car = { v, origin: { x: spot.x, z: spot.z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };

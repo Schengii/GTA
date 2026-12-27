@@ -252,9 +252,38 @@ def camera():
     return t.skins
 
 
+def helm():
+    """Feuerwehrhelm im Raum der Figur (Kopfmitte y = 1,55, Blick nach +z): helle Schale mit umlaufendem Rand, roter Streifen, Visier, Nackenschutz."""
+    b = Teile()
+    n = 18
+
+    def ring(y, rx, rz, dz=0.0, von=0.0, bis=math.tau, k=n):
+        return [(math.sin(von + (bis - von) * i / k) * rx, y, 0.004 + dz + math.cos(von + (bis - von) * i / k) * rz) for i in range(k + 1)]
+
+    def band(mat, a, c, nach=1):
+        for i in range(len(a) - 1):
+            m = [sum(p[q] for p in (a[i], a[i + 1], c[i], c[i + 1])) / 4 for q in range(3)]
+            b.on(mat).face([a[i], a[i + 1], c[i + 1], c[i]], (m[0] * nach, (m[1] - 1.56) * nach, m[2] * nach))
+    lagen = [(1.572, 0.128, 0.146, 0.0), (1.578, 0.146, 0.172, -0.004), (1.588, 0.146, 0.172, -0.004), (1.598, 0.128, 0.146, 0.0), (1.64, 0.122, 0.139, 0.0), (1.68, 0.1, 0.115, 0.0), (1.704, 0.066, 0.076, 0.0), (1.714, 0.026, 0.03, 0.0), (1.715, 0.001, 0.001, 0.0)]
+    ringe = [ring(*l) for l in lagen]
+    for a, c in zip(ringe, ringe[1:]):
+        band(0xe3e6c4, a, c)
+    band(0xb8281c, ring(1.604, 0.1292, 0.1472), ring(1.614, 0.1282, 0.1462))
+    # Kamm von der Stirn zum Nacken
+    kamm = [(0.0, 1.55 + 0.169 * math.cos(w), 0.004 + 0.146 * math.sin(w)) for w in [x * 0.2 for x in range(-5, 6)]]
+    b.on(0xd6d9b6).tube(kamm, 0.009, seg=6)
+    # hochgeklapptes Visier an der Stirn, Kinnriemen, Nackenschutz
+    band(0x59636a, ring(1.606, 0.136, 0.158, 0, -1.0, 1.0, 10), ring(1.662, 0.128, 0.144, 0, -1.0, 1.0, 10))
+    band(0x1b1f28, ring(1.45, 0.13, 0.142, -0.01, 1.75, math.tau - 1.75, 12), ring(1.574, 0.127, 0.145, 0, 1.75, math.tau - 1.75, 12))
+    band(0x1b1f28, ring(1.45, 0.126, 0.138, -0.01, 1.75, math.tau - 1.75, 12), ring(1.574, 0.123, 0.141, 0, 1.75, math.tau - 1.75, 12), -1)
+    for e in (-1, 1):
+        b.on(0x22262c).tube([(e * 0.118, 1.575, 0.02), (e * 0.088, 1.49, 0.045), (0.0, 1.434, 0.07)], 0.006, seg=5)
+    return b.skins
+
+
 MODELS = {
     'Trage-Liege': bed, 'Trage-Beine': bed_legs, 'Trage-Rollen': bed_wheels, 'Abdecktuch': cover, 'Fussplatte': foot, 'Warnleuchte': lamp_body, 'Sandsackpaar': bags, 'Fackel': flare,
-    'Nagelsperre': strip, 'Nagelsperre-gefaltet': strip_roll, 'Strahlrohr': nozzle, 'Fotokamera': camera,
+    'Nagelsperre': strip, 'Nagelsperre-gefaltet': strip_roll, 'Strahlrohr': nozzle, 'Fotokamera': camera, 'Feuerwehrhelm': helm,
     **absperrung.MODELS,
     **spurensicherung.MODELS,
 }

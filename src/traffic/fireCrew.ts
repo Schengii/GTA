@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gearMat, gearMesh } from './gearModels';
 import { createHuman, type Human } from '../npc/human';
+import { helmAuf } from '../npc/helm';
 import type { Vehicle } from '../vehicles/vehicle';
 
 /**
@@ -39,7 +40,8 @@ export class FireCrew {
   constructor(private scene: THREE.Scene, private truck: Vehicle, private fire: { x: number; z: number }, private ground: (x: number, z: number) => number, private hooks: FireHooks, private aimY = 0.6) {
     const look = { shirt: 0xd8a000, pants: 0x1f2328, skin: 0xe0b48c, scale: 1.1, top: 6 as const, accent: 0xe8e4d0, hair: 0xb52a1c };
     this.men = [look, { ...look, skin: 0xc49068, hair: 0xb52a1c }, { ...look, skin: 0xf0c8a0, hair: 0xb52a1c }].map((l) => {
-      const h = createHuman(l);
+      const h = createHuman({ ...l, ...truck.spec.tracht });
+      if (truck.spec.tracht) helmAuf(h);
       h.group.visible = false;
       scene.add(h.group);
       return { h, mode: 'inside' as Mode, route: [], wait: 0, y: 0, k: 0 };

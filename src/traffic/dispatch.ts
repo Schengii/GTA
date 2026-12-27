@@ -10,6 +10,7 @@ import { spawnOnRoad, type Responder } from './responder';
 import { POLICE_SPEC } from '../npc/police';
 import { isWild, onLand, wildSpawnSpot } from './wildAccess';
 import { createHuman, type Human } from '../npc/human';
+import { helmAuf } from '../npc/helm';
 
 /** Notruf vom Handy: Polizei (110), Rettungswagen (112), Feuerwehr. */
 export type DispatchKind = 'police' | 'ambulance' | 'fire';
@@ -138,7 +139,8 @@ export class DispatchService {
     const v = c.r.v, sn = Math.sin(v.heading), cs = Math.cos(v.heading);
     const shirt = c.kind === 'ambulance' ? 0xe0401c : c.kind === 'fire' ? 0xe0b400 : 0x2a3f6a;
     c.crew = [-0.8, 0.8].map((k) => {
-      const h = createHuman({ shirt, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, ...(c.kind === 'police' ? { top: 2, accent: 0xc8ccd4, vest: 0x181c22 } : { top: 6, accent: 0xd8e2e2 }) });
+      const h = createHuman({ shirt, pants: 0x222833, skin: 0xe0b48c, scale: 1.1, ...(c.kind === 'police' ? { top: 2, accent: 0xc8ccd4, vest: 0x181c22 } : { top: 6, accent: 0xd8e2e2 }), ...v.spec.tracht });
+      if (c.kind === 'fire' && v.spec.tracht) helmAuf(h);
       const x = v.x - sn * (v.spec.length / 2 + 0.8) + cs * k, z = v.z - cs * (v.spec.length / 2 + 0.8) - sn * k;
       h.group.position.set(x, v.group.position.y, z);
       this.scene.add(h.group);

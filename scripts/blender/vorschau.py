@@ -13,6 +13,8 @@ from autos import make, scene  # noqa: E402
 
 # Blickrichtung (Blender-Maß) für Modelle, deren Schauseite nicht nach Süden zeigt
 BLICK = {'Kaskade': (0.25, 1, 0.12)}
+# Andere Ansicht für alle Modelle: Umgebungsvariable ANSICHT=front oder heck
+ANSICHT = {'front': (0.18, -1, 0.16), 'heck': (0.7, 1, 0.38)}.get(os.environ.get('ANSICHT', ''))
 # Bodenhöhe und Bildausschnitt (halbe Breite um die Mitte) für Modelle mit Teilen weit unter y = 0
 TIEF = {'Kaskade': (-5.52, 8.0)}
 RAUH = {'glas': 0.08, 'wasser': 0.06, 'blech': 0.35, 'spiegel1': 0.05}
@@ -67,7 +69,7 @@ def bild(name, skins, ziel):
     sc.collection.objects.link(ob)
     cam = bpy.data.objects.new('k', bpy.data.cameras.new('k'))
     cam.data.lens, cam.data.clip_end = 50, 2000
-    r = Vector(BLICK.get(name) or ((0.75, -1, 0.42) if g.x > g.y else (1, -0.75, 0.42))).normalized()
+    r = Vector(ANSICHT or BLICK.get(name) or ((0.75, -1, 0.42) if g.x > g.y else (1, -0.75, 0.42))).normalized()
     cam.rotation_euler = (-r).to_track_quat('-Z', 'Y').to_euler()
     sc.collection.objects.link(cam)
     sc.camera = cam

@@ -714,8 +714,8 @@ def gartenweg():
     return b.t.skins
 
 
-def tonne(b, x, dreh, korpus, deckel):
-    """Zweirädrige Mülltonne (120 l), Vorderseite nach +z."""
+def tonne(b, x, dreh, korpus, deckel, zettel=None):
+    """Zweirädrige Mülltonne (120 l), Vorderseite nach +z. `zettel`: Farbe des Feldes unter dem orangefarbenen Kopf des Aufklebers."""
     c, s = math.cos(dreh), math.sin(dreh)
 
     def P(u, y, o):
@@ -738,14 +738,21 @@ def tonne(b, x, dreh, korpus, deckel):
     b.on(deckel).tube([P(-0.2, 0.93, -0.31), P(0.2, 0.93, -0.31)], 0.016, seg=5)
     for e in (-1, 1):
         b.on(0x17191a).tube([P(e * 0.2, 0.1, -0.23), P(e * 0.26, 0.1, -0.23)], 0.1, seg=9)
+    if zettel is not None:
+        def F(u, y):
+            return P(u, y, 0.203 + 0.075 * (y - 0.06))
+        n = (math.sin(dreh), 0.0, math.cos(dreh))
+        for ya, yb, farbe in ((0.36, 0.56, zettel), (0.56, 0.66, 0xe8641b)):
+            b.on(farbe).face([F(-0.12, ya), F(0.12, ya), F(0.12, yb), F(-0.12, yb)], n)
 
 
 def tonnen():
-    """Restmüll, Papier und Gelbe Tonne nebeneinander."""
+    """Bonner Tonnen: Restmüll anthrazit, Bio grün, Papier blau, Wertstoffe mit gelbem Deckel; neue Tonnen tragen den Aufkleber der Stadtreinigung."""
     b, _ = neu()
-    tonne(b, -0.62, 0.06, 0x2f3335, 0x2a2d2f)
-    tonne(b, 0.0, -0.09, 0x1f4f8c, 0x1b477f)
-    tonne(b, 0.6, 0.04, 0x2f3335, 0xd9b21c)
+    tonne(b, -0.93, 0.06, 0x2f3335, 0x2a2d2f, 0x3b3f42)
+    tonne(b, -0.31, -0.07, 0x4c7a3c, 0x3f6e33, 0x3f8a3a)
+    tonne(b, 0.31, 0.05, 0x2459b8, 0x1f50aa)
+    tonne(b, 0.92, -0.04, 0x2f3335, 0xe6bd1a, 0xe3c437)
     return b.t.skins
 
 

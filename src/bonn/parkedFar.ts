@@ -52,7 +52,7 @@ export class ParkedFar {
     for (const k of this.kinds.values()) if (k.mesh) k.mesh.count = 0; this.count = 0; const color = new THREE.Color(); if (this.at.size > 4000) this.at.clear();
     for (const p of world.parkingNear(px, pz, REACH)) {
       if (!p.id.startsWith('bonn:')) continue; // die Plätze der alten Stadt füllt allein `vehicles/parkedCars.ts`
-      if (p.model || near.covers(p.id)) continue; const look = townLook(p.seed, p.len), key = look.spec.name; let k = this.kinds.get(key); if (!k) { this.kinds.set(key, k = { spec: look.spec, mesh: null }); this.want.push({ spec: look.spec, key }); }
+      if (p.model || near.covers(p.id)) continue; const look = p.spec ? { spec: p.spec, color: p.spec.color } : townLook(p.seed, p.len), key = look.spec.name; let k = this.kinds.get(key); if (!k) { this.kinds.set(key, k = { spec: look.spec, mesh: null }); this.want.push({ spec: look.spec, key }); }
       const m = k.mesh; if (!m || m.count >= CAP) continue; m.setMatrixAt(m.count, this.place(p, look.spec)); m.setColorAt(m.count, color.set(look.color)); m.count++; this.count++;
     }
     for (const k of this.kinds.values()) if (k.mesh?.count) { k.mesh.instanceMatrix.needsUpdate = true; k.mesh.instanceColor!.needsUpdate = true; }

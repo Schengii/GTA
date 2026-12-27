@@ -32,7 +32,7 @@ export function carShape(spec: VehicleSpec): CarShape {
   const cz = L * spec.cabinZ, half = (L * spec.cabinLen) / 2;
   // Neigung der Scheiben je Bauart: Sportwagen flach, Kombi/Kleinwagen/Geländewagen mit steilem Heck
   const style = spec.style ?? '';
-  const steepRear = style === 'wagon' || style === 'hearse' || spec.name === 'Kleinwagen' || spec.name === 'Geländewagen' || style === 'armored' || spec.name.includes('SUV');
+  const steepRear = style === 'wagon' || style === 'hearse' || spec.name === 'Kleinwagen' || spec.name === 'Geländewagen' || style === 'armored' || /SUV|kombi/.test(spec.name);
   const sporty = style === 'muscle' || spec.name === 'Sportwagen';
   const frontRake = spec.cabinH * (sporty ? 1.9 : 1.35), rearRake = spec.cabinH * (steepRear ? 0.25 : sporty ? 1.5 : 1.0);
   let zWinFoot = cz + half + frontRake * 0.45, zRoofFront = cz + half - frontRake * 0.55;
@@ -53,7 +53,7 @@ export function extrudeSide(s: THREE.Shape, w: number, bevel = BEVEL, segs = 2) 
 }
 
 /** Material eines Karosserieteils: benannt (Lack, Scheibe, undurchsichtige Scheibe, Leuchten, oranges Licht) oder einfarbig als Farbwert. */
-export type PartMat = 'paint' | 'glass' | 'dark' | 'head' | 'tail' | 'amber' | 'sign' | 'red' | 'blue' | number;
+export type PartMat = 'paint' | 'glass' | 'dark' | 'head' | 'tail' | 'amber' | 'sign' | 'red' | 'blue' | 'blauA' | 'blauB' | number;
 /** Zustand eines Rades: heil, platt, nur noch Felge, abgerissen (Bremsscheibe bleibt); dazu lose Teile. */
 export type WheelLook = 'full' | 'flat' | 'rim' | 'hub' | 'wheel' | 'tire' | 'cap';
 export interface CarGeometries {
@@ -62,6 +62,8 @@ export interface CarGeometries {
   door?: { z: number; len: number; y0: number; y1: number };
   /** Bremslicht (beide Seiten) und Blinker [links +x, rechts -x], je vorn und hinten. */
   brake: THREE.BufferGeometry; blink: THREE.BufferGeometry[];
+  /** Räder der linken Seite (x, y, z, Größe, Felge; das erste lenkt) und Lage der Blaulichter (y, z), falls das Modell sie mitbringt. */
+  raeder?: readonly [number, number, number, number, WheelKind][]; blau?: readonly [number, number];
   /** Kennzeichen: Mitte und Seite. */
   plates: { y: number; z: number; rear: boolean }[];
   /** Fahrersitz: Hüftpunkt und Maßstab der Figur; Beifahrer spiegelbildlich. */

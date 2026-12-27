@@ -1424,12 +1424,12 @@ function updateDriving(dt: number, v: Vehicle) {
   const buyer = city.shopNear(v.x, v.z, 10);
   const foreign = !owned.some((o) => o.v === v) && ![...storyVehicles.values()].includes(v) && !v.wrecked;
   const canSell = !!buyer && buyer.kind === 'garage' && !!buyer.buys && foreign && v.speed < EXIT_SPEED;
-  if (v.spec.name === 'Taxi' && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
+  if (v.spec.roofSign && pressed.has('KeyJ')) { taxiDuty = !taxiDuty; banner(taxiDuty ? 'TAXI-DIENST AN' : 'TAXI-DIENST AUS'); }
   const dk = dutyKindOf(v);
   if (dk && pressed.has('KeyJ')) { dutyRun.on = !dutyRun.on; banner(dutyRun.on ? `${DUTY_NAMES[dk].toUpperCase()}: DIENST AN` : 'DIENST BEENDET'); }
   hintEl.textContent = driveHint({
     exitPending: exitPending === v, slow: v.speed < EXIT_SPEED, sellPrice: canSell ? carSellValue(v.spec, v.hp) : null,
-    taxiDuty: v.spec.name === 'Taxi' ? taxiDuty : null, dutyOn: dk ? dutyRun.on : null,
+    taxiDuty: v.spec.roofSign ? taxiDuty : null, dutyOn: dk ? dutyRun.on : null,
     combo: driveSkill?.active ? skillMod!.comboLabel(driveSkill) : null, tankCd: v.spec.kind === 'tank' ? gunplay?.fire.tankCd ?? null : null,
   });
   if (canSell && pressed.has('KeyE')) {

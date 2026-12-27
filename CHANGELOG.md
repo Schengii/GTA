@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonner Dienstwagen:** Eigene Modelle nach aktuellen Fotos für Taxis, Polizei, Rettungsdienst, Feuerwehr und Stadtreinigung, 13 Wagen, mit Bonner Kennzeichen und rein blauem Blaulicht. Sie fahren im Verkehr und zu Einsätzen und stehen an ihren echten Wachen, Krankenhäusern, dem Betriebshof und den Taxiständen. Die Besatzungen tragen Bonner Dienstkleidung, die Feuerwehr mit Helm.
+- **Straßen- und Stadtbahn in Bonn** tragen die aktuelle Lackierung, und vor den Häusern stehen Mülltonnen in den Bonner Farben: grau, grün, blau und mit gelbem Deckel.
 - **U-Bahn-Stationen in Bonn nachgebessert:** Kein Erdreich ragt mehr in Gänge, Treppen und Hallen, an den Wandstößen sieht man nicht mehr ins Freie, Schilder passen in die Gänge, und auf den Treppen stehen keine Haltestellenmasten, Radbügel oder Bordsteine mehr.
 - **Weißes Bild behoben:** In Bonn wurde an wenigen Stellen (gefunden an der A 565 östlich der Nordbrücke) das ganze Bild weiß, weil der Dunst an einer Dreieckskante unendlich hell rechnete und das Leuchten den Punkt verteilte.
 - **Elf U-Bahn-Stationen in Bonn sind begehbar**, vom Hauptbahnhof bis Bad Godesberg Stadthalle: Durch jeden der 28 Zugänge geht es über Gänge, Verteiler und Treppen bis auf den Bahnsteig. Dort fahren die Bahnen unter der Erde ein, halten und nehmen dich mit (B), ausgestiegen wird ebenfalls unten. Platten, Decken und Schilder nach Fotos, wo es freie gibt.

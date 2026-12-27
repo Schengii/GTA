@@ -234,3 +234,29 @@ Verkehr und Straßenraum:
 - **Gärten** (Luftbild Duisdorf, Bad Godesberg, Endenich, Nordstadt): lange schmale Grundstücke, fast immer mit geschnittenen Hecken eingefasst, dazwischen Maschendraht, Stabmatten und Sichtschutz. Terrasse am Haus mit Tisch und Schirm, Einfahrt aus grauem oder rotem Rechteckpflaster, hinten Beete, Kompost und Spielgeräte. Zwischen Mietshäusern der Nachkriegszeit bleibt der Rasen offen. In der Innenstadt trennen Mauern die Höfe. Becken sind oft rund und stehen auf dem Rasen.
 - **Ladenstraßen der Innenstadt** (Sternstraße, Remigiusstraße, Friedrichstraße, Wenzelgasse): dunkle Metallrahmen auf niedrigem Sockel, Scheiben bis unter das Schild, Eingänge oft einen Meter zurückgesetzt, Einzelbuchstaben oder flache Schilder, viele Ausleger. Markisen nur vereinzelt, Kragdächer an Häusern der Nachkriegszeit. Die Haustür zu den Wohnungen liegt schmal neben dem Laden. Zum Pflaster siehe unten.
 - **Klärwerk an der Nordbrücke** (amtliches Luftbild Geobasis NRW, dl-de/zero-2-0, Höhen aus dem Oberflächenmodell): vier Beckenfelder in zwei ummauerten Höfen, je Feld graugrüne, quer gerippte Kunststoffplatten (Rippe rund 1 m) mit einer Rinne in der Mitte, daneben begrünte Decken mit Solarreihen (die Reihen fehlen noch).
+
+## Dienstwagen, Bahnen, Dienstkleidung und Mülltonnen (Stand Dezember 2026)
+
+- **Polizei NRW**: silberner Kastenwagen und Kombi mit blauem Band, gelbgrünen Feldern und blauer Schrift POLIZEI, flacher Balken mit blauen Leuchten. Kleidung dunkelblau mit dunkler Weste und weißer Schirmmütze.
+- **Rettungsdienst und Feuerwehr Bonn**: Leuchtrot-Orange über Weiß mit gelber Linie. Rettungsdienst Jacke und Hose leuchtgelb mit grauen Reflexstreifen, Feuerwehr schwarzblau mit gelben Streifen und hellem Helm mit Nackenschutz.
+- **Stadtreinigung**: Wagen und Kleidung ganz in Orange, graue Reflexstreifen. Tonnen nach dem Faltblatt des städtischen Entsorgers von Januar 2023 und seinen Pressebildern: Restmüll anthrazit, Bio grün, Papier blau, Wertstoffe anthrazit mit gelbem Deckel, neue Tonnen mit orangefarbenem Aufkleber.
+- **Taxi**: Hellelfenbein, Kombi und Großraumwagen, Fahrer ohne Uniform.
+- **Straßen- und Stadtbahn**: Niederflurwagen mit weißen Tupfen auf rotem Dachband und roten Türfeldern, Stadtbahn mit weißem Bug, rotem Lampenband und roten Seiten.
+
+Freie Vergleichsfotos (Wikimedia Commons, Ablage im Vorlagenordner):
+
+| Motiv | Aufnahme | Lizenz | Urheber |
+| --- | --- | --- | --- |
+| Streifenwagen | 2026-03 | CC0 | Kaap bij Sneeuw |
+| Streifenkombi | 2022-04 | CC BY 2.0 | Andreas Trojak |
+| Rettungswagen | 2026-05 | CC0 | Kaap bij Sneeuw |
+| Rettungswagen | 2019-03 | CC BY-SA 4.0 | Armin Kleiner |
+| Notarztwagen | 2025-04 | CC BY-SA 4.0 | Reise Reise |
+| Hilfeleistungslöschfahrzeug | 2026-06 | CC0 | Johann Artur Jans Gutmann |
+| Löschfahrzeug | 2023-11 | CC BY-SA 4.0 | Gereon K. |
+| Taxi | 2017-06 | CC BY-SA 4.0 | HendrixHammer |
+| Straßenbahn (3 Bilder), Stadtbahn | 2026-09 | CC BY-SA 4.0 | Chabe01 |
+| Niederflurwagen | 2026-02 | CC BY 4.0 | PixelPluse |
+| Stadtbahn | 2025-07 | CC BY-SA 4.0 | Aubrey |
+
+Dienstkleidung und Tonnen: nur über die Bildersuche angesehen (Bilder bis Dezember 2026), nichts gespeichert.

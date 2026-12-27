@@ -43,7 +43,7 @@ const MIL_PARK = { jeep: VEHICLE_SPECS.jeep, apc: VEHICLE_SPECS.apc, truck: { ..
 /** Gepanzerter SUV des Militärs (Basis, Sperren, Verstärkung); die Polizei ruft ab 4 Sternen stattdessen die schwarzen FBI-SUVs (`fbiUnits.ts`). */
 const ARMORED_SPEC: VehicleSpec = { ...VEHICLE_SPECS.suv, name: 'Gepanzerter SUV', style: 'armored', color: 0x16191d, fixedColor: true, maxSpeed: 27, accel: 8, length: 5.0, width: 2.1, bodyH: 0.85, tough: 0.3, fragile: 0.4 };
 const TANK_SPEC: VehicleSpec = { ...VEHICLE_SPECS.tank, name: 'Panzer', maxSpeed: 16, accel: 6, beacon: true };
-export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 24, accel: 7 };
+export const POLICE_SPEC: VehicleSpec = { ...VEHICLE_SPECS.sedan, name: 'Streifenwagen', style: 'police', color: 0x1b2a4a, fixedColor: true, maxSpeed: 24, accel: 7, dienst: 'police' };
 
 let glowTex: THREE.CanvasTexture | null = null;
 /** Leuchtfleck (additiv) für das Blaulicht; null ohne DOM (Tests). */
@@ -70,6 +70,7 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
   if (c.glowB) c.glowB.visible = phase === 2;
 }
 
+import { hier, istStreife } from '../vehicles/ortsSpec';
 import { findPath, type Pt } from './pathfind';
 import { laneAim, planRoute, type LaneState } from '../traffic/autodrive';
 const SPIKER_DELAY = 6; // s ohne Streifenwagen voraus, bevor einer von vorn anrückt (`sendSpiker`)
@@ -419,7 +420,7 @@ export class PoliceManager {
         const free = (x: number, z: number) => !this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 3.2);
         const spot = st.bays ? st.bays.find((b) => free(b.x, b.z)) : freeParkingSpot(st.x + n * 6.5, st.z, free, this.curbBlocked);
         if (!spot) break;
-        const v = new Vehicle(POLICE_SPEC, spot.x, spot.z, spot.heading);
+        const v = new Vehicle(hier(POLICE_SPEC, spot.x, spot.z), spot.x, spot.z, spot.heading);
         v.disposable = true;
         this.scene.add(v.group);
         this.vehicles.push(v);
@@ -582,7 +583,7 @@ export class PoliceManager {
   spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z), weg = !post && inBonn(x, z) ? bonnTown.walk?.point(x, z) ?? { x, z } : null; // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = weg ? weg.x : post ? x : nodeCoord(ni), sz = weg ? weg.z : post ? z : nodeCoord(nj);
-    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22 }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
+    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22, ...hier(POLICE_SPEC, sx, sz).tracht }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
     human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };
@@ -865,7 +866,7 @@ export class PoliceManager {
 
   /** Streifenwagen im Alltagsverkehr (fährt ohne Fahndung seine Runden). */
   isPatrol(v: Vehicle) {
-    return v.spec === POLICE_SPEC && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
+    return istStreife(v.spec) && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
   }
 
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.isPatrol(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
@@ -950,10 +951,10 @@ export class PoliceManager {
 
   /** Streifenwagen mit Lichtbalken und Leuchtflecken erzeugen (noch nicht in `cops`). */
   makeCopCar(x: number, z: number, heading: number, spec: VehicleSpec = POLICE_SPEC, existing?: Vehicle): Cop {
-    const v = existing ?? new Vehicle(spec, x, z, heading);
+    const v = existing ?? new Vehicle(hier(spec, x, z), x, z, heading);
     v.aiControlled = true;
     v.disposable = true;
-    const glowR = glowSprite(0xff2a1a), glowB = glowSprite(0x2a5aff);
+    const glowR = glowSprite(v.beacon?.blau ? 0x2a5aff : 0xff2a1a), glowB = glowSprite(0x2a5aff);
     if (v.beacon) {
       glowR?.position.set(-0.38, v.beacon.y + 0.15, v.beacon.z); glowB?.position.set(0.38, v.beacon.y + 0.15, v.beacon.z);
       if (glowR) v.group.add(glowR);
@@ -1081,7 +1082,7 @@ export class PoliceManager {
 
   /** Nächste Wache mit freiem Stellplatz (bis 500 m) als Rückfahrziel eines Streifenwagens ohne Fahndung. */
   private pickHome(v: Vehicle): Cop['home'] {
-    if (!this.stationsNear || v.spec !== POLICE_SPEC) return null;
+    if (!this.stationsNear || !istStreife(v.spec)) return null;
     const sts = this.stationsNear(v.x, v.z, 500).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
     for (const st of sts) {
       const key = `${Math.round(st.x)},${Math.round(st.z)}`, have = this.idle.filter((e) => e.key === key).length + this.cops.filter((c) => c.home?.key === key).length;
