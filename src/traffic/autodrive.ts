@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { pickHeading } from '../npc/police';
+import { pickHeading } from '../npc/pickHeading';
 
 /** Zustand der einfachen Zielfahrt (Ausweichseite, Zeit ohne Fortschritt, Rückwärtsfahren). */
 export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt und wo der erste war */ jams?: number; jamAt?: { x: number; z: number } }
