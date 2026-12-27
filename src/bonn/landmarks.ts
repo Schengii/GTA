@@ -9,6 +9,7 @@ import { RHEINUFER } from './rhein.ts';
 import { FAEHRANLEGER } from './faehren.ts';
 import { AUSSEN } from './aussen.ts';
 import { BAUTEN } from './bauten.ts';
+import { FRIESDORF } from './friesdorf.ts';
 import { BRUECKEN } from './bruecken.ts';
 import { BUSBAHNHOF } from './bushof.ts';
 import { BAHNSTEIGHALLE } from './bahnsteig.ts';
@@ -23,7 +24,7 @@ import { type BonnTile, FLAECHE, LineKind, ThingKind } from './format.ts';
 export interface Landmark {
   model: string;
   /** Modelldatei `src/bonn/<file>.bin`; ohne Angabe `markt`. */
-  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg' | 'stadion' | 'gross' | 'skyline' | 'innenstadt' | 'suedstadt' | 'bundesviertel' | 'godesberg' | 'beuel' | 'west' | 'siebengebirge' | 'ubahn' | 'unterwege' | 'bahnsteig' | 'park' | 'rhein' | 'faehren';
+  file?: 'schloss' | 'bund' | 'aue' | 'zoll' | 'bruecken' | 'aussen' | 'halte' | 'bushof' | 'steg' | 'stadion' | 'gross' | 'skyline' | 'innenstadt' | 'suedstadt' | 'bundesviertel' | 'godesberg' | 'beuel' | 'west' | 'siebengebirge' | 'ubahn' | 'unterwege' | 'bahnsteig' | 'park' | 'rhein' | 'faehren' | 'friesdorf';
   /** Linkes und rechtes Ende der Schauseite, von außen gesehen (x, z). */
   a: readonly [number, number]; b: readonly [number, number];
   /** Höhe des Vorplatzes. */
@@ -147,7 +148,7 @@ export const LANDMARKS: readonly Landmark[] = [
   ...ZOLL,
   ...BRUECKEN,
   ...AUSSEN,
-  ...HALTESTELLEN, BUSBAHNHOF, BAHNSTEIGHALLE, STEG_B9, STADION, ...GROSSBAUTEN, ...BAUTEN, ...UBAHN,
+  ...HALTESTELLEN, BUSBAHNHOF, BAHNSTEIGHALLE, STEG_B9, STADION, ...GROSSBAUTEN, ...BAUTEN, ...UBAHN, ...FRIESDORF,
 ];
 
 /** Lage des Modells in der Welt. */
