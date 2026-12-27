@@ -39,6 +39,7 @@ import { verkehrszeichen } from './zeichen.mjs';
 import { bodenzeichen } from './bodenzeichen.mjs';
 import { verkehrsinseln } from './inseln.mjs';
 import { wegweiser } from './wegweiser.mjs';
+import { vorwegweiser } from './vorwegweiser.mjs';
 import { gaerten, gartenfeld } from './gaerten.mjs';
 import { flurBand, flurstuecke } from './flur.mjs';
 import { gruenLeser } from './gruen.mjs';
@@ -165,7 +166,7 @@ function prepare(D, R, H, verkehr) {
   const park = [...D.wege.filter((w) => w.zu).map((w) => ({ t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ t: f.t, r: [...f.aussen, ...f.innen] }))].filter((f) => /^parking(_space)?$/.test(f.t.amenity ?? ''));
   const zeichen = verkehrszeichen({ strassen, wege, D, R, ampeln: amp, halte, verkehr }), nahe = new Index(strassen.filter((w) => !isTunnel(w.t)), (w) => boxOf(w.p, 12));
   const gemalt = bodenzeichen({ strassen, verkehr: { halte: verkehr.halte.map((h) => ({ ...h, nah: nahe.near(h.x, h.z, h.x, h.z) })) }, quer, kreuz }); for (const l of gemalt.linien) mark.push(l); const rot = roteStreifen(R); for (const q of rot) if (q.bahn) for (const s of [1, -1]) { const l = shift(q.p, (s * q.b) / 2); if (l.every(([x, z]) => R.at(x, z) & BIT.fahrbahn)) mark.push({ kind: L.weiss, a: 20, b: 50, p: l }); } // Furten sind beidseits kurz gestrichelt
-  const inseln = verkehrsinseln(D, auf, pk); zeichen.push(...inseln.schilder);
+  const inseln = verkehrsinseln(D, auf, pk); zeichen.push(...inseln.schilder); zeichen.push(...vorwegweiser({ strassen, R }, zeichen));
   return { rot, strassen, wege, deckWege, mark, quer, ampeln: amp, halte, schilder, zeichen, boden: gemalt.zeichen, inseln: inseln.flaechen, weiser: wegweiser(D), linien: verkehr.halte, unter, steige: [], masten: fahrleitung(D, strassen, unter, R, BIT), platz: stellplaetze(strassen, park, quer, D.punkte, R) };
 }
 

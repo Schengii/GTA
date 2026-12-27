@@ -3,7 +3,7 @@
  * Ortstafeln und Haltestellen. Gezeichnet wird in ein Feld von 128 × 128 Einheiten, das die Maße des Schilds strecken (`src/bonn/zeichen.ts`).
  */
 import { bicycle, plate, SIGN_BLACK, SIGN_BLUE, SIGN_FONT, SIGN_RED, SIGN_WHITE, SIGN_YELLOW, SIGNS } from './trafficSigns';
-import { tafelMass } from '../bonn/zeichen';
+import { NR, ZEILE, tafelMass, weiserMass } from '../bonn/zeichen';
 
 type Ctx = CanvasRenderingContext2D;
 const disc = (c: Ctx, r: number, col: string) => { c.beginPath(); c.arc(64, 64, r, 0, Math.PI * 2); c.fillStyle = col; c.fill(); };
@@ -69,10 +69,34 @@ const TAFELN: Record<string, (c: Ctx, text: string, b: number) => void> = {
 };
 /** Zeichnet die Tafel `art[:Aufschrift]` in das Feld 128 × 128. */
 /** Gibt es zu diesem Schild ein Bild? */
-export const kenntTafel = (art: string) => art in TAFELN || art in SIGNS;
+export const kenntTafel = (art: string) => art in TAFELN || art in SIGNS || art === 'weis' || art === 'portal';
 export function drawTafel(c: Ctx, text: string) {
   const k = text.indexOf(':'), art = k < 0 ? text : text.slice(0, k), rest = k < 0 ? '' : text.slice(k + 1), [w, h] = tafelMass(art);
   c.textAlign = 'center'; c.textBaseline = 'middle'; const f = TAFELN[art]; if (f) f(c, rest, w / h); else SIGNS[art]?.(c, rest);
+}
+
+const GRUND: Record<string, string> = { g: SIGN_YELLOW, b: SIGN_BLUE, w: SIGN_WHITE }, STIFT: Record<string, string> = { g: SIGN_BLACK, b: SIGN_WHITE, w: SIGN_BLACK };
+/** Vorwegweiser und Autobahntafel (`weis:…`, Aufbau in `zeichen.ts`) in ein Feld W × H, gezeichnet in Zentimetern der Tafel. */
+export function drawWeiser(c: Ctx, text: string, W: number, H: number) {
+  const m = weiserMass(text.slice(5).replace(/;@.*/, '')), b = m.w * 100, h = m.h * 100, stift = STIFT[m.grund]; c.scale(W / b, H / h); c.lineJoin = 'round';
+  plate(c, 0.5, 0.5, b - 1, h - 1, 7, GRUND[m.grund]); plate(c, 2, 2, b - 4, h - 4, 6, stift); plate(c, 4, 4, b - 8, h - 8, 5, GRUND[m.grund]); let y = 3;
+  m.bloecke.forEach((k, n) => {
+    const bh = k.h * 100, rechts = /[rR]/.test(k.pfeil), x0 = rechts ? 11 : 58, breit = b - 69, my = y + bh / 2; if (n) { c.fillStyle = stift; c.fillRect(4, y - 1, b - 8, 2); }
+    // Pfeil: links oder rechts neben den Zielen, abbiegend mit geknicktem Schaft
+    const s = Math.min(1, bh / 74), P = (x: number, z: number): [number, number] => [(rechts ? b - 34 : 32) + x * s, my + z * s]; c.strokeStyle = c.fillStyle = stift; c.lineWidth = 5.5 * s; c.lineCap = 'butt'; c.beginPath();
+    const d = /[lL]/.test(k.pfeil) ? -1 : 1, spitze = (x: number, z: number, ux: number, uz: number) => poly(c, [P(x + ux * 13, z + uz * 13), P(x - uz * 9, z + ux * 9), P(x + uz * 9, z - ux * 9)], stift);
+    if (k.pfeil === 's') { c.moveTo(...P(0, 27)); c.lineTo(...P(0, -14)); c.stroke(); spitze(0, -15, 0, -1); }
+    else if (k.pfeil === 'L' || k.pfeil === 'R') { c.moveTo(...P(-10 * d, 27)); c.lineTo(...P(-10 * d, 8)); c.lineTo(...P(7 * d, -13)); c.stroke(); spitze(7 * d, -13, 0.63 * d, -0.78); }
+    else { c.moveTo(...P(-12 * d, 27)); c.lineTo(...P(-12 * d, -2)); c.quadraticCurveTo(...P(-12 * d, -13), ...P(-2 * d, -13)); c.lineTo(...P(7 * d, -13)); c.stroke(); spitze(7 * d, -13, d, 0); }
+    // Ziele; aufeinanderfolgende Zeilen gleicher Farbe teilen sich ein Feld
+    const z0 = my - (k.zeilen.length * ZEILE * 100) / 2, zh = ZEILE * 100;
+    for (let i = 0; i < k.zeilen.length; ) { const f = k.zeilen[i].farbe; let j = i + 1; while (j < k.zeilen.length && k.zeilen[j].farbe === f) j++; if (GRUND[f]) { const lang = Math.max(...k.zeilen.slice(i, j).map((z) => (z.nr ? NR(z.nr) * 100 + 6 : 0) + z.ziel.length * 11.8)); plate(c, x0 - 5, z0 + i * zh + 1, Math.min(breit + 6, lang + 12), (j - i) * zh - 2, 3, GRUND[f]); } i = j; }
+    k.zeilen.forEach((z, i) => {
+      const col = STIFT[z.farbe] ?? stift, ym = z0 + (i + 0.5) * zh; let x = x0;
+      if (z.nr) { const nr = z.nr.replace(/^[ABL] /, ''), nb = NR(z.nr) * 100, a = z.nr[0] === 'A'; c.strokeStyle = a ? SIGN_WHITE : SIGN_BLACK; c.lineWidth = 1.8; c.beginPath(); if (a) { c.moveTo(x + 5, ym - 10); c.lineTo(x + nb - 5, ym - 10); c.lineTo(x + nb, ym); c.lineTo(x + nb - 5, ym + 10); c.lineTo(x + 5, ym + 10); c.lineTo(x, ym); c.closePath(); } else c.rect(x, ym - 10, nb, 20); c.fillStyle = a ? SIGN_BLUE : SIGN_YELLOW; c.fill(); c.stroke(); font(c, 17, a ? SIGN_WHITE : SIGN_BLACK, 600); c.fillText(nr, x + nb / 2, ym + 1, nb - 8); x += nb + 6; }
+      if (z.ziel) { font(c, 21, col, 600); c.textAlign = 'left'; c.fillText(z.ziel, x, ym + 1.2, Math.max(20, x0 + breit - x)); c.textAlign = 'center'; }
+    }); y += bh;
+  });
 }
 
 /** Wegweiser in ein Feld W × H: „l|r:Ziel:Entfernung[:rad]“, die Spitze zeigt in die Richtung; rot für Fußgänger, mit `rad` weiß mit roter Schrift (Radverkehrsnetz NRW). */
