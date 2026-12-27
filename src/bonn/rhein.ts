@@ -73,7 +73,7 @@ export class Rheinschiffe {
     for (let s = 260, i = 0; s < RHEIN_LANG - 200; s += 430, i++) { const p = rheinPunkt(s, i % 2 ? -88 : 88); this.fest.push(teil(i % 2 ? 'Rhein-Tonne-gruen' : 'Rhein-Tonne-rot', p.x, p.z, 0)); } // rot = rechts der Fahrrinne, flussab gesehen
   }
   /** Kommt in den nächsten `dauer` Sekunden ein Schiff an der Stelle (x, z) vorbei? */
-  kreuzt(x: number, z: number, dauer: number): boolean { const s = this.stelle(x, z); return this.fahren.some((f) => { const t = (s - f.s) / f.v, l = 75 / Math.abs(f.v); return t > -l && t < dauer + l; }); }
+  kreuzt(x: number, z: number, dauer: number): boolean { const s = this.stelle(x, z); return this.fahren.some((f) => { const t = (s - f.s) / f.v, l = 150 / Math.abs(f.v); return t > -l && t < dauer + l; }); }
   private stelle(x: number, z: number) { let best = 0, bd = 1e9; for (let s = 0; s < RHEIN_LANG; s += 20) { const [a, b] = punkt(s), d = Math.hypot(a - x, b - z); if (d < bd) { bd = d; best = s; } } return best; }
   /** Schiffe weiterfahren; gibt zurück, was im Umkreis zu sehen ist. */
   update(dt: number, px: number, pz: number): readonly Special[] {
