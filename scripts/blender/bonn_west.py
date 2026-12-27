@@ -2,12 +2,13 @@
 blender -b --factory-startup -P scripts/blender/bonn_west.py (Probe: NUR=<Modell,…> BONN_OUT=<Datei>)"""
 import math
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bonn_werk as W
 from autos import TAU
-from bauwerk import DARK, G, Wand
+from bauwerk import DARK, G, Bau, Wand, lit
 from bonn_amt import Amt, kreuz
 from bonn_beuel import apsis, chorschluss, dachtechnik, rundturm, staffelgiebel, zinnen
 from bonn_godesberg import balkon, gelaender
@@ -1390,4 +1391,81 @@ def augustinusturm(b, x, z):
     kreuz(b, x, 26.4, z, 2.4)
 
 
-W.schreibe({'Burg-Endenich': endenich, 'Schumannhaus': schumann, 'Magdalenenkirche': magdalena, 'Trinitatiskirche': trinitatis, 'Marterkapelle': marter, 'Burg-Medinghoven': medinghoven, 'Burg-Dransdorf': dransdorf, 'Burgkapelle-Dransdorf': burgkapelle, 'Graurheindorfer-Burg': graurheindorf, 'Hardthoehe-Pyramide': pyramide, 'Hardthoehe-Kreuzbau': kreuzbau, 'Basketball-Halle': basketball, 'Hardtberghalle': hardtberg, 'Laurentiuskirche': laurentius, 'Augustinuskirche': augustinus, 'Feuerwache-1': wache1, 'Feuerwache-2': wache2, 'Feuerwache-3': wache3, 'Polizei-Ramersdorf': polizei, 'Marienhospital': marienhospital, 'Johanneshospital': johannes, 'Elisabethkrankenhaus': elisabeth, 'Josefhospital': josefhospital, 'Johanniterkrankenhaus': johanniter, 'Waldkrankenhaus': waldklinik}, 'west.bin')
+def bastion():
+    """Alte Bastionsmauer am Annagraben (Fotos 2004 bis November 2019): zwei Seiten der Bastion Sterntor, geböschter Ziegel mit eingestreuten Basalten, Rundgesims,
+    dunkle Abdeckung und an der Spitze die Wappenkartusche mit zwei Löwen. Spitze im Ursprung, x nach Süden, z nach Westen, y = 0 auf 6,4 m."""
+    b, z = Bau(), random.Random(5)
+    on, SAND, ZIEGEL = b.on, 0xb5a88c, lit('klinker', 0x7f5c4e)
+    ring = [(-23.0, -35.3), (0.0, 0.0), (41.0, -22.5), (52.5, -28.6)]
+    norm = [Wand(on, p, q).n for p, q in zip(ring, ring[1:])]
+    def an(i, o):
+        """Punkt i um o nach außen gerückt, an den Ecken auf Gehrung"""
+        n = [norm[k] for k in (i - 1, i) if 0 <= k < len(norm)]
+        s = [sum(c) for c in zip(*n)]
+        k = o * len(n) / (s[0] ** 2 + s[2] ** 2) * (len(n) if len(n) == 2 else 1) if len(n) == 1 else 2 * o / (s[0] ** 2 + s[2] ** 2)
+        return ring[i][0] + s[0] * k, ring[i][1] + s[2] * k
+    def lauf(mat, pts):
+        """Profil aus (o, y) von oben nach unten um alle Seiten"""
+        for i, n in enumerate(norm):
+            for (oa, ya), (ob, yb) in zip(pts, pts[1:]):
+                p, q, r, s = an(i, oa), an(i + 1, oa), an(i + 1, ob), an(i, ob)
+                on(mat).face([(p[0], ya, p[1]), (q[0], ya, q[1]), (r[0], yb, r[1]), (s[0], yb, s[1])], (n[0] * (ya - yb), ob - oa, n[2] * (ya - yb)))
+    FUSS, KOPF, H = 1.35, 0.86, 3.45
+    tiefe = lambda y: KOPF + (FUSS - KOPF) * (H - y) / (H + 0.6)
+    lauf(ZIEGEL, [(KOPF, H), (FUSS, -0.6)])
+    rund = [(KOPF + 0.13 * math.sin(math.pi * k / 6), H + 0.12 + 0.12 * math.cos(math.pi * k / 6)) for k in range(7)]
+    lauf(0x9d9480, [(-0.3, H + 0.24)] + rund)
+    lauf(0x5d5555, [(-0.3, H + 0.72), (0.78, H + 0.72), (0.78, H + 0.24)])
+    basalt = (0x3f4147, 0x4a4b4f, 0x55524e, 0x47484a, 0x8c8474, 0x6d665c)
+    for p, q in zip(ring, ring[1:]):
+        w = Wand(on, p, q)
+        n = round(w.L / 0.92)
+        for i in range(n):
+            for j in range(5):
+                if z.random() < 0.17:
+                    continue
+                u, y = (i + 0.5 + 0.5 * (j % 2) + z.uniform(-0.22, 0.22)) * w.L / n, 0.05 + j * 0.7 + z.uniform(-0.14, 0.14)
+                if not 0.5 < u < w.L - 0.5 or (p == (0.0, 0.0) and u < 2.3 and y > 1.1) or (q == (0.0, 0.0) and w.L - u < 2.3 and y > 1.1):
+                    continue
+                r, g, m = z.uniform(0.17, 0.33), z.random() * 6.28, z.choice((5, 6, 6, 7))
+                P = [(r * z.uniform(0.8, 1.1) * math.cos(g + 6.283 * k / m), 1.12 * r * z.uniform(0.8, 1.1) * math.sin(g + 6.283 * k / m)) for k in range(m)]
+                on(z.choice(basalt)).face([w.P(u + a, y + c, tiefe(y + c) + 0.022) for a, c in P], w.V(0, 0.13, 1))
+    # Spitze: helle Eckquader und das Wappen
+    d = (norm[0][0] + norm[1][0], norm[0][2] + norm[1][2])
+    d = (d[0] / math.hypot(*d), d[1] / math.hypot(*d))
+    ecke = lambda y, o=0.0: (an(1, tiefe(y))[0] + d[0] * o, y, an(1, tiefe(y))[1] + d[1] * o)
+    links, rechts = Wand(on, ring[1], ring[0]), Wand(on, ring[1], ring[2])
+    A = lambda s, u, y, o: ((ring[1][0] + (links if s < 0 else rechts).d[0] * u + norm[0 if s < 0 else 1][0] * (tiefe(y) + o)), y, (ring[1][1] + (links if s < 0 else rechts).d[1] * u + norm[0 if s < 0 else 1][2] * (tiefe(y) + o)))
+    for y, r in ((-0.1, 0.34), (0.32, 0.3), (0.72, 0.36), (1.1, 0.33), (1.38, 0.3)):
+        on(0x8f8a78).ellipsoid(ecke(y, -0.52), (r + 0.2, 0.25, r + 0.2), 8, 5)
+    for s in (-1, 1):
+        on(SAND).tube([ecke(1.64, -0.1)] + [A(s, u, y, 0.06) for u, y in ((0.3, 1.6), (0.6, 1.56), (0.95, 1.49), (1.35, 1.42), (1.75, 1.4))], 0.13, seg=8)
+        for k in range(5):  # Falten des Tuchs
+            on(0xa3977c).tube([A(s, 0.25 + k * 0.32, 1.7 - k * 0.05, 0.15), A(s, 0.42 + k * 0.32, 1.5 - k * 0.05, 0.19)], 0.022, seg=4)
+        # Löwe, aufgerichtet, die Pranke am Schild
+        l = lambda u, y, o=0.16: A(s, u, y, o)
+        T, E = on(SAND).tube, on(SAND).ellipsoid
+        E(l(1.14, 2.0), (0.17, 0.22, 0.17), 10, 7), E(l(1.05, 2.25), (0.13, 0.24, 0.14), 10, 7), E(l(0.98, 2.48), (0.16, 0.22, 0.17), 10, 7), E(l(0.9, 2.8, 0.2), (0.14, 0.14, 0.14), 10, 7), E(l(0.77, 2.76, 0.22), (0.1, 0.065, 0.075), 8, 5), E(l(0.8, 2.69, 0.22), (0.07, 0.035, 0.06), 6, 4)
+        for y, o in ((2.92, 0.12), (2.92, 0.28)):
+            E(l(0.98, y, o), (0.035, 0.05, 0.035), 5, 4)
+        T([l(1.16, 1.98), l(0.93, 1.86, 0.25), l(1.0, 1.64, 0.2), l(0.97, 1.56, 0.2), l(0.8, 1.55, 0.24)], 0.075, seg=7)
+        T([l(1.22, 1.95, 0.1), l(1.4, 1.74, 0.12), l(1.62, 1.56, 0.12), l(1.6, 1.48, 0.12), l(1.44, 1.48, 0.16)], 0.07, seg=7)
+        T([l(0.95, 2.5, 0.26), l(0.76, 2.36, 0.32), l(0.56, 2.42, 0.3), l(0.42, 2.44, 0.26)], 0.062, seg=7)
+        T([l(0.95, 2.52, 0.1), l(0.74, 2.56, 0.18), l(0.5, 2.66, 0.2)], 0.055, seg=7)
+        T([l(1.26, 1.95), l(1.5, 2.05), l(1.44, 2.32), l(1.56, 2.42)], 0.03, seg=5)
+        for k in range(14):  # Mähne in Locken um Kopf und Brust
+            g = k * 2.4
+            on(0xa89c80 if k % 2 else SAND).ellipsoid(l(1.03 + 0.03 * math.sin(g), 2.98 - 0.045 * k, 0.17 + 0.12 * math.cos(g)), (0.085, 0.09, 0.085), 6, 4)
+        # Rollwerk am Schild
+        for y0, r0, u0 in ((1.9, 0.15, 0.3), (2.2, 0.11, 0.38), (2.62, 0.12, 0.36), (2.96, 0.15, 0.4)):
+            T([A(s, u0 + r0 * (1 - k / 17) * math.cos(k * 0.6 - 1.5), y0 + r0 * (1 - k / 17) * math.sin(k * 0.6 - 1.5), 0.14) for k in range(14)], 0.04, seg=6)
+    on(0xc2b699).ellipsoid(ecke(2.3, -0.36), (0.55, 0.52, 0.55), 16, 10)
+    on(SAND).ellipsoid(ecke(1.76, -0.3), (0.46, 0.15, 0.46), 12, 6)
+    e = ecke(2.74, -0.2)
+    W.krone(on, e, 0.24, 0.5, SAND, SAND)
+    e = ecke(H, -0.2)
+    b.dreh(SAND, e[0], e[2], [(0.2, H - 0.14), (0.5, H + 0.02), (0.56, H + 0.2), (0.6, H + 0.26), (0.0, H + 0.28)], 14)
+    return b.t.skins
+
+
+W.schreibe({'Bastion-Sterntor': bastion, 'Burg-Endenich': endenich, 'Schumannhaus': schumann, 'Magdalenenkirche': magdalena, 'Trinitatiskirche': trinitatis, 'Marterkapelle': marter, 'Burg-Medinghoven': medinghoven, 'Burg-Dransdorf': dransdorf, 'Burgkapelle-Dransdorf': burgkapelle, 'Graurheindorfer-Burg': graurheindorf, 'Hardthoehe-Pyramide': pyramide, 'Hardthoehe-Kreuzbau': kreuzbau, 'Basketball-Halle': basketball, 'Hardtberghalle': hardtberg, 'Laurentiuskirche': laurentius, 'Augustinuskirche': augustinus, 'Feuerwache-1': wache1, 'Feuerwache-2': wache2, 'Feuerwache-3': wache3, 'Polizei-Ramersdorf': polizei, 'Marienhospital': marienhospital, 'Johanneshospital': johannes, 'Elisabethkrankenhaus': elisabeth, 'Josefhospital': josefhospital, 'Johanniterkrankenhaus': johanniter, 'Waldkrankenhaus': waldklinik}, 'west.bin')

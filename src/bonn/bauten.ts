@@ -178,4 +178,7 @@ export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([fil
   ({ model, file: file as Landmark['file'], a: [ax, az], b: [bx, bz], y, reach, over: p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]] as const])) }) satisfies Landmark)).concat({
   model: 'Viadukt-Drachenfelsbahn', file: 'siebengebirge', a: [-2603.73, 7241.46], b: [-2603.1, 7243.35], y: 164.7, over: [], reach: 900, open: true, // acht Bögen: Pfeiler alle 6,6 m, 0,146 m Steigung je Meter
   solids: Array.from({ length: 9 }, (_, i) => { const x = 6.6 * (i - 4); return box(i ? x - 0.75 : x - 2.9, i < 8 ? x + 0.75 : x + 5.5, -2, 2, 0.1456 * x - 1.2); }),
+} as never, {
+  model: 'Bastion-Sterntor', file: 'west', a: [-10319.4, -715], b: [-10319.4, -704.6], y: 6.4, over: [], reach: 500, open: true, // Mauer am Annagraben, Spitze im Ursprung
+  solids: [{ top: 4.1, ring: [-23, -35.3, 0, 0, 41, -22.5, 52.5, -28.6, 53.1, -27.5, 41.6, -21.3, 0, 1.6, -24.1, -34.5] }],
 } as never);

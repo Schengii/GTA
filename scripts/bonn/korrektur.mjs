@@ -154,7 +154,7 @@ export const MODELLVIADUKT = new Set([26378209]);
 /** Stege, die ganz aus einem Modell bestehen (`src/bonn/steg.ts`): Die Kachel zeichnet kein Deck. */
 export const MODELLSTEGE = new Set([56958062]);
 /** Mauern, die schon zum Modell gehören (Treppenschächte an der Quantiusstraße). */
-export const MODELLMAUERN = new Set([893415534, 893415535]);
+export const MODELLMAUERN = new Set([893415534, 893415535, 1000279153]);
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
