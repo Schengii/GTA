@@ -8,7 +8,7 @@ import { isBridge, isRail, isTunnel } from './strassen.mjs';
 
 const hyp = Math.hypot, num = (v) => parseFloat(v) || 0;
 /** Steighöhe über der Schiene: Straßenbahn (Niederflur), Stadtbahn (Hochflur), Eisenbahn. */
-const HOCH = { tram: 0.22, light_rail: 0.88, rail: 0.76 };
+const HOCH = { tram: 0.22, light_rail: 0.88, rail: 0.76, narrow_gauge: 0.3 };
 /** Länge der Rampe an beiden Enden eines Steigs. */
 const RAMPE = (h) => Math.max(2.5, h * 9);
 

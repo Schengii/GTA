@@ -33,7 +33,7 @@ export function osmKind(t) {
   if (t.railway === 'platform' || t.public_transport === 'platform') return [G.platten, 1];
   if (t.place === 'square' || t.man_made === 'courtyard' || t.leisure === 'outdoor_seating') return [t.surface ? surface({ ...t, highway: 'footway' }, G) : G.platten, 3];
   if (t.leisure === 'pitch') return [/tennis/.test(t.sport ?? '') ? G.asche : /clay|ash|gravel/.test(t.surface ?? '') ? G.asche : /tartan|plastic|acrylic|rubber/.test(t.surface ?? '') ? G.tartan : /asphalt|concrete|paving/.test(t.surface ?? '') || /basketball|skateboard|table_tennis/.test(t.sport ?? '') ? G.gehasphalt : G.spielfeld, 2];
-  if (t.leisure === 'track') return [G.tartan, 2];
+  if (t.leisure === 'track') return [/clay|ash|cinder/.test(t.surface ?? '') ? G.asche : /sand/.test(t.surface ?? '') || t.sport === 'equestrian' ? G.sand : /gravel|dirt|ground/.test(t.surface ?? '') ? G.kies : t.surface === 'grass' ? G.rasen : G.tartan, 2];
   if (t.leisure === 'playground') return [G.sand, 3];
   if (t.landuse === 'flowerbed') return [G.beet, 2];
   if (t.natural === 'shingle') return [G.steinwurf, 3]; // Böschungen am Rhein
@@ -50,6 +50,8 @@ export function osmKind(t) {
   return null;
 }
 
+/** Rundbahn, die nur als Umriss ohne Loch gezeichnet ist: Belag ist nur der Ring, innen bleibt der Platz. */
+function laufring(f) { if (f.t.leisure !== 'track' || f.r.length > 1) return false; let a = 0; const r = f.r[0]; r.forEach(([x, z], i) => { const [p, q] = r[(i + 1) % r.length]; a += (x * q - p * z) / 2; }); return Math.abs(a) > 3000; }
 /** `c`: Daten mit Nachschlagewerken (siehe `kacheln.mjs`). */
 export function ground(c, cx, cz) {
   const ox = cx * SIZE, oz = cz * SIZE, big = F.rect(F.cm(-M), F.cm(-M), F.cm(SIZE + M), F.cm(SIZE + M)), P = (r) => F.path(r, ox, oz);
@@ -111,7 +113,7 @@ export function ground(c, cx, cz) {
   for (const [f, [k, rank]] of over) if (rank === 1) order.push([k, F.evenOdd(f.r.map(P))]);
   for (const [k, a] of [...paths].sort((a, b) => a[0] - b[0])) order.push([k, F.union(a)]);
   if (offen.length) order.push([G.pflaster, offen]); // Durchfahrten und Arkaden unter den Häusern
-  for (const [f, [k, rank]] of over) if (rank > 1 && rank < 4) order.push([k, F.evenOdd(f.r.map(P))]);
+  for (const [f, [k, rank]] of over) if (rank > 1 && rank < 4) { const a = F.evenOdd(f.r.map(P)); order.push([k, laufring(f) ? F.minus(a, F.offset(a, -6)) : a]); }
   // Gehwege: Straßenland neben Fahrbahnen, der Rest des Straßenlands ist Grünstreifen
   const zone = [...ZONE].map((k) => [k, base.get(k) ?? []]), town = low.filter((l) => l.k >= 2 && l.k < 7).flatMap((l) => l.area);
   for (const [k, a] of zone) if (a.length) order.push([k, F.union(a)]);

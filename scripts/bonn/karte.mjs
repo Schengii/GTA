@@ -57,7 +57,7 @@ export function buildMap(D, strassen, wege, halte, dir) {
     const X = F.cm(tx), Z = F.cm(tz), W = F.cm(T), a = l.filter((q) => q.c > X && q.a < X + W && q.d > Z && q.b < Z + W).map((q) => q.r); if (!a.length) return;
     for (const g of F.groups(F.cut(F.offset(F.offset(F.union(a), 1.2), -1.2), F.rect(X, Z, Math.min(X + W, F.cm(x1)), Math.min(Z + W, F.cm(z1)))))) { if (Math.abs(F.area(g[0])) < (kind === 0 ? 60 : 250)) continue; const rings = g.filter((r, i) => !i || Math.abs(F.area(r)) > 150).map((r) => thinRing(r, 1).flatMap(dm)).filter((r) => r.length > 5); if (rings.length) areas.push({ kind, rings }); }
   });
-  const rails = D.wege.filter((w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? '') && !isTunnel(w.t) && w.t.service !== 'yard' && w.t.service !== 'siding' && hit(w.p)).map((w) => ({ kind: w.t.railway === 'rail' ? 0 : 1, pts: thin(w.p, 0.8).flatMap(dm) }));
+  const rails = D.wege.filter((w) => (/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || w.t.rack) && !isTunnel(w.t) && w.t.service !== 'yard' && w.t.service !== 'siding' && hit(w.p)).map((w) => ({ kind: w.t.railway === 'rail' ? 0 : 1, pts: thin(w.p, 0.8).flatMap(dm) }));
   const rhein = D.nutz.filter((n) => n.bez === 'Fluss').flatMap((n) => n.p.flatMap((r) => F.evenOdd(r.map((q) => F.path(q)))));
   const teile = quarters(path.join(dir, 'bonn.osm.pbf')).filter((q) => q.rings.some(hit)).map((q) => {
     const rings = F.cut(F.evenOdd(q.rings.map((r) => F.path(r))), clip); if (!rings.length) return null;

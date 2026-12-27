@@ -7,7 +7,7 @@
 import { H0, toUtm } from './geo.mjs';
 import { BRUECKENHOEHE, QUERSCHNITT, ROTE_GELAENDER, handhoehe } from './korrektur.mjs';
 import { BIT } from './raster.mjs';
-import { isPath, isRoad, isTunnel, pathWidth } from './strassen.mjs';
+import { isPath, isRoad, isTunnel, isZahn, pathWidth } from './strassen.mjs';
 
 /** Brücken aus dem Gebäudemodell: keine Häuser. */
 export const istBruecke = (teil) => /^53001/.test(teil.fn);
@@ -149,9 +149,9 @@ function netz(deckWege, hoehe) {
   return n;
 }
 
-/** Art und Breite eines Decks: 0 Straße, 1 Weg, 2 Bahn, 3 Holz oder Metallrost, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn. */
+/** Art und Breite eines Decks: 0 Straße, 1 Weg, 2 Bahn, 3 Holz oder Metallrost, 4 Weg mit rotem Geländer, 5 Straßenbahn in der Fahrbahn, 7 Viadukt der Zahnradbahn. */
 export function deckart(w) {
-  const t = w.t; if (t.railway) return [t.railway === 'tram' || t.embedded === 'yes' || t.embedded_rails ? 5 : 2, w.breit ?? 4.4]; if (isRoad(t)) return [0, w.w];
+  const t = w.t; if (isZahn(t)) return [7, 3.4]; if (t.railway) return [t.railway === 'tram' || t.embedded === 'yes' || t.embedded_rails ? 5 : 2, w.breit ?? 4.4]; if (isRoad(t)) return [0, w.w];
   return [ROTE_GELAENDER.includes(w.id) ? 4 : /^(wood|metal_grid)$/.test(t.surface ?? '') || t['bridge:structure'] === 'floating' ? 3 : 1, w.breit ?? pathWidth(t)];
 }
 /** Nebeneinander liegende Decks derselben Brücke: ohne Geländer dazwischen (`w.frei`: Bit 0 rechts, Bit 1 links je Abschnitt, Bit 2 Tragwerk aus einem Modell), Lücken bis 4,5 m bekommen einen Streifen (`w.fuell`). */

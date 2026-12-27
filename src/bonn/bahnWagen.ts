@@ -40,9 +40,12 @@ const nfK: Stueck = { model: 'Bonn-nf-kopf', lang: 10.6, tueren: [2.35, -2.9], v
 const sbK: Stueck = { model: 'Bonn-sb-kopf', lang: 13.2, tueren: [2.3, -3.3], vorn: 3.4, kopf: true, schild: [2.92, 6.28, 0.25, 0.285], fahrer: [1.54, 5.35] };
 const kopf = (t: string, lang: number, tueren: number[], vorn: number, schild: Schild, fahrer: [number, number], hinten?: number): Stueck => ({ model: `Zug-${t}-kopf`, lang, tueren, vorn, hinten, kopf: true, schild, fahrer }), mitte = (t: string, lang: number, tueren: number[], dreh?: number): Stueck => ({ model: `Zug-${t}-mitte`, lang, tueren, vorn: dreh, hinten: dreh });
 const rx = kopf('rrx', 26, [5.4, -7.6], 8.6, [3.2, 12.042, 0.26, 0.804], [1.66, 10.9], 9.6), rxM = mitte('rrx', 25.2, [8.6, -8.6], 9.9), ml = kopf('ml', 25.2, [5.4, -5.6], 9, [3.15, 11.462, 0.26, 0.817], [1.64, 10.4]), tal = kopf('tal', 19.5, [-2.6], 5.6, [3.06, 8.445, 0.26, 0.921], [1.6, 7.5]), talM = mitte('tal', 15.6, [2.6]);
+const ice = kopf('ice', 28.6, [5.4, -12.4], 8.8, [2.71, 11.77, 0.2, 1.13], [1.7, 9.6], 9.9), iceM = mitte('ice', 27.9, [12.2, -12.2], 9.9), iceS: Stueck = { ...iceM, model: 'Zug-ice-strom' };
+const ic = kopf('ic', 26.4, [6.6, -11.4], 9, [3.14, 12.27, 0.22, 0.75], [1.6, 11.1], 9.2), icM = mitte('ic', 26.4, [11.4, -11.4], 9.2), lok: Stueck = { model: 'Zug-ic-lok', lang: 19.1, tueren: [], vorn: 4.2, hinten: 4.2, kopf: true, schild: null, fahrer: [1.68, 8.1] };
 const lint = kopf('lint', 27, [4.2, -3.6], 9.6, [1.835, 13.401, 0.24, 0.368], [1.7, 11.4]), et = kopf('et', 17.4, [3.4, -4.4], 5.6, [2.835, 8.013, 0.22, 0.599], [1.48, 6.6]), etM = mitte('et', 15.6, [3.9, -3.9]);
 
 /** Bauarten in der Reihenfolge von `WAGEN` in `linien.mjs`. */
+const ZR: Kit = { breit: 2.36, boden: 0.8, fenster: 2.62, halb: 0.52, luecke: 0.8, tuer: 'Zug-zahn-tuer', balg: 'Zug-zahn-balg', gestell: null, sitz: [1.7, 0.9, 0.3, 0.56, 1.31], kabine: 1.5 }, zahn: Stueck = { model: 'Zug-zahn-kopf', lang: 11.6, tueren: [3.25, -3.25], vorn: 3.3, hinten: 3.3, kopf: true, schild: null, fahrer: [1.5, 4.7] };
 export const BAUARTEN: readonly Bauart[] = [
   baue('Straßenbahn', NF, [nfK, nfM, nfK], { zug: false, an: 1.1, brems: 1.1, halt: 13 }),
   baue('Stadtbahn', SB, [sbK, sbK, null, sbK, sbK], { zug: false, an: 1, brems: 1.1, halt: 15 }),
@@ -51,11 +54,14 @@ export const BAUARTEN: readonly Bauart[] = [
   baue('Regionalbahn', zug('tal', 'Zug-jakob', 3.6), [tal, talM, talM, tal], { zug: true, an: 0.8, brems: 0.75, halt: 24 }),
   baue('Regionalbahn', zug('lint', 'Zug-jakob', 2.9), [lint, mitte('lint', 25.6, [6.2, -6.2]), lint], { zug: true, an: 0.55, brems: 0.7, halt: 24 }),
   baue('Regionalbahn', zug('et', 'Zug-jakob', 2.5), [et, etM, etM, et], { zug: true, an: 0.8, brems: 0.75, halt: 24 }),
+  baue('Hochgeschwindigkeitszug', zug('ice', null, 5.8), [ice, iceS, iceM, iceM, iceM, iceS, ice], { zug: true, an: 0.5, brems: 0.7, halt: 34 }),
+  baue('Intercity', zug('ic', null, 2.9), [lok, icM, icM, icM, icM, icM, ic], { zug: true, an: 0.45, brems: 0.7, halt: 34 }),
+  baue('Drachenfelsbahn', ZR, [zahn, zahn], { zug: true, an: 0.4, brems: 0.5, halt: 30 }),
 ];
 /** Plätze eines Wagens (Doppelsitze): Seite, Lage und Blickrichtung wie in den Blender-Skripten. */
 export function plaetze(w: Wagen): [sx: number, z: number, face: number][] {
   const out: [number, number, number][] = [], t = w.dreh ? w.tueren.map((d) => -d) : w.tueren, [z0, dz, z1] = w.sitze; let n = 0;
-  if (w.model === 'Zug-rrx-mitte') return out; // Doppelstock: die Sitze liegen auf zwei Ebenen, dort bleibt es bei leeren Reihen
+  if (w.model === 'Zug-rrx-mitte' || w.model === 'Zug-ic-lok') return out; // Doppelstock: die Sitze liegen auf zwei Ebenen, dort bleibt es bei leeren Reihen
   for (let z = z0; z < z1; z += dz) { if (t.some((d) => Math.abs(z - d) <= w.halb + (w.model.startsWith('Zug') ? 0.55 : 0.52))) continue; for (const sx of [-1, 1]) out.push([sx, z, n % 2 ? -1 : 1]); n++; }
   return w.dreh ? out.map(([a, z, f]) => [-a, -z, -f]) : out;
 }

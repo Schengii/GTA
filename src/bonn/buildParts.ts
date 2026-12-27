@@ -74,12 +74,12 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
         k.sweep(world(p), y, [{ o: [0, 0], q: [0, h], n: [1, 0], col: c, kind: art, k: Math.min(255, Math.round(h * 40)) }]); break;
       }
       case LineKind.treppe: stairs(k, raw, l.a / 200, Y, ox, oz); break;
-      case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz); break;
+      case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz, undefined, l.a === 2); break;
       case LineKind.draht: draht(k, raw, l.a, Y, ox, oz); break;
       case LineKind.fahrmast: fahrmast(k, raw, l.a, Y, ox, oz); break;
     }
   }
-  for (const d of t.decks) if (d.kind === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y); draht(k, q.p, 0, Y, ox, oz, DRAHT, q.y); } }
+  for (const d of t.decks) if (d.kind === 3) woodDeck(k, d, Y, waterAt(t), ox, oz); else { deck(k, d, Y, ox, oz); if ((d.kind & 15) === 2 || (d.kind & 15) === 5 || (d.kind & 15) === 7) { const q = deckLine(d.pts); tracks(k, q.p, (d.kind & 15) === 5, Y, ox, oz, q.y, (d.kind & 15) === 7); draht(k, q.p, 0, Y, ox, oz, DRAHT, q.y); } }
   // Rheinufer: einzelne große Steine auf der Schüttung, am flachen Kiesstrand nur wenige
   for (const a of t.areas) if (a.kind === Ground.steinwurf) scan(a.rings.map((r) => r.map((v) => v / 100)), 1.9, 131, (i0, i1, j) => {
     for (let i = i0; i <= i1; i++) {
@@ -112,11 +112,12 @@ function stairs(k: Kit, raw: number[], w: number, Y: (x: number, z: number) => n
 }
 
 /** Gleis: im Pflaster nur zwei Rillenschienen, sonst Schwellen und aufrechte Schienen. */
-function tracks(k: Kit, raw: number[], flush: boolean, Y: (x: number, z: number) => number, ox: number, oz: number, hoehe?: number[]) {
-  const p = hoehe ? raw : split(raw, 4), w = p.map((v, i) => v + (i % 2 ? oz : ox)), steel: C3 = [150, 152, 154], rust: C3 = [104, 78, 60], G = 0.7175, y: number[] = hoehe ?? [];
+function tracks(k: Kit, raw: number[], flush: boolean, Y: (x: number, z: number) => number, ox: number, oz: number, hoehe?: number[], /** Meterspur mit Zahnstange */ zahn = false) {
+  const p = hoehe ? raw : split(raw, 4), w = p.map((v, i) => v + (i % 2 ? oz : ox)), steel: C3 = [150, 152, 154], rust: C3 = [104, 78, 60], G = zahn ? 0.5 : 0.7175, B = zahn ? 0.95 : 1.3, y: number[] = hoehe ?? [];
   if (!hoehe) for (let i = 0; i < p.length; i += 2) { const a = Math.max(0, i - 2), b = Math.min(p.length - 2, i + 2), dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1, q = flush ? 0.8 : 1.3; y.push(Math.max(Y(p[i], p[i + 1]), Y(p[i] - (dz / l) * q, p[i + 1] + (dx / l) * q), Y(p[i] + (dz / l) * q, p[i + 1] - (dx / l) * q))); }
   if (flush) { for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.075, 0.014], q: [s * G - 0.075, 0.014], n: [0, 1], col: steel, kind: Part.rille, v: [0, 1] }]); return; }
-  k.sweep(w, y, [{ o: [1.3, 0.05], q: [-1.3, 0.05], n: [0, 1], col: [122, 112, 100], kind: Part.schwellen, v: [0, 2.6] }]);
+  k.sweep(w, y, [{ o: [B, 0.05], q: [-B, 0.05], n: [0, 1], col: [122, 112, 100], kind: Part.schwellen, v: [0, 2 * B] }]);
+  if (zahn) for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * 0.07 + 0.02, 0.05], q: [s * 0.07 + 0.02, 0.24], n: [1, 0], col: rust, kind: Part.glatt }, { o: [s * 0.07 - 0.02, 0.24], q: [s * 0.07 - 0.02, 0.05], n: [-1, 0], col: rust, kind: Part.glatt }, { o: [s * 0.07 + 0.02, 0.24], q: [s * 0.07 - 0.02, 0.24], n: [0, 1], col: steel, kind: Part.schiene, v: [0, 1] }]); // Riggenbach-Leiterstange
   for (const s of [-1, 1]) k.sweep(w, y, [{ o: [s * G + 0.036, 0.2], q: [s * G - 0.036, 0.2], n: [0, 1], col: steel, kind: Part.schiene, v: [0, 1] }, { o: [s * G + 0.05, 0.05], q: [s * G + 0.036, 0.2], n: [1, 0.2], col: rust, kind: Part.glatt }, { o: [s * G - 0.036, 0.2], q: [s * G - 0.05, 0.05], n: [-1, 0.2], col: rust, kind: Part.glatt }]);
 }
 
@@ -163,7 +164,7 @@ function woodDeck(k: Kit, d: Deck, Y: (x: number, z: number) => number, W: (x: n
 /** Brücke: Platte mit Kappen, Geländer und Pfeilern; Rampen und Widerlager sind bis zum Boden geschlossen. Bit 64: Das Tragwerk steht als Modell darunter (`bruecken.ts`), hier nur Belag und blaues Geländer. */
 function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, oz: number) {
   if (d.pts.length < 6) return; const { p, y } = deckLine(d.pts), art = d.kind & 15, foot = art === 1 || art === 4, red = art === 4, street = art === 0 || art === 5, zu = (s: number) => art === 6 || !!(d.kind & (s > 0 ? 16 : 32)); // zu = Nachbardeck schließt an
-  const world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, trag = !!(d.kind & 64), T = trag ? 0.3 : foot ? 0.45 : 1.1, con: C3 = [168, 164, 156], top = street ? Part.asphalt : red || art === 6 ? Part.beton : trag && foot ? Part.beton : foot ? Part.weg : Part.schotter, cap = foot ? 0.12 : 0.3, R = zu(1) ? w : w - cap, L = zu(-1) ? -w : cap - w;
+  const world = p.map((v, i) => v + (i % 2 ? oz : ox)), w = d.w / 200, trag = !!(d.kind & 64), T = trag ? 0.3 : foot ? 0.45 : 1.1, con: C3 = art === 7 ? [150, 140, 122] : [168, 164, 156], top = street ? Part.asphalt : red || art === 6 ? Part.beton : trag && foot ? Part.beton : foot ? Part.weg : Part.schotter, cap = foot ? 0.12 : 0.3, R = zu(1) ? w : w - cap, L = zu(-1) ? -w : cap - w;
   k.sweep(world, y, [
     { o: [R, 0], q: [L, 0], n: [0, 1], col: street ? [92, 95, 99] : red ? [176, 165, 145] : art === 6 ? con : trag && foot ? [150, 150, 146] : foot ? [148, 142, 132] : [128, 120, 110], kind: top, v: [0, R - L] },
     ...[1, -1].flatMap((s) => zu(s) ? [{ o: [s * w, s > 0 ? -T : 0] as [number, number], q: [s * w, s > 0 ? 0 : -T] as [number, number], n: [s, 0] as [number, number], col: con, kind: Part.beton }] : [{ o: [s > 0 ? w : -w + cap, 0.18] as [number, number], q: [s > 0 ? w - cap : -w, 0.18] as [number, number], n: [0, 1] as [number, number], col: con, kind: Part.beton, v: [0, cap] as [number, number] },

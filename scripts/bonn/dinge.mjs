@@ -10,7 +10,7 @@ import { spurfrei } from './spurfrei.mjs';
 import { leuchtenform } from './leuchtenwahl.mjs';
 import { LEUCHTEN } from '../../src/bonn/leuchten.ts';
 import { GARTENDINGE } from '../../src/bonn/gartendinge.ts';
-import { RANK, isBridge, isRail, isTunnel, pathWidth } from './strassen.mjs';
+import { RANK, isBridge, isRail, isTunnel, isZahn, pathWidth } from './strassen.mjs';
 
 const num = (s) => { const v = parseFloat(String(s ?? '').replace(',', '.')); return v === v ? v : 0; };
 /** Fester Zufall aus der Lage. */
@@ -219,8 +219,8 @@ export function lines(c, cx, cz) {
     else if (/noise_barrier/.test(w.t.wall ?? '')) neben(L.mauer, w.p, 0.3, height(w.t, 3), 4);
     else if (b === 'wall' || b === 'retaining_wall' || b === 'city_wall') neben(L.mauer, w.p, 0.45, height(w.t, b === 'city_wall' ? 5 : 1.6), /brick/.test(w.t.material ?? '') ? 1 : /stone/.test(w.t.material ?? '') || b !== 'wall' ? 2 : 0);
     else if (b === 'hedge') neben(L.hecke, w.p, Math.max(0.5, num(w.t.width) / 2 || 0.5), height(w.t, 1.5), Math.max(40, num(w.t.width) * 100 || 80));
-    else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
-    if (/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') && w.t.electrified === 'contact_line' && !isBridge(w.t)) add(L.draht, w.p, w.t.railway === 'rail' ? 1 : 0);
+    else if (/^(rail|light_rail|tram|narrow_gauge)$/.test(w.t.railway ?? '') && !isBridge(w.t)) add(L.gleis, w.p, w.t.railway === 'rail' ? 1 : isZahn(w.t) ? 2 : 0, w.t.embedded === 'yes' || w.t.railway === 'tram' || w.t['embedded_rails'] ? 1 : 0);
+    if ((/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t)) && w.t.electrified === 'contact_line' && !isBridge(w.t)) add(L.draht, w.p, w.t.railway === 'rail' ? 1 : 0);
   }
   for (const m of c.mastI.near(ox, oz, ox + SIZE, oz + SIZE)) if (m[0] < ox + SIZE && m[1] < oz + SIZE) out.push({ kind: L.fahrmast, a: m[4], b: 0, pts: [m[0] - ox, m[1] - oz, m[2] - ox, m[3] - oz].map(F.cm), name: '' });
   for (const w of near(c.wegI)) if (w.t.highway === 'steps' && !isTunnel(w.t)) add(L.treppe, w.p, Math.max(120, num(w.t.width) * 100 || 250), 0);

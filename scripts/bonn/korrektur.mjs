@@ -96,6 +96,8 @@ const MOEBLIERT = [...STEIGE.map((ring) => ({ an: 'Busbahnhof', ring })), ...[[4
 /** Bäume nach dem Luftbild: `weg` [x, z, r] streicht falsche oder verschobene, `dazu` [x, z, Höhe] setzt fehlende. */
 const BAEUME = [{ an: 'U-Universitaet', weg: [[-5, 1, 3.4]], dazu: [] }, { an: 'Busbahnhof', weg: [[-36.5, -17.8, 4], [-2.8, -7.8, 1], [-6.1, 10.2, 1]], dazu: [[-9.6, 12.6, 11.5], [6.4, 18.6, 11], [17.6, 11.5, 9], [25.4, 15.4, 10]] }];
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
+/** Wandfarben nach Fotos für Häuser, die in keiner Denkmalliste stehen (`um`: Punkt im Haus). */
+export const WANDFARBEN = [{ um: [-6158.1, 5797.2], farbe: 0xf1f0ea }]; // weißer Flachbau neben der Stadthalle Bad Godesberg
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 /**
  * Straßen, die gerade abgerissen oder im Umbau sind, auf den Stand davor setzen: 2026 steht die Vorlandbrücke der A 565 am Rheinufer nicht mehr (Neubau bis 2028),

@@ -28,7 +28,7 @@ import { baujahre, hausKey } from './baujahre.mjs';
 import { becken, weiter } from './baeder.mjs';
 import { stadionBoden } from './stadion.mjs';
 import { MODELLSTEGE, einschnitte, fahrbahnmass, hausmass, hoehen, korrektur, pflasterlinien, vorDemUmbau } from './korrektur.mjs';
-import { RANK, isBridge, isPath, isRoad, isTunnel, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
+import { RANK, isBridge, isPath, isRoad, isTunnel, isZahn, landWidth, parkreihen, pathWidth, roadWidth, surface } from './strassen.mjs';
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
 import { bahnlinien } from './linien.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
@@ -65,7 +65,7 @@ function roteStreifen(R) {
     const bahn = teil((v) => v & BIT.fahrbahn) > 0.8; return bahn || (teil((v) => v & BIT.strasse && !(v & (BIT.fahrbahn | BIT.haus | BIT.bahn))) > 0.85 && b < 30) ? [{ b: b / 10, p, bahn }] : [];
   });
 }
-const ebenesGleis = (w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? '') && !isTunnel(w.t) && !isBridge(w.t);
+const ebenesGleis = (w) => (/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t)) && !isTunnel(w.t) && !isBridge(w.t);
 const pk = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 const save = (file, bytes) => { const z = zlib.gzipSync(bytes, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(file, z); return z.length; };
 
@@ -89,7 +89,7 @@ function prepare(D, R, H, verkehr) {
   for (const w of strassen) if (RANK[w.t.highway] < 7) w.kreuz = w.p.map((p, i) => (kreuz(p) ? i : -1)).filter((i) => i >= 0);
   for (const w of strassen) { const r = F.offset([F.path(w.p)], w.w / 2, 'butt', 'butt'); if (!isTunnel(w.t) && !isBridge(w.t) && RANK[w.t.highway] < 7) for (const g of F.groups(r)) R.fill(g.map((q) => q.map((p) => [p.X / 100, p.Y / 100])), BIT.fahrbahn); }
   // Brücken: Decks spannen sich zwischen den Höhen ihrer Enden
-  const deckWege = [...strassen, ...wege, ...D.wege.filter((w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? ''))].filter((w) => isBridge(w.t) && !isTunnel(w.t));
+  const deckWege = [...strassen, ...wege, ...D.wege.filter((w) => /^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t))].filter((w) => isBridge(w.t) && !isTunnel(w.t));
   for (const w of deckWege) w.deck = true;
   // Fußgängerbrücken so breit wie ihr Umriss in der Karte, falls sie allein darauf liegen
   const umrisse = [...D.wege.filter((w) => w.t.man_made === 'bridge' && w.p.length > 3).map((w) => w.p), ...D.flaechen.filter((f) => f.t.man_made === 'bridge').flatMap((f) => f.aussen)], mitte = (w) => { let s = length(w.p) / 2; for (let i = 1; i < w.p.length; i++) { const [ax, az] = w.p[i - 1], [bx, bz] = w.p[i], l = Math.hypot(bx - ax, bz - az); if (s <= l) return [ax + ((bx - ax) * s) / (l || 1), az + ((bz - az) * s) / (l || 1)]; s -= l; } return w.p.at(-1); };

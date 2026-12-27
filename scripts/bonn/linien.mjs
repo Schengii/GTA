@@ -13,13 +13,16 @@ import { RANK, isBridge, isPath, isTunnel, pathWidth } from './strassen.mjs';
 
 const hyp = Math.hypot, SIZE = 248;
 /** Linien, die durch Bonn fahren: Straßen- und Stadtbahn, Regionalzüge. */
-const LINIEN = /^(16|18|61|62|63|65|66|67|68)$/, ZUEGE = /^(RE ?5|RB ?26|RB ?48|RB ?30|RE ?8|RB ?27|S ?23)\b/;
-/** Fahrzeug je Linie (`bahnen.ts`): 0 Niederflurwagen, 1 Stadtbahnwagen, 2 Rhein-Ruhr-Express, 3 Mittelrheinbahn, 4 Zug nach Wuppertal, 5 Dieselzug der Voreifel und Ahr, 6 S-Bahn-Triebwagen der rechten Rheinstrecke. */
-const WAGEN = { 61: 0, 62: 0, 65: 0, 16: 1, 18: 1, 63: 1, 66: 1, 67: 1, 68: 1, RE5: 2, RB26: 3, RB48: 4, RB30: 5, S23: 5, RE8: 6, RB27: 6 };
+const LINIEN = /^(16|18|61|62|63|65|66|67|68)$/, ZUEGE = /^(ICE ?10|ICE ?19|IC ?32|IC ?37|RE ?5|RB ?26|RB ?48|RB ?30|RE ?8|RB ?27|S ?23)\b/;
+/** Fahrzeug je Linie (`bahnen.ts`): 0 Niederflurwagen, 1 Stadtbahnwagen, 2 Rhein-Ruhr-Express, 3 Mittelrheinbahn, 4 Zug nach Wuppertal, 5 Dieselzug der Voreifel und Ahr, 6 S-Bahn-Triebwagen der rechten Rheinstrecke, 7 Hochgeschwindigkeitszug, 8 Intercity mit Lok, 9 Zahnradbahn. */
+const WAGEN = { 61: 0, 62: 0, 65: 0, 16: 1, 18: 1, 63: 1, 66: 1, 67: 1, 68: 1, RE5: 2, RB26: 3, RB48: 4, RB30: 5, S23: 5, RE8: 6, RB27: 6, ICE10: 7, ICE19: 7, IC32: 8, IC37: 8, Drachenfelsbahn: 9 };
+/** Zahnradbahn: in der Karte ohne eigene Route, deshalb hier Wege und Halte (bergauf durch die östliche Weiche der Ausweiche, bergab durch die westliche). */
+const ZAHN = { berg: [[264094635], [264527916], [370566406], [1569208617], [45077940, 1], [45077944], [26378209], [26378210]], tal: [[26378210, 1], [26378209, 1], [45077944, 1], [45077941, 1], [1569208617, 1], [370566406, 1], [264527916, 1], [264094635, 1]], halte: [[[-3288, 6535], 'Talstation'], [[-2652, 7132], 'Schloss Drachenburg'], [[-2437, 7641], 'Drachenfels']] };
+const zahnradbahn = () => ['berg', 'tal'].map((r) => { const h = r === 'berg' ? ZAHN.halte : [...ZAHN.halte].reverse(); return { linie: 'Drachenfelsbahn', von: h[0][1], nach: h.at(-1)[1], farbe: 0x1d6b58, wege: ZAHN[r].map(([id, um]) => ({ id, um: !!um })), halte: h.map(([o, name]) => ({ o, name })) }; });
 /** Tiefe der Tunnel unter dem Gelände, steilste Rampe hinter den Portalen (wie in `tunnel.mjs`) und größte Steigung im Verlauf. */
 const TIEFE = 8.5, GEFAELLE = 0.04, STEIGUNG = 0.055;
 /** Seitenbeschleunigung (m/s²) im Bogen, Länge (m), Bremsen vor langsamen Stellen (m/s²) und Tempo ohne Angabe (km/h): Bahnen der Stadt, Züge. */
-const ART = [{ quer: 0.95, lang: 30, brems: 0.9, tempo: 50, weit: 14 }, { quer: 0.95, lang: 56, brems: 0.9, tempo: 60, weit: 18 }], ZUG = { quer: 1.5, lang: 90, brems: 0.55, tempo: 100, weit: 60 };
+const ART = [{ quer: 0.95, lang: 30, brems: 0.9, tempo: 50, weit: 14 }, { quer: 0.95, lang: 56, brems: 0.9, tempo: 60, weit: 18 }], ZUG = { quer: 1.5, lang: 90, brems: 0.55, tempo: 100, weit: 60 }, STEIL = { quer: 0.8, lang: 24, brems: 0.5, tempo: 18, weit: 10 };
 
 /** Routen aus dem Kartenauszug, einmal gelesen und als `linien2.v8` im Datenordner abgelegt: Wege mit Richtung und Haltepunkte. */
 function routen(dir) {
@@ -88,8 +91,8 @@ export function bahnlinien(dir, D, H, deckWege, strassen, fuss, cuts = []) {
   for (const w of D.wege) if (w.t.railway) w.kn?.forEach((k, i) => knoten.set(k, w.p[i] ?? w.p.at(-1)));
   const steige = [...D.wege.filter((w) => w.p.length > 1).map((w) => ({ t: w.t, r: w.p })), ...D.flaechen.map((f) => ({ t: f.t, r: f.aussen[0] }))].filter((f) => f.t.railway === 'platform' || (f.t.public_transport === 'platform' && !f.t.bus));
   const kurse = [];
-  for (const r of routen(dir)) {
-    const wagen = WAGEN[r.linie], a = wagen > 1 ? ZUG : ART[wagen], p = []; // Verlauf aus den Wegen der Karte (Brückengleise liegen dort schon an ihrem gemessenen Platz)
+  for (const r of [...routen(dir), ...zahnradbahn()]) {
+    const wagen = WAGEN[r.linie], a = wagen === 9 ? STEIL : wagen > 1 ? ZUG : ART[wagen], p = []; // Verlauf aus den Wegen der Karte (Brückengleise liegen dort schon an ihrem gemessenen Platz)
     for (const { id, um } of r.wege) {
       const w = wege.get(id); if (!w) { p.push(null); continue; } const d = decks.get(id)?.d, art = (isTunnel(w.t) ? 1 : 0) | (isBridge(w.t) && d ? 2 : 0) | (w.t.embedded === 'yes' || w.t.railway === 'tram' ? 4 : 0), q = um ? w.p.slice().reverse() : w.p, v = Math.min(160, parseFloat(w.t.maxspeed) || a.tempo) / 3.6;
       const hoch = (x, z) => { let b = Infinity, y = 0; for (let i = 1; i < d.length; i++) { const [ax, ay, az] = d[i - 1], ex = d[i][0] - ax, ez = d[i][2] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), e = hyp(ax + ex * u - x, az + ez * u - z); if (e < b) { b = e; y = ay + (d[i][1] - ay) * u; } } return y; };
@@ -106,11 +109,11 @@ export function bahnlinien(dir, D, H, deckWege, strassen, fuss, cuts = []) {
       const tief = best.slice(i, j + 1).map((q) => q.oben - TIEFE), weich = tief.map((_, k) => { const l = tief.slice(Math.max(0, k - 6), k + 7); return l.reduce((c, w) => c + w, 0) / l.length; });
       for (let k = i; k <= j; k++) best[k].y = Math.max(weich[k - i], v ? v.y - GEFAELLE * (s[k] - s[i - 1]) : -99, b ? b.y - GEFAELLE * (s[j + 1] - s[k]) : -99); i = j + 1;
     }
-    const roh = best.map((q) => q.y); glatt(roh, s, wagen > 1 ? 0.025 : STEIGUNG, wagen > 1 ? 60 : 25).forEach((y, i) => { best[i].y = y; }); tempo(best, s, a).forEach((v, i) => { best[i].v = v; });
+    const roh = best.map((q) => q.y); glatt(roh, s, wagen === 9 ? 0.24 : wagen > 1 ? 0.025 : STEIGUNG, wagen === 9 ? 14 : wagen > 1 ? 60 : 25).forEach((y, i) => { best[i].y = y; }); tempo(best, s, a).forEach((v, i) => { best[i].v = v; });
     // Halte: nächste Stelle des Verlaufs hinter dem vorigen Halt, Seite des nächstgelegenen Bahnsteigs
     const halte = []; let ab = 0;
     for (const h of r.halte) {
-      const o = knoten.get(h.id); if (!o || !drin(o)) continue; let d = Infinity, at = 0, vx = 0, vz = 0; for (let i = 1; i < best.length; i++) { if (s[i] < ab) continue; const v = best[i - 1], b = best[i], ex = b.x - v.x, ez = b.z - v.z, u = Math.max(0, Math.min(1, ((o[0] - v.x) * ex + (o[1] - v.z) * ez) / (ex * ex + ez * ez || 1))), e = hyp(v.x + ex * u - o[0], v.z + ez * u - o[1]); if (e < d - 0.01) { d = e; at = s[i - 1] + (s[i] - s[i - 1]) * u; vx = ex; vz = ez; } } if (d > 12) continue;
+      const o = h.o ?? knoten.get(h.id); if (!o || !drin(o)) continue; let d = Infinity, at = 0, vx = 0, vz = 0; for (let i = 1; i < best.length; i++) { if (s[i] < ab) continue; const v = best[i - 1], b = best[i], ex = b.x - v.x, ez = b.z - v.z, u = Math.max(0, Math.min(1, ((o[0] - v.x) * ex + (o[1] - v.z) * ez) / (ex * ex + ez * ez || 1))), e = hyp(v.x + ex * u - o[0], v.z + ez * u - o[1]); if (e < d - 0.01) { d = e; at = s[i - 1] + (s[i] - s[i - 1]) * u; vx = ex; vz = ez; } } if (d > 12) continue;
       let sd = Infinity, seite = 1; const l = hyp(vx, vz) || 1; for (const f of steige) for (let i = 1; i < f.r.length; i++) { const [ax, az] = f.r[i - 1], ex = f.r[i][0] - ax, ez = f.r[i][1] - az, u = Math.max(0, Math.min(1, ((o[0] - ax) * ex + (o[1] - az) * ez) / (ex * ex + ez * ez || 1))), qx = ax + ex * u - o[0], qz = az + ez * u - o[1], e = hyp(qx, qz); if (e < sd && e > 0.8 && e < 7) { sd = e; seite = (-vz / l) * qx + (vx / l) * qz > 0 ? 1 : 0; } } // 1 rechts, 0 links in Fahrtrichtung
       halte.push({ s: at, name: kurz(h.name), seite }); ab = at + 30;
     }
