@@ -37,6 +37,7 @@ await Promise.all(seiten.map(async (p) => {
         T.laneOffsets(w, (l & 1) === 1).forEach((o, spur, alle) => P.forEach((u, i) => {
           if (Math.floor(u.x / F) !== a || Math.floor(u.z / F) !== c || !inBonn(u.x, u.z)) return; const x = u.x - u.tz * o, z = u.z + u.tx * o, y = Y[i], h = q.city.pushOutCircle(x, z, R, y); if (!h) return;
           let was = 'Wand', d0 = 1; for (const f of q.city.chunksNear(x, z, 4)) for (const k of f.colliders) { const d = Math.hypot(k.x - x, k.z - z) - k.r; if (d < d0 && (k.y ?? 0) + k.h > y && (k.y ?? 0) < y + 1.6) { d0 = d; was = k.pole?.kind ?? (k.br ? 'Möbel' : 'fest') + ` ${k.r.toFixed(2)}/${k.h.toFixed(1)}`; } }
+          if (was === 'Wand' && !q.bonn.town.push(x, z, R, y)) return; // nur ein Zug oder die Schranke am Bahnübergang
           out.push({ x: +x.toFixed(1), z: +z.toFixed(1), tief: +Math.hypot(h.x, h.z).toFixed(2), was, name: w.name, cls: w.cls, flags: w.flags, w: w.w, l, spur, spuren: alle.length, m: net.at(l, e.len / 2) });
         }));
       });
@@ -53,5 +54,5 @@ const zu = new Map(), stellen = [], eng = new Map(); for (const f of funde) if (
 for (const [l, e] of eng) if (e.spuren.size >= e.n) zu.set(l, e.m); // ist eine von mehreren Spuren frei, weicht der Verkehr aus
 for (const f of funde) { const o = stellen.find((q) => q.was === f.was && Math.hypot(q.x - f.x, q.z - f.z) < 14); if (o) { o.n++; if (f.tief > o.tief) Object.assign(o, f); } else stellen.push({ ...f, n: 1 }); }
 stellen.sort((p, q) => p.cls - q.cls || q.tief - p.tief); console.log(`${funde.length} Punkte an ${stellen.length} Stellen, ${zu.size} Stücke mit mehr als ${TIEF} m`);
-for (const q of stellen.filter((q) => q.tief >= TIEF || q.cls < 5)) console.log(`${q.x},${q.z} n${q.n} Klasse ${q.cls}${q.flags & 6 ? (q.flags & 2 ? ' Brücke' : ' Tunnel') : ''} ${q.w / 10} m Spur ${q.spur + 1}/${q.spuren} tief ${q.tief} ${q.was} ${q.name}`);
+for (const q of stellen.filter((q) => q.tief >= TIEF || q.cls < 5)) console.log(`${zu.has(q.l) ? 'ZU ' : ''}${q.x},${q.z} n${q.n} Klasse ${q.cls}${q.flags & 6 ? (q.flags & 2 ? ' Brücke' : ' Tunnel') : ''} ${q.w / 10} m Spur ${q.spur + 1}/${q.spuren} tief ${q.tief} ${q.was} ${q.name}`);
 if (!ausschnitt) { const liste = [...zu.values()].map((m) => [Math.round(m.x), Math.round(m.z), Math.round((Math.atan2(m.tx, m.tz) / (Math.PI * 2)) * 256) & 255]).sort((p, q) => p[0] - q[0] || p[1] - q[1]); fs.writeFileSync(new URL('./gesperrt.json', import.meta.url), `[\n${liste.map((q) => JSON.stringify(q)).join(',\n')}\n]\n`); console.log('gesperrt.json geschrieben'); }

@@ -16,6 +16,8 @@ const DATEIEN: Partial<Record<NonNullable<Landmark['file']>, readonly Zeile[]>> 
     ['Remigiuskirche', -9874.32, -483.58, -9870.78, -475.34, 11.38, 600, -9850.7, -487.4],
     ['Josephkirche', -10461.13, -1681.52, -10444.01, -1689.84, 10, 600, -10459.2, -1699.2],
     ['Lukaskirche', -10652.8, -1439.18, -10658.16, -1443.51, 11.33, 450, -10664.6, -1435.2],
+    ['Oberbergamt', -9567.1,-381.9, -9543.8,-388.4, 10.1, 900, -9558,-392, -9540,-397, -9535,-385, -9543,-410],
+    ['Oberbergamt-Pavillon', -9534.3,-421.8, -9535.9,-426.9, 5.2, 500, -9538.5,-423.5],
     ['Haus-der-Bildung', -10264.58,-301.18, -10242.16,-332.29, 10.53, 500, -10257.5,-319.7],
     ['Stadtmuseum', -9780.23,-318.49, -9753.43,-326.99, 10.33, 450, -9769.4,-329.2],
     ['Viktoriabad', -9708.39,-370.27, -9716.9,-405.25, 11.91, 450, -9742.6,-380.1],
@@ -196,4 +198,15 @@ export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([fil
 } as never, {
   model: 'Bastion-Sterntor', file: 'west', a: [-10319.4, -715], b: [-10319.4, -704.6], y: 6.4, over: [], reach: 500, open: true, // Mauer am Annagraben, Spitze im Ursprung
   solids: [{ top: 4.1, ring: [-23, -35.3, 0, 0, 41, -22.5, 52.5, -28.6, 53.1, -27.5, 41.6, -21.3, 0, 1.6, -24.1, -34.5] }],
+} as never, {
+  model: 'Konviktmauer', file: 'innenstadt', a: [-9513.7,-370.6], b: [-9517.5,-386.9], y: 4, over: [], reach: 600, open: true, // Ziegelmauer der Straßenrampe am Alten Zoll mit dem zugesetzten Festungstor
+  solids: [{ top: 6.5, ring: [-22.57, 7.56, -11.62, 2, -11.62, 1.3, -22.57, 6.86] },
+    { top: 6.4, ring: [-11.62, 2, -8.37, 0.4, -8.37, -0.3, -11.62, 1.3] },
+    { top: 6.0, ring: [-8.37, 0.4, 8.37, 0.4, 8.37, -0.3, -8.37, -0.3] },
+    { top: 5.2, ring: [8.37, 0.4, 15.93, -0.12, 15.93, -0.82, 8.37, -0.3] },
+    { top: 4.3, ring: [15.93, -0.12, 23.5, -0.64, 23.5, -1.34, 15.93, -0.82] },
+    { top: 3.5, ring: [23.5, -0.64, 31.07, -1.16, 31.07, -1.86, 23.5, -1.34] },
+    { top: 2.7, ring: [31.07, -1.16, 38.63, -1.68, 38.63, -2.38, 31.07, -1.86] }],
+} as never, {
+  model: 'Stadtmauerrest', file: 'innenstadt', a: [-9537.2, -435.3], b: [-9536.2, -430.7], y: 5.25, over: [], reach: 250, open: true,
 } as never, ...ROSTE.map(([name, x, z, y, ring]) => ({ model: `Lichtrost-${name}`, file: 'siebengebirge', a: [x - 1, z], b: [x + 1, z], y, over: [], reach: 700, open: true, clear: frei(ring), solids: [{ top: 1.1, ring }] }) as never));

@@ -6,9 +6,10 @@ import math
 from autos import TAU, lerp
 from bauwerk import G, L, ZINC, Bau, Loch, Wand, schrift
 import bonn_barock as B
+import bonn_stockentor as T
 import bonn_werk as W
 from bonn_barock import WEISS, Fein
-from bonn_schloss import BASALT, BLEI, FUGE, FUSS, GRAU, GRAU2, ORANGE, SCHIEFER, niedrig
+from bonn_schloss import BASALT, BLEI, FUGE, FUSS, GRAU, GRAU2, ORANGE, SCHIEFER, niedrig, niedrig_oben, niedrig_unten
 from bonn_werk import EISEN, GOLDEN
 
 M, HINTEN, FRONT = 0.15, -19.4, -0.2
@@ -327,15 +328,33 @@ def fluegel(b):
         us = [u - 1.95, u + 1.95]
         niedrig(b, w, us, TRAUF, kl, kr, unten=False)
         gauben(b, w, us)
+    def stockentor(w, U, boegen, u0, u1, kl, kr, tor_links):
+        """Wand mit den Bögen des Stockentors an einem Ende, daneben die gewohnten Achsen."""
+        us = B.achsen(w.L, 3.55, 0.6)
+        rest = [u for u in us if u - 0.9 > u1] if tor_links else [u for u in us if u + 0.9 < u0]
+        q = Wand(on, w.P(u1, 0)[::2], w.P(w.L, 0)[::2]) if tor_links else Wand(on, w.P(0, 0)[::2], w.P(u0, 0)[::2])
+        B.gurt(w, GRAU2, 5.75, kl, kr, 0.22, 0.45)
+        niedrig_unten(q, [u - (u1 if tor_links else 0) for u in rest], (), 0xaaa89e)
+        T.front(w, U, boegen, BASALT, FUGE, u0, u1)
+        niedrig_oben(w, us, TRAUF, kl, kr, 0xaaa89e)
+        gauben(b, w, us)
+        for u in us:  # Gitter vor den hohen Fenstern über den Bögen
+            if u0 < u < u1:
+                W.gitter(on, w.P(u - 0.62, 6.5, 0.1), w.P(u + 0.62, 6.5, 0.1), 0.85, feld=0.6)
+    w = Wand(on, (-121.4, -6.13), (-61.35, -6.2))
+    stockentor(w, lambda x: x + 121.4, (T.GROSS, T.OST, T.WEST), 0.0, 12.9, 0, -1, True)
+    w = Wand(on, (-61.15, -17.35), (-120.4, -17.32))
+    stockentor(w, lambda x: -61.15 - x, (T.nord(T.GROSS), T.nord(T.OST)), 52.4, w.L, -1, 0, False)
+    T.innen(b, BASALT)
     # Südseite
-    reihe([(-121.4, -6.13), (-61.35, -6.2), (-61.35, -1.0), (-17.0, -1.07)], (0, 0), {2: (3, 4)}, ohne_gauben=(1,))
+    reihe([(-61.35, -6.2), (-61.35, -1.0), (-17.0, -1.07)], (-1, 0), {1: (3, 4)}, ohne_gauben=(0,))
     w = Wand(on, (-17.0, -1.07), (-10.0, -1.1))
     durchfahrt(w, FAHRT[0] + 17.0, 0, -1)
     reihe([(10.35, -1.1), (61.7, -1.04), (61.54, -18.18), (10.35, -18.28)], (-1, -1), {0: (3, 4)}, ohne_gauben=(1,))
     # Nordseite
     w = Wand(on, (-10.0, -18.28), (-17.0, -18.26))
     durchfahrt(w, -10.0 - FAHRT[0], -1, 0)
-    reihe([(-17.0, -18.26), (-61.12, -18.1), (-61.15, -17.35), (-120.4, -17.32)], (0, 0), ohne_gauben=(1,))
+    reihe([(-17.0, -18.26), (-61.12, -18.1), (-61.15, -17.35)], (0, -1), ohne_gauben=(1,))
     # Dächer
     voll = [(-0.65, 11.55), (-1.0, 11.95), (-1.95, 15.05), (-6.5, 17.8), (-12.8, 17.8), (-17.35, 15.05), (-18.3, 11.95), (-18.7, 11.55)]
     schmal = [(-5.75, 11.55), (-6.1, 11.95), (-7.0, 15.05), (-10.4, 17.8), (-13.0, 17.8), (-16.4, 15.05), (-17.35, 11.95), (-17.8, 11.55)]
