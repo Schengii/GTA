@@ -41,6 +41,16 @@ describe('Bonn: begehbare U-Bahn-Stationen', () => {
     for (const st of alle) for (const g of st.gleise) for (const { k, s } of g.kurse) for (const m of [-30, 0, 30]) expect(Math.abs(stelle(k, s + m).y - st.y0), `${st.name} ${k.linie} ${m}`).toBeLessThan(0.1);
     let steil = 0; kurse.forEach((k, n) => { for (let i = 1; i < k.s.length; i++) if (k.y[i] !== vorher[n][i] && k.s[i] - k.s[i - 1] > 1) steil = Math.max(steil, Math.abs(k.y[i] - k.y[i - 1]) / (k.s[i] - k.s[i - 1])); }); expect(steil).toBeLessThan(0.11);
   });
+  it('an den Stößen der Wände bleibt kein Schlitz', () => {
+    const offen: string[] = []; for (const st of alle) {
+      const augen = st.wege.flatMap((w) => w.p.slice(1).flatMap((p, i) => { const a = w.p[i], l = Math.hypot(p[0] - a[0], p[1] - a[1]), n = Math.max(1, Math.round(l / 3)); return Array.from({ length: n }, (_, k): [number, number] => [a[0] + ((p[0] - a[0]) * (k + 0.5)) / n, a[1] + ((p[1] - a[1]) * (k + 0.5)) / n]); }));
+      for (const [x, z] of augen) { const b = stationsBoden(st, x, z, st.ebene + 1.5); if (b === null) continue; const oy = b + 1.3; for (const w of st.waende) for (const e of w.art ? [] : [w.a, w.b]) { const X = e[0] - x, Z = e[1] - z, l = Math.hypot(X, Z); if (l > 14 || l < 0.3) continue; for (const v of [-0.05, -0.02, -0.008, 0.008, 0.02, 0.05]) {
+        const dx = X / l - (Z / l) * (v / l), dz = Z / l + (X / l) * (v / l), t = stationsStrahl(st, { ox: x, oy, oz: z, dx, dy: 0, dz }, 200); if (t !== null) continue;
+        if (st.tore.some((g) => { const n = dx * g.u[0] + dz * g.u[1], T = ((g.p[0] - x) * g.u[0] + (g.p[1] - z) * g.u[1]) / n, q = -(x + dx * T - g.p[0]) * g.u[1] + (z + dz * T - g.p[1]) * g.u[0]; return T > 0 && q > g.innen[0] - 0.1 && q < g.innen[1] + 0.1; })) continue; // hinaus in den Schacht
+        const S = (e[0] - st.o[0]) * st.d[0] + (e[1] - st.o[1]) * st.d[1], Q = (e[0] - st.o[0]) * st.r[0] + (e[1] - st.o[1]) * st.r[1]; offen.push(`${st.name} ${S.toFixed(1)}/${Q.toFixed(1)}`);
+      } } }
+    } expect([...new Set(offen)]).toEqual([]);
+  }, 60_000);
   it('Strahlen enden an Wand, Boden und Decke', () => {
     const st = alle.find((s) => s.name === 'Juridicum')!, g = st.steige[0], q = (g.a[8] + g.b[8]) / 2, o = { ox: st.o[0] + st.r[0] * q, oy: st.steig + 1.5, oz: st.o[1] + st.r[1] * q };
     expect(stationsStrahl(st, { ...o, dx: 0, dy: -1, dz: 0 }, 20)).toBeCloseTo(1.5, 2); expect(stationsStrahl(st, { ...o, dx: 0, dy: 1, dz: 0 }, 20)).toBeCloseTo(2.2, 1); expect(stationsStrahl(st, { ...o, dx: -st.r[0], dy: 0, dz: -st.r[1] }, 20)).toBeLessThan(3); expect(drin(st.flaechen[0].p, st.o[0] + 900, st.o[1])).toBe(false);

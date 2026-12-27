@@ -15,11 +15,11 @@ export type Art = 'steig' | 'gleis' | 'treppe' | 'verteiler' | 'gang';
 /** Begehbare Fläche: Umriss, Boden und Decke. `frei`: Kanten (Nummer des Anfangspunkts) ohne Wand am Fuß eines Schachts, `mund`: Kanten, hinter denen die Röhre weitergeht. */
 export interface Flaeche { art: Art; p: readonly P2[]; boden: Ebene; decke: Ebene; frei?: readonly number[]; mund?: readonly number[] }
 /** Wandstück: von a nach b, Richtung ins Innere, Unter- und Oberkante an beiden Enden. `art`: 0 Wand, 1 Sturz oder Absatz (nur zu sehen), 2 Tunnelmund (hält nur auf), 3 Bank (hält nur auf, die Kamera sieht darüber hinweg). */
-export interface Wand { a: P2; b: P2; n: P2; ya: readonly [number, number]; yb: readonly [number, number]; art: 0 | 1 | 2 | 3; von: Art }
+export interface Wand { a: P2; b: P2; n: P2; ya: readonly [number, number]; yb: readonly [number, number]; art: 0 | 1 | 2 | 3; von: Art; /** Absatz im Boden (sonst Sturz an der Decke) */ stufe?: boolean }
 /** Gleis in der Station: Punkte alle `SCHRITT` m von −`HALB` bis `HALB`, Seite des Bahnsteigs in Richtung der Querachse. */
 export interface StationsGleis { q: number[]; seite: 1 | -1; /** Verläufe darauf: Wegmeter der Hallenmitte, Fahrtrichtung entlang der Längsachse */ kurse: { k: Kurs; s: number; vor: 1 | -1 }[]; /** Trog quer je Schritt; `wa`, `wb`: dort steht eine Wand oder die Bahnsteigkante, sonst liegt das Nachbargleis daneben */ a: number[]; b: number[]; wa: boolean; wb: boolean }
 export interface Station {
-  name: string; /** Mitte, Richtung längs und quer (rechts davon) */ o: P2; d: P2; r: P2; /** Schienenoberkante, Bahnsteig, Verteiler (m) */ y0: number; steig: number; ebene: number;
+  name: string; /** Mitte, Richtung längs und quer (rechts davon) */ o: P2; d: P2; r: P2; /** Schienenoberkante, Bahnsteig, Verteiler (m) */ y0: number; steig: number; ebene: number; /** lichte Höhe der Gänge */ licht: number;
   gleise: StationsGleis[]; flaechen: Flaeche[]; waende: Wand[]; /** Achsen der Gänge vom Schacht zum Verteiler (für Schilder und Tests) */ wege: { zu: string; p: P2[] }[]; /** dieselben zum Ablegen */ gesucht: Wege[string]; /** Umkreis */ kreis: number;
   /** Öffnungen zu den Schächten: Mitte und Richtung hinein, lichte Weite quer */ tore: { p: P2; u: P2; innen: readonly [number, number] }[];
   /** Bahnsteige: Kante und Wand quer je Schritt; Insel: beide Seiten sind Kanten */ steige: { a: number[]; b: number[]; insel: boolean }[]; /** Bänke: Lage längs und quer, Blickrichtung quer */ baenke: { s: number; q: number; n: 1 | -1 }[];
@@ -27,7 +27,9 @@ export interface Station {
 /** Halbe Länge der Halle, Schritt längs, Breite der Seitenbahnsteige, Kante ab Gleismitte, Breite der Gänge. */
 export const BANK = 1.3, HALB = 34, SCHRITT = 4.25; const STEIG = 4.6, GANG = 3.2;
 /** Über der Schiene: Bahnsteig, Decke der Halle, Verteiler; lichte Höhe der Gänge; Trog darunter. */
-export const HOCH = 0.9, DECKE = 4.6, KANTE = 1.45; const OBEN = 5.6, LICHT = 2.55, TROG = -0.15;
+export const HOCH = 0.9, DECKE = 4.6, KANTE = 1.45; const OBEN = 5.6, TROG = -0.15;
+/** Lichte Höhe der Gänge: Unter dem abgesenkten Platz an der Rheinallee und an flachen Zugängen bleibt weniger Platz als sonst. */
+const lichte = (name: string) => (name === 'Bad Godesberg Bahnhof' ? 2.18 : name === 'Plittersdorfer Straße' || name === 'Hauptbahnhof' ? 2.45 : 2.55);
 /** Tiefe des Verteilers längs, Länge der Treppen je Meter Höhe. */
 const TIEF = 5, LAUF = 1.9;
 const SCHRITTE = Math.round((2 * HALB) / SCHRITT);
@@ -55,7 +57,7 @@ function streifen(art: Art, a: P2, b: P2, halb: readonly [number, number], ya: n
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, at = (q: P2, v: number): P2 => [q[0] - dz * v, q[1] + dx * v], p = [at(a, halb[0]), at(b, halb[0]), at(b, halb[1]), at(a, halb[1])], g = (yb - ya) / l, h = (cb - ca) / l;
   return flaeche(art, p, [ya, g * dx, g * dz], [ca, h * dx, h * dz], frei && { frei });
 }
-const achteck = (o: P2, r: number, y: number): Flaeche => flaeche('gang', Array.from({ length: 8 }, (_, i): P2 => { const w = ((i + 0.5) * Math.PI) / 4, R = r / Math.cos(Math.PI / 8); return [o[0] + Math.cos(w) * R, o[1] + Math.sin(w) * R]; }), eben(y), eben(y + LICHT));
+const achteck = (o: P2, r: number, y: number, licht: number): Flaeche => flaeche('gang', Array.from({ length: 8 }, (_, i): P2 => { const w = ((i + 0.5) * Math.PI) / 4, R = r / Math.cos(Math.PI / 8); return [o[0] + Math.cos(w) * R, o[1] + Math.sin(w) * R]; }), eben(y), eben(y + licht));
 
 /** Kürzester Weg für einen Gang von `a` in eines der Ziele; `zu` = dort darf seine Mitte nicht liegen. */
 function weg(a: P2, ziel: (x: number, z: number) => boolean, zu: (x: number, z: number) => boolean, box: readonly [number, number, number, number], sperren: { v?: Int8Array }): P2[] | null {
@@ -78,18 +80,21 @@ function weg(a: P2, ziel: (x: number, z: number) => boolean, zu: (x: number, z: 
 export function kanten(fl: readonly Flaeche[]): Wand[] {
   const out: Wand[] = [], box = fl.map((f) => [Math.min(...f.p.map((q) => q[0])) - 0.1, Math.min(...f.p.map((q) => q[1])) - 0.1, Math.max(...f.p.map((q) => q[0])) + 0.1, Math.max(...f.p.map((q) => q[1])) + 0.1]);
   fl.forEach((f, i) => f.p.forEach((a, e) => {
-    if (f.frei?.includes(e)) return; const b = f.p[(e + 1) % f.p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.01) return; const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, m = Math.max(1, Math.ceil(l / 0.25)), B = (x: number, z: number) => hoehe(f.boden, f.p[0], x, z), D = (x: number, z: number) => hoehe(f.decke, f.p[0], x, z), at = (k: number): P2 => [a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m];
-    /** Nachbar hinter dem Stück k: höchster Boden und höchste Decke, null = Wand */
-    const stand = Array.from({ length: m }, (_, k) => {
-      const [x, z] = at(k + 0.5), X = x - nx * 0.05, Z = z - nz * 0.05, y = B(x, z); let bo = -Infinity, de = -Infinity;
-      for (let j = 0; j < fl.length; j++) { if (j === i || X < box[j][0] || X > box[j][2] || Z < box[j][1] || Z > box[j][3] || !drin(fl[j].p, X, Z)) continue; const g = hoehe(fl[j].boden, fl[j].p[0], X, Z); if (Math.abs(g - y) > 1.6) continue; bo = Math.max(bo, g); de = Math.max(de, hoehe(fl[j].decke, fl[j].p[0], X, Z)); }
-      return bo === -Infinity ? null : { bo, de };
-    });
-    const art = f.mund?.includes(e) ? 2 : 0, stueck = (k0: number, k1: number, was: (p: P2) => [number, number], w: 0 | 1 | 2) => { const p = at(k0), q = at(k1), ya = was(p), yb = was(q); if (ya[1] - ya[0] < 0.03 && yb[1] - yb[0] < 0.03) return; out.push({ a: p, b: q, n: [nx, nz], ya, yb, art: w, von: f.art }); };
-    for (let k = 0; k < m;) {
-      const s = stand[k]; let j = k + 1; while (j < m && (stand[j] === null) === (s === null) && (!s || (Math.abs(stand[j]!.bo - s.bo) < 0.02 && Math.abs(stand[j]!.de - s.de) < 0.02))) j++;
-      if (!s) stueck(k, j, (p) => [B(...p), D(...p)], art); else { if (s.bo > B(...at(k)) + 0.03) stueck(k, j, (p) => [B(...p), s.bo], 1); if (s.de < D(...at(k)) - 0.03) stueck(k, j, (p) => [s.de, D(...p)], 1); } k = j;
+    if (f.frei?.includes(e)) return; const b = f.p[(e + 1) % f.p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.01) return; const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, B = (p: P2) => hoehe(f.boden, f.p[0], ...p), D = (p: P2) => hoehe(f.decke, f.p[0], ...p), at = (t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], ax = a[0] - nx * 0.004, az = a[1] - nz * 0.004, bx = b[0] - nx * 0.004, bz = b[1] - nz * 0.004;
+    /** Abschnitte der Kante, hinter denen ein Nachbar liegt: genau geschnitten, ein Raster übersähe kurze Wandstücke und ließe dort einen Schlitz. */
+    const teile: { j: number; t0: number; t1: number }[] = []; for (let j = 0; j < fl.length; j++) {
+      if (j === i || Math.max(ax, bx) < box[j][0] || Math.min(ax, bx) > box[j][2] || Math.max(az, bz) < box[j][1] || Math.min(az, bz) > box[j][3]) continue; const p = fl[j].p; let t0 = 0, t1 = 1;
+      for (let n = 0, v = p.length - 1; n < p.length; v = n++) { const ex = p[n][0] - p[v][0], ez = p[n][1] - p[v][1], c0 = ex * (az - p[v][1]) - ez * (ax - p[v][0]) + 1e-4 * Math.hypot(ex, ez), c1 = ex * (bz - p[v][1]) - ez * (bx - p[v][0]) + 1e-4 * Math.hypot(ex, ez); if (c0 < 0 && c1 < 0) t1 = -1; else if (c0 < 0) t0 = Math.max(t0, c0 / (c0 - c1)); else if (c1 < 0) t1 = Math.min(t1, c0 / (c0 - c1)); }
+      if (t1 - t0 > 0.0005 / l) teile.push({ j, t0, t1 });
     }
+    const marken = [0, ...teile.flatMap((t) => [t.t0, t.t1]), 1].sort((x, y) => x - y).filter((t, k, m) => !k || t - m[k - 1] > 0.0005 / l); if (marken.at(-1)! < 1) marken.push(1); const rand = 0.03 / l, art = f.mund?.includes(e) ? 2 : 0;
+    const stueck = (t0: number, t1: number, was: (p: P2) => [number, number], w: 0 | 1 | 2, stufe?: boolean) => { const p = at(t0), q = at(t1), ya = was(p), yb = was(q); if (ya[1] - ya[0] < 0.03 && yb[1] - yb[0] < 0.03) return; out.push({ a: p, b: q, n: [nx, nz], ya, yb, art: w, von: f.art, ...(stufe && { stufe }) }); };
+    let wand = -1; const zu = (bis: number) => { if (wand >= 0) stueck(Math.max(0, wand - rand), Math.min(1, bis + rand), (p) => [B(p), D(p)], art); wand = -1; };
+    for (let k = 1; k < marken.length; k++) {
+      const u = marken[k - 1], o = marken[k], c = at((u + o) / 2), da = teile.filter((t) => t.t0 < (u + o) / 2 && t.t1 > (u + o) / 2 && Math.abs(hoehe(fl[t.j].boden, fl[t.j].p[0], ...c) - B(c)) <= 1.6).map((t) => fl[t.j]); if (!da.length) { if (wand < 0) wand = u; continue; } zu(u);
+      // höchster Boden und niedrigste Decke dahinter (die sieht man); die Kante folgt deren Neigung, waagerecht stieße sie als Strich durch Boden und Decke
+      stueck(u, o, (p) => [B(p), Math.max(B(p), ...da.map((g) => hoehe(g.boden, g.p[0], ...p)))], 1, true); stueck(u, o, (p) => [Math.min(D(p), ...da.map((g) => hoehe(g.decke, g.p[0], ...p))), D(p)], 1);
+    } zu(1);
   })); return out;
 }
 
@@ -105,7 +110,7 @@ const tore = (): Fuss[] => WEGE.flatMap((w) => (w.tor ? [{ name: w.tor.station, 
 export type Wege = Record<string, ([string, number[]] | null)[]>;
 
 function plane(name: string, halte: { k: Kurs; s: number; rechts: boolean }[], fertig: Wege | null): Station | null {
-  const fuesse: Fuss[] = [...ABGAENGE.filter((a) => passt(name, a.name)).map((a): Fuss => ({ name: a.model, f: [a.o[0] + a.u[0] * a.ende, a.o[1] + a.u[1] * a.ende], u: a.u, y: a.y - a.t + 0.08, innen: a.innen, grube: a })), ...tore().filter((t) => passt(name, t.name))]; if (!fuesse.length) return null; fuesse.sort((a, b) => b.y - a.y); // die ebenen Gänge zuletzt, sie weichen den Rampen der anderen aus
+  const fuesse: Fuss[] = [...ABGAENGE.filter((a) => passt(name, a.name)).map((a): Fuss => ({ name: a.model, f: [a.o[0] + a.u[0] * a.ende, a.o[1] + a.u[1] * a.ende], u: a.u, y: a.y - a.t + 0.08, innen: a.innen, grube: a })), ...tore().filter((t) => passt(name, t.name))]; if (!fuesse.length) return null; const LICHT = lichte(name); fuesse.sort((a, b) => b.y - a.y); // die ebenen Gänge zuletzt, sie weichen den Rampen der anderen aus
   // Achse: Richtung des ersten Verlaufs, Mitte über alle Halte
   const lage = halte.map(({ k, s }) => stelle(k, s)), a0 = stelle(halte[0].k, halte[0].s - 15), b0 = stelle(halte[0].k, halte[0].s + 15), L = Math.hypot(b0.x - a0.x, b0.z - a0.z), d: P2 = [(b0.x - a0.x) / L, (b0.z - a0.z) / L], r: P2 = [-d[1], d[0]];
   const mitte = (f: (x: number, z: number) => number) => { const v = lage.map((p) => f(p.x - lage[0].x, p.z - lage[0].z)); return (Math.min(...v) + Math.max(...v)) / 2; }, ms = mitte((x, z) => x * d[0] + z * d[1]), mq = mitte((x, z) => x * r[0] + z * r[1]), o: P2 = [lage[0].x + d[0] * ms + r[0] * mq, lage[0].z + d[1] * ms + r[1] * mq];
@@ -146,14 +151,14 @@ function plane(name: string, halte: { k: Kurs; s: number; rechts: boolean }[], f
     if (!fertig) for (const [ei, e] of enden.entries()) if (e.gut) e.halle.forEach((h, hi) => { const p = weg(start[i], (x, z) => { const [s, q] = S(x, z); return s * e.e > h.s1 + (direkt ? 1.2 : 1.7) && s * e.e < h.s2 - (direkt ? 0.4 : 1.7) && q > h.a + 1.7 && q < h.b - 1.7; }, hoch.length ? sperrt : zu, box, hoch.length ? {} : sperren); if (!p) return; let l = 0; for (let k = 1; k < p.length; k++) l += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); if (l < l0) { l0 = l; n = p.map(([x, z]): P2 => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]); wo = `${ei}${hi}`; } });
     const p = n as P2[] | null; gesucht.push(p && [wo, p.flat()]); if (!p) return; benutzt.add(wo); wege.push({ zu: f.name, p: [f.f, ...p] }); fl.push(streifen('gang', f.f, [f.f[0] + f.u[0] * 2.6, f.f[1] + f.u[1] * 2.6], f.innen, f.y, f.y, f.y + LICHT, f.y + LICHT, [3]));
     let y = f.y; for (let k = 0; k < p.length - 1; k++) {
-      const a = p[k], b = p[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t: P2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], at = (s: number): P2 => [a[0] + t[0] * s, a[1] + t[1] * s], R = GANG / 2, hang = Math.max(0, l - 2 * R), dy = Math.sign(ebene - y) * Math.min(Math.abs(ebene - y), hang * 0.12), H = [-R, R] as const; fl.push(achteck(a, R, y));
+      const a = p[k], b = p[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t: P2 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], at = (s: number): P2 => [a[0] + t[0] * s, a[1] + t[1] * s], R = GANG / 2, hang = Math.max(0, l - 2 * R), dy = Math.sign(ebene - y) * Math.min(Math.abs(ebene - y), hang * 0.12), H = [-R, R] as const; fl.push(achteck(a, R, y, LICHT));
       if (Math.abs(dy) < 0.005) fl.push(streifen('gang', a, b, H, y, y, y + LICHT, y + LICHT)); else { const m = Math.min(hang, Math.abs(dy) / 0.06), y1 = y + dy; fl.push(streifen('gang', a, at(R), H, y, y, y + LICHT, y + LICHT), streifen('gang', at(R), at(R + m), H, y, y1, y + LICHT, y1 + LICHT), streifen('gang', at(R + m), b, H, y1, y1, y1 + LICHT, y1 + LICHT)); y = y1; }
     }
   });
   for (const [ei, e] of enden.entries()) for (const [hi, h] of e.halle.entries()) { if (!benutzt.has(`${ei}${hi}`)) continue; fl.push(streifen('verteiler', W(e.e * h.s1, 0), W(e.e * h.s2, 0), e.e > 0 ? [h.a, h.b] : [-h.b, -h.a], ebene, ebene, ebene + (direkt ? DECKE - HOCH : LICHT), ebene + (direkt ? DECKE - HOCH : LICHT))); if (!direkt) for (const [a, b] of e.tr) fl.push(streifen('treppe', W(e.e * HALB, 0), W(e.e * h.s1, 0), e.e > 0 ? [a, b] : [-b, -a], steig, ebene, steig + 2.95, ebene + LICHT)); }
   // Bänke: an der Wand der Seitenbahnsteige, auf Inseln neben der Mitte
   const waende = kanten(fl), baenke: Station['baenke'] = []; for (const g of steige) for (const s of g.insel ? [-21, 0, 21] : [-26, -13, 0, 13, 26]) { const i = Math.round((s + HALB) / SCHRITT), wandB = !gleise.some((t) => Math.abs(t.q[i] + g.b[i] * -1) < KANTE + 0.1), n = wandB ? -1 : 1, q = g.insel ? (g.a[i] + g.b[i]) / 2 + 1.7 : wandB ? g.b[i] - 0.05 : g.a[i] + 0.05; baenke.push({ s, q, n }); const e = [W(s - BANK, q), W(s + BANK, q), W(s + BANK, q + n * 0.55), W(s - BANK, q + n * 0.55)], y = [steig, steig + 0.5] as const, c = W(s, q + n * 0.27); for (let k = 0; k < 4; k++) { const a = e[k], b = e[(k + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l; if ((a[0] - c[0]) * nx + (a[1] - c[1]) * nz < 0) { nx = -nx; nz = -nz; } waende.push({ a, b, n: [nx, nz], ya: y, yb: y, art: 3, von: 'steig' }); } }
-  return { name, o, d, r, baenke, y0, steig, ebene, gleise, flaechen: fl, waende, wege, gesucht, tore: fuesse.map((f) => ({ p: f.f, u: f.u, innen: f.innen })), steige, kreis: Math.max(...fl.flatMap((f) => f.p.map((p) => Math.hypot(p[0] - o[0], p[1] - o[1])))) + 1 };
+  return { name, o, d, r, baenke, y0, steig, ebene, licht: LICHT, gleise, flaechen: fl, waende, wege, gesucht, tore: fuesse.map((f) => ({ p: f.f, u: f.u, innen: f.innen })), steige, kreis: Math.max(...fl.flatMap((f) => f.p.map((p) => Math.hypot(p[0] - o[0], p[1] - o[1])))) + 1 };
 }
 
 /** Zieht die Gleise aller Kurse in den Stationen auf eine Höhe: auf `EBEN` m um die Mitte genau, dann weich bis `AUS`, nie außerhalb der Tunnel. */
