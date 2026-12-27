@@ -22,10 +22,10 @@ const seite = async () => {
 const seiten = await Promise.all(Array.from({ length: SEITEN }, seite));
 const felder = await seiten[0].evaluate(([box, F]) => { const { net } = window.__pr, s = new Set(); net.good.forEach((v, l) => { if (!v) return; const p = net.graph.edges[l >> 1].pts; for (let i = 0; i < p.length; i += 2) if (p[i] > box[0] && p[i + 1] > box[1] && p[i] < box[2] && p[i + 1] < box[3]) s.add(`${Math.floor(p[i] / F)},${Math.floor(p[i + 1] / F)}`); }); return [...s]; }, [box, FELD]);
 const funde = []; let n = 0; const t0 = Date.now();
+const offen = [...felder], versuch = new Map();
 await Promise.all(seiten.map(async (p) => {
-  while (n < felder.length) {
-    const [a, c] = felder[n++].split(',').map(Number);
-    funde.push(...await p.evaluate(async ([a, c, F, R]) => {
+  while (offen.length) {
+    const feld = offen.shift(), [a, c] = feld.split(',').map(Number); let uhr; const lauf = p.evaluate(async ([a, c, F, R]) => {
       const q = window.__game, { groundHeight: gh, bonnHeight: erde, inBonn, T, net } = window.__pr, g = net.graph, out = [], X = a * F + F / 2, Z = c * F + F / 2; await q.bonn.arrive(X, Z); q.tp(X, Z, 0); for (let k = 0; k < 12; k++) { q.step(0.05); await new Promise((r) => setTimeout(r, 25)); }
       net.good.forEach((v, l) => {
         if (!v) return; const e = g.edges[l >> 1], w = net.way(l), N = Math.max(1, Math.ceil(e.len / 1.5)), P = Array.from({ length: N }, (_, i) => net.at(l, Math.min(e.len, 0.7 + i * 1.5))); if (!P.some((u) => Math.floor(u.x / F) === a && Math.floor(u.z / F) === c)) return;
@@ -41,7 +41,11 @@ await Promise.all(seiten.map(async (p) => {
         }));
       });
       return out;
-    }, [a, c, FELD, R])); if (n % 40 === 0) console.log(`${n}/${felder.length} Felder, ${funde.length} Funde, ${Math.round((Date.now() - t0) / 1000)} s`);
+    }, [a, c, FELD, R]), r = await Promise.race([lauf.catch((e) => String(e)), new Promise((ok) => { uhr = setTimeout(() => ok('keine Antwort'), 90000); })]); clearTimeout(uhr);
+    if (!Array.isArray(r)) { // Seite hängt: neue Seite, Feld höchstens dreimal versuchen
+      const v = (versuch.get(feld) ?? 0) + 1; versuch.set(feld, v); console.log(`Feld ${feld}: ${r.slice(0, 120)} (Versuch ${v})`); if (v > 2) throw new Error(`Feld ${feld} lässt sich nicht prüfen`); offen.push(feld); void p.close().catch(() => {}); p = await seite(); continue;
+    }
+    funde.push(...r); n++; if (n % 40 === 0) console.log(`${n}/${felder.length} Felder, ${funde.length} Funde, ${Math.round((Date.now() - t0) / 1000)} s`);
   }
 }));
 await b.close();

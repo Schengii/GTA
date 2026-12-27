@@ -1576,5 +1576,70 @@ def viadukt():
     return b.t.skins
 
 
+# ---------------------------------------------------------------- Tunnel Oberdollendorf
+
+LICHTROSTE = {  # Umriss des offenen Schachts, Technikcontainer (Mitte, Richtung) und Bezugspunkt nach dem Luftbild 2025
+    'Lichtrost-Nord': ((-4166, 4206), [(-4177, 4178), (-4175.3, 4178), (-4168.5, 4190), (-4161, 4203), (-4153.5, 4218), (-4151.5, 4232), (-4155, 4235.5), (-4158, 4235), (-4165, 4224), (-4173.5, 4212), (-4178, 4202), (-4178.5, 4180)], (-4187, 4152, 5, 12)),
+    'Lichtrost-Mitte': ((-4120, 4335), [(-4151.5, 4250), (-4145.5, 4249), (-4135, 4265), (-4126, 4287), (-4116, 4320), (-4104, 4358), (-4093.5, 4392), (-4092.5, 4419), (-4099, 4421), (-4110, 4400), (-4121, 4362), (-4132, 4327), (-4143, 4292), (-4151, 4272)], (-4094, 4427, 3, 12)),
+    'Lichtrost-Sued': ((-4061, 4516), [(-4077, 4478), (-4071, 4477), (-4062, 4492), (-4056, 4513), (-4049, 4537), (-4046.5, 4554), (-4051.5, 4555.5), (-4062, 4537), (-4070, 4512), (-4076, 4498)], (-4048, 4561, 3.5, 12)),
+    'Lichtrost-Portal': ((-4020, 4640), [(-4036.5, 4602), (-4031, 4600.5), (-4022.5, 4613), (-4017, 4633), (-4009, 4657), (-4000.5, 4672.5), (-4020.5, 4672.5), (-4021, 4661), (-4028, 4642), (-4034, 4622)], (-4036.5, 4594, 3.5, 12)),
+}
+
+
+def lichtrost(name):
+    """Offener Schacht über Stadtbahn und Fahrbahnen: Randmauer, Betonbalken quer und in der Mitte, darunter dunkel; daneben der weiße Technikcontainer. x nach Osten, z nach Süden"""
+    def bau():
+        (cx, cz), welt, (kx, kz, dx, dz) = LICHTROSTE[name]
+        b, BETON, RAND = Bau(), 'stein#8b8780', 'stein#7d776f'
+        on, ring = b.on, W.links([(x - cx, z - cz) for x, z in welt])
+        W.deckel(on, 0x101214, ring, 0.32)
+        for p, q in zip(ring, ring[1:] + ring[:1]):
+            w = Wand(on, p, q)
+            w.bar(RAND, -0.15, w.L + 0.15, -0.85, 1.0, -0.3, 0.3, back=True, bottom=False)
+            w.bar(BETON, -0.2, w.L + 0.2, 1.0, 1.1, -0.36, 0.36, back=True)
+        z0, z1 = min(z for _, z in ring), max(z for _, z in ring)
+
+        def schnitt(z, schraeg):
+            """Westliches und östliches Ende eines Balkens, der bei z durch die Mitte geht"""
+            l = []
+            for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+                fa, fb = az - z - schraeg * ax, bz - z - schraeg * bx
+                if (fa > 0) != (fb > 0):
+                    t = fa / (fa - fb)
+                    l.append((ax + (bx - ax) * t, az + (bz - az) * t))
+            return (min(l), max(l)) if len(l) > 1 else None
+        mitte, n = [], round((z1 - z0 - 1) / 4.2)
+        for i in range(n + 1):
+            z = z0 + 0.5 + (z1 - z0 - 1) * i / n
+            e = schnitt(z, 0)
+            if e:
+                mitte.append(((e[0][0] + e[1][0]) / 2, z))
+        for p, q in zip(mitte, mitte[1:]):  # Mittelbalken, daran quer zur Achse die Querbalken
+            w = Wand(on, p, q)
+            w.bar(BETON, -0.1, w.L + 0.1, 0.3, 0.86, -0.24, 0.24, back=True, bottom=False)
+            k = -(q[0] - p[0]) / (q[1] - p[1])
+            e = schnitt((p[1] + q[1]) / 2 - k * (p[0] + q[0]) / 2, k)
+            if e and math.dist(*e) > 1.5:
+                w = Wand(on, *e)
+                w.bar(BETON, 0, w.L, 0.3, 0.8, -0.21, 0.21, back=True, bottom=False)
+        # Technikcontainer der laufenden Sanierung
+        l = math.hypot(dx, dz)
+        ux, uz, x, z = dx / l, dz / l, kx - cx, kz - cz
+        P = lambda u, v: (x + ux * u - uz * v, z + uz * u + ux * v)
+        ecken = W.links([P(-5.9, -1.7), P(5.9, -1.7), P(5.9, 1.7), P(-5.9, 1.7)])
+        W.deckel(on, 0xe9eaea, ecken, 3.05)
+        for p, q in zip(ecken, ecken[1:] + ecken[:1]):
+            w = Wand(on, p, q)
+            w.bar('blech#dfe1e1', 0, w.L, -0.6, 3.05, -0.05, 0.0)
+            w.bar(0xc3c7c8, 0, w.L, 2.9, 3.07, 0.0, 0.05)
+            if w.L > 5:
+                for u in (1.5, 5.9, 10.3):
+                    w.bar(0x9aa1a5, u - 0.6, u + 0.6, 1.2, 2.2, 0.0, 0.04)
+                    for i in range(5):
+                        w.bar(0x6d7478, u - 0.54, u + 0.54, 1.28 + i * 0.18, 1.34 + i * 0.18, 0.04, 0.06)
+        return b.t.skins
+    return bau
+
+
 if __name__ == '__main__':
-    W.schreibe({'Drachenfels-Ruine': ruine, 'Drachenfels-Plateau': plateau, 'Schloss-Drachenburg': drachenburg, 'Vorburg-Drachenburg': vorburg, 'Burghof': burghof, 'Nibelungenhalle': nibelungen, 'Petersberg-Hotel': petersberg, 'Petersbergkapelle': petersbergkapelle, 'Talstation-Drachenfelsbahn': talstation, 'Remigiuskirche-Koenigswinter': remigius, 'Christuskirche-Koenigswinter': christus, 'Rathaus-Koenigswinter': rathaus, 'Duesseldorfer-Hof': duesseldorf, 'Rheinhotel-Koenigswinter': rheinhotel, 'Grosses-Rheinhotel': grossesrheinhotel, 'Werksverwaltung-Koenigswinter': werksverwaltung, 'Laurentiuskirche-Oberdollendorf': laurentius, 'Hirschburg': hirschburg, 'Bahnhof-Koenigswinter': bahnhof, 'Aquarium-Koenigswinter': aquarium, 'Viadukt-Drachenfelsbahn': viadukt}, 'siebengebirge.bin')
+    W.schreibe({**{n: lichtrost(n) for n in LICHTROSTE}, 'Drachenfels-Ruine': ruine, 'Drachenfels-Plateau': plateau, 'Schloss-Drachenburg': drachenburg, 'Vorburg-Drachenburg': vorburg, 'Burghof': burghof, 'Nibelungenhalle': nibelungen, 'Petersberg-Hotel': petersberg, 'Petersbergkapelle': petersbergkapelle, 'Talstation-Drachenfelsbahn': talstation, 'Remigiuskirche-Koenigswinter': remigius, 'Christuskirche-Koenigswinter': christus, 'Rathaus-Koenigswinter': rathaus, 'Duesseldorfer-Hof': duesseldorf, 'Rheinhotel-Koenigswinter': rheinhotel, 'Grosses-Rheinhotel': grossesrheinhotel, 'Werksverwaltung-Koenigswinter': werksverwaltung, 'Laurentiuskirche-Oberdollendorf': laurentius, 'Hirschburg': hirschburg, 'Bahnhof-Koenigswinter': bahnhof, 'Aquarium-Koenigswinter': aquarium, 'Viadukt-Drachenfelsbahn': viadukt}, 'siebengebirge.bin')

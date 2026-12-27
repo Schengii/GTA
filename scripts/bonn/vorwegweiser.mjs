@@ -36,6 +36,14 @@ export function vorwegweiser({ strassen, R }, zeichen) {
       for (const o of [0.45, 0.8, 1.2, 1.7, 2.4]) { const q = w.w / 2 + o + hb, a = x - dz * q, b = z + dx * q, frei = [-hb - 0.25, -hb / 2, 0, hb / 2, hb + 0.25].every((v) => !(R.at(a - dz * v, b + dx * v) & (BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn))); if (!frei || [...zeichen, ...out].some((v) => Math.hypot(v.x - a, v.z - b) < hb + 0.4)) continue; out.push({ x: a, z: b, dx, dz, t }); return true; } }
     return false;
   };
+  /** Liegt die Stelle auf einer anderen Fahrbahn? Auch auf einer Brücke, die im Bodenraster fehlt. */
+  const aufStrasse = (x, z, w) => strassen.some((v) => v !== w && v.p.some((q, i) => { if (!i) return false; const [ax, az] = v.p[i - 1], ex = q[0] - ax, ez = q[1] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(ax + ex * u - x, az + ez * u - z) < v.w / 2 + 0.5; }));
+  /** Platz für eine Schilderbrücke: Beide Pfosten (`q` rechts, `ql` links der Mitte) stehen neben allen Fahrbahnen, auch neben einem Ast, der hier dazustößt. */
+  const brueckenort = (w, L, dir) => {
+    for (const ds of [0, 10, -10, 20, -20, 35, 50, 70]) { const s = Math.min(30, L / 2) + ds; if (s < 3 || s > L - 3) continue; const [x, z, ux, uz] = along(w.p, dir > 0 ? s : L - s), dx = ux * dir, dz = uz * dir;
+      const rand = (r) => [1.1, 0.8, 1.5, 2, 2.6, 3.3, 4].map((o) => w.w / 2 + o).find((v) => [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].every(([a, b]) => !(R.at(x - dz * v * r + a, z + dx * v * r + b) & (BIT.fahrbahn | BIT.haus | BIT.dach | BIT.wasser | BIT.bahn))) && !aufStrasse(x - dz * v * r, z + dx * v * r, w)), q = rand(1), ql = rand(-1); if (q && ql) return { x, z, dx, dz, q, ql }; }
+    return null;
+  };
   for (const w of oben) {
     const L = length(w.p), grund = auto(w) ? 'b' : klasse(w) >= 5 && !w.t['destination:ref'] ? 'w' : 'g';
     for (const [suf, dir] of [['', 1], [':forward', 1], [':backward', -1]]) {
@@ -48,9 +56,9 @@ export function vorwegweiser({ strassen, R }, zeichen) {
         });
         const tafel = (l) => { const b = new Map(); for (const m of l) for (const [c, z] of m) for (const q of z) { if (!b.has(c)) b.set(c, []); const da = b.get(c); if (da.some((v) => v === q || (q.split('^')[1] && v.split('^')[1] === q.split('^')[1])) || da.length > 4) continue; da.push(q); } return [...b].sort((p, q) => 'sLlRr'.indexOf(p[0]) - 'sLlRr'.indexOf(q[0])).map(([c, z]) => `${c}~${z.join('~')}`).join(';'); };
         if (auto(w) && L > 20) {
-          const s = Math.min(30, L / 2), [x, z, ux, uz] = along(w.p, dir > 0 ? s : L - s), dx = ux * dir, dz = uz * dir, q = w.w / 2 + 1.1, lw = w.w / n; if (nahe(x, z, dx, dz, 160)) continue;
+          const ort = brueckenort(w, L, dir); if (!ort || nahe(ort.x, ort.z, ort.dx, ort.dz, 160)) continue; const { x, z, dx, dz, q, ql } = ort, lw = w.w / n;
           const l = []; for (let i = 0; i < n; ) { const t = tafel([spur[i]]); let k = i + 1; while (k < n && tafel([spur[k]]) === t) k++; if (t) { const m = weiserMass(`b;${t}`), f = Math.min(1.75, ((k - i) * lw + 0.25) / m.w); l.push(`weis:b;${t};@${Math.round((((i + k) / 2) * lw - w.w / 2 - q) * 10)},${Math.round(f * 100)}`); } i = k; }
-          if (l.length) out.push({ x: x - dz * q, z: z + dx * q, dx, dz, t: `portal:${Math.round((w.w + 2.2) * 10)}|${l.join('|')}`, insel: true }); continue;
+          if (l.length) out.push({ x: x - dz * q, z: z + dx * q, dx, dz, t: `portal:${Math.round((q + ql) * 10)}|${l.join('|')}`, insel: true }); continue;
         }
         const t = tafel(spur); if (t) stelle(w, Math.min(6, L / 3), dir, `weis:${grund};${t}`);
       } else if ((g('') || g(':ref')) && !isBridge(w.t)) { // Ziel eines Asts: Tafel an seinem Anfang, der Pfeil nach dem Knick gegenüber der Zufahrt

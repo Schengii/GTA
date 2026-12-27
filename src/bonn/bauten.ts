@@ -174,6 +174,21 @@ const DATEIEN: Partial<Record<NonNullable<Landmark['file']>, readonly Zeile[]>> 
   ],
 };
 
+/** Offene Schächte über dem Tunnel Oberdollendorf: Mitte, Höhe des Geländes und Umriss (x nach Osten, z nach Süden). */
+const ROSTE: readonly (readonly [string, number, number, number, readonly number[]])[] = [
+  ['Nord', -4166, 4206, 12.1, [-11, -28, -9.3, -28, -2.5, -16, 5, -3, 12.5, 12, 14.5, 26, 11, 29.5, 8, 29, 1, 18, -7.5, 6, -12, -4, -12.5, -26]],
+  ['Mitte', -4120, 4335, 11.5, [-31.5, -85, -25.5, -86, -15, -70, -6, -48, 4, -15, 16, 23, 26.5, 57, 27.5, 84, 21, 86, 10, 65, -1, 27, -12, -8, -23, -43, -31, -63]],
+  ['Sued', -4061, 4516, 11.6, [-16, -38, -10, -39, -1, -24, 5, -3, 12, 21, 14.5, 38, 9.5, 39.5, -1, 21, -9, -4, -15, -18]],
+  ['Portal', -4020, 4640, 12.3, [-16.5, -38, -11, -39.5, -2.5, -27, 3, -7, 11, 17, 19.5, 32.5, -0.5, 32.5, -1, 21, -8, 2, -14, -18]],
+];
+
+/** Kreise entlang des Schachts: Dort stehen keine Bäume der Karte. */
+function frei(ring: readonly number[]) {
+  const out: [number, number, number][] = [], zs = ring.filter((_, i) => i % 2), z1 = Math.max(...zs);
+  for (let z = Math.min(...zs) + 1; z < z1; z += 5) { const xs: number[] = []; for (let i = 0; i < ring.length; i += 2) { const j = (i + 2) % ring.length, a = ring[i + 1], b = ring[j + 1]; if (a > z !== b > z) xs.push(ring[i] + ((ring[j] - ring[i]) * (z - a)) / (b - a)); } const l = Math.min(...xs), r = Math.max(...xs); out.push([(l + r) / 2, z, (r - l) / 2 + 1.5]); }
+  return out;
+}
+
 export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([file, l]) => l.map(([model, ax, az, bx, bz, y, reach, ...p]) =>
   ({ model, file: file as Landmark['file'], a: [ax, az], b: [bx, bz], y, reach, over: p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]] as const])) }) satisfies Landmark)).concat({
   model: 'Viadukt-Drachenfelsbahn', file: 'siebengebirge', a: [-2603.73, 7241.46], b: [-2603.1, 7243.35], y: 164.7, over: [], reach: 900, open: true, // acht Bögen: Pfeiler alle 6,6 m, 0,146 m Steigung je Meter
@@ -181,4 +196,4 @@ export const BAUTEN: readonly Landmark[] = Object.entries(DATEIEN).flatMap(([fil
 } as never, {
   model: 'Bastion-Sterntor', file: 'west', a: [-10319.4, -715], b: [-10319.4, -704.6], y: 6.4, over: [], reach: 500, open: true, // Mauer am Annagraben, Spitze im Ursprung
   solids: [{ top: 4.1, ring: [-23, -35.3, 0, 0, 41, -22.5, 52.5, -28.6, 53.1, -27.5, 41.6, -21.3, 0, 1.6, -24.1, -34.5] }],
-} as never);
+} as never, ...ROSTE.map(([name, x, z, y, ring]) => ({ model: `Lichtrost-${name}`, file: 'siebengebirge', a: [x - 1, z], b: [x + 1, z], y, over: [], reach: 700, open: true, clear: frei(ring), solids: [{ top: 1.1, ring }] }) as never));
