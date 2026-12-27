@@ -114,9 +114,15 @@ const fine = new Map<number, BonnGround>(), keyOf = (cx: number, cz: number) => 
 export const setBonnGround = (cx: number, cz: number, g: BonnGround | null) => { if (g) fine.set(keyOf(cx, cz), g); else fine.delete(keyOf(cx, cz)); };
 export const bonnGround = (cx: number, cz: number) => fine.get(keyOf(cx, cz));
 
-/** Höhe im feinen Netz einer Kachel (`fx`, `fz` in Feldern): Dreiecke wie im gezeichneten Boden (Diagonale von rechts oben nach links unten). */
+/**
+ * Teilt die Diagonale von links oben nach rechts unten das Feld mit der Ecke `k`? Sonst läuft sie von rechts oben nach links unten. An Böschungen und Stützmauern
+ * liegt sie längs zum Hang: Quer dazu ergäbe jedes Feld eine spitze Zacke. Auf flachem Boden (Fahrbahnen) bleibt es bei der zweiten.
+ */
+export const diagonale = (h: Float32Array, k: number): boolean => Math.abs(h[k + 1] - h[k + N + 1]) > Math.abs(h[k] - h[k + N + 2]) + 0.6;
+/** Höhe im feinen Netz einer Kachel (`fx`, `fz` in Feldern): Dreiecke wie im gezeichneten Boden (`diagonale`). */
 export function meshHeight(h: Float32Array, fx: number, fz: number): number {
   const i = Math.max(0, Math.min(N - 1, Math.floor(fx))), j = Math.max(0, Math.min(N - 1, Math.floor(fz))), u = fx - i, v = fz - j, k = j * (N + 1) + i;
+  if (diagonale(h, k)) return v > u ? h[k] + v * (h[k + N + 1] - h[k]) + u * (h[k + N + 2] - h[k + N + 1]) : h[k] + u * (h[k + 1] - h[k]) + v * (h[k + N + 2] - h[k + 1]);
   if (u + v <= 1) return h[k] + u * (h[k + 1] - h[k]) + v * (h[k + N + 1] - h[k]);
   const d = h[k + N + 2]; return d + (1 - u) * (h[k + N + 1] - d) + (1 - v) * (h[k + 1] - d);
 }
