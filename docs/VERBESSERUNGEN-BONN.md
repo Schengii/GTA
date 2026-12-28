@@ -26,7 +26,7 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 
 | Nr. | Punkt | Befund | Aufwand |
 | --- | --- | --- | --- |
-| 9 | Einsatzfahrten | Schichten für Taxi, Rettungsdienst, Feuerwehr und Müllabfuhr haben keine Bonner Startpunkte, obwohl Wachen und Standplätze gebaut sind (prüfen, was heute schon anläuft) | mittel |
+| 9 | Einsatzfahrten (**erledigt 2026-12-29**) | Schichten für Taxi, Rettungsdienst, Feuerwehr und Müllabfuhr haben keine Bonner Startpunkte, obwohl Wachen und Standplätze gebaut sind (prüfen, was heute schon anläuft) | mittel |
 | 10 | Buslinien selbst fahren | Fahrplan und Linien liegen vor, bisher nur zum Mitfahren | mittel |
 | 11 | Straßenrennen | In Bonn ausdrücklich ausgeschlossen, weil Gegner das Straßenraster brauchen. Die Fahrspuren der Einsatzwagen könnten sie ersetzen | groß |
 | 12 | Sammelobjekte und Wohnung | Päckchen und Immobilien gibt es nur in der Spielstadt | mittel |

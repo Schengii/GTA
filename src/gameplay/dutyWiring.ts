@@ -19,6 +19,8 @@ import { LID_COLORS } from '../world/walkways';
 import { segment } from '../world/network';
 import { cellOf } from './missions';
 
+import { inBonn, bonnTown } from '../bonn/region';
+import { hofNah, klinikNah, randstelle, versetzt } from '../bonn/schicht';
 import { dutyKindOf } from './dutyKinds';
 export { dutyKindOf };
 /** Ziel des Rettungswagens: Straße an der Südseite des Krankenhauses. */
@@ -42,13 +44,16 @@ export interface DutyEnv {
   towSound?: (kind: TowSound['kind'], x: number, z: number) => void;
 }
 
+/** Bonner Straßennetz, wenn die Stelle in Bonn liegt und die Karte da ist. */
+const karte = (x: number, z: number) => (inBonn(x, z) ? bonnTown.map : null);
+
 export function createDutyRunner(env: DutyEnv) {
-  const duty = new DutyJob(HOSPITAL_DROP, dispatchableAt, Math.random, (x, z) => scrapGateNear(x, z), (x, z) => {
+  const duty = new DutyJob((x, z) => { const t = karte(x, z); return t ? klinikNah(t, x, z) : HOSPITAL_DROP; }, (x, z) => { const t = karte(x, z); return t ? !!randstelle(t, x, z) : !inBonn(x, z) && dispatchableAt(x, z); }, Math.random, (x, z) => { const t = karte(x, z); return t ? hofNah(t, x, z) : scrapGateNear(x, z); }, (x, z) => {
     // nächste Haltestelle 150 bis 520 m entfernt
     const c = env.city.busStopsNear(x, z, 520, true).filter((b) => Math.hypot(b.x - x, b.z - z) > 150);
     const b = c[Math.floor(Math.random() * c.length)];
     return b ? { x: b.x, z: b.z } : null;
-  });
+  }, (x, z) => (inBonn(x, z) ? 1.6 : 1));
   let on = false;
   let patient: ReturnType<typeof createHuman> | null = null;
   /** Müllabfuhr: die Tonnen an der aktuellen Haltestelle und die beiden Müllwerker. */
@@ -62,7 +67,7 @@ export function createDutyRunner(env: DutyEnv) {
   let rig: DutyScene | null = null, cargoFlip = 0, drop: { rig: DutyScene; truck: Vehicle; x: number; z: number } | null = null;
   /** Kleiner Wagen: Das Wrack hängt an der Hubbrille und rollt hinterher. */
   let trail: { rig: DutyScene; car: Vehicle } | null = null;
-  let suspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number } | null = null;
+  let suspect: { v: Vehicle; st: RouteState; aimT: number; tx: number; tz: number; /** Ziel auf einer Bonner Straße steht fest */ ziel?: boolean } | null = null;
   const { scene, vehicles, marker } = env;
   marker.visible = false;
   scene.add(marker);
@@ -123,7 +128,11 @@ export function createDutyRunner(env: DutyEnv) {
 
   /** Drei Mülltonnen am Gehweg, ein Stück hinter der Kreuzung; das Ziel liegt auf der rechten Spur davor. Die Müllwerker auf dem Trittbrett leeren sie (`traffic/refuse.ts`). */
   function spawnBins() {
-    const t = duty.target, i = cellOf(t.x), j = cellOf(t.z);
+    const t = duty.target, netz = karte(t.x, t.z), r = netz && randstelle(netz, t.x, t.z);
+    if (r) { // Bonn: am rechten Bordstein, der Wagen hält ein Stück weiter vorn auf der Fahrspur
+      binSpots = [0, 1, 2].map((k) => ({ ...versetzt(r, k * 0.66, r.bord + 0.55), ry: Math.atan2(r.tz, -r.tx), lid: LID_COLORS[k] })); duty.target = versetzt(r, 7, 0); crew?.setBins(binSpots); return;
+    }
+    const i = cellOf(t.x), j = cellOf(t.z);
     const [dx, dz] = ([[0, 1, segment('z', i, j)], [0, -1, segment('z', i, j - 1)], [1, 0, segment('x', j, i)], [-1, 0, segment('x', j, i - 1)]] as const)
       .find(([, , s]) => s.type === 'main' || s.type === 'side') ?? [0, 1];
     const at = (along: number, right: number) => ({ x: t.x + dx * along - dz * right, z: t.z + dz * along + dx * right });
@@ -141,10 +150,10 @@ export function createDutyRunner(env: DutyEnv) {
 
   /** Einsatzort einrichten: Verletzter am Gehweg, brennendes Wrack am Straßenrand oder Fluchtwagen. */
   function spawn(kind: DutyKind) {
-    const t = duty.target, side = ROAD / 2 + 2;
+    const t = duty.target, side = ROAD / 2 + 2, netz = karte(t.x, t.z), rand = netz && randstelle(netz, t.x, t.z);
     if (kind === 'ambulance') {
       const h = createHuman({ ...randomLook(), scale: 1.1 });
-      const x = t.x + side, z = t.z + side;
+      const { x, z } = (rand && (bonnTown.walk?.point(rand.x, rand.z) ?? versetzt(rand, 0, rand.bord + 1))) ?? { x: t.x + side, z: t.z + side }; if (rand) duty.target = { x: rand.x, z: rand.z };
       h.group.position.set(x, groundHeight(x, z), z); h.group.rotation.y = 0.8; h.fall(1);
       scene.add(h.group);
       patient = h;
@@ -152,21 +161,21 @@ export function createDutyRunner(env: DutyEnv) {
       spawnBins();
     } else if (kind === 'tow') {
       void loadTow().catch(() => {});
-      const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 3.5, t.z + 12, 0.4);
+      const car = new Vehicle(VEHICLE_SPECS.sedan, rand?.x ?? t.x + 3.5, rand?.z ?? t.z + 12, rand ? rand.heading + 0.2 : 0.4);
       scene.add(car.group); vehicles.push(car);
       car.damage(9999); car.wreckT = 99; car.burn = 0; car.sync();
       wreck = car;
       duty.target = { x: car.x, z: car.z };
     } else if (kind === 'fire') {
-      const car = new Vehicle(VEHICLE_SPECS.sedan, t.x + 18, t.z + 3.5, Math.PI / 2);
+      const car = new Vehicle(VEHICLE_SPECS.sedan, rand?.x ?? t.x + 18, rand?.z ?? t.z + 3.5, rand ? rand.heading + 0.15 : Math.PI / 2);
       scene.add(car.group); vehicles.push(car);
       car.damage(9999); car.wreckT = 99; car.burn = 900; car.sync();
       wreck = car;
       duty.target = { x: car.x, z: car.z };
     } else {
       const specs = [VEHICLE_SPECS.sedan, VEHICLE_SPECS.sport, VEHICLE_SPECS.muscle];
-      const v = new Vehicle(specs[Math.floor(Math.random() * specs.length)], t.x + 3.5, t.z + 20, 0);
-      v.aiControlled = true; v.disposable = false;
+      const v = new Vehicle(specs[Math.floor(Math.random() * specs.length)], rand?.x ?? t.x + 3.5, rand?.z ?? t.z + 20, rand?.heading ?? 0);
+      v.aiControlled = true; v.disposable = false; if (rand) v.careful = true; // folgt in Bonn der Fahrspur wie ein Einsatzwagen
       scene.add(v.group); vehicles.push(v); v.sync();
       suspect = { v, st: { side: 0, stuckT: 0, reverseT: 0 }, aimT: 0, tx: v.x, tz: v.z + 100 };
     }
@@ -204,7 +213,7 @@ export function createDutyRunner(env: DutyEnv) {
         }
         rig = wreck = null;
       }
-      env.banner(duty.kind === 'tow' ? 'ZUM SCHROTTPLATZ' : duty.kind === 'garbage' ? 'ZUR DEPONIE' : 'INS KRANKENHAUS'); }
+      env.banner(duty.kind === 'ambulance' ? 'INS KRANKENHAUS' : inBonn(duty.target.x, duty.target.z) ? 'ZUM BETRIEBSHOF' : duty.kind === 'tow' ? 'ZUM SCHROTTPLATZ' : 'ZUR DEPONIE'); }
     else if (ev?.type === 'done') {
       if (wreck && duty.kind === 'fire') { wreck.burn = Math.min(wreck.burn, 6); doneWrecks.add(wreck); wreck.disposable = true; }
       unload(v);
@@ -219,8 +228,11 @@ export function createDutyRunner(env: DutyEnv) {
       const d = suspect;
       if ((d.aimT -= dt) <= 0) {
         d.aimT = 3;
-        const ax = d.v.x - px, az = d.v.z - pz, l = Math.hypot(ax, az) || 1;
-        d.tx = d.v.x + (ax / l) * 200; d.tz = d.v.z + (az / l) * 200;
+        const ax = d.v.x - px, az = d.v.z - pz, l = Math.hypot(ax, az) || 1, netz = karte(d.v.x, d.v.z);
+        if (!netz) { d.tx = d.v.x + (ax / l) * 200; d.tz = d.v.z + (az / l) * 200; }
+        else if (Math.hypot(d.tx - d.v.x, d.tz - d.v.z) < 70 || Math.hypot(d.tx - px, d.tz - pz) < 60 || !d.ziel) { // Bonn: ein Ziel behalten, bis es fast erreicht ist oder der Spieler davorsteht, sonst plante der Wagen ständig um
+          const p = bonnTown.spot?.(netz, d.v.x + (ax / l) * 280, d.v.z + (az / l) * 280, 0, 120, Math.random); if (p) { d.tx = p.x; d.tz = p.z; d.ziel = true; }
+        }
       }
       driveRoute(d.v, d.st, d.tx, d.tz, 8, dt, env.city);
     }
@@ -236,11 +248,12 @@ export function createDutyRunner(env: DutyEnv) {
     marker.visible = busy && duty.kind !== 'police';
     if (!busy) return;
     const t = duty.target;
-    marker.position.set(t.x, 0.2, t.z);
-    env.mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: duty.label });
+    marker.position.set(t.x, (inBonn(t.x, t.z) ? groundHeight(t.x, t.z) : 0) + 0.2, t.z);
+    const label = duty.phase === 'deliver' && duty.kind !== 'ambulance' && inBonn(t.x, t.z) ? 'Zum Betriebshof fahren' : duty.label; // Schrottplatz und Deponie gibt es nur in der Spielstadt
+    env.mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label });
     const dist = Math.round(Math.hypot(t.x - px, t.z - pz));
     const turn = tow && !spot && duty.phase === 'goto' && dist < ARRIVE_DIST.tow + 6 ? ' (mit dem Heck zum Wrack stellen)' : '';
-    env.missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${duty.label}${turn} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
+    env.missionEl.textContent = `${DUTY_NAMES[duty.kind!]} · Stufe ${duty.level}: ${label}${turn} · ${dist} m · ${Math.ceil(duty.timeLeft)} s${duty.phase === 'work' ? ` · ${Math.round(duty.progress * 100)} %` : ''}`;
   }
 
   return {

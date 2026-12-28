@@ -74,8 +74,8 @@ export class DutyJob {
   /** Müllabfuhr: noch anzufahrende Haltestellen (inklusive der aktuellen). */
   stopsLeft = 0;
 
-  /** `hospital`: Ziel des Rettungswagens; `valid`: ob ein Einsatzort taugt (z. B. nur Stadtstraßen). */
-  constructor(private hospital: { x: number; z: number }, private valid: (x: number, z: number) => boolean = () => true, private rand: () => number = Math.random, private scrapyard: (x: number, z: number) => { x: number; z: number } | null = () => null, private busStop: (x: number, z: number) => { x: number; z: number } | null = () => null) {}
+  /** `hospital`: Ziel des Rettungswagens; `valid`: ob ein Einsatzort taugt (z. B. nur Stadtstraßen); `umweg`: wie viel länger der Weg ist als die Luftlinie. */
+  constructor(private hospital: { x: number; z: number } | ((x: number, z: number) => { x: number; z: number }), private valid: (x: number, z: number) => boolean = () => true, private rand: () => number = Math.random, private scrapyard: (x: number, z: number) => { x: number; z: number } | null = () => null, private busStop: (x: number, z: number) => { x: number; z: number } | null = () => null, private umweg: (x: number, z: number) => number = () => 1) {}
 
   /** Ziel für Marker und Anzeige. */
   get label(): string {
@@ -90,6 +90,8 @@ export class DutyJob {
     for (let i = 0; i < 20; i++) { const p = randomJunction(this.rand, x, z, min, max); if (this.valid(p.x, p.z)) return { x: p.x, z: p.z }; }
     return null;
   }
+
+  private klinik() { return typeof this.hospital === 'function' ? this.hospital(this.target.x, this.target.z) : this.hospital; }
 
   private fail(reason: string): DutyEvent {
     this.phase = 'wait'; this.wait = DUTY_WAIT; this.level = 1; this.progress = 0; this.timeLeft = 0;
@@ -109,7 +111,7 @@ export class DutyJob {
       const p = this.kind === 'bus' ? this.busStop(c.x, c.z) : this.pickPlace(c.x, c.z, 2, 5);
       if (!p) { this.wait = 2; return null; }
       this.target = p; this.progress = 0;
-      this.timeLeft = Math.round(dist(c, p) / 9 + (this.kind === 'police' ? 70 : this.kind === 'tow' ? 50 : 30)); // rückwärts ansetzen braucht Zeit
+      this.timeLeft = Math.round((dist(c, p) * this.umweg(p.x, p.z)) / 9 + (this.kind === 'police' ? 70 : this.kind === 'tow' ? 50 : 30)); // rückwärts ansetzen braucht Zeit
       this.phase = 'goto'; this.stopsLeft = this.kind === 'garbage' ? GARBAGE_STOPS : this.kind === 'bus' ? BUS_STOPS : 0;
       return { type: 'offer', kind: this.kind };
     }
@@ -149,10 +151,10 @@ export class DutyJob {
         const p = this.pickPlace(this.target.x, this.target.z, 1, 2.5);
         if (p) { const leg = dist(this.target, p); this.target = p; this.phase = 'goto'; this.progress = 0; this.timeLeft += Math.round(leg / 9) + 25; return { type: 'next' }; }
       }
-      const drop = this.kind === 'tow' || this.kind === 'garbage' ? this.scrapyard(this.target.x, this.target.z) ?? this.hospital : this.hospital;
+      const drop = this.kind === 'tow' || this.kind === 'garbage' ? this.scrapyard(this.target.x, this.target.z) ?? this.klinik() : this.klinik();
       this.haul = dist(this.target, drop);
       this.target = { ...drop };
-      this.timeLeft = Math.round(this.haul / 9 + 30);
+      this.timeLeft = Math.round((this.haul * this.umweg(drop.x, drop.z)) / 9 + 30);
       this.phase = 'deliver';
       return { type: 'loaded' };
     }

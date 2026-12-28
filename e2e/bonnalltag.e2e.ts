@@ -49,3 +49,55 @@ test('Bonn: Zufallsereignisse in Innenstadt, Beuel und Bad Godesberg', async ({ 
   console.log('BONN EREIGNISSE', JSON.stringify(r)); expect(errors).toEqual([]);
   for (const [name, e] of Object.entries(r)) { if (name === 'Markt breakdown') continue; /* Fußgängerzone ohne Stellplätze, dort wählt das Spiel ein anderes Ereignis */ expect(e.lief, name).toBe(true); if (name.endsWith('breakdown')) expect(e.wagen, name).toBe(true); else expect(e.weg, name).toBeGreaterThan(8); }
 });
+
+test('Bonn: Schichten als Rettungsdienst, Feuerwehr, Müllabfuhr und Streife', async ({ page }) => {
+  test.setTimeout(240_000); const errors = await los(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, out: Record<string, Record<string, unknown>> = {}, kd = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const ruhe = () => { g.police.clear(); g.wanted.clear(); g.stats.health = 200; }, net = g.bonn.traffic.roads, x0 = -8560, z0 = -850; await g.bonn.arrive(x0, z0);
+    const { EINSATZ } = await import('/src/bonn/einsatz.ts' as string);
+    for (const [art, name] of [['ambulance', 'Rettungswagen'], ['fire', 'Hilfeleistungslöschfahrzeug'], ['garbage', 'Müllsammelfahrzeug'], ['police', 'Funkstreifenwagen']] as const) {
+      const e = net.graph.snap(x0, z0, 200, (w: any, k: number) => w.cls >= 3 && w.cls <= 5 && net.graph.edges[k].len > 40), p = net.at(e.edge * 2, net.graph.edges[e.edge].len / 2);
+      g.tp(p.x, p.z); await g.bonn.arrive(p.x, p.z); g.step(0.05); const h = Math.atan2(p.tx, p.tz), car = new g.VehicleCls(EINSATZ[name], p.x, p.z, h); g.scene.add(car.group); g.vehicles.push(car); car.sync(); g.tp(p.x + 1.8 * Math.cos(h), p.z - 1.8 * Math.sin(h));
+      for (let k = 0; k < 4 && g.getDriving() !== car; k++) { kd('KeyF'); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
+      ruhe(); kd('KeyJ'); for (let i = 0; i < 200 && g.duty?.phase !== 'goto'; i++) { g.step(0.05); ruhe(); }
+      const o: Record<string, unknown> = out[art] = { sitzt: g.getDriving() === car, art: g.duty.kind, phase: g.duty.phase, weit: Math.round(Math.hypot(g.duty.target.x - p.x, g.duty.target.z - p.z)) }, geld = g.stats.money;
+      const stell = async (n: number) => { const t = g.duty.target; g.bonn.town.ready(t.x, t.z) || await g.bonn.arrive(t.x, t.z); for (let i = 0; i < n; i++) { car.x = t.x; car.z = t.z; car.vx = car.vz = 0; g.step(0.05); ruhe(); } };
+      if (art === 'police') {
+        const v = g.getDutySuspect(), a = { x: v.x, z: v.z }; let neben = 0, weg = 0, vor = a; for (let i = 0; i < 300; i++) { g.step(0.05); ruhe(); weg += Math.hypot(v.x - vor.x, v.z - vor.z); vor = { x: v.x, z: v.z }; const s = net.graph.snap(v.x, v.z, 60); if (!s || s.d > net.graph.ways[net.graph.edges[s.edge].way].w / 20 + 1.5) neben++; }
+        o.weg = Math.round(weg); o.neben = neben; v.hp = 40; for (let i = 0; i < 6; i++) g.step(0.05); o.geld = g.stats.money - geld;
+      } else {
+        const w = g.getDutyWreck(), s = net.graph.snap(g.duty.target.x, g.duty.target.z, 60); o.strasse = +s.d.toFixed(1); if (w) o.wrack = +net.graph.snap(w.x, w.z, 60).d.toFixed(1);
+        for (let k = 0; k < 9 && g.stats.money === geld; k++) { const vorher = g.duty.phase; await stell(art === 'garbage' ? 260 : 150); (o.ablauf ??= [] as string[]) && (o.ablauf as string[]).push(`${vorher}>${g.duty.phase}`); }
+        o.geld = g.stats.money - geld; o.ziel = { x: Math.round(car.x), z: Math.round(car.z) };
+      }
+      kd('KeyF'); for (let i = 0; i < 60; i++) g.step(0.05); car.disposable = true; g.vehicles.splice(g.vehicles.indexOf(car), 1); g.scene.remove(car.group);
+    } return out;
+  });
+  console.log('BONN SCHICHT', JSON.stringify(r)); expect(errors).toEqual([]);
+  for (const [name, o] of Object.entries(r)) { expect(o.sitzt, name).toBe(true); expect(o.art, name).toBe(name); expect(o.geld as number, name).toBeGreaterThan(100); if (name !== 'police') expect(o.strasse as number, name).toBeLessThan(9); }
+  expect(r.police.weg as number).toBeGreaterThan(60); expect(r.police.neben as number).toBeLessThan(45);
+});
+
+test('Bonn: Abschleppdienst und Buslinie als Schicht', async ({ page }) => {
+  test.setTimeout(240_000); const errors = await los(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, out: Record<string, Record<string, unknown>> = {}, kd = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const ruhe = () => { g.police.clear(); g.wanted.clear(); g.stats.health = 200; }, net = g.bonn.traffic.roads, x0 = -8560, z0 = -850; await g.bonn.arrive(x0, z0);
+    for (const [art, spec] of [['tow', g.SPECS.flatbed], ['bus', g.SPECS.bus]] as const) {
+      const e = net.graph.snap(x0, z0, 200, (w: any, k: number) => w.cls >= 3 && w.cls <= 5 && net.graph.edges[k].len > 40), p = net.at(e.edge * 2, net.graph.edges[e.edge].len / 2);
+      g.tp(p.x, p.z); await g.bonn.arrive(p.x, p.z); g.step(0.05); const h = Math.atan2(p.tx, p.tz), car = new g.VehicleCls(spec, p.x, p.z, h); g.scene.add(car.group); g.vehicles.push(car); car.sync(); g.tp(p.x + 1.9 * Math.cos(h), p.z - 1.9 * Math.sin(h));
+      for (let k = 0; k < 4 && g.getDriving() !== car; k++) { kd('KeyF'); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
+      ruhe(); kd('KeyJ'); for (let i = 0; i < 200 && g.duty?.phase !== 'goto'; i++) { g.step(0.05); ruhe(); }
+      const geld = g.stats.money, o: Record<string, unknown> = out[art] = { sitzt: g.getDriving() === car, art: g.duty.kind, phase: g.duty.phase }, ablauf: string[] = [], w = g.getDutyWreck();
+      const stell = async (x: number, z: number, n: number) => { await g.bonn.arrive(x, z); for (let i = 0; i < n && g.stats.money === geld; i++) { car.x = x; car.z = z; car.vx = car.vz = 0; g.step(0.05); ruhe(); } };
+      for (let k = 0; k < 9 && g.stats.money === geld; k++) {
+        const t = g.duty.target, vorher = g.duty.phase; if (art === 'tow' && vorher === 'goto') { car.heading = w.heading; await new Promise((ok) => setTimeout(ok, 1500)); await stell(w.x + Math.sin(w.heading) * 8.8, w.z + Math.cos(w.heading) * 8.8, 900); } else await stell(t.x, t.z, 130);
+        ablauf.push(`${vorher}>${g.duty.phase}`);
+      }
+      o.ablauf = ablauf; o.geld = g.stats.money - geld; kd('KeyF'); for (let i = 0; i < 60; i++) g.step(0.05); g.vehicles.splice(g.vehicles.indexOf(car), 1); g.scene.remove(car.group);
+    } return out;
+  });
+  console.log('BONN SCHICHT 2', JSON.stringify(r)); expect(errors).toEqual([]);
+  for (const [name, o] of Object.entries(r)) { expect(o.sitzt, name).toBe(true); expect(o.art, name).toBe(name); expect(o.geld as number, name).toBeGreaterThan(100); }
+});
