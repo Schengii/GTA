@@ -3,7 +3,7 @@
  * ganze Stadt), `orteAnwenden` ergänzt damit beim Bau im Hintergrund die gelesene Kachel, `freizeitBauen` stellt die Modelle auf (`freizeit.bin` aus
  * `scripts/blender/bonn_freizeit.py`). So bleiben die Kacheldateien unverändert. Node liest diese Datei direkt, deshalb ohne Abhängigkeiten außer `format.ts`, `friedhof.ts` und `parkbauten.ts`.
  */
-import type { BeachPerson } from '../world/city';
+import type { BeachPerson, ChunkData } from '../world/city';
 import type { Sammler } from './fassaden';
 import type { BonnTile, Deck, Line, Thing } from './format.ts';
 import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
@@ -197,6 +197,10 @@ export function beeteFrei(o: OrteKachel, raise: Uint8Array, n: number) {
   }
 }
 /** Badegäste, Spieler und Wartende einer Kachel, nur am Tag. */
+/** Standplätze zum Tanken: vor und hinter jeder Zapfsäule, 2,4 m quer zur Insel. Bezahlt wird an der Säule. */
+export const zapfplaetze = (o: OrteKachel, ox: number, oz: number): NonNullable<ChunkData['pumps']> => o.orte.filter((q) => FREIZEIT[q.n].name === 'Zapfsaeule').flatMap((q) => {
+  const x = ox + q.x / 100, z = oz + q.z / 100, w = (q.ry / 256) * Math.PI * 2; return [-2.4, 2.4].map((s) => ({ x: x + Math.sin(w) * s, z: z + Math.cos(w) * s, col: { x, z }, karte: true as const }));
+});
 export const freizeitLeute = (o: OrteKachel, boden: (x: number, z: number) => number, ox: number, oz: number): BeachPerson[] => o.leute.map((p) => {
   const x = p.x / 100, z = p.z / 100; return { tags: true, pose: POSEN[p.pose], x: ox + x, y: p.y === null ? boden(x, z) : p.y / 100, z: oz + z, ry: (p.ry / 256) * Math.PI * 2, skin: HAUT[Math.floor(hash(ox + x, oz + z, 41) * HAUT.length)], cloth: STOFF[Math.floor(hash(ox + x, oz + z, 42) * STOFF.length)], br: [0, 0], ...(p.spiel && { team: `${ox}:${oz}:${p.spiel}` }) };
 });

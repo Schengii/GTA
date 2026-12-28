@@ -4,7 +4,7 @@ import { facadeGeometry } from '../world/facadeScene';
 import { buildTile } from './build';
 import { BORD, RINNE, UNTEN } from './buildGround';
 import { NAMEN, Sammler, TEIL } from './fassaden';
-import { beeteFrei, FREIZEIT, freizeitBauen, orteAnwenden, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
+import { beeteFrei, FREIZEIT, freizeitBauen, orteAnwenden, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte, zapfplaetze } from './freizeit';
 import { GRABTEILE } from './friedhof';
 import { PARKHAUS } from './parkbauten';
 import { Ground, Side, Style, beckenZu, readTile } from './format';
@@ -34,6 +34,11 @@ describe('Bonn: Freizeitanlagen', () => {
   it('gebaute Kacheln zeigen genau die Modelle aus orte.bin', () => {
     const [cx, cz] = BAEDER[9], o = orte.get(`${cx}_${cz}`)!, { teile } = buildTile(load(`${cx}_${cz}`), cx, cz, o).fassaden, n = (m: FreizeitTeil) => { let s = 0; for (let i = 0; i < teile.length; i += TEIL) if (NAMEN[teile[i]] === m) s++; return s; };
     for (const m of ['Startblock', 'Schwimmleine', 'Beckenleiter'] as const) { const soll = o.orte.filter((q) => FREIZEIT[q.n].name === m).length; expect(soll, m).toBeGreaterThan(0); expect(n(m), m).toBe(soll); }
+  });
+  it('an jeder Zapfsäule kann von zwei Seiten getankt werden, quer zur Insel', () => {
+    let n = 0; for (const [key, k] of orte) { const [cx, cz] = key.split('_').map(Number), inseln = k.orte.filter((o) => FREIZEIT[o.n].name === 'Zapfinsel').map((o) => [cx * 248 + o.x / 100, cz * 248 + o.z / 100]), l = zapfplaetze(k, cx * 248, cz * 248); n += l.length; for (const p of l) { expect(Math.hypot(p.x - p.col!.x, p.z - p.col!.z)).toBeCloseTo(2.4); expect(Math.min(...inseln.map(([a, b]) => Math.hypot(a - p.x, b - p.z)))).toBeGreaterThan(2.3); } }
+    expect(n).toBeGreaterThan(150);
+    const key = [...orte].find(([, k]) => zapfplaetze(k, 0, 0).length)![0], [cx, cz] = key.split('_').map(Number); expect(buildTile(load(key), cx, cz, orte.get(key)).things.pumps!.length).toBeGreaterThan(0);
   });
   it('Zapfinseln stehen nie ineinander', () => {
     const l = [...orte].flatMap(([key, k]) => { const [cx, cz] = key.split('_').map(Number); return k.orte.filter((o) => FREIZEIT[o.n].name === 'Zapfinsel').map((o) => [cx * 248 + o.x / 100, cz * 248 + o.z / 100]); }); expect(l.length).toBeGreaterThan(40);

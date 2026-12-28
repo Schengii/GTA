@@ -143,7 +143,7 @@ import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { rainCover } from './render/rainCover';
 import { Lightning, Rain, Weather } from './render/weather';
-import { crowdTargets } from './gameplay/crowd';
+import { crowdTargets, zentrumBonn } from './gameplay/crowd';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
@@ -1608,7 +1608,7 @@ const homeItemsNow = () => homeUi?.homeItems(homePage, homeCtx) ?? [];
 const fuel = createFuel({
   money: () => stats.money, pay: (n) => stats.earn(-n), stars: () => wanted.stars, banner,
   hint: (t) => { hintEl.textContent = t; },
-  pumpNear: (x, z, r) => city.pumpNear(x, z, r),
+  pumpNear: (x, z, r) => city.pumpNear(x, z, r), gratis: () => bizRun.owns('kiosk'),
   fraud: (x, z) => { wanted.offense(1.2, { x, z, r: 30, min: 3 }); }, // Tankstellen haben Kameras
   pumpSound: () => sfx.pump(),
 });
@@ -2848,7 +2848,7 @@ function stepWeather(dt: number) {
   crowdT -= dt;
   if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
     crowdT = 1;
-    const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? Math.hypot(hx + 9900, hz + 390) : Math.hypot(hx, hz)); // Zentrum in Bonn: der Markt
+    const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? zentrumBonn(hx, hz) : Math.hypot(hx, hz));
     pedestrians.target = c.peds; traffic.target = c.cars;
   }
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);

@@ -9,10 +9,10 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | Nr. | Punkt | Befund | Aufwand |
 | --- | --- | --- | --- |
 | 1 | Startgröße senken (**erledigt 2026-12-29**) | Der Stadtbau lädt nach dem Start: 897,4 → 795,9 von 900 kB | mittel |
-| 2 | Tanken in Bonn | Die Kacheln melden keine Zapfsäulen (`pumpNear` in `chunkManager.ts`), die Bonner Tankstellen sind damit nur Kulisse | klein |
+| 2 | Tanken in Bonn (**erledigt 2026-12-29**) | Die Kacheln melden keine Zapfsäulen (`pumpNear` in `chunkManager.ts`), die Bonner Tankstellen sind damit nur Kulisse | klein |
 | 3 | Aufwachen in Bonn | Nach Tod oder Ohnmacht geht es immer zur Wohnung in der Spielstadt, rund 10 km entfernt. Besser: Bonner Klinik, nach einer Festnahme eine Bonner Wache | mittel |
 | 4 | Zufallsereignisse | Taschendieb, Überfall, Verfolgung und Panne entstehen nur, wo `inCityAt` gilt, also nicht in Bonn | mittel |
-| 5 | Stadtteilzentren beleben | `crowdTargets` kennt in Bonn nur ein Zentrum an der Innenstadt. Bad Godesberg, Beuel und Duisdorf gelten als Rand | klein |
+| 5 | Stadtteilzentren beleben (**erledigt 2026-12-29**) | `crowdTargets` kennt in Bonn nur ein Zentrum an der Innenstadt. Bad Godesberg, Beuel und Duisdorf gelten als Rand | klein |
 
 ## 2. Schon beauftragt, noch offen
 
@@ -45,7 +45,7 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 
 | Nr. | Punkt | Befund | Aufwand |
 | --- | --- | --- | --- |
-| 18 | Bildrate in Bonn überwachen | `e2e/perf.e2e.ts` hat keinen einzigen Messort in Bonn, eine Verschlechterung fiele nicht auf. Vorschlag: Innenstadt, Rheinaue und Bad Godesberg bei Nacht | klein |
+| 18 | Bildrate in Bonn überwachen (**erledigt 2026-12-29**) | `e2e/perf.e2e.ts` hat keinen einzigen Messort in Bonn, eine Verschlechterung fiele nicht auf. Vorschlag: Innenstadt, Rheinaue und Bad Godesberg bei Nacht | klein |
 | 19 | Fußgänger | Rest von unter 1 % der Strecke auf Fahrbahn oder Gleisen an den auffälligsten Stellen | klein |
 | 20 | Straßen | Buckel in der Gerhardstraße, Kanten von 20 bis 30 cm an kleinen Brücken | klein |
 | 21 | Kachelbau | Der Vollbau dauert rund 18 Minuten und legt bis zu 60 MB in Git ab | mittel |

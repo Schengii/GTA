@@ -1,7 +1,7 @@
 import { money } from '../ui/html';
 /**
  * Sprit und Tankstelle (aus main.ts ausgelagert, ohne DOM testbar): Verbrauch mit einmaliger Warnung, Tanken an der Zapfsäule
- * auf Rechnung (im Kiosk bezahlen), Tankbetrug beim Wegfahren, Benzinkanister und Pannenhilfe (Taste K).
+ * auf Rechnung (im Kiosk bezahlen) oder mit Karte an der Säule (Bonn), Tankbetrug beim Wegfahren, Benzinkanister und Pannenhilfe (Taste K).
  */
 
 /** Fahrzeugteil, den die Spritlogik braucht. */
@@ -14,7 +14,9 @@ export interface FuelEnv {
   banner: (text: string) => void;
   hint: (text: string) => void;
   /** Zapfsäule im Umkreis r oder null. */
-  pumpNear: (x: number, z: number, r: number) => { x: number; z: number } | null;
+  pumpNear: (x: number, z: number, r: number) => { x: number; z: number; karte?: true } | null;
+  /** Dem Spieler gehören die Tankstellen: tanken kostet nichts. */
+  gratis?: () => boolean;
   /** Tankbetrug: Polizei an die Tankstelle, Fahndung. */
   fraud: (x: number, z: number) => void;
   pumpSound: () => void;
@@ -77,6 +79,15 @@ export function createFuel(env: FuelEnv) {
     const pump = env.pumpNear(car.x, car.z, 4.5);
     if (!pump || car.speed > 2.5 || car.fuel > 97) return;
     const cost = Math.ceil((100 - car.fuel) * FUEL_PRICE); // wie die Rechnung im Kiosk (aufgerundet)
+    if (pump.karte) { // Automat: nur so viel, wie das Geld hergibt
+      const frei = env.gratis?.() ?? false, voll = frei ? 100 - car.fuel : Math.min(100 - car.fuel, Math.floor(env.money()) / FUEL_PRICE), preis = frei ? 0 : Math.min(cost, Math.ceil(voll * FUEL_PRICE - 1e-6));
+      if (voll < 1) { env.hint('KARTE ABGELEHNT: kein Geld zum Tanken'); return; }
+      env.hint(`E: tanken (${Math.round(voll)} % = ${money(preis)}, Karte an der Säule)`);
+      if (!tap) return;
+      env.pay(preis); car.fuel = Math.min(100, car.fuel + voll); warn = null; env.pumpSound();
+      env.banner(frei ? 'GETANKT: ALS INHABER GRATIS' : `GETANKT UND BEZAHLT: ${money(preis)}`);
+      return;
+    }
     env.hint(`E: tanken (${Math.round(100 - car.fuel)} % = ${money(cost)}, bezahlen im Kiosk)`);
     if (!tap) return;
     debt += (100 - car.fuel) * FUEL_PRICE; at = { x: pump.x, z: pump.z };

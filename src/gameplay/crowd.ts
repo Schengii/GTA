@@ -14,6 +14,11 @@ export function activityAt(t: number): number {
   return 0.3 + 0.7 * wake + 0.25 * (peak(8) + peak(17.5));
 }
 
+/** Belebte Orte in Bonn: Markt, Theaterplatz in Bad Godesberg, Konrad-Adenauer-Platz bis Obere Wilhelmstraße in Beuel, Rochusstraße in Duisdorf. */
+export const ZENTREN_BONN = [[-9900, -390], [-6440, 5430], [-8560, -850], [-13950, 1840]] as const;
+/** Abstand zum nächsten Bonner Zentrum (m). */
+export const zentrumBonn = (x: number, z: number) => Math.min(...ZENTREN_BONN.map(([a, b]) => Math.hypot(x - a, z - b)));
+
 export function crowdTargets(t: number, rain: number, distCenter: number): { peds: number; cars: number } {
   const act = activityAt(t);
   const center = 1 - Math.min(1, Math.max(0, (distCenter - 500) / 700));

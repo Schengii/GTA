@@ -788,7 +788,7 @@ export class ChunkManager {
 
   /** Nächste Zapfsäule im Umkreis r (Standplatz daneben), oder null. */
   pumpNear(x: number, z: number, r: number) {
-    let best: { x: number; z: number } | null = null, bd = r;
+    let best: { x: number; z: number; karte?: true } | null = null, bd = r;
     for (const c of this.chunks.values()) for (const a of c.pumps) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
     return best;
   }
@@ -796,7 +796,7 @@ export class ChunkManager {
   /** Zapfsäulen (Mitte der Säule) im Umkreis r. */
   pumpColumnsNear(x: number, z: number, r: number) {
     const out: { x: number; z: number }[] = [];
-    for (const c of this.chunks.values()) for (const a of c.pumps) if (a.col && Math.hypot(a.col.x - x, a.col.z - z) < r) out.push(a.col);
+    for (const c of this.chunks.values()) for (const a of c.pumps) if (a.col && Math.hypot(a.col.x - x, a.col.z - z) < r && !out.includes(a.col)) out.push(a.col); // zwei Standplätze teilen sich eine Säule
     return out;
   }
 
