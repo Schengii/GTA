@@ -1,14 +1,16 @@
 /**
  * Standplätze der Dienstwagen in Bonn als `src/bonn/dienstOrte.ts`: Taxis an ihren Halteplätzen, Streifenwagen vor Polizeiwachen, Lösch- und Rettungswagen an
  * Feuer- und Rettungswachen, Rettungswagen vor Krankenhäusern, Müllwagen auf Betriebshöfen. Orte aus OpenStreetMap; der Platz davor wird aus den fertigen
- * Kacheln gesucht (Hof oder Parkfläche, frei von Häusern, Zäunen, Bäumen, Straßen und Stellplätzen). Nach jedem Neubau von Kacheln neu laufen lassen:
+ * Kacheln gesucht (Hof oder Parkfläche, frei von Häusern, Zäunen, Bäumen, Straßen und Stellplätzen). Nach jedem Neubau von Kacheln und nach `orte.mjs` neu laufen lassen:
  *   node --no-warnings scripts/bonn/dienst.mjs <Datenordner> (rund zehn Sekunden)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
 import zlib from 'node:zlib';
+import { runnerImport } from 'vite';
 import { Ground as G, LOW, LineKind, Style, ThingKind as T, readTile } from '../../src/bonn/format.ts';
+import { FREIZEIT, readOrte } from '../../src/bonn/freizeit.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 import { isRoad } from './strassen.mjs';
 
@@ -28,6 +30,8 @@ const strecke = (ax, az, bx, bz, x, z) => { const dx = bx - ax, dz = bz - az, k 
 const mitte = (r) => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
 
 const beulen = []; for (const l of LANDMARKS) { const f = frame(l); for (const q of l.solids ?? []) { const r = []; for (let i = 0; i < q.ring.length; i += 2) r.push(...toWorld(f, q.ring[i], q.ring[i + 1])); beulen.push(r); } }
+/** Platz vor Garagen- und Parkhauseinfahrten bleibt frei: Kreise je Kachel. */
+const zufahrt = new Map([...readOrte(new Uint8Array(((b) => (b[0] === 0x1f ? zlib.gunzipSync(b) : b))(fs.readFileSync('public/bonn/orte.bin'))))].map(([k, o]) => { const [cx, cz] = k.split('_').map(Number); return [k, o.orte.filter((q) => /^(Parkhauseinfahrt|Tiefgaragen(einfahrt|tor|gitter|rampe.*))$/.test(FREIZEIT[q.n].name)).map((q) => { const a = (q.ry / 128) * Math.PI; return [cx * SIZE + q.x / 100 + Math.sin(a) * 3.5, cz * SIZE + q.z / 100 + Math.cos(a) * 3.5, 3]; })]; }));
 function kachel(cx, cz) {
   const k = `${cx}_${cz}`; if (kacheln.has(k)) return kacheln.get(k); const f = `public/bonn/${k}.bin`; if (!fs.existsSync(f)) { kacheln.set(k, null); return null; }
   let b = fs.readFileSync(f); if (b[0] === 0x1f) b = zlib.gunzipSync(b); const t = readTile(new Uint8Array(b)), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox)), kanten = [], ringe = [];
@@ -36,7 +40,7 @@ function kachel(cx, cz) {
   for (const l of t.lines) if ([LineKind.zaun, LineKind.mauer, LineKind.treppe, LineKind.gelaender].includes(l.kind)) kante(W(l.pts), 0.1); else if (l.kind === LineKind.hecke) kante(W(l.pts), l.b / 200); else if (l.kind === LineKind.gleis) kante(W(l.pts), 1.8);
   for (const r of beulen) if (r.some((v, i) => i % 2 === 0 && Math.abs(v - ox - SIZE / 2) < SIZE && Math.abs(r[i + 1] - oz - SIZE / 2) < SIZE)) { ringe.push(r); kante([...r, r[0], r[1]], 0.1); }
   for (const c of [...t.cuts.map((q) => q.ring), ...t.water.flatMap((w) => w.rings)]) { const r = W(c); ringe.push(r); kante([...r, r[0], r[1]], 0.3); }
-  const v = { kanten, ringe, areas: t.areas.map((a) => ({ kind: a.kind, r: a.rings.map(W) })), dinge: t.things.filter((o) => ![T.senke, T.bodenzeichen].includes(o.kind) && o.kind !== 23).map((o) => [ox + o.x / 100, oz + o.z / 100, o.kind === T.stellplatz ? 2.7 : o.kind === T.laubbaum ? 0.5 : 0.35]), h: (x, z) => { const u = Math.min(65, Math.floor((x - ox) / 3.875 + 1)), w = Math.min(65, Math.floor((z - oz) / 3.875 + 1)); return t.heights[w * 67 + u] / 100; } };
+  const v = { kanten, ringe, areas: t.areas.map((a) => ({ kind: a.kind, r: a.rings.map(W) })), dinge: t.things.filter((o) => ![T.senke, T.bodenzeichen].includes(o.kind) && o.kind !== 23).map((o) => [ox + o.x / 100, oz + o.z / 100, o.kind === T.stellplatz ? 2.7 : o.kind === T.laubbaum ? 0.5 : 0.35]).concat(zufahrt.get(k) ?? []), h: (x, z) => { const u = Math.min(65, Math.floor((x - ox) / 3.875 + 1)), w = Math.min(65, Math.floor((z - oz) / 3.875 + 1)); return t.heights[w * 67 + u] / 100; } };
   kacheln.set(k, v); return v;
 }
 const um = (x, z, r) => { const l = []; for (let i = Math.floor((x - r) / SIZE); i <= Math.floor((x + r) / SIZE); i++) for (let j = Math.floor((z - r) / SIZE); j <= Math.floor((z + r) / SIZE); j++) { const t = kachel(i, j); if (t) l.push(t); } return l; };
@@ -44,6 +48,9 @@ const belag = (x, z) => um(x, z, 0)[0]?.areas.find((a) => drinFlach(a.r, x, z))?
 const fahrbahn = D.wege.filter((w) => isRoad(w.t) && !w.t.tunnel && w.t.highway !== 'service'), netz = new Map();
 for (const w of fahrbahn) for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]]; for (let x = Math.floor(Math.min(a[0], b[0]) / 100); x <= Math.floor(Math.max(a[0], b[0]) / 100); x++) for (let z = Math.floor(Math.min(a[1], b[1]) / 100); z <= Math.floor(Math.max(a[1], b[1]) / 100); z++) { const k = `${x}_${z}`; netz.set(k, [...(netz.get(k) ?? []), [a, b, w]]); } }
 const strassen = (x, z) => { const l = [], cx = Math.floor(x / 100), cz = Math.floor(z / 100); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) l.push(...(netz.get(`${cx + i}_${cz + j}`) ?? [])); return l; };
+const offen = (f) => { const b = fs.readFileSync(`public/bonn/${f}`); return new Uint8Array(b[0] === 0x1f ? zlib.gunzipSync(b) : b); };
+/** Kein Dienstwagen darf in einen Fahrstreifen ragen, sonst stauen sich Busse und Autos dahinter. */
+const spurFrei = (await runnerImport('/scripts/bonn/stellfrei.ts', { configFile: false, logLevel: 'error' })).module.spurFrei(offen('karte.bin'), offen('basis.bin'), offen('bus.bin'));
 const orte = [];
 /** Passt ein Wagen hierhin? Drei Kreise entlang der Länge, Belag unter allen Ecken; `rand`: Abstand der Wagenmitte zur nächsten Straßenachse. */
 function passt(x, z, ry, [L, W], rand) {
@@ -51,7 +58,7 @@ function passt(x, z, ry, [L, W], rand) {
   for (const a of [-L / 2, 0, L / 2]) for (const b of [-W / 2, W / 2]) if (!HOF.has(belag(x + s * a + c * b, z + c * a - s * b))) return false;
   const k = [-u, -u / 2, 0, u / 2, u].map((a) => [x + s * a, z + c * a]), l = um(x, z, L);
   for (const [px, pz] of k) { for (const t of l) { if (t.kanten.some((q) => strecke(q[0], q[1], q[2], q[3], px, pz) < r + q[4]) || t.dinge.some((q) => Math.hypot(q[0] - px, q[1] - pz) < r + q[2]) || t.ringe.some((q) => drin(q, px, pz))) return false; } for (const [a, b] of strassen(px, pz)) if (strecke(...a, ...b, px, pz) < rand) return false; for (const o of orte) if (Math.hypot(o.x - px, o.z - pz) < 14) { const [M, V] = MASS[o.art], q = Math.sin(o.ry), e = Math.cos(o.ry), m = (M - V) / 2; if (strecke(o.x - q * m, o.z - e * m, o.x + q * m, o.z + e * m, px, pz) < r + V / 2 + 0.25) return false; } }
-  const h = um(x, z, 0)[0].h; return Math.abs(h(x + s * u, z + c * u) - h(x - s * u, z - c * u)) < L * 0.09;
+  if (!spurFrei(x, z, ry, L, W)) return false; const h = um(x, z, 0)[0].h; return Math.abs(h(x + s * u, z + c * u) - h(x - s * u, z - c * u)) < L * 0.09;
 }
 const zahl = {}, merke = (art, x, z, ry, was) => { orte.push({ art, x, z, ry }); zahl[was] = (zahl[was] ?? 0) + 1; };
 /** Flotte einer Wache auf den Hof davor stellen: so nah wie möglich am Haus, rechtwinklig zur nächsten Wand, gern nebeneinander. */
