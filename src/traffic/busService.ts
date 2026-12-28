@@ -1,4 +1,4 @@
-import { CHUNK_SIZE, generateChunk } from '../world/city';
+import { CHUNK_SIZE, cityReady, generateChunk } from '../world/city';
 import type { ChunkFeed } from '../world/chunkFeed';
 import { HUB_CENTER, HUB_LOOPS } from '../world/hub';
 import { ZOB_BUS_STOPS } from '../world/busStation';
@@ -38,7 +38,7 @@ export class BusService {
   private chunkStops(cx: number, cz: number): RawStop[] {
     const k = `${cx},${cz}`;
     let v = this.chunkCache.get(k);
-    if (!v) { v = generateChunk(cx, cz).busStops.map((s) => ({ x: s.x, z: s.z, dx: s.dx, dz: s.dz })); this.chunkCache.set(k, v); }
+    if (!v) { v = generateChunk(cx, cz).busStops.map((s) => ({ x: s.x, z: s.z, dx: s.dx, dz: s.dz })); if (cityReady()) this.chunkCache.set(k, v); }
     return v;
   }
 

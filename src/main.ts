@@ -356,6 +356,8 @@ const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { g
 let overpassScene: OverpassScene | null = null;
 /** Wildnis-Chunks (world/wild.ts) werden nachgeladen; bis dahin baut der ChunkManager nur Stadt-Chunks. */
 const wildReady = retryLoad(() => import('./world/wild')).catch(() => {});
+/** Stadt-Chunks (world/cityBuild.ts) ebenso: gleich nach dem Laden entsteht die Umgebung. */
+const cityBuilt = retryLoad(() => import('./world/cityBuild')).then(() => city.update(player.position.x, player.position.z, 9)).catch((e) => console.error('Stadtbau nicht geladen:', e));
 const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then((m) => { overpassScene = new m.OverpassScene(scene); }).catch(() => {});
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
@@ -3133,7 +3135,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, burglaryReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, burglaryReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   bonn: bonnGate, get bounty() { return bountyRun; }, get plates() { return plates; }, get burglary() { return burglary; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3332,7 +3334,7 @@ function onHidden() {
 document.addEventListener('visibilitychange', onHidden);
 /** Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), dann das erste Bild zeichnen. Danach ruckelt nichts mehr beim ersten Anblick. */
 async function firstFrame() {
-  const parts = [wildReady, postLoad, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, stopDecorReady, landmarksReady, umlandReady, trainsReady, ringTrainReady, tramLoad];
+  const parts = [cityBuilt, wildReady, postLoad, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, stopDecorReady, landmarksReady, umlandReady, trainsReady, ringTrainReady, tramLoad];
   void warmShaders(scene); // das meiste steht schon: übersetzen, während der Rest lädt
   await settled(parts, 6000);
   await new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }); // die Startteile stellen ihre Meshes im nächsten Bild auf

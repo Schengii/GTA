@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import type { ChunkFeed } from './chunkFeed';
-import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, adoptChunk, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, adoptChunk, cityReady, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, LAMP_HEAD, LAMP_KITS, type LampKit, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
@@ -1197,7 +1197,7 @@ export class ChunkManager {
           wanted.add(key); const d = this.chunks.has(key) || (maxBuildsPerFrame === 1 && fromBonn) ? null : this.bonn?.take(ccx + dx, ccz + dz); if (d) { this.place(d); fromBonn = true; } continue;
         }
         wanted.add(key);
-        if (!this.chunks.has(key) && terrainKnown(ccx + dx, ccz + dz) && (wildReady() || isCityChunk(ccx + dx, ccz + dz))) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
+        if (!this.chunks.has(key) && terrainKnown(ccx + dx, ccz + dz) && (isCityChunk(ccx + dx, ccz + dz) ? cityReady() : wildReady())) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
       }
     }
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);

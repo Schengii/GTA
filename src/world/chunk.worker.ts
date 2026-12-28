@@ -7,6 +7,7 @@ import type { FeedBase, FeedOrder } from './chunkFeed';
 import { setBonnBase } from '../bonn/region';
 import { forgetHeights } from './terrain';
 import './wild'; // trägt die Wildnis ein
+import './cityBuild'; // und die Stadt
 
 const port = self as unknown as { onmessage: ((e: MessageEvent<FeedOrder | FeedBase>) => void) | null; postMessage(d: unknown): void };
 port.onmessage = (e) => {
