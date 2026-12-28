@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
-import { Ground as G, LOW } from '../../src/bonn/format.ts';
+import { Ground as G, LOW, ThingKind } from '../../src/bonn/format.ts';
 import { PARKHAUS } from '../../src/bonn/parkbauten.ts';
 
 const GRUEN = new Set([G.rasen, G.wiese, G.wald, G.beet, G.gebuesch, G.efeu, G.garten, G.acker]);
@@ -24,7 +24,7 @@ export function parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naec
     for (const k of um(x, z, 5)) for (const h of k.t.houses) { if (haeuser.has(h) || (h.eave - h.base) / 100 < 4.4 || !h.solids.some((s) => { const r = []; for (let i = 0; i < s.ring.length; i += 2) r.push([k.ox + s.ring[i] / 100, k.oz + s.ring[i + 1] / 100]); return drin(r, x, z); })) continue; haeuser.set(h, { k, x, z, waende: waende(k, h) }); }
   }
   for (const [h, q] of haeuser) { // Deckfassaden
-    const f0 = h.facades[0]; if (!f0) continue; n++; teil(q.x, q.z); const t = teil(q.k.ox + 1, q.k.oz + 1); t.laeden.push([f0.x, f0.z, PARKHAUS]); const wahl = hash(q.x, q.z, 1), art = wahl < 0.5 ? 'Parkfeld-1' : wahl < 0.82 ? 'Lamellenfeld-1' : 'Rankfeld';
+    const f0 = h.facades[0]; if (!f0) continue; n++; teil(q.x, q.z); const t = teil(q.k.ox + 1, q.k.oz + 1); t.laeden.push([f0.x, f0.z, PARKHAUS]); const wahl = hash(q.x, q.z, 1), art = wahl < 0.5 ? 'Parkfeld-1' : wahl < 0.82 ? 'Lamellenfeld-1' : 'Rankfeld'; q.vor = art === 'Parkfeld-1' ? 0 : 0.4; // Lamellen und Seile ragen 0,8 m vor, die Einfahrt muss davor stehen
     for (const w of q.waende) if (w.L > 2.4 && w.y1 - w.y0 > 2.2 && w.voll > 0.86) { setze(art, w.x, w.z, Math.atan2(w.nx, w.nz), { y: w.y0, l: w.L, b: w.y1 - w.y0 }); zahl.Deckwaende = (zahl.Deckwaende ?? 0) + 1; }
   }
   zahl.Parkhaeuser = n;
@@ -37,25 +37,31 @@ export function parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naec
       const x = w.x + w.dx * u, z = w.z + w.dz * u, y = hoehe(x + w.nx * 1.5, z + w.nz * 1.5); if (Math.abs(y - w.y0) > 1.6 || GRUEN.has(belag(x + w.nx * 2, z + w.nz * 2)) || GRUEN.has(belag(x + w.nx * 5, z + w.nz * 5)) || !frei(x + w.nx * 2.6, z + w.nz * 2.6, 1.5, { baum: false })) continue;
       const vor = (l, r) => l.reduce((d, [a, b]) => ((a - x) * w.nx + (b - z) * w.nz > -2 ? Math.min(d, Math.hypot(a - x - w.nx * 2, b - z - w.nz * 2)) : d), r), d = vor(wegpunkte, 40) + 1.5 * vor(tore.map((p) => [p.x, p.z]), 40) + (LOW.has(belag(x + w.nx * 4, z + w.nz * 4)) ? 0 : 6); if (!best || d < best.d) best = { d, x, z, y, w };
     }
-    if (!best) { console.log('Parkhaus ohne Einfahrt', Math.round(q.x), Math.round(q.z)); continue; } const { x, z, y, w } = best; setze('Parkhauseinfahrt', x, z, Math.atan2(w.nx, w.nz), { y }); gesetzt.push([x, z]); mast(x, z, w.nx, w.nz, 'Parkmast-Parkhaus');
+    if (!best) { console.log('Parkhaus ohne Einfahrt', Math.round(q.x), Math.round(q.z)); continue; } const { x, z, y, w } = best; setze('Parkhauseinfahrt', x + w.nx * (q.vor ?? 0), z + w.nz * (q.vor ?? 0), Math.atan2(w.nx, w.nz), { y }); gesetzt.push([x, z]); mast(x, z, w.nx, w.nz, 'Parkmast-Parkhaus');
   }
   // ---- Einfahrten
   const wege = new Map(); for (const w of D.wege) if (w.t.highway) w.p.forEach((p, i) => { for (const j of [i - 1, i + 1]) if (w.p[j]) { const k = `${Math.round(p[0] * 2)}_${Math.round(p[1] * 2)}`; if (!wege.has(k)) wege.set(k, []); wege.get(k).push({ w, zu: w.p[j] }); } });
   const ohne = {}; const fehl = (g) => { ohne[g] = (ohne[g] ?? 0) + 1; };
+  const zugeparkt = (x, z) => um(x, z, 3).some((k) => k.t.things.some((o) => o.kind === ThingKind.stellplatz && Math.hypot(k.ox + o.x / 100 - x, k.oz + o.z / 100 - z) < 3.2));
   for (const p of D.punkte) {
     if (p.t.amenity !== 'parking_entrance' || !um(p.x, p.z, 1).length) continue; if (nah(p.x, p.z, 4)) { fehl('doppelt'); continue; }
-    const oeff = OFFEN.test(p.t.access ?? '') || (!p.t.access && !!p.t.name), haus = p.t.parking === 'multi-storey'; let best = null;
-    for (const k of um(p.x, p.z, 9)) for (const h of k.t.houses) for (const w of waende(k, h)) { if (w.L < 3.9 || w.y1 - w.y0 < 2.9) continue; const u = (p.x - w.x) * w.dx + (p.z - w.z) * w.dz, v = (p.x - w.x) * w.nx + (p.z - w.z) * w.nz, a = w.L / 2 - 1.95, c = Math.max(-a, Math.min(a, u)), d = Math.hypot(u - c, v); if (d < (haus ? 9 : 6) && (!best || d < best.d)) best = { d, w, u: c, h }; }
+    const oeff = OFFEN.test(p.t.access ?? '') || (!p.t.access && !!p.t.name), haus = p.t.parking === 'multi-storey', kandidaten = [];
+    for (const k of um(p.x, p.z, 9)) for (const h of k.t.houses) for (const w of waende(k, h)) { if (w.L < 3.9 || w.y1 - w.y0 < 2.9) continue; const u = (p.x - w.x) * w.dx + (p.z - w.z) * w.dz, v = (p.x - w.x) * w.nx + (p.z - w.z) * w.nz, a = w.L / 2 - 1.95, c = Math.max(-a, Math.min(a, u)), d = Math.hypot(u - c, v); if (d < (haus ? 9 : 6)) kandidaten.push({ d, w, u: c, h }); }
+    kandidaten.sort((a, b) => a.d - b.d); const best = kandidaten[0];
     const schild = (x, z, nx, nz) => { if (oeff) mast(x, z, nx, nz, 'Parkmast-Tiefgarage'); };
     if (best && haeuser.has(best.h)) continue; // hat seine Einfahrt schon
-    if (best) {
-      const { w } = best, breit = oeff && w.L > 7.9, uu = breit ? Math.max(-w.L / 2 + 3.9, Math.min(w.L / 2 - 3.9, best.u)) : best.u, x = w.x + w.dx * uu, z = w.z + w.dz * uu, vor = (o) => belag(x + w.nx * o, z + w.nz * o), y = hoehe(x + w.nx * 1.2, z + w.nz * 1.2); if (nah(x, z, 5)) { fehl('doppelt'); continue; }
-      if (GRUEN.has(vor(1.6)) || vor(1.6) < 0) { fehl('Grün vor der Wand'); continue; } if (Math.abs(y - w.y0) > 1.5 || !frei(x + w.nx * 2.2, z + w.nz * 2.2, breit ? 1.6 : 1.3, { baum: true })) { fehl('kein Platz vor der Wand'); continue; }
-      setze(breit ? 'Tiefgarageneinfahrt' : hash(x, z, 2) < 0.55 ? 'Tiefgaragentor' : 'Tiefgaragengitter', x, z, Math.atan2(w.nx, w.nz), { y }); gesetzt.push([x, z]); schild(x, z, w.nx, w.nz); continue;
+    if (best) { // die nächste Wand, vor der ein Wagen Platz hat: 5 m ohne Hecke, Zaun oder Laterne
+      let grund = '', gut = false;
+      for (const { w, u } of kandidaten) {
+        const breit = oeff && w.L > 7.9, uu = breit ? Math.max(-w.L / 2 + 3.9, Math.min(w.L / 2 - 3.9, u)) : u, x = w.x + w.dx * uu, z = w.z + w.dz * uu, vor = belag(x + w.nx * 1.6, z + w.nz * 1.6), y = hoehe(x + w.nx * 1.2, z + w.nz * 1.2); if (nah(x, z, 5)) { grund = 'doppelt'; break; }
+        if (GRUEN.has(vor) || vor < 0) { grund ||= 'Grün vor der Wand'; continue; } if (Math.abs(y - w.y0) > 1.5 || zugeparkt(x + w.nx * 3, z + w.nz * 3) || !frei(x + w.nx * 2.2, z + w.nz * 2.2, breit ? 1.6 : 1.3) || !frei(x + w.nx * 4.2, z + w.nz * 4.2, breit ? 1.6 : 1.3)) { grund ||= 'kein Platz vor der Wand'; continue; }
+        setze(breit ? 'Tiefgarageneinfahrt' : hash(x, z, 2) < 0.55 ? 'Tiefgaragentor' : 'Tiefgaragengitter', x, z, Math.atan2(w.nx, w.nz), { y }); gesetzt.push([x, z]); schild(x, z, w.nx, w.nz); gut = true; break;
+      }
+      if (!gut) fehl(grund); continue;
     }
     // frei stehend: Der Weg führt ab hier unter die Erde
     const l = wege.get(`${Math.round(p.x * 2)}_${Math.round(p.z * 2)}`) ?? [], tief = l.find((q) => q.w.t.tunnel || +(q.w.t.layer ?? 0) < 0), her = l.find((q) => q !== tief && !q.w.t.tunnel); const zu = tief?.zu ?? (her && l.length === 1 ? [2 * p.x - her.zu[0], 2 * p.z - her.zu[1]] : null); if (!zu) { fehl('Richtung unbekannt'); continue; }
-    const g = Math.hypot(zu[0] - p.x, zu[1] - p.z) || 1, ix = (zu[0] - p.x) / g, iz = (zu[1] - p.z) / g, platz = [-0.5, 2, 4.5, 6].every((o) => frei(p.x + ix * o, p.z + iz * o, 2.3)) && ![1, 4, 7].some((o) => LOW.has(belag(p.x + ix * o - iz * 2, p.z + iz * o + ix * 2)) && LOW.has(belag(p.x + ix * o + iz * 2, p.z + iz * o - ix * 2)) && (naechste(p.x + ix * o, p.z + iz * o, 12)?.d ?? 99) < 5);
+    const g = Math.hypot(zu[0] - p.x, zu[1] - p.z) || 1, ix = (zu[0] - p.x) / g, iz = (zu[1] - p.z) / g, platz = [-4, -2.5, -0.5, 2, 4.5, 6].every((o) => frei(p.x + ix * o, p.z + iz * o, o < -1 ? 1.8 : 2.3)) && ![1, 4, 7].some((o) => LOW.has(belag(p.x + ix * o - iz * 2, p.z + iz * o + ix * 2)) && LOW.has(belag(p.x + ix * o + iz * 2, p.z + iz * o - ix * 2)) && (naechste(p.x + ix * o, p.z + iz * o, 12)?.d ?? 99) < 5);
     if (!platz || Math.abs(hoehe(p.x, p.z) - hoehe(p.x + ix * 7, p.z + iz * 7)) > 1.1) { fehl('kein Platz für die Rampe'); continue; }
     setze(oeff ? 'Tiefgaragenrampe-P' : 'Tiefgaragenrampe', p.x, p.z, Math.atan2(-ix, -iz)); gesetzt.push([p.x, p.z]); schild(p.x, p.z, -ix, -iz);
   }

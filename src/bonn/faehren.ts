@@ -32,8 +32,8 @@ function laengs(i: number, seite: 1 | -1): Platz {
 interface Linie { model: string; a: Platz; b: Platz; /** Tempo (m/s) und Liegezeit (s). */ v: number; pause: number; mass: readonly [number, number]; /** Quert die Fahrrinne des Rheins. */ rhein: boolean; dreht: boolean }
 export const FAEHREN: readonly Linie[] = [
   { model: 'Faehre-breit', a: laengs(0, 1), b: laengs(1, -1), v: 2.6, pause: 45, mass: [8.6, 21.7], rhein: true, dreht: false }, // Königswinter – Mehlem
-  { model: 'Faehre-lang', a: { x: -5168.6, z: 4530.7, ry: 2.99 }, b: { x: -4888, z: 4370, ry: 1.62 }, v: 2.8, pause: 50, mass: [4.9, 22], rhein: true, dreht: true }, // Bad Godesberg – Niederdollendorf
-  { model: 'Faehre-blau', a: { x: -12202.4, z: -4186, ry: 2.84 }, b: { x: -12104, z: -4506, ry: 3.34 }, v: 2.8, pause: 50, mass: [4.9, 22], rhein: true, dreht: true }, // Graurheindorf – Mondorf
+  { model: 'Faehre-lang', a: { x: -5166.9, z: 4539.7, ry: 2.99 }, b: { x: -4888, z: 4370, ry: 1.62 }, v: 2.8, pause: 50, mass: [4.9, 22], rhein: true, dreht: true }, // Bad Godesberg – Niederdollendorf
+  { model: 'Faehre-blau', a: { x: -12210.2, z: -4174.4, ry: 3.25 }, b: { x: -12104, z: -4506, ry: 3.34 }, v: 2.8, pause: 50, mass: [4.9, 22], rhein: true, dreht: true }, // Graurheindorf – Mondorf
   { model: 'Faehre-Kahn', a: { x: -9483.7, z: -3729.3, ry: 0.05 }, b: { x: -9450.9, z: -3723.6, ry: 0.05 }, v: 0.7, pause: 30, mass: [1.2, 4.4], rhein: false, dreht: false }, // Siegfähre
 ];
 const WEIT = 900;
