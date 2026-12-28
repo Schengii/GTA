@@ -10,8 +10,8 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | --- | --- | --- | --- |
 | 1 | Startgröße senken (**erledigt 2026-12-29**) | Der Stadtbau lädt nach dem Start: 897,4 → 795,9 von 900 kB | mittel |
 | 2 | Tanken in Bonn (**erledigt 2026-12-29**) | Die Kacheln melden keine Zapfsäulen (`pumpNear` in `chunkManager.ts`), die Bonner Tankstellen sind damit nur Kulisse | klein |
-| 3 | Aufwachen in Bonn | Nach Tod oder Ohnmacht geht es immer zur Wohnung in der Spielstadt, rund 10 km entfernt. Besser: Bonner Klinik, nach einer Festnahme eine Bonner Wache | mittel |
-| 4 | Zufallsereignisse | Taschendieb, Überfall, Verfolgung und Panne entstehen nur, wo `inCityAt` gilt, also nicht in Bonn | mittel |
+| 3 | Aufwachen in Bonn (**erledigt 2026-12-29**) | Nach Tod oder Ohnmacht geht es immer zur Wohnung in der Spielstadt, rund 10 km entfernt. Besser: Bonner Klinik, nach einer Festnahme eine Bonner Wache | mittel |
+| 4 | Zufallsereignisse (**erledigt 2026-12-29**) | Taschendieb, Überfall, Verfolgung und Panne entstehen nur, wo `inCityAt` gilt, also nicht in Bonn | mittel |
 | 5 | Stadtteilzentren beleben (**erledigt 2026-12-29**) | `crowdTargets` kennt in Bonn nur ein Zentrum an der Innenstadt. Bad Godesberg, Beuel und Duisdorf gelten als Rand | klein |
 
 ## 2. Schon beauftragt, noch offen

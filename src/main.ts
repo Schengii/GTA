@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
 import { ChunkFeed } from './world/chunkFeed';
 import { createBonnGate } from './bonn/gate';
-import { BONN_EAST, inBonn } from './bonn/region';
+import { BONN_EAST, bonnTown, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -144,6 +144,7 @@ import { Radio } from './audio/radio';
 import { rainCover } from './render/rainCover';
 import { Lightning, Rain, Weather } from './render/weather';
 import { crowdTargets, zentrumBonn } from './gameplay/crowd';
+import { KLINIKEN, naechsterOrt, WACHEN } from './bonn/aufwachen';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
@@ -1846,7 +1847,15 @@ const jailer = createJail(lockupEnv, (scene) => {
 /** Entlassung: Zellentür, eigene Sachen, Gang durchs Tor (gameplay/custody.ts). */
 function releaseScene() {
   const s = testMode ? null : custody?.release();
-  if (s) startCine({ kind: 'release', scene: s, done: () => { yaw = 0; pitch = 0.3; } }); else { leaveShop(); dress('own'); }
+  if (s) startCine({ kind: 'release', scene: s, done: () => { yaw = 0; pitch = 0.3; heimBonn(); } }); else { leaveShop(); dress('own'); heimBonn(); }
+}
+/** Wer in Bonn festgenommen wurde, wird nach der Entlassung zur nächsten Bonner Wache gefahren. */
+function heimBonn() {
+  const o = haftBonn; haftBonn = null; if (!o) return; const von = { x: player.position.x, z: player.position.z }; banner('DIE POLIZEI BRINGT DICH ZURÜCK NACH BONN');
+  void bonnGate.arrive(o.x, o.z).then(() => { // wer inzwischen weggelaufen oder eingestiegen ist, bleibt hier
+    if (state !== 'playing' || interior || driving || riding || flying || wanted.stars || Math.hypot(player.position.x - von.x, player.position.z - von.z) > 25) return;
+    startCine({ kind: 'fade', done: () => { const s = sidewalkPoint(o.x, o.z); player.position.set(s.x, groundHeight(s.x, s.z) + 0.1, s.z); city.update(s.x, s.z, 20); vy = 0; banner('POLIZEIWACHE BONN'); } });
+  }).catch(() => {});
 }
 const startJail = (stars: number, scene = false) => jailer.start(stars, undefined, scene);
 /** Haft je Bild: Rundgang des Wärters, Säge in der Hand; nach einem Ausbruch bleibt die Anstaltskleidung an, bis die Fahndung vorbei ist. */
@@ -2056,21 +2065,26 @@ function previewLoss(busted: boolean, penalty: number) {
 /** Mindestreserve der Pistole nach dem Aufwachen (zwei Magazine). */
 const RESPAWN_PISTOL_RESERVE = 24;
 
-/** Aufwachpunkt nach dem Tod: vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
+/** Aufwachpunkt nach dem Tod: in Bonn auf dem Gehweg vor dem nächsten Krankenhaus, sonst vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
 function wakeSpot() {
+  const o = driving ?? player.position; if (inBonn(o.x, o.z) && bonnTown.walk) { const k = naechsterOrt(KLINIKEN, o.x, o.z); return sidewalkPoint(k.x, k.z); }
   const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
   return { x: d.x + d.side * 1.8, z: d.z };
 }
 
+/** In Bonn festgenommen: Wache, zu der es nach der Entlassung zurückgeht. */
+let haftBonn: { x: number; z: number } | null = null;
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
   aftermath.reset(); burglary?.reset();
   bountyRun?.caught();
   bountySave = undefined;
   airOps?.abort();
+  const ort = driving ?? player.position, inB = inBonn(ort.x, ort.z), w = wakeSpot(); // vor `leaveShop`, das den Spieler versetzt
   leaveShop();
   const starsBefore = wanted.stars;
   const busted = text === 'FESTGENOMMEN';
+  haftBonn = busted && inB ? naechsterOrt(WACHEN, ort.x, ort.z) : null;
   const terms = lossTerms(busted, penalty);
   const loss = stats.penalty(terms.penalty, terms.cap, PENALTY_KEEP);
   progress.blessed = 0;
@@ -2090,8 +2104,7 @@ function respawnPlayer(text: string, penalty: number) {
   if (flying) { flying.reset(); flying = null; }
   riding = null;
   player.visible = true;
-  { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist
-    const w = wakeSpot();
+  { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist, oder vor dem Krankenhaus
     player.position.set(w.x, groundHeight(w.x, w.z), w.z);
     player.rotation.y = -Math.PI / 2; yaw = Math.PI / 2; // zur Tür gedreht, Kamera auf der Straßenseite
   }
@@ -2327,7 +2340,7 @@ void retryLoad(() => import('./gameplay/airMissionWiring')).then((mod) => {
     clearance: (on) => { police.clearance = on; },
   }, airSave);
 });
-const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) || (inBonn(x, z) && !!bonnTown.walk);
 /** Zufallsereignisse auf der Straße (gameplay/streetEvents.ts): nachgeladen. */
 let streetRun = null as StreetEvents | null;
 void retryLoad(() => import('./gameplay/streetEvents')).then((mod) => {
@@ -2339,7 +2352,7 @@ void retryLoad(() => import('./gameplay/streetEvents')).then((mod) => {
       && inCityAt(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z),
     inCity: inCityAt, groundHeight: (x, z) => groundHeight(x, z, 0), blocked: (x, z, r) => !!city.pushOutCircle(x, z, r),
     sidewalk: sidewalkPoint,
-    parking: (x, z) => freeParkingSpot(x, z, (sx, sz) => !vehicles.some((v) => Math.hypot(v.x - sx, v.z - sz) < 7), (bx, bz, r) => !!city.pushOutCircle(bx, bz, r)),
+    parking: (x, z) => inBonn(x, z) ? parkedCars.platzFrei(x, z, 45, city) : freeParkingSpot(x, z, (sx, sz) => !vehicles.some((v) => Math.hypot(v.x - sx, v.z - sz) < 7), (bx, bz, r) => !!city.pushOutCircle(bx, bz, r)),
     holdingUse: () => keys.has('KeyE'), banner, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
     alarm: (x, z) => pedestrians.alarm(x, z, 25, 5), rnd: () => Math.random(), targets: mapTargets,
     goalLine: (t) => { missionEl.textContent = t; },
@@ -3052,8 +3065,11 @@ const menus = new Menus({
     wanted.clear(); police.clear(); plates?.clear(); burglary?.reset(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.abort(); // Einsatz vorbei, die Flugrekorde bleiben
     banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
-  onRespawn: () => {
-    if (state !== 'dead' || !deathInfo) return;
+  onRespawn: async () => {
+    if (state !== 'dead' || !deathInfo || wacheAuf) return;
+    const w = wakeSpot(); if (inBonn(w.x, w.z) && deathInfo.text !== 'FESTGENOMMEN') { // erst die Kacheln am Krankenhaus laden, der Todesbildschirm bleibt so lange stehen
+      wacheAuf = true; await bonnGate.arrive(w.x, w.z).catch(() => {}); wacheAuf = false; if (state !== 'dead' || !deathInfo) return;
+    }
     const d = deathInfo; deathInfo = null;
     setState('respawn');
     respawnPlayer(d.text, d.penalty);
@@ -3095,6 +3111,8 @@ function beginPlay() {
 }
 
 let bailOffer: number | null = null;
+/** Das Aufwachen lädt gerade Kacheln. */
+let wacheAuf = false;
 let deathFallDone = false;
 function triggerDeath(text: string, penalty: number) {
   if (state !== 'playing') return;
