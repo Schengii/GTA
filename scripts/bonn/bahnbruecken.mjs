@@ -5,6 +5,7 @@
  *  - Decks bekommen die Breite der Straße, die darauf liegt.
  *  - Pfeiler (`LineKind.pfeiler`): alle 22 m, aber nie auf einer Fahrbahn, einem Gleis oder einer Brücke darunter; dann rücken sie längs oder zur Mitte.
  *  - Zäune an Bahnstrecken auf eigenem Bahnkörper, unterbrochen an Straßen, Wegen, Bahnsteigen, Brücken, Häusern und wo schon ein Zaun oder eine Mauer steht.
+ *  - Stützmauern am Rand des Bahnkörpers, wo das Gelände dahinter mindestens 1,3 m höher liegt: Das Höhenraster zeigt dort nur spitze Zacken.
  * Der Lauf nimmt zuerst weg, was er selbst gesetzt hat, und ändert nur Kacheln, in denen sich etwas ergibt: beliebig oft wiederholbar. Nach jedem Bau von
  * Kacheln, vor `orte.mjs` und `fern.mjs`:
  *   node --no-warnings scripts/bonn/bahnbruecken.mjs [pruefen]   (rund 20 s; `pruefen` zählt nur)
@@ -16,7 +17,9 @@ import { GARTENLINIE, Ground, HN, LOW, LineKind, PFEILER_NULL, readTile, writeTi
 const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/';
 /** Name der hier gesetzten Bahnzäune: wie Gartenlinien ein fester Grundriss, am Anhang wiederzuerkennen. */
 const BAHNZAUN = { a: 160, b: 3 };
-const zahl = { kacheln: 0, breiter: 0, offen: 0, pfeiler: 0, versetzt: 0, ausgelassen: 0, zaun: 0 };
+/** Name der hier gesetzten Stützmauern. */
+const STUETZ = 'gs';
+const zahl = { kacheln: 0, breiter: 0, offen: 0, pfeiler: 0, versetzt: 0, ausgelassen: 0, zaun: 0, stuetz: 0 };
 /** Weg- und Platzbeläge: Dort steht kein Zaun. */
 const HART = new Set([...LOW, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kleinpflaster, Ground.bogen, Ground.bogenrot, Ground.klinker, Ground.rotplatten, Ground.grauplatten, Ground.naturstein, Ground.radpflaster, Ground.kies, Ground.hofgrau, Ground.hofrot, Ground.terrasse, Ground.wildpflaster, Ground.beton, Ground.becken, Ground.spielfeld, Ground.tartan]);
 
@@ -33,7 +36,7 @@ const lot = (s, x, z) => { const dx = s.bx - s.ax, dz = s.bz - s.az, k = Math.ma
 const kacheln = new Map(), low = new Feld(), hart = new Feld(), haus = new Feld(), wasser = new Feld(), decks = new Feld(), gleise = new Feld(), zaeune = new Feld(), wege = new Feld(), steige = new Feld(), spuren = [], stuecke = [];
 for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) {
   const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = zlib.gunzipSync(fs.readFileSync(ordner + f)), t = readTile(new Uint8Array(roh)), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox));
-  t.lines = t.lines.filter((l) => l.kind !== LineKind.pfeiler && !(l.kind === LineKind.zaun && l.name === GARTENLINIE && l.a === BAHNZAUN.a && l.b === BAHNZAUN.b)); kacheln.set(`${cx},${cz}`, { f, t, ox, oz, roh });
+  t.lines = t.lines.filter((l) => l.kind !== LineKind.pfeiler && !(l.kind === LineKind.zaun && l.name === GARTENLINIE && l.a === BAHNZAUN.a && l.b === BAHNZAUN.b) && l.name !== STUETZ); kacheln.set(`${cx},${cz}`, { f, t, ox, oz, roh });
   const kasten = (feld, rings, v) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const r = rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } feld.add(x0, z0, x1, z1, v); };
   const flaeche = (a, y) => { if (!HART.has(a.kind)) return; const q = { rings: a.rings.map(W), y }; if (LOW.has(a.kind)) kasten(low, q.rings, q); kasten(hart, q.rings, q); };
   for (const a of t.areas) flaeche(a); for (const c of t.cuts) { const q = { rings: [W(c.ring)], art: c.art }; if (c.art !== 2) for (const a of c.areas) flaeche(a); kasten(steige, q.rings, q); }
@@ -42,7 +45,7 @@ for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n
   for (const l of t.lines) {
     if (l.kind === LineKind.gleis) { const p = linie(l, gleise, { art: l.a, eben: l.b === 1 }); if (l.b !== 1 && l.a !== 2) spuren.push({ p, art: l.a }); }
     else if (l.kind === LineKind.achse) linie(l, wege, { w: l.a / 200, achse: true }); else if (l.kind === LineKind.gasse || l.kind === LineKind.treppe) linie(l, wege, { w: 2 });
-    else if (l.kind === LineKind.zaun || l.kind === LineKind.mauer || l.kind === LineKind.gelaender) linie(l, zaeune, {});
+    else if (l.kind === LineKind.zaun || l.kind === LineKind.mauer || l.kind === LineKind.gelaender) linie(l, zaeune, { mauer: l.kind === LineKind.mauer });
   }
   for (const c of t.cuts) for (const l of c.lines) if (l.kind === LineKind.gleis && c.art === 1) linie(l, gleise, { art: l.a, eben: true });
 }
@@ -118,5 +121,27 @@ for (const { p, art } of spuren) for (const seite of [1, -1]) {
   } schluss();
 }
 
+// --- Stützmauern: am Fuß entlang der Schottergrenze, so hoch wie das Gelände dahinter
+for (const k of kacheln.values()) for (const a of k.t.areas) if (a.kind === Ground.schotter) for (const ring of a.rings) {
+  const p = ring.map((v, i) => v / 100 + (i % 2 ? k.oz : k.ox)), rand = (v) => v < 2 || v > SIZE * 100 - 2, st = [];
+  for (let i = 0; i < p.length; i += 2) {
+    const j = (i + 2) % p.length, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = Math.hypot(dx, dz); if (l < 0.02) continue; const zu = (rand(ring[i]) && rand(ring[j]) && Math.abs(dx) < 0.03) || (rand(ring[i + 1]) && rand(ring[j + 1]) && Math.abs(dz) < 0.03), n = Math.max(1, Math.round(l / 2));
+    const m = [p[i] + dx / 2 - (dz / l) * 0.05, p[i + 1] + dz / 2 + (dx / l) * 0.05], innen = drin(a.rings.map((q) => q.map((v, o) => v / 100 + (o % 2 ? k.oz : k.ox))), ...m) ? 1 : -1, nx = (-dz / l) * innen, nz = (dx / l) * innen;
+    for (let q = 0; q < n; q++) {
+      const ax = p[i] + (dx * q) / n, az = p[i + 1] + (dz * q) / n, bx = p[i] + (dx * (q + 1)) / n, bz = p[i + 1] + (dz * (q + 1)) / n, x = (ax + bx) / 2, z = (az + bz) / 2, fuss = Math.min(boden(ax, az) ?? 1e9, boden(bx, bz) ?? 1e9, boden(x - nx * 0.4, z - nz * 0.4) ?? 1e9); let oben = -1e9; for (const t of [1.5, 2.7, 3.9, 5]) oben = Math.max(oben, boden(x + nx * t, z + nz * t) ?? -1e9);
+      let h = !zu && oben - fuss > 1.3 && oben - fuss < 9 ? oben - fuss + 0.15 : 0;
+      if (h && (inArt(haus, x, z) || inArt(haus, x + nx, z + nz) || inArt(wasser, x, z) || inArt(low, x + nx * 1.5, z + nz * 1.5) || deckBei(x, z, fuss + 0.5, oben + 8, null, 1) || steige.at(x, z).some((c) => drin(c.rings, x, z) || drin(c.rings, x + nx * 2, z + nz * 2)))) h = 0;
+      if (h) for (const g of gleise.nah(x, z, 3)) if (lot(g, x, z).d < 2) { h = 0; break; }
+      if (h) for (const g of zaeune.nah(x, z, 2)) if (g.mauer && lot(g, x, z).d < 1.6) { h = 0; break; }
+      st.push({ a: [ax, az], b: [bx, bz], h });
+    }
+  }
+  for (let i = 0; i < st.length;) {
+    if (!st[i].h) { i++; continue; } let j = i; while (j < st.length && st[j].h && (j === i || Math.hypot(st[j].a[0] - st[j - 1].b[0], st[j].a[1] - st[j - 1].b[1]) < 0.05)) j++;
+    const lauf = st.slice(i, j), hoch = lauf.map((_, q) => Math.max(...lauf.slice(Math.max(0, q - 2), q + 3).map((v) => v.h))); i = j; if (lauf.reduce((v, q) => v + Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), 0) < 6) continue;
+    for (let q = 0; q < lauf.length;) { let e = q; while (e < lauf.length && Math.abs(hoch[e] - hoch[q]) < 0.35) e++; const h = Math.max(...hoch.slice(q, e)); k.t.lines.push({ kind: LineKind.mauer, a: Math.round(h * 100), b: 3, pts: [lauf[q].a, ...lauf.slice(q, e).map((v) => v.b)].flatMap(([x, z]) => [Math.round((x - k.ox) * 100), Math.round((z - k.oz) * 100)]), name: STUETZ }); zahl.stuetz += e - q; q = e; }
+  }
+}
+
 for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl.kacheln++; if (nur) continue; const z = zlib.gzipSync(b, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(ordner + k.f, z); }
-console.log(`${nur ? 'Prüfung: ' : ''}${JSON.stringify(zahl)} (offen = Deckabschnitte zu 3 m ohne Geländer, zaun = Stücke zu 3 m)`);
+console.log(`${nur ? 'Prüfung: ' : ''}${JSON.stringify(zahl)} (offen = Deckabschnitte zu 3 m ohne Geländer, zaun = Stücke zu 3 m, stuetz = Mauerstücke zu 2 m)`);

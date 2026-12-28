@@ -73,7 +73,7 @@ export class BonnDriver extends PathDriver {
 
   step(dt: number, world: ChunkManager | null, others: Vehicle[], peds: Pt[], time?: number) {
     const v = this.vehicle, fs = v.forwardSpeed, front = v.spec.length / 2, p = this.path;
-    if (v.ghostT > 0) v.ghostT -= dt;
+    if (v.ghostT > 0) v.ghostT -= dt; if (this.flucht > 0) this.flucht -= dt;
     this.advance(); p.build(v.x, v.z, this.prev, this.route.pts, this.flow, Math.ceil((front + 9 + Math.max(0, fs) * 1.9) / STEP) + 1);
     if (this.backT > 0) { this.reverse(dt, world, others, peds, fs); return; }
     let hold = false, desired = Infinity; this.why = '';
@@ -106,6 +106,15 @@ export class BonnDriver extends PathDriver {
     this.unstick(desired); this.drive(dt, world, fs, desired, hold);
   }
 
+  /** Ein Einsatzwagen kommt nicht vorbei: weiterfahren ('vor') oder zurücksetzen. */
+  platz(wohin: 'vor' | 'zurueck') { if (wohin === 'vor') { this.yieldT = 0; this.flucht = 3; } else if (this.backT <= 0) { this.backT = 1.6; this.around = null; this.goal = 0; } }
+  /** So lange (s) fährt er vor einem Einsatzwagen her, statt anzuhalten. */
+  flucht = 0;
+  /** Blaulicht naht: rechts ran, aber nicht dort, wo der Einsatzwagen dann nicht vorbeikäme. */
+  blaulicht(e: Vehicle) {
+    const v = this.vehicle, { way } = this.leg, frei = (way.w - way.pl - way.pr) / 10, hinten = Math.cos(e.heading - v.heading) > 0.3 && (e.x - v.x) * Math.sin(v.heading) + (e.z - v.z) * Math.cos(v.heading) < 0;
+    if (this.flucht > 0 || (hinten && frei < v.spec.width + e.spec.width + 1)) return; this.yieldT = Math.max(this.yieldT, 1.4);
+  }
   /** Wie weit (m) er vor einer Haltestelle nach rechts rückt. */
   protected ran = 0;
   /** Haltestellen (nur Linienbusse, `busse.ts`). */
@@ -185,6 +194,7 @@ export class BonnDriver extends PathDriver {
   }
 }
 
+export { einsatzfahrt } from './einsatzfahrt';
 export class BonnTraffic {
   private list: BonnDriver[] = [];
   private timer = 0;
@@ -206,6 +216,9 @@ export class BonnTraffic {
 
   /** Spieler oder Polizei übernimmt den Wagen: Die KI endet, das Auto bleibt stehen. */
   release(v: Vehicle) { const i = this.list.findIndex((d) => d.vehicle === v); if (i < 0) return false; this.list.splice(i, 1); v.aiControlled = false; v.disposable = true; return true; }
+  private sicht: ((x: number, z: number, far: number) => boolean) | null = null;
+  /** Ein Zivilauto versperrt einem Einsatzwagen den Weg: Sieht es gerade niemand, verschwindet es. */
+  raeume(v: Vehicle): boolean { const d = this.list.find((q) => q.vehicle === v); if (!d || this.sicht?.(v.x, v.z, 160) !== false) return false; this.remove(d); return true; }
   private remove(d: BonnDriver) { d.ende(); this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
 
   /**
@@ -213,11 +226,11 @@ export class BonnTraffic {
    * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
    */
   update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number }) {
-    const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; };
+    const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; }; this.sicht = seen;
     for (const d of [...this.list]) {
       const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);
       if (away > GONE || !bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE)) || (d.stuck && (d.hopeless || !seen(v.x, v.z, 130)) && away > 25)) { this.remove(d); continue; }
-      for (const e of emergency) if (e !== v && mustClear(v, d.dir, e)) { d.yieldT = Math.max(d.yieldT, 1.4); break; }
+      for (const e of emergency) if (e !== v && mustClear(v, d.dir, e)) { d.blaulicht(e); break; }
       d.step(dt, world, this.vehicles, peds, time);
     }
     if (!inBonn(px, pz)) return; this.busse?.update(dt, px, pz, night, seen);

@@ -74,7 +74,7 @@ function setBeacon(c: Cop, phase: 0 | 1 | 2) {
 import { hier, istStreife } from '../vehicles/ortsSpec';
 import { findPath, type Pt } from './pathfind';
 export { pickHeading };
-import { laneAim, planRoute, type LaneState } from '../traffic/autodrive';
+import { laneAim, planRoute, type LaneState, capSpeed, driveRoute } from '../traffic/autodrive';
 const SPIKER_DELAY = 6; // s ohne Streifenwagen voraus, bevor einer von vorn anrückt (`sendSpiker`)
 
 export interface Cop extends LaneState {
@@ -107,6 +107,7 @@ export interface Cop extends LaneState {
   /** Ausweichseite im Gelände (±1, 0 = noch keine) */
   side: number;
   homeT?: number;
+  /** Fahrdienst in Bonn: beim Losfahren schon ausgerichtet; Ziel, zu dem sie nach der Fahndung davonrollt */ aligned?: boolean; weg?: { x: number; z: number };
   /** Nagelband-Einsatz: der Wagen steht, ein Beamter holt das Band aus dem Kofferraum (siehe `spikeCrew.ts`) */
   spike?: SpikeJob; spikeOfficer?: Officer; spikeWay?: { x: number; z: number }[];
   /** Rückfahrt zur Wache nach der Fahndung: Stellplatz und Wachenschlüssel */
@@ -244,6 +245,8 @@ export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2;
 /** Absuchen ohne Sicht: Umkreis um den letzten bekannten Ort (m), längste Zeit je Suchpunkt (s). */
 export const SEARCH_R = 70, SEARCH_HOLD = 20;
 export const CHASE_DIRECT = 45, CHASE_CITY = 0.85, CHASE_TURN = 10;
+/** In Bonn fährt eine Streife bis auf diesen Abstand (m) auf der Fahrspur heran (`bonn/einsatzfahrt.ts`). */
+const BONN_DIRECT = 30;
 /** Fußgänger: Abstand (m), ab dem eine Streife vor ihnen anhält; Zivilautos: Sicherheitsabstand. */
 export const PED_STOP = 3.5, CAR_GAP = 2.5;
 /** Rangieren (unter `CREEP_BELOW` m/s) mit Passanten im Umkreis von `CREEP_NEAR` m: Schritttempo `CREEP` (unter der Unfallschwelle von 3 m/s). */
@@ -905,6 +908,9 @@ export class PoliceManager {
   }
 
   private spawn(px: number, pz: number) {
+    if (inBonn(px, pz) && bonnTown.map) { // Bonn: auf einer echten Straße, nicht auf dem Raster der Landstraßen
+      const s = bonnTown.spawn!(bonnTown.map, px, pz, [90, 130], (x, z) => Math.hypot(x - px, z - pz) > 70 && !this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 10), Math.random); if (s) this.spawnCop(s.x, s.z, s.heading); return;
+    }
     for (let tries = 0; tries < 10; tries++) {
       let ang = Math.random() * Math.PI * 2;
       if (this.heading && this.stars >= 3 && this.targetSpeed < AHEAD_SPAWN_MAX_SPEED && Math.random() < 0.3) ang = Math.atan2(this.heading.z, this.heading.x) + (Math.random() - 0.5) * 2.0; // Verstärkung von vorn und der Seite
@@ -1177,6 +1183,14 @@ export class PoliceManager {
       if (c.spike && this.runSpike(c, dt, stars, tx, tz, targetSpeed, world)) continue;
       if (stars > 0 && !c.military && dist < DISMOUNT_DIST && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < CREW_PER_CAR) this.dismount(c, dt);
 
+      const bonn = inBonn(v.x, v.z);
+      if (bonn && bonnTown.einsatz && !c.military && (c.crewOut ?? 0) === 0 && !this.officers.some((o) => o.car === v && o.fromCar)) { // Bonn: auf der Fahrspur statt Luftlinie; erst in der Nähe direkt
+        if (stars > 0) { if (dist > BONN_DIRECT && Math.hypot(gx - v.x, gz - v.z) > BONN_DIRECT * 0.6 && bonnTown.einsatz(v, c, gx, gz, 6, dt, world, true) !== null) { c.path = null; c.route = undefined; continue; } }
+        else if (c.home === null || c.home === undefined) { // Fahndung vorbei: rollt auf der Straße davon
+          c.weg ??= bonnTown.spot?.(bonnTown.map!, v.x, v.z, 200, 420, Math.random) ?? undefined;
+          if (c.weg) { const d = bonnTown.einsatz(v, c, c.weg.x, c.weg.z, 6, dt, world); if (d !== null) { if (d < 9) c.weg = undefined; continue; } }
+        }
+      } else if (stars > 0) c.weg = undefined;
       let throttle = 0, steer = 0;
       const wild = stars > 0 && !inCityAt(v.x, v.z);
       const peds = stars > 0 && !wild ? livePeds.filter((p) => Math.abs(p.x - v.x) < 40 && Math.abs(p.z - v.z) < 40) : [];
@@ -1221,7 +1235,7 @@ export class PoliceManager {
           if (c.searchT <= 0) { c.searchT = 3 + Math.random() * 3; c.searchA = Math.random() * Math.PI * 2; }
           want = c.searchA ?? want;
         }
-        if (!inCityAt(v.x, v.z)) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
+        if (!inCityAt(v.x, v.z) && !bonn) { const r = terrainSteer(v.x, v.z, want, c.side); c.side = r.angle === want ? 0 : r.side; want = r.angle; }
         else if (world && v.speed > 2.5 && dist > 12) { // Stadt: Häusern, Masten und Sperrwagen vorausschauend ausweichen (Strecke wächst mit dem Tempo)
           const look = Math.max(6, Math.min(26, v.speed * 0.9));
           const blockCars = this.blocks.flatMap((b) => b.cars.map((q) => q.vehicle));
@@ -1254,6 +1268,10 @@ export class PoliceManager {
         if (c.home === undefined) c.home = this.pickHome(v);
         if (c.home) { // zurück zur Wache und dort parken
           const h = c.home, hd = Math.hypot(h.x - v.x, h.z - v.z);
+          if (inCityAt(v.x, v.z)) { // über die Straßen, nicht per Luftlinie gegen die Hauswand
+            c.homeT = (c.homeT ?? 0) + dt; driveRoute(v, c, h.x, h.z, 5, dt, world, undefined, this.vehicles); capSpeed(v, 16);
+            if ((hd < 10 && v.speed < 1.2) || c.homeT > 150) this.parkCop(i, c); continue;
+          }
           let want = copHeading(v.x, v.z, h.x, h.z);
           if (world && v.speed > 2.5 && hd > 12 && inCityAt(v.x, v.z)) {
             const look = Math.max(6, Math.min(22, v.speed * 0.9));

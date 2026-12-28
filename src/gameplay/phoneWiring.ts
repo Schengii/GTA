@@ -3,6 +3,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import { plateText } from '../vehicles/carDetail';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
+import { inBonn } from '../bonn/region';
 import { freeParkingSpot } from '../world/parking';
 import { travelSpots } from '../world/travelSpots';
 import { BASE_GATES } from '../world/military';
@@ -176,7 +177,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
     fishHint: d.fishHint,
     goals: d.goals,
     ...(d.camera && { shot: () => { d.camera!.shoot(); return 'Foto wird gespeichert (Download).'; }, cycleFilter: d.camera.cycle, filterName: d.camera.name, shots: () => d.camera!.shots }),
-    ...(d.weather && d.timeOfDay && { weather: () => ({ rain: d.weather!.rain, fog: d.weather!.fog, dust: d.weather!.dust, next: Math.max(0, d.weather!.timer), day: d.timeOfDay!() }) }),
+    ...(d.weather && d.timeOfDay && { weather: () => ({ rain: d.weather!.rain, fog: d.weather!.fog, dust: inBonn(d.pos().x, d.pos().z) ? 0 : d.weather!.dust, next: Math.max(0, d.weather!.timer), day: d.timeOfDay!() }) }),
     ...(d.radio && { music: {
       name: () => d.radio!.stationName, on: () => d.radio!.index > 0 && (music || !!d.driving()),
       toggle: () => { const r = d.radio!, on = r.index > 0 && (music || !!d.driving()); music = !on; if (on) while (r.index) r.next(); else if (!r.index) r.next(); },

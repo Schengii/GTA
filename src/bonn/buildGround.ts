@@ -5,7 +5,7 @@
 import { CHUNK_SIZE } from '../world/dims';
 import { type Area, type BonnTile, type Deck, Ground, HN, LOW, LineKind, ThingKind, ZONE, beckenZu } from './format';
 import { MeshOut, area2, clipHalf, triangulate, type Geo } from './mesh';
-import { KERB, cutFloor, meshHeight, profile } from './region';
+import { KERB, cutFloor, diagonale, meshHeight, profile } from './region';
 import { tiefe } from './tunnel';
 import { imSchacht, muendung } from './ubahn';
 import { BODEN } from './bodenzeichen';
@@ -72,6 +72,17 @@ export function scan(rings: readonly (readonly number[])[], s: number, n: number
   }
 }
 
+/** Vieleck im Feld (`i`, `j`), an der Diagonale geteilt, wenn die vier Ecken nicht in einer Ebene liegen (ab 6 cm). */
+function geknickt(p: number[], h: Float32Array, i: number, j: number): number[][] {
+  const k = j * (N + 1) + i; if (Math.abs(h[k] + h[k + N + 2] - h[k + 1] - h[k + N + 1]) < 0.06) return [p];
+  const quer = diagonale(h, k), seite = (x: number, z: number) => (quer ? x - i * CELL - (z - j * CELL) : x - i * CELL + (z - j * CELL) - CELL), out: number[][] = [[], []];
+  for (let n = 0, l = p.length - 2; n < p.length; l = n, n += 2) {
+    const a = seite(p[l], p[l + 1]), b = seite(p[n], p[n + 1]);
+    if ((a > 1e-6 && b < -1e-6) || (a < -1e-6 && b > 1e-6)) { const t = a / (a - b), x = p[l] + (p[n] - p[l]) * t, z = p[l + 1] + (p[n + 1] - p[l + 1]) * t; out[0].push(x, z); out[1].push(x, z); }
+    if (b > -1e-6) out[0].push(p[n], p[n + 1]); if (b < 1e-6) out[1].push(p[n], p[n + 1]);
+  }
+  return out.filter((q) => q.length >= 6 && Math.abs(area2(q)) >= 2e-5);
+}
 function inside(r: readonly number[], x: number, z: number) { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }
 const OBEN: [number, number, number] = [0, 1, 0];
 export interface GroundOut { ground: Geo; marks: Geo; raise: Uint8Array }
@@ -107,7 +118,7 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
     scan(rings, CELL, N, (i0, i1, j) => { for (let i = i0; i <= i1; i++) if (!state[j * N + i]) state[j * N + i] = 2; });
     const laid = LAID.has(a.kind), turn = (i: number, j: number) => (laid ? lay[j * N + i] : 0);
     const nodes = new Map<number, number>(), node = (i: number, j: number, w: number) => { const k = j * (N + 1) + i, key = k * 64 + w; let v = nodes.get(key); if (v === undefined) { const x = i * CELL, z = j * CELL; v = vert(x, z, cut ? high(x, z) : Math.min(bed, h[k] + up(x, z)), a.kind, w, 0, !!cut?.art, tf(x, z)); nodes.set(key, v); } return v; };
-    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (state[j * N + i] === 2) { const w = turn(i, j), p = node(i, j, w), q = node(i + 1, j, w), r = node(i, j + 1, w), s = node(i + 1, j + 1, w); g.tri(p, r, q); g.tri(q, r, s); }
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) if (state[j * N + i] === 2) { const w = turn(i, j), p = node(i, j, w), q = node(i + 1, j, w), r = node(i, j + 1, w), s = node(i + 1, j + 1, w); if (diagonale(h, j * (N + 1) + i)) { g.tri(p, r, s); g.tri(p, s, q); } else { g.tri(p, r, q); g.tri(q, r, s); } }
     const { pts, tris } = triangulate(rings);
     for (let n = 0; n < tris.length; n += 3) {
       const A = tris[n] * 2, B = tris[n + 1] * 2, C = tris[n + 2] * 2, tri = [pts[A], pts[A + 1], pts[B], pts[B + 1], pts[C], pts[C + 1]];
@@ -117,9 +128,13 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
         let any = false; for (let i = i0; i <= i1; i++) if (state[j * N + i] === 1) any = true; if (!any) continue;
         const row = clipHalf(clipHalf(tri, 1, j * CELL, 1), 1, (j + 1) * CELL, -1); if (row.length < 6) continue;
         for (let i = i0; i <= i1; i++) {
-          if (state[j * N + i] !== 1) continue; const p = clipHalf(clipHalf(row, 0, i * CELL, 1), 0, (i + 1) * CELL, -1); if (p.length < 6 || Math.abs(area2(p)) < 2e-5) continue;
-          const w = turn(i, j), V = (x: number, z: number) => vert(x, z, high(x, z), a.kind, w, 0, !!cut?.art, tf(x, z)), v0 = V(p[0], p[1]); let last = V(p[2], p[3]);
-          for (let k = 4; k < p.length; k += 2) { const v = V(p[k], p[k + 1]); if (flip) g.tri(v0, v, last); else g.tri(v0, last, v); last = v; }
+          if (state[j * N + i] !== 1) continue; const feld = clipHalf(clipHalf(row, 0, i * CELL, 1), 0, (i + 1) * CELL, -1); if (feld.length < 6 || Math.abs(area2(feld)) < 2e-5) continue;
+          const w = turn(i, j), V = (x: number, z: number) => vert(x, z, high(x, z), a.kind, w, 0, !!cut?.art, tf(x, z));
+          // Hat das Feld einen Knick, wird es an seiner Diagonale geteilt: So liegt das Netz genau auf `meshHeight`, und Nachbarbeläge stechen nicht durch
+          for (const p of cut ? [feld] : geknickt(feld, h, i, j)) {
+            const v0 = V(p[0], p[1]); let last = V(p[2], p[3]);
+            for (let k = 4; k < p.length; k += 2) { const v = V(p[k], p[k + 1]); if (flip) g.tri(v0, v, last); else g.tri(v0, last, v); last = v; }
+          }
         }
       }
     }

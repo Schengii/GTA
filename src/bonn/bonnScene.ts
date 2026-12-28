@@ -79,7 +79,9 @@ export function toGeometry(g: Geo): THREE.BufferGeometry {
 export function sampleMeshes(): THREE.Group {
   const g = new THREE.Group(), sizes: Record<string, number> = { position: 3, normal: 3, color: 3, aKind: 4, aMark: 2, aWall: 4, aLook: 4, aMore: 4, aRoof: 2, aSort: 4, aPart: 4, aUv: 2 };
   const b = new THREE.BufferGeometry(); for (const [n, s] of Object.entries(sizes)) b.setAttribute(n, new THREE.Float32BufferAttribute(new Array(3 * s).fill(0), s));
-  for (const m of [...bonnMaterials, klarMat]) { const q = new THREE.Mesh(b, m); q.receiveShadow = true; if (m === partMat) { q.castShadow = true; q.customDepthMaterial = partDepth; } g.add(q); } g.add(hausMuster(b), ...fernMuster(), new THREE.LineSegments(b, seilMat)); return g;
+  // Kacheln haben Farben zu vier Bytes (`MeshOut`): Three.js wählt danach ein eigenes Programm, mit drei Werten wäre die Vorbereitung vergebens
+  const kachel = b.clone(); kachel.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(0), 4));
+  for (const m of [...bonnMaterials, klarMat]) { const q = new THREE.Mesh(m === klarMat ? b : kachel, m); q.receiveShadow = true; if (m === partMat) { q.castShadow = true; q.customDepthMaterial = partDepth; } g.add(q); } g.add(hausMuster(b), ...fernMuster(), new THREE.LineSegments(b, seilMat)); return g;
 }
 
 export class BonnScene {

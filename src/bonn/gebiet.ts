@@ -14,3 +14,5 @@ export const ZEILEN: readonly (readonly number[])[] = [
 export const istKachel = (cx: number, cz: number): boolean => { const r = ZEILEN[cz - CZ0]; if (r) for (let i = 0; i < r.length; i += 2) if (cx >= r[i] && cx <= r[i + 1]) return true; return false; };
 /** Kleinstes Rechteck um alle Kacheln. */
 export const GEBIET = { cx0: Math.min(...ZEILEN.map((r) => r[0])), cz0: CZ0, cx1: Math.max(...ZEILEN.map((r) => r[r.length - 1])), cz1: CZ0 + ZEILEN.length - 1 };
+/** Grüne Fläche ohne Halme (Grabbeet) in der Karte der Aufhöhung (`raise`). */
+export const KAHL = 136;

@@ -4,7 +4,7 @@
  * Umrechnung der Karten: x = Ostwert − 376000, z = 5621700 − Nordwert (UTM 32N), y = Höhe über dem Meer − 47 m.
  */
 import { CHUNK_SIZE } from '../world/dims';
-import { GEBIET as BONN, ZEILEN, istKachel } from './gebiet';
+import { GEBIET as BONN, KAHL, ZEILEN, istKachel } from './gebiet';
 
 export { BONN };
 const X0 = BONN.cx0 * CHUNK_SIZE, X1 = (BONN.cx1 + 1) * CHUNK_SIZE, Z0 = BONN.cz0 * CHUNK_SIZE, Z1 = (BONN.cz1 + 1) * CHUNK_SIZE;
@@ -36,7 +36,7 @@ export const bonnNah = (x: number, z: number) => x < BONN_EAST && bonnFade(x, z)
 export const Land = { wiese: 0, ort: 1, feld: 2, wein: 3, wald: 4, wasser: 5 } as const;
 
 /** Karte und Straßennetz (`town.ts`), sobald nachgeladen; Minikarte, Navi und Ortsanzeige fragen hier. */
-export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null; /** Bahnübergänge: Fußgänger warten vor geschlossenen Schranken */ bahn: Pick<import('./uebergang').Uebergaenge, 'wartet'> | null; /** Begehbare U-Bahn-Stationen (`station.ts`) */ unten: import('./station').Stationen | null } = { map: null, drive: null, spawn: null, spot: null, walk: null, bahn: null, unten: null };
+export const bonnTown: { map: import('./town').BonnTown | null; /** Fahrwege und Startplätze für Einsatzwagen */ drive: typeof import('./town').bonnDrive | null; spawn: typeof import('./town').bonnSpawn | null; /** Fährt einen Einsatzwagen auf der Fahrspur (`einsatzfahrt.ts`); null = kein Weg */ einsatz: import('./einsatzfahrt').Einsatzfahrt | null; /** Ziele für Aufträge, Fahrgäste und Lieferungen */ spot: typeof import('./town').bonnSpot | null; /** Gehwege für die Passanten */ walk: import('./walkers').BonnWalk | null; /** Bahnübergänge: Fußgänger warten vor geschlossenen Schranken */ bahn: Pick<import('./uebergang').Uebergaenge, 'wartet'> | null; /** Begehbare U-Bahn-Stationen (`station.ts`) */ unten: import('./station').Stationen | null } = { map: null, drive: null, spawn: null, einsatz: null, spot: null, walk: null, bahn: null, unten: null };
 
 /** Grobes Höhenraster (31 m) der Stadt und `UMLAND` Kacheln ringsum; null, bis `basis.bin` da ist (dann gilt eine Ebene). */
 export const UMLAND = 10;
@@ -114,9 +114,15 @@ const fine = new Map<number, BonnGround>(), keyOf = (cx: number, cz: number) => 
 export const setBonnGround = (cx: number, cz: number, g: BonnGround | null) => { if (g) fine.set(keyOf(cx, cz), g); else fine.delete(keyOf(cx, cz)); };
 export const bonnGround = (cx: number, cz: number) => fine.get(keyOf(cx, cz));
 
-/** Höhe im feinen Netz einer Kachel (`fx`, `fz` in Feldern): Dreiecke wie im gezeichneten Boden (Diagonale von rechts oben nach links unten). */
+/**
+ * Teilt die Diagonale von links oben nach rechts unten das Feld mit der Ecke `k`? Sonst läuft sie von rechts oben nach links unten. An Böschungen und Stützmauern
+ * liegt sie längs zum Hang: Quer dazu ergäbe jedes Feld eine spitze Zacke. Auf flachem Boden (Fahrbahnen) bleibt es bei der zweiten.
+ */
+export const diagonale = (h: Float32Array, k: number): boolean => Math.abs(h[k + 1] - h[k + N + 1]) > Math.abs(h[k] - h[k + N + 2]) + 0.6;
+/** Höhe im feinen Netz einer Kachel (`fx`, `fz` in Feldern): Dreiecke wie im gezeichneten Boden (`diagonale`). */
 export function meshHeight(h: Float32Array, fx: number, fz: number): number {
   const i = Math.max(0, Math.min(N - 1, Math.floor(fx))), j = Math.max(0, Math.min(N - 1, Math.floor(fz))), u = fx - i, v = fz - j, k = j * (N + 1) + i;
+  if (diagonale(h, k)) return v > u ? h[k] + v * (h[k + N + 1] - h[k]) + u * (h[k + N + 2] - h[k + N + 1]) : h[k] + u * (h[k + 1] - h[k]) + v * (h[k + N + 2] - h[k + 1]);
   if (u + v <= 1) return h[k] + u * (h[k + 1] - h[k]) + v * (h[k + N + 1] - h[k]);
   const d = h[k + N + 2]; return d + (1 - u) * (h[k + N + 1] - d) + (1 - v) * (h[k + 1] - d);
 }
@@ -139,7 +145,7 @@ export function bonnBelag(x: number, z: number): -1 | 0 | 1 | 2 {
 }
 /** Bewuchs: 0 = kein Gras, 1 = Garten oder Sportplatz (immer kurz), 2 = Rasen, 3 = Wiese; `buildGround.ts` legt die Art im letzten Zentimeter der Höhe ab. */
 export function bonnGras(x: number, z: number): number {
-  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), r = fine.get(keyOf(cx, cz))?.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] ?? 0; return r < 128 ? 0 : Math.max(1, Math.min(3, r - 136));
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), r = fine.get(keyOf(cx, cz))?.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] ?? 0; return r < 128 || r === KAHL ? 0 : Math.max(1, Math.min(3, r - 136));
 }
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {

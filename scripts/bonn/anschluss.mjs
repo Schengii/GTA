@@ -1,0 +1,77 @@
+/**
+ * Brückenenden und Durchfahrtshöhen in den fertigen Kacheln:
+ *  - Zwei Platten, die an derselben Stelle verschieden hoch enden, treffen sich in der Mitte.
+ *  - Sackt der Boden vor einer Platte ab oder liegt sie höher als die Straße davor, führt ein kurzes Stück ohne Geländer weiter, bis beides glatt anschließt.
+ *  - Das Gelände vor einer Straßenbrücke liegt auf ganzer Breite so hoch wie die Platte: Sie ist quer eben, ein Hang daneben ergäbe an den äußeren Spuren eine Stufe.
+ *  - Fußgängerbrücken liegen überall, wo es ihre Rampen erlauben, mindestens `LICHT` über der Fahrbahn darunter.
+ * Beliebig oft wiederholbar (danach findet der Lauf nichts mehr); nach `bahnbruecken.mjs`, vor `orte.mjs` und `fern.mjs`:
+ *   node --no-warnings scripts/bonn/anschluss.mjs [pruefen]   (rund 15 s; `pruefen` zählt nur und nennt die Stellen)
+ */
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import { HN, LineKind, readTile, writeTile } from '../../src/bonn/format.ts';
+
+const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', LICHT = 4.5, zahl = { kacheln: 0, stoss: 0, anschluss: 0, offen: 0, licht: 0, eng: 0, quer: 0 }, orte = { stoss: [], anschluss: [], offen: [], licht: [], eng: [] };
+const kacheln = new Map();
+for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) { const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = zlib.gunzipSync(fs.readFileSync(ordner + f)); kacheln.set(`${cx},${cz}`, { f, t: readTile(new Uint8Array(roh)), ox: cx * SIZE, oz: cz * SIZE, roh }); }
+const zelle = (x, z) => kacheln.get(`${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`);
+const boden = (x, z) => { const k = zelle(x, z); if (!k) return null; const u = ((x - k.ox) / SIZE) * 64 + 1, v = ((z - k.oz) / SIZE) * 64 + 1, i = Math.min(HN - 2, Math.floor(u)), j = Math.min(HN - 2, Math.floor(v)), h = k.t.heights, a = u - i, b = v - j, q = j * HN + i; return ((h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + HN] * (1 - a) + h[q + HN + 1] * a) * b) / 100; };
+const imEinschnitt = (x, z) => { const k = zelle(x, z); return !!k && k.t.cuts.some((c) => { const r = c.ring, X = (x - k.ox) * 100, Z = (z - k.oz) * 100; let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > Z !== r[j + 1] > Z && X < ((r[j] - r[i]) * (Z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }); };
+
+/** Platten mit Punkten in Metern; nur Straßen und Wege, keine Bahnbrücken und Zwischenstreifen. */
+const platten = []; for (const k of kacheln.values()) for (const d of k.t.decks) { const p = []; for (let i = 0; i < d.pts.length; i += 3) p.push([k.ox + d.pts[i] / 100, d.pts[i + 1] / 100, k.oz + d.pts[i + 2] / 100]); platten.push({ k, d, p, art: d.kind & 15, trag: (d.kind & 64) !== 0, neu: false }); }
+const enden = platten.filter((q) => q.p.length > 1 && [0, 1, 3, 4].includes(q.art)).flatMap((q) => [{ q, vorn: true }, { q, vorn: false }]), punkt = (e) => (e.vorn ? e.q.p[0] : e.q.p.at(-1));
+const gitter = new Map(), feld = (p) => `${Math.round(p[0] / 4)},${Math.round(p[2] / 4)}`; for (const e of enden) { const k = feld(punkt(e)); if (!gitter.has(k)) gitter.set(k, []); gitter.get(k).push(e); }
+const nahe = (p, r) => { const l = [], a = Math.round(p[0] / 4), b = Math.round(p[2] / 4); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of gitter.get(`${a + i},${b + j}`) ?? []) if (Math.hypot(punkt(e)[0] - p[0], punkt(e)[2] - p[2]) < r) l.push(e); return l; };
+/** Verschiebt ein Ende um `dy`; die Änderung läuft über höchstens 15 m aus, das andere Ende bleibt. */
+function heben(e, dy) {
+  const p = e.vorn ? e.q.p : [...e.q.p].reverse(); let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]); const aus = Math.min(15, L); let s = 0;
+  for (let i = 0; i < p.length; i++) { if (i) s += Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]); p[i][1] += dy * Math.max(0, 1 - s / aus); } e.q.neu = true;
+}
+// --- Stöße zwischen zwei Platten
+const erledigt = new Set(); for (const e of enden) {
+  if (erledigt.has(e)) continue; if (e.q.trag) continue; const p = punkt(e), l = nahe(p, 0.8).filter((o) => o.q !== e.q && !o.q.trag && (o.q.art === 0) === (e.q.art === 0) && Math.abs(punkt(o)[1] - p[1]) < 1.2 && !erledigt.has(o)); if (!l.length) continue;
+  const g = [e, ...l], y = g.map((o) => punkt(o)[1]), m = y.reduce((a, b) => a + b, 0) / y.length; g.forEach((o) => erledigt.add(o)); if (Math.max(...y) - Math.min(...y) < 0.08) continue; zahl.stoss++; orte.stoss.push([p[0], p[2], Math.max(...y) - Math.min(...y)]); g.forEach((o, i) => heben(o, m - y[i]));
+}
+// --- Fußgängerbrücken über Fahrbahnen
+const achsen = new Map(); for (const k of kacheln.values()) for (const l of k.t.lines) if (l.kind === LineKind.achse) for (let i = 2; i < l.pts.length; i += 2) {
+  const s = [k.ox + l.pts[i - 2] / 100, k.oz + l.pts[i - 1] / 100, k.ox + l.pts[i] / 100, k.oz + l.pts[i + 1] / 100, l.a / 200]; for (let x = Math.floor((Math.min(s[0], s[2]) - s[4]) / 20); x <= Math.floor((Math.max(s[0], s[2]) + s[4]) / 20); x++) for (let z = Math.floor((Math.min(s[1], s[3]) - s[4]) / 20); z <= Math.floor((Math.max(s[1], s[3]) + s[4]) / 20); z++) { const c = `${x},${z}`; if (!achsen.has(c)) achsen.set(c, []); achsen.get(c).push(s); }
+}
+const strasse = (x, z) => (achsen.get(`${Math.floor(x / 20)},${Math.floor(z / 20)}`) ?? []).some((s) => { const dx = s[2] - s[0], dz = s[3] - s[1], k = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(s[0] + dx * k - x, s[1] + dz * k - z) < s[4]; });
+const gesehen = new Set(); for (const q0 of platten) {
+  if (gesehen.has(q0) || ![1, 3, 4].includes(q0.art) || q0.trag || q0.d.w > 600 || q0.p.length < 2) continue; // Kette aller Stücke derselben Brücke
+  const kette = [{ q: q0, um: false }]; gesehen.add(q0); for (const hinten of [true, false]) for (;;) { const e = hinten ? kette.at(-1) : kette[0], p = hinten !== e.um ? e.q.p.at(-1) : e.q.p[0], n = nahe(p, 0.3).find((o) => !gesehen.has(o.q) && o.q.art !== 0 && Math.abs(punkt(o)[1] - p[1]) < 0.3); if (!n) break; gesehen.add(n.q); const v = { q: n.q, um: hinten ? !n.vorn : n.vorn }; if (hinten) kette.push(v); else kette.unshift(v); }
+  const fein = []; let s = 0; for (const { q, um } of kette) { const p = um ? [...q.p].reverse() : q.p; for (let i = 1; i < p.length; i++) { const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]), n = Math.max(1, Math.ceil(L / 1.5)); for (let j = i === 1 ? 0 : 1; j <= n; j++) fein.push({ q, s: s + (L * j) / n, p: [0, 1, 2].map((m) => p[i - 1][m] + ((p[i][m] - p[i - 1][m]) * j) / n) }); s += L; } }
+  const soll = fein.map((o) => { if (!strasse(o.p[0], o.p[2]) || imEinschnitt(o.p[0], o.p[2])) return null; const g = boden(o.p[0], o.p[2]); return g === null || o.p[1] - g < 1 ? null : g + LICHT; }), knapp = fein.filter((o, i) => soll[i] !== null && o.p[1] < soll[i] - 0.4); if (!knapp.length) continue;
+  const y0 = fein[0].p[1], y1 = fein.at(-1).p[1], STEIL = 0.3, neu = fein.map((o, i) => { let y = o.p[1]; fein.forEach((r, j) => { if (soll[j] !== null) y = Math.max(y, soll[j] - STEIL * Math.max(0, Math.abs(r.s - o.s) - 1)); }); return Math.max(o.p[1], Math.min(y, y0 + STEIL * o.s, y1 + STEIL * (s - o.s))); });
+  const rest = Math.max(...fein.map((o, i) => (soll[i] !== null ? soll[i] - neu[i] : 0))), wo = [knapp[0].p[0], knapp[0].p[2], Math.max(...fein.map((o, i) => neu[i] - o.p[1])), rest]; if (rest > 1) { zahl.eng++; orte.eng.push(wo); } if (wo[2] < 0.1) continue; zahl.licht++; orte.licht.push(wo);
+  for (const { q, um } of kette) { const l = fein.map((o, i) => ({ ...o, y: neu[i] })).filter((o) => o.q === q); if (um) l.reverse(); q.p = l.map((o) => [o.p[0], o.y, o.p[2]]); q.neu = true; }
+}
+// --- Anschluss an den Boden
+/** Halbe Breite der Straße, die an diesem Ende weitergeht, mindestens die der Platte. */
+const breite = (p, ux, uz, halb) => { const x = p[0] + ux * 2, z = p[2] + uz * 2; for (const s of achsen.get(`${Math.floor(x / 20)},${Math.floor(z / 20)}`) ?? []) { const dx = s[2] - s[0], dz = s[3] - s[1], L = Math.hypot(dx, dz) || 1, k = ((x - s[0]) * dx + (z - s[1]) * dz) / (L * L); if (k < -0.2 || k > 1.2 || Math.abs((dx * ux + dz * uz) / L) < 0.95 || Math.abs((x - s[0]) * dz - (z - s[1]) * dx) / L > 1) continue; halb = Math.max(halb, s[4]); } return halb; };
+// Eine Fortsetzung zählt nur, wenn die andere Platte nach außen weiterführt; oft beginnen zwei am selben Punkt.
+const strassen = [], dazu = []; for (const e of enden) { if (e.q.art === 3) continue; // Holzstege: In der Rheinaue ersetzen Modelle das Deck samt Anschluss
+  const p = punkt(e), i1 = e.vorn ? e.q.p[1] : e.q.p.at(-2), L = Math.hypot(p[0] - i1[0], p[2] - i1[2]); if (L < 0.05 || nahe(p, 1).some((o) => { if (o.q === e.q || Math.abs(punkt(o)[1] - p[1]) >= 1.5) return false; const v = o.vorn ? o.q.p[1] : o.q.p.at(-2), a = punkt(o), M = Math.hypot(v[0] - a[0], v[2] - a[2]) || 1; return ((v[0] - a[0]) * (p[0] - i1[0]) + (v[2] - a[2]) * (p[2] - i1[2])) / (M * L) > 0; })) continue; const ux = (p[0] - i1[0]) / L, uz = (p[2] - i1[2]) / L, g = (d) => { const x = p[0] + ux * d, z = p[2] + uz * d; return imEinschnitt(x, z) ? null : boden(x, z); };
+  if (platten.some((o) => o !== e.q && o.k === e.q.k && o.p.some((v, i) => { if (!i) return false; const a = o.p[i - 1], dx = v[0] - a[0], dz = v[2] - a[2], k = ((p[0] + ux - a[0]) * dx + (p[2] + uz - a[2]) * dz) / (dx * dx + dz * dz || 1); return k > 0 && k < 1 && Math.hypot(a[0] + dx * k - p[0] - ux, a[2] + dz * k - p[2] - uz) < o.d.w / 200 && Math.abs(a[1] + (v[1] - a[1]) * k - p[1]) < 1.2; }))) continue; // dort liegt schon eine andere Platte
+  if (e.q.art === 0) strassen.push({ p, ux, uz, halb: breite(p, ux, uz, e.q.d.w / 200) }); const nah = g(0.4); if (nah === null) continue; const fehlt = p[1] - nah; if (Math.abs(fehlt) < 0.12 || fehlt < -0.6) continue; let best = null;
+  for (let d = 1; d <= 12; d += 0.5) { const y = g(d), w = g(d + 1.5); if (y === null || w === null) break; const m = (y - p[1]) / d, n = (w - y) / 1.5; if (Math.abs(m) > 0.12 || Math.abs(n - m) > 0.12) continue; let frei = true; for (let c = 0.5; c < d; c += 0.5) { const b = g(c); if (b === null || b > p[1] + m * c + 0.06) { frei = false; break; } } if (frei) { best = [d, y]; break; } }
+  if (!best) { zahl.offen++; orte.offen.push([p[0], p[2], fehlt, e.q.art]); continue; } zahl.anschluss++; orte.anschluss.push([p[0], p[2], fehlt, best[0]]);
+  dazu.push({ k: e.q.k, kind: e.q.art | 48, w: e.q.art === 0 ? Math.round(breite(p, ux, uz, e.q.d.w / 200) * 200) : e.q.d.w, p: [p, [p[0] + ux * best[0], best[1] + 0.02, p[2] + uz * best[0]]] });
+}
+// --- Gelände vor Straßenbrücken quer eben
+const ZELLE = SIZE / 64, holeH = (gx, gz) => { const k = kacheln.get(`${Math.floor(gx / 64)},${Math.floor(gz / 64)}`); return k ? k.t.heights[(gz - Math.floor(gz / 64) * 64 + 1) * HN + gx - Math.floor(gx / 64) * 64 + 1] / 100 : null; };
+const setzeH = (gx, gz, y) => { for (let cx = Math.floor((gx - 1) / 64) - 1; cx <= Math.floor((gx + 1) / 64) + 1; cx++) for (let cz = Math.floor((gz - 1) / 64) - 1; cz <= Math.floor((gz + 1) / 64) + 1; cz++) { const i = gx - cx * 64 + 1, j = gz - cz * 64 + 1, k = kacheln.get(`${cx},${cz}`); if (k && i >= 0 && j >= 0 && i < HN && j < HN) k.t.heights[j * HN + i] = Math.round(y * 100); } };
+for (let runde = 0; runde < 5; runde++) for (const { p, ux, uz, halb } of strassen) {
+  const schief = [-0.85, -0.45, 0, 0.45, 0.85].map((q) => boden(p[0] + ux * 0.3 - uz * halb * q, p[2] + uz * 0.3 + ux * halb * q)); if (schief.includes(null) || !schief.some((y) => Math.abs(y - p[1]) > 0.15) || schief.some((y) => Math.abs(y - p[1]) > 1.6)) continue;
+  const y8 = boden(p[0] + ux * 9, p[2] + uz * 9); if (y8 === null || Math.abs(y8 - p[1]) > 1.2) continue; if (!runde) zahl.quer++; const R = halb + 10;
+  for (let gx = Math.floor((p[0] - R) / ZELLE); gx <= Math.ceil((p[0] + R) / ZELLE); gx++) for (let gz = Math.floor((p[2] - R) / ZELLE); gz <= Math.ceil((p[2] + R) / ZELLE); gz++) {
+    const x = gx * ZELLE - p[0], z = gz * ZELLE - p[2], d = x * ux + z * uz, s = Math.abs(-x * uz + z * ux); if (d < -4 || d > 9 || s > halb + 4) continue; const h = holeH(gx, gz); if (h === null) continue;
+    const ziel = d < 0 ? p[1] - 0.12 : p[1] + ((y8 - p[1]) * d) / 9, k = (d < 4 ? 1 : (9 - d) / 5) * (s < halb + 1 ? 1 : (halb + 4 - s) / 3), v = (ziel - h) * k; if (Math.abs(v) > (k === 1 ? 0.04 : 0.15) && Math.abs(v) < 2) setzeH(gx, gz, h + v);
+  }
+}
+const cm = (k, p) => p.flatMap(([x, y, z]) => [Math.round((x - k.ox) * 100), Math.round(y * 100), Math.round((z - k.oz) * 100)]);
+for (const q of platten) if (q.neu) q.d.pts = cm(q.k, q.p); for (const d of dazu) d.k.t.decks.push({ kind: d.kind, w: d.w, pts: cm(d.k, d.p) });
+for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl.kacheln++; if (nur) continue; const z = zlib.gzipSync(b, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(ordner + k.f, z); }
+if (nur) for (const [n, l] of Object.entries(orte)) console.log(n, l.sort((a, b) => Math.abs(b[2]) - Math.abs(a[2])).slice(0, 14).map((q) => q.map((v) => +v.toFixed(1)).join('/')).join('  '));
+console.log(`${nur ? 'Prüfung: ' : ''}${JSON.stringify(zahl)}`);
