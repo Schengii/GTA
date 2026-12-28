@@ -32,7 +32,9 @@ const SPECS: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.hatch, S.wag
 /** Vorausschau der Fahrlinie (Abtastpunkte) und des Wegs (m). */
 const SAMPLES = 64, AHEAD = 170;
 /** Einsetzen und Wegräumen: Abstände vom Spieler (m). */
-const NEAR = 95, FAR = 235, GONE = 300;
+const NEAR = 95, FAR = 270, GONE = 320;
+/** Wagen je Kilometer Fahrstreifen am Tag nach Straßenklasse (`Way`): auf den großen Straßen dicht, in Wohnstraßen einzelne. */
+const DICHTE = [11, 11, 10, 8, 5, 1.6, 0.5];
 const right = (d: Pt): Pt => ({ x: -d.z, z: d.x });
 
 export class BonnDriver extends PathDriver {
@@ -40,6 +42,8 @@ export class BonnDriver extends PathDriver {
   private prev: RoutePt;
   /** Wegmeter der Wagenmitte. */
   s = 0;
+  /** Noch nicht gerechnete Zeit (s) eines fernen Wagens. */
+  rest = 0;
   /** Der Wagen verschwindet: eigene Texturen freigeben. */
   ende() {}
   /** Persönliches Tempo im Verhältnis zum erlaubten. */
@@ -230,7 +234,7 @@ export class BonnTraffic {
   private remove(d: BonnDriver) { d.ende(); this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
 
   /**
-   * @param target gewünschte Zahl der Wagen, @param night Dunkelheit 0..1 (mehr Streifen)
+   * @param target Grundwert für die Zahl der Wagen (`ziel` rechnet die Straßen der Umgebung ein), @param night Dunkelheit 0..1 (mehr Streifen)
    * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
    */
   update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number }) {
@@ -240,10 +244,12 @@ export class BonnTraffic {
       if (!bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE)) && this.nachLand?.(v)) { d.ende(); this.list.splice(this.list.indexOf(d), 1); continue; }
       if (away > GONE || !bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE)) || (d.stuck && (d.hopeless || !seen(v.x, v.z, 130)) && away > 25)) { this.remove(d); continue; }
       for (const e of emergency) if (e !== v && mustClear(v, d.dir, e)) { d.blaulicht(e); break; }
-      d.step(dt, world, this.vehicles, peds, time);
+      if (away > 110 && dt < 0.03 && v.spec.length <= LONG && !seen(v.x, v.z, GONE) && !(d.rest += dt, d.rest > dt * 1.5)) continue; // fern und nicht im Bild: nur jedes zweite Mal rechnen
+      d.step(Math.max(dt, d.rest), world, this.vehicles, peds, time); d.rest = 0;
     }
     if (!inBonn(px, pz)) return; this.busse?.update(dt, px, pz, night, seen);
-    if ((this.timer -= dt) > 0 || this.list.length >= target) return; this.timer = 0.3; this.spawn(px, pz, night, seen);
+    if ((this.timer -= dt) > 0 || !target) return; this.timer = 0.3;
+    if ((this.planT -= 0.3) <= 0) { this.planT = 2; this.planen(px, pz); } const ziel = this.ziel(target); if (this.list.length < ziel) this.spawn(px, pz, night, seen, ziel);
   }
 
   /** Setzt einen Wagen auf den Streifen, falls dort Boden geladen und Platz ist. */
@@ -254,13 +260,31 @@ export class BonnTraffic {
     this.scene.add(v.group); this.vehicles.push(v); this.list.push(d); return d;
   }
 
-  private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean) {
-    const net = this.roads, g = net.graph;
-    for (let tries = 0; tries < 10; tries++) {
-      const a = Math.random() * Math.PI * 2, r = NEAR + Math.random() * (FAR - NEAR), qx = px + Math.sin(a) * r, qz = pz + Math.cos(a) * r, big = Math.random() < 0.7; let best = -1, d0 = 45, s = 0;
-      for (const e of g.near(qx, qz, 45)) { if (!(net.good[e * 2] || net.good[e * 2 + 1]) || (big && g.ways[g.edges[e].way].cls > Way.sammel) || g.edges[e].len < 12) continue; const q = g.project(e, qx, qz); if (q.d < d0) { d0 = q.d; best = e; s = q.s; } } if (best < 0) continue;
-      const e = g.edges[best], w = g.ways[e.way], fwd = net.good[best * 2] && (!net.good[best * 2 + 1] || Math.random() < 0.5), lane = best * 2 + (fwd ? 0 : 1), from = clamp(fwd ? s : e.len - s, 1, e.len - 8), at = net.at(lane, from);
-      if (Math.hypot(at.x - px, at.z - pz) < NEAR - 10 || seen(at.x, at.z, 215)) continue;
+  /** Straßen in der Umgebung: wie viele Wagen je Klasse dorthin gehören und wo sie einfahren können. */
+  private soll: number[] = [];
+  private stellen: { lane: Lane; s: number }[][] = [];
+  private planT = 0;
+  private planen(px: number, pz: number) {
+    const net = this.roads, g = net.graph; this.soll = DICHTE.map(() => 0); this.stellen = DICHTE.map(() => []);
+    for (const e of g.near(px, pz, FAR)) {
+      const { len, way } = g.edges[e], w = g.ways[way]; if (w.cls >= DICHTE.length || w.flags & (WayFlag.tunnel | WayFlag.kreisel)) continue; const k = Math.max(1, Math.round(len / 20));
+      for (const lane of [e * 2, e * 2 + 1]) if (net.good[lane]) for (let i = 0, n = laneOffsets(w, (lane & 1) === 1).length; i < k; i++) {
+        const s = (len * (i + 0.5)) / k, p = net.at(lane, s); if (Math.hypot(p.x - px, p.z - pz) > FAR) continue;
+        this.soll[w.cls] += (len / k / 1000) * n * DICHTE[w.cls]; if (len >= 12) this.stellen[w.cls].push({ lane, s: clamp(s, 1, len - 8) });
+      }
+    }
+  }
+  /** So viel mehr Wagen als der Grundwert dürfen es an großen Straßen sein (niedrige Grafikstufe: weniger). */
+  voll = 1.8;
+  /** Zahl der Wagen, die in der Umgebung fahren sollen; `grund` = Grundwert nach Tageszeit (20 am Tag). */
+  ziel(grund: number) { const n = this.soll.reduce((a, b) => a + b, 0); return Math.round(grund * clamp(n / 20, 1, this.voll)); }
+
+  private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean, ziel: number) {
+    const net = this.roads, f = ziel / (this.soll.reduce((a, b) => a + b, 0) || 1), fehlt = this.soll.map((n) => n * f); for (const d of this.list) { const c = net.way(d.route.legs[0].lane).cls; if (c < fehlt.length) fehlt[c]--; }
+    for (let tries = 0; tries < 12; tries++) { // Straßenklasse nach Bedarf, dort eine beliebige Stelle außer Sicht
+      let r = Math.random() * fehlt.reduce((a, b) => a + Math.max(0, b), 0), cls = 0; while (cls < fehlt.length - 1 && (r -= Math.max(0, fehlt[cls])) > 0) cls++;
+      const orte = this.stellen[cls], ort = orte[Math.floor(Math.random() * orte.length)]; if (!ort) continue; const { lane, s: from } = ort, w = net.way(lane), at = net.at(lane, from);
+      const weit = Math.hypot(at.x - px, at.z - pz); if (weit < NEAR || weit > FAR + 40 || seen(at.x, at.z, 215)) continue;
       const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => istStreife(d.vehicle.spec)).length < 2, base = police ? streife(Math.random()) : SPECS[Math.floor(Math.random() * SPECS.length)]; if (base === EINSATZ.Kehrmaschine ? w.cls < Way.haupt : base.length > LONG && w.cls > Way.sammel) continue;
       if (this.einsetzen(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, lane, from, (v) => new BonnDriver(v, net, lane, from))) return;
     }

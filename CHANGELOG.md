@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Mehr Verkehr auf Bonns großen Straßen:** Auf A 59, A 565, B 9 und B 42 fahren am Tag bis zu doppelt so viele Autos wie bisher, in Wohnstraßen bleibt es ruhig.
 - **Die Einfahrt nach Bonn ruckelt nicht mehr:** Die Shader der Kacheln werden passend vorbereitet, der Stillstand von rund vier Sekunden am Stadtrand ist weg.
 - **Einsatzkräfte bleiben nicht mehr hängen:** Streifen, Rettungswagen, Feuerwehr und Abschleppdienst folgen in Bonn der Fahrspur, wenden in engen Straßen, dürfen gegen kleine Einbahnstraßen und starten nur noch auf echten Straßen statt in Häuserblocks. Zivilautos fahren in schmalen Straßen vor dem Blaulicht weiter oder setzen zurück, statt den Weg zu versperren. In der Spielstadt fahren Wagen, die neben der Straße stehen, erst auf die Fahrbahn, und Streifen kehren über die Straßen zur Wache zurück.
 - **Glatte Hänge in Bonn:** Böschungen zeigen keine Zacken mehr, und am Bahnkörper stehen Stützmauern, wo der Hang zu steil ist.
