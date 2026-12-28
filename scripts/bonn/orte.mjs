@@ -277,7 +277,7 @@ for (const w of anlagen) {
   }
 }
 
-parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin });
+parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin, strecke });
 friedhoefe({ D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
 
 const bytes = writeOrte(aus), gz = zlib.gzipSync(bytes, { level: 9 }); fs.writeFileSync('public/bonn/orte.bin', gz);

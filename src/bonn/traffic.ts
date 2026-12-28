@@ -211,6 +211,8 @@ export class BonnTraffic {
   get count() { return this.list.length; }
   get drivers(): readonly BonnDriver[] { return this.list; }
   get aiVehicles() { return this.list.map((d) => d.vehicle); }
+  /** Befahrbare Garagen, sobald geladen. */
+  garagen: import('./garage').Garagen | null = null;
   /** Linienbusse, sobald geladen. */
   busse: BonnBusse | null = null;
   /** Mitte des rechten Fahrstreifens (m rechts der Straßenmitte). */
@@ -237,7 +239,8 @@ export class BonnTraffic {
    * @param target Grundwert für die Zahl der Wagen (`ziel` rechnet die Straßen der Umgebung ein), @param night Dunkelheit 0..1 (mehr Streifen)
    * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
    */
-  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number }) {
+  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number; /** Höhe des Spielers */ y?: number }) {
+    this.garagen?.update(dt, px, look.y ?? 0, pz);
     const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; }; this.sicht = seen;
     for (const d of [...this.list]) {
       const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);

@@ -37,7 +37,7 @@ const LICHT = 0xfff6e2, FUGE = 0x17171a, SCHOTTER = 0x4a4540, BETON = 0x6d6a65, 
 const HOEHE = 3, RUND = 2.15, WEIT = 0.85, BAND = [1.74, 2.06] as const, FELD = 1.25;
 
 /** Sammelt Vierecke mit Farbe je Ecke; Lage bezogen auf die Mitte der Station. */
-class Netz {
+export class Netz {
   pos: number[] = []; col: number[] = []; uv: number[] = []; idx: number[] = []; private f = new THREE.Color();
   constructor(private o: P2) {}
   viereck(p: readonly [P3, P3, P3, P3], farbe: number, l: number | readonly [number, number, number, number] = 1, uv?: readonly [number, number, number, number]) {

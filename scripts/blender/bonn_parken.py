@@ -101,13 +101,9 @@ def hoehe(b, x, y, z, r=0.26):
     text(b, SCHWARZ, '2,0', x, y - r * 0.28, z + 0.008, r * 0.55, 1, 0.24)
 
 
-def schranke(b, x, z, lang, s=1, offen=False):
-    """Schrankenkasten und rot-weißer Baum; s = Richtung des Baums."""
+def schranke(b, x, z):
+    """Schrankenkasten; den Baum bewegt das Spiel (garage.ts)."""
     kiste(b, GELB, x - 0.16, x + 0.16, 0, 1.0, z - 0.16, z + 0.16)
-    for k in range(6):
-        u0, u1 = k / 6 * lang, (k + 1) / 6 * lang
-        p = (lambda u: (x + s * 0.12, 0.9 + u, z + 0.2)) if offen else (lambda u: (x + s * (0.12 + u), 0.9, z + 0.2))
-        rohr(b, ROT if k % 2 else WEISS, p(u0), p(u1), r=0.045, seg=6)
 
 
 def automat(b, x, z):
@@ -117,28 +113,44 @@ def automat(b, x, z):
 
 
 def einfahrt(wort, b2=3.7, tief=1.0):
-    """Doppelte Zufahrt: Portal mit Schriftband, links Einfahrt, rechts Ausfahrt, Schranken, Automat, Höhenband."""
+    """Doppelte Zufahrt: Portal mit Schriftband, rechts Einfahrt, links Ausfahrt, Schrankenkästen, Automat, Höhenband. Das Tor ist offen: Dahinter zeichnet garage.ts."""
     def bau():
         b, _ = neu()
         h = 2.45
-        tafel(b, INNEN, -b2 + 0.3, b2 - 0.3, 0, h, 0.45)
         for x0, x1 in ((-b2, -b2 + 0.35), (-0.2, 0.2), (b2 - 0.35, b2)):
             kiste(b, BETONHELL, x0, x1, -0.3, h, 0, tief)
         kiste(b, BETONHELL, -b2, b2, h, h + 0.85, 0, tief)
         kiste(b, 0x2f3438, -b2 + 0.05, b2 - 0.05, h + 0.12, h + 0.73, tief, tief + 0.06)
         ptafel(b, -b2 + 0.5, h + 0.16, tief + 0.1, 0.52)
         text(b, WEISS, wort, 0.35, h + 0.3, tief + 0.07, 0.3, 1, 0.24)
-        for x0, wo, f in ((-b2 / 2 - 0.05, 'EINFAHRT', GRUEN), (b2 / 2 + 0.05, 'AUSFAHRT', ROT)):
+        for x0, wo, f in ((b2 / 2 + 0.05, 'EINFAHRT', GRUEN), (-b2 / 2 - 0.05, 'AUSFAHRT', ROT)):
             kiste(b, f, x0 - 0.75, x0 + 0.75, h - 0.36, h - 0.08, 0.7, 0.74)
             text(b, WEISS, wo, x0, h - 0.29, 0.745, 0.14)
             warnband(b, x0 - 1.35, x0 + 1.35, h - 0.62, 0.72, 0.18)
         b.on('licht').face([(-b2 + 0.6, h - 0.01, 0.5), (-0.4, h - 0.01, 0.5), (-0.4, h - 0.01, 0.62), (-b2 + 0.6, h - 0.01, 0.62)], (0, -1, 0))
-        schranke(b, -0.42, 1.0, 2.4, -1)
-        schranke(b, 0.42, 1.0, 2.4, 1, True)
-        automat(b, -b2 + 0.2, tief + 0.5)
+        schranke(b, -0.42, 1.0)
+        schranke(b, 0.42, 1.0)
+        automat(b, b2 - 0.2, tief + 0.5)
         hoehe(b, -b2 + 0.17, 1.95, tief + 0.012, 0.2)
         return b.t.skins
     return bau
+
+
+def einfahrt_schmal():
+    """Eine Spur für beide Richtungen: schmales Portal mit P, Schriftband und Höhenband."""
+    b, _ = neu()
+    h, b2, tief = 2.45, 2.1, 0.6
+    for x0, x1 in ((-b2, -b2 + 0.35), (b2 - 0.35, b2)):
+        kiste(b, BETONHELL, x0, x1, -0.3, h, 0, tief)
+        kiste(b, GELB, x0 + 0.02, x1 - 0.02, 0.1, 1.1, tief, tief + 0.01)
+    kiste(b, BETONHELL, -b2, b2, h, h + 0.6, 0, tief)
+    kiste(b, 0x2f3438, -b2 + 0.05, b2 - 0.05, h + 0.06, h + 0.54, tief, tief + 0.05)
+    ptafel(b, -b2 + 0.36, h + 0.09, tief + 0.08, 0.42)
+    text(b, WEISS, 'TIEFGARAGE', 0.28, h + 0.2, tief + 0.06, 0.24)
+    warnband(b, -1.65, 1.65, h - 0.24, tief - 0.02, 0.18)
+    b.on('licht').face([(-1.4, h - 0.01, 0.2), (1.4, h - 0.01, 0.2), (1.4, h - 0.01, 0.32), (-1.4, h - 0.01, 0.32)], (0, -1, 0))
+    hoehe(b, b2 - 0.17, 1.75, tief + 0.012, 0.17)
+    return b.t.skins
 
 
 def rollgitter(b, br, h, z, voll):
@@ -195,10 +207,9 @@ def rampenhaus(oeffentlich):
             b.on(BETONHELL).tube([(s * 2.15, v + 0.02, 0.2), (s * 2.15, r + 0.02, l)], 0.07, seg=4)
         kiste(b, BETONHELL, -2.25, 2.25, 2.35, 2.95, -0.1, 0.34)
         if oeffentlich:
-            tafel(b, INNEN, -1.75, 1.75, 0, 2.35, 0.02)
             ptafel(b, -1.75, 2.4, 0.38, 0.46)
             text(b, SCHWARZ, 'TIEFGARAGE', 0.3, 2.55, 0.346, 0.2)
-            schranke(b, -1.95, 0.9, 3.2, 1)
+            schranke(b, -1.95, 0.9)
         else:
             rollgitter(b, 3.5, 2.3, 0.1, False)
         warnband(b, -1.7, 1.7, 2.2, 0.32, 0.14)
@@ -225,7 +236,7 @@ def parkmast(wort):
 BAUTEN = {
     'Parkfeld-1': betonfeld((-1.0, LACK[0]), (1.25, LACK[1])), 'Parkfeld-2': betonfeld((1.2, LACK[2])), 'Parkfeld-3': betonfeld((-1.0, LACK[3]), (1.3, LACK[4])),
     'Lamellenfeld-1': lamellenfeld((-1.0, LACK[5]), (1.25, LACK[3])), 'Lamellenfeld-2': lamellenfeld((-0.9, LACK[2])), 'Rankfeld': rankfeld,
-    'Parkhauseinfahrt': einfahrt('PARKHAUS'), 'Tiefgarageneinfahrt': einfahrt('TIEFGARAGE'), 'Tiefgaragentor': garagentor(True), 'Tiefgaragengitter': garagentor(False),
+    'Parkhauseinfahrt': einfahrt('PARKHAUS'), 'Tiefgarageneinfahrt': einfahrt('TIEFGARAGE'), 'Tiefgarageneinfahrt-1': einfahrt_schmal, 'Tiefgaragentor': garagentor(True), 'Tiefgaragengitter': garagentor(False),
     'Tiefgaragenrampe': rampenhaus(False), 'Tiefgaragenrampe-P': rampenhaus(True), 'Parkmast-Parkhaus': parkmast('PARKHAUS'), 'Parkmast-Tiefgarage': parkmast('TIEFGARAGE'),
 }
 

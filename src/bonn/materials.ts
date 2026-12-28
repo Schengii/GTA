@@ -40,14 +40,18 @@ const HELP = /* glsl */ `
     return vec3(a, b - a, id);
   }`;
 
+/** Öffnung in Wand und Gelände für die nächste befahrbare Garage (`garage.ts`): zwei Kästen (Tor, Innenraum) im Maß der Anlage, `a` = x, z, sin, cos der Außenrichtung. */
+export const loch = { a: { value: new THREE.Vector4() }, lo: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, 1, 1)] }, hi: { value: [new THREE.Vector3(), new THREE.Vector3()] } };
+const LOCH = /* glsl */ `
+  if (uLochHi[0].x > uLochLo[0].x) { vec2 ld = vWPos.xz - uLochA.xy; vec3 lp = vec3(ld.x * uLochA.w - ld.y * uLochA.z, vWPos.y, -(ld.x * uLochA.z + ld.y * uLochA.w)); for (int i = 0; i < 2; i++) if (all(greaterThan(lp, uLochLo[i])) && all(lessThan(lp, uLochHi[i]))) discard; }`;
 interface Extra { vert: string; assign: string; frag: string; uniforms?: Record<string, THREE.IUniform> }
 function bonnMat(key: string, extra: Extra, code: string, opt: THREE.MeshLambertMaterialParameters = {}) {
-  const mat = patch(new THREE.MeshLambertMaterial(opt), key, code) as THREE.MeshLambertMaterial, prev = mat.onBeforeCompile;
+  const mat = patch(new THREE.MeshLambertMaterial(opt), key, LOCH + code) as THREE.MeshLambertMaterial, prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${extra.vert}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.assign}`);
     prev.call(mat, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('vec3 gRefl = vec3(0.0);', `vec3 gRefl = vec3(0.0);\n${HASH}\n${extra.frag}\n${HELP}`);
-    shader.uniforms.uLight = { value: lightMap }; Object.assign(shader.uniforms, extra.uniforms);
+    shader.fragmentShader = shader.fragmentShader.replace('vec3 gRefl = vec3(0.0);', `vec3 gRefl = vec3(0.0);\nuniform vec4 uLochA; uniform vec3 uLochLo[2]; uniform vec3 uLochHi[2];\n${HASH}\n${extra.frag}\n${HELP}`);
+    shader.uniforms.uLight = { value: lightMap }; shader.uniforms.uLochA = loch.a; shader.uniforms.uLochLo = loch.lo; shader.uniforms.uLochHi = loch.hi; Object.assign(shader.uniforms, extra.uniforms);
   };
   return mat;
 }
