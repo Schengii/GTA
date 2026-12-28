@@ -4,7 +4,7 @@
  * Umrechnung der Karten: x = Ostwert − 376000, z = 5621700 − Nordwert (UTM 32N), y = Höhe über dem Meer − 47 m.
  */
 import { CHUNK_SIZE } from '../world/dims';
-import { GEBIET as BONN, ZEILEN, istKachel } from './gebiet';
+import { GEBIET as BONN, KAHL, ZEILEN, istKachel } from './gebiet';
 
 export { BONN };
 const X0 = BONN.cx0 * CHUNK_SIZE, X1 = (BONN.cx1 + 1) * CHUNK_SIZE, Z0 = BONN.cz0 * CHUNK_SIZE, Z1 = (BONN.cz1 + 1) * CHUNK_SIZE;
@@ -145,7 +145,7 @@ export function bonnBelag(x: number, z: number): -1 | 0 | 1 | 2 {
 }
 /** Bewuchs: 0 = kein Gras, 1 = Garten oder Sportplatz (immer kurz), 2 = Rasen, 3 = Wiese; `buildGround.ts` legt die Art im letzten Zentimeter der Höhe ab. */
 export function bonnGras(x: number, z: number): number {
-  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), r = fine.get(keyOf(cx, cz))?.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] ?? 0; return r < 128 ? 0 : Math.max(1, Math.min(3, r - 136));
+  const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), r = fine.get(keyOf(cx, cz))?.raise[Math.floor((z - cz * CHUNK_SIZE) * 2) * RN + Math.floor((x - cx * CHUNK_SIZE) * 2)] ?? 0; return r < 128 || r === KAHL ? 0 : Math.max(1, Math.min(3, r - 136));
 }
 /** Höchste Fläche, die ein Objekt in Höhe `y` erreicht (Boden oder Brücke). */
 export function bonnSurface(x: number, z: number, y = Infinity): number {

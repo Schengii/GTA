@@ -4,11 +4,12 @@ import { facadeGeometry } from '../world/facadeScene';
 import { buildTile } from './build';
 import { BORD, RINNE, UNTEN } from './buildGround';
 import { NAMEN, Sammler, TEIL } from './fassaden';
-import { FREIZEIT, freizeitBauen, orteAnwenden, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
+import { beeteFrei, FREIZEIT, freizeitBauen, orteAnwenden, type FreizeitTeil, leer, type OrteKachel, ort, person, POSEN, readOrte, writeOrte } from './freizeit';
 import { GRABTEILE } from './friedhof';
 import { PARKHAUS } from './parkbauten';
 import { Ground, Side, Style, beckenZu, readTile } from './format';
 import { setBonnBase } from './region';
+import { KAHL } from './gebiet';
 
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
@@ -52,6 +53,10 @@ describe('Bonn: Friedhöfe', () => {
   it('eine Doppelreihe stellt Rückgrat, zwei Steinreihen und zwei Beete auf, jede auf ihrer Bodenhöhe', () => {
     const k = leer(), aus = new Sammler(); k.orte.push(ort('Grabhecke', 50, 60, Math.PI / 2)); const { solids } = freizeitBauen(k, aus, (x) => x * 0.1, 0, 0), { teile } = aus.done(), l = Array.from({ length: teile.length / TEIL }, (_, i) => ({ n: NAMEN[teile[i * TEIL]] as string, x: teile[i * TEIL + 1], y: teile[i * TEIL + 2] }));
     expect(l.length).toBe(5); expect(solids.length).toBe(1); expect(l.filter((t) => t.n.startsWith('Grabsteine')).map((t) => +t.x.toFixed(2)).sort()).toEqual([49.58, 50.42]); for (const t of l) expect(t.y).toBeCloseTo(t.x * 0.1, 3);
+  });
+  it('auf den Beeten wächst kein Gras, daneben schon; Wege bleiben Wege', () => {
+    const k = leer(), n = 496, r = new Uint8Array(n * n).fill(138), an = (x: number, z: number) => r[Math.floor(z * 2) * n + Math.floor(x * 2)]; r[Math.floor(61.5 * 2) * n + 100] = 10; k.orte.push(ort('Grabkante', 50, 60, 0)); beeteFrei(k, r, n);
+    expect(an(51, 61.5)).toBe(KAHL); expect(an(48, 62)).toBe(KAHL); expect(an(51, 58)).toBe(138); expect(an(54, 61.5)).toBe(138); expect(an(50, 61.5)).toBe(10);
   });
 });
 

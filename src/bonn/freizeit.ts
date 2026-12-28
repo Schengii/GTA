@@ -7,6 +7,7 @@ import type { BeachPerson } from '../world/city';
 import type { Sammler } from './fassaden';
 import type { BonnTile, Deck, Line, Thing } from './format.ts';
 import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
+import { KAHL } from './gebiet.ts';
 import { PARKBAUTEN, PARKHAUS, type Raster } from './parkbauten.ts';
 import { FLAECHE, Reader, Side, Style, ThingKind, Writer } from './format.ts';
 
@@ -182,6 +183,15 @@ export function freizeitBauen(o: OrteKachel, aus: Sammler, boden: (x: number, z:
     for (const d of f.decks ?? []) { const pts: number[] = []; for (let i = 0; i < d.pts.length; i += 3) { const [a, b] = cm(d.pts[i] * sx, d.pts[i + 2] * sz); pts.push(a, Math.round((y + d.pts[i + 1]) * 100), b); } decks.push({ kind: FLAECHE, w: Math.round(d.w * 100), pts }); }
   }
   aus.farbe = 0; return { solids, decks };
+}
+/** Auf Grabbeeten wächst kein Rasen: `raise` (0,5 m je Feld, `n` Felder je Seite) bekommt dort die Art `KAHL`. Erst nach `freizeitBauen` aufrufen, die Höhe ändert sich um 1 cm. */
+export function beeteFrei(o: OrteKachel, raise: Uint8Array, n: number) {
+  for (const q of o.orte) {
+    const f: Freizeitding = FREIZEIT[q.n]; if (!f.dazu) continue; const ry = (q.ry / 256) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry), x = q.x / 100, z = q.z / 100;
+    for (const d of f.dazu) if (d.aus[0].includes('beete')) for (let a = -2.8; a <= 2.81; a += 0.35) for (let b = 0; b <= 2.2; b += 0.35) {
+      const v = d.z + (d.um ? -b : b), i = Math.floor((x + a * c + v * s) * 2), j = Math.floor((z - a * s + v * c) * 2); if (i >= 0 && j >= 0 && i < n && j < n && raise[j * n + i] > 127) raise[j * n + i] = KAHL;
+    }
+  }
 }
 /** Badegäste, Spieler und Wartende einer Kachel, nur am Tag. */
 export const freizeitLeute = (o: OrteKachel, boden: (x: number, z: number) => number, ox: number, oz: number): BeachPerson[] => o.leute.map((p) => {
