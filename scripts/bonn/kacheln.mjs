@@ -76,7 +76,8 @@ const save = (file, bytes) => { const z = zlib.gzipSync(bytes, { level: 9 }); z.
 /** Kleine Datenmengen, die alle Rechenprozesse brauchen: Straßen mit Breite, Kreuzungen, Brücken, Markierungen, Ampeln. */
 function prepare(D, R, H, verkehr, waende) {
   const ziel = D.wege.filter((w) => isRoad(w.t)).flatMap((w) => w.p).reduce((a, p) => (Math.hypot(p[0] - ANSCHLUSS.x0, p[1] - ANSCHLUSS.z0) < Math.hypot(a[0] - ANSCHLUSS.x0, a[1] - ANSCHLUSS.z0) ? p : a)); // Kreuzung mit der Ungartenstraße
-  D.wege.push({ id: 1, t: { highway: 'trunk', lanes: '4', width: '22', name: 'A 1' }, p: [[-12 * SIZE + 40, ANSCHLUSS.z], [ANSCHLUSS.x1, ANSCHLUSS.z]], kn: [], zu: false }, { id: 3, t: { highway: 'secondary', lanes: '2', width: '9', name: 'A 1' }, p: [[ANSCHLUSS.x1, ANSCHLUSS.z], ziel], kn: [], zu: false });
+  verkehr.zeichen.push({ x: -3000, z: ANSCHLUSS.z, art: 'city_limit', name: 'Bonn', richtung: 'forward' }); // Stadtgrenze an der Autobahn des Spiels
+  D.wege.push({ id: 1, t: { highway: 'trunk', lanes: '2', width: '12', name: 'A 1' }, p: [[-12 * SIZE + 40, ANSCHLUSS.z], [ANSCHLUSS.x1, ANSCHLUSS.z]], kn: [], zu: false }, { id: 3, t: { highway: 'secondary', lanes: '2', width: '9', name: 'A 1' }, p: [[ANSCHLUSS.x1, ANSCHLUSS.z], ziel], kn: [], zu: false });
   for (const n of D.nutz) {
     const k = baseKind(n), b = k === -1 || n.art === 'Platz' || n.bez === 'Fußgängerzone' ? BIT.strasse : n.art === 'Wald' || n.art === 'Gehölz' ? BIT.wald : /Gewässer/.test(n.art) || n.art === 'Fließgewässer' ? BIT.wasser : n.art === 'Bahnverkehr' ? BIT.bahn : n.art === 'Wohnbaufläche' || n.art === 'Fläche gemischter Nutzung' ? BIT.gruen : 0;
     if (b) for (const r of n.p) R.fill(r, b);

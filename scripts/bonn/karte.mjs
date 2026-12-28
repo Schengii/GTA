@@ -36,11 +36,11 @@ const S = 248, drin = ([x, z]) => istKachel(Math.floor(x / S), Math.floor(z / S)
 const JA = /^(yes|designated|official)$/;
 /** Busstraßen (für andere gesperrt) und Einbahnstraßen, in die Busse von beiden Seiten hineindürfen. */
 const busflags = (t) => { const zu = /^(private|no)$/.test(t.access ?? '') || /^no$/.test(t.motor_vehicle ?? '') || /^no$/.test(t.vehicle ?? '') || t.highway === 'pedestrian'; return ((JA.test(t.bus ?? '') || JA.test(t.psv ?? '')) && zu ? WayFlag.bus : 0) | (t['oneway:bus'] === 'no' || t['oneway:psv'] === 'no' || /opposite/.test(t.busway ?? '') ? WayFlag.busgegen : 0); };
-/** `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`, `halte`: Haltelinien von dort. */
+/** Wege 1 und 3 führen zur Autobahn des Spiels. `D`: gesammelte Daten, `strassen`/`wege`: mit Breiten aus `kacheln.mjs`, `halte`: Haltelinien von dort. */
 export function buildMap(D, strassen, wege, halte, dir) {
   const x0 = GEBIET.cx0 * S, z0 = GEBIET.cz0 * S, x1 = (GEBIET.cx1 + 1) * S, z1 = (GEBIET.cz1 + 1) * S, dm = ([x, z]) => [Math.round((x - x0) * 10), Math.round((z - z0) * 10)], hit = (p) => p.some(drin);
   const foot = wege.filter((w) => w.t.footway !== 'sidewalk' && w.t.footway !== 'crossing' && w.t.path !== 'crossing' && w.t.highway !== 'corridor' && !(w.t.access === 'private'));
-  const all = [...strassen, ...foot].filter((w) => hit(w.p) && w.id > 3), use = new Map(); for (const w of all) for (const p of w.p) { const k = key(p); use.set(k, (use.get(k) ?? 0) + 1); }
+  const all = [...strassen, ...foot].filter((w) => hit(w.p) && (w.id > 3 || w.id === 1 || w.id === 3)), use = new Map(); for (const w of all) for (const p of w.p) { const k = key(p); use.set(k, (use.get(k) ?? 0) + 1); }
   const ways = all.map((w) => {
     const t = w.t, r = RANK[t.highway], cls = r ?? (t.highway === 'pedestrian' ? Way.zone : t.highway === 'cycleway' ? Way.rad : t.highway === 'steps' ? Way.treppe : Way.weg);
     const flags = (t.oneway === 'yes' || t.junction === 'roundabout' || r === 0 ? WayFlag.einbahn : 0) | (isBridge(t) ? WayFlag.bruecke : 0) | (isTunnel(t) ? WayFlag.tunnel : 0) | (/private|no/.test(t.access ?? '') ? WayFlag.privat : 0) | (t.junction === 'roundabout' || t.junction === 'circular' ? WayFlag.kreisel : 0) | (/_link$/.test(t.highway) ? WayFlag.rampe : 0) | busflags(t);

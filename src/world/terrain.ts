@@ -268,6 +268,10 @@ export const HW_HALF = 11;
 export const HW_X0 = -2976, HW_X1 = 6200;
 /** Meter bis zum näheren Ende der Autobahn, negativ dahinter. */
 export const hwRest = (x: number) => Math.min(x - HW_X0, HW_X1 - x);
+/** Länge der Verengung vor Bonn (m): Dort laufen vier Spuren zu zweien zusammen; dieselben Zahlen im Gelände-Shader (`materials.ts`). */
+export const HW_ENG = 130;
+/** 1 = volle Breite, 0 = zwei Spuren (12 m) an der Stadtgrenze von Bonn. */
+export const hwVoll = (x: number) => Math.max(0, Math.min(1, (x - HW_X0 - 8) / (HW_ENG - 8)));
 /** Abstand zur Autobahnmitte, 1e9 jenseits ihrer Enden. */
 export function highwayDist(x: number, z: number): number {
   return hwRest(x) < 0 ? 1e9 : Math.abs(z - HW_Z);

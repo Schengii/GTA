@@ -1,5 +1,5 @@
 import { CHUNK_SIZE } from './dims';
-import { HW_HALF, HW_Z, hwRest, ROAD_OFFSET, WILD_ROAD_SPACING, highwayHeight } from './terrain';
+import { HW_ENG, HW_HALF, HW_X0, HW_Z, hwRest, hwVoll, ROAD_OFFSET, WILD_ROAD_SPACING, highwayHeight } from './terrain';
 import type { ChunkData } from './city';
 import type { HighwayModel } from './propShapes';
 
@@ -8,7 +8,7 @@ const interchangeX = (x: number) => ROAD_OFFSET + Math.round((x - ROAD_OFFSET) /
 const GAP = 15;
 
 /** Leitplanke und Mittelstreifen stehen an der Stelle x (Mitte eines 6-m-Stücks). */
-const railed = (x: number) => hwRest(x) >= 10 && Math.abs(x - interchangeX(x)) >= GAP;
+const railed = (x: number) => hwRest(x) >= 10 && x - HW_X0 > HW_ENG && Math.abs(x - interchangeX(x)) >= GAP;
 /** Abstand der Schilderbrücken und Notrufsäulen von der Mitte der Anschlussstelle. */
 const GANTRY = 60, SOS = 132;
 
@@ -29,7 +29,10 @@ export function addHighway(data: ChunkData, cx: number, cz: number) {
   const STEP = 6;
   for (let xs = Math.ceil(x0 / STEP) * STEP; xs < x0 + CHUNK_SIZE; xs += STEP) {
     const x = xs + STEP / 2;
-    if (!railed(x)) continue;
+    if (!railed(x)) { // in der Verengung vor Bonn nur Leitpfosten am schmaleren Rand
+      if (hwRest(x) > 0 && x - HW_X0 <= HW_ENG && xs % 24 === 0) for (const s of [-1, 1]) { const y = highwayHeight(x), z = HW_Z + s * (6.35 + 5 * hwVoll(x)); M('Leitpfosten', x, y, z, 0, 0, () => P(x, y, z, 0.1, 1.05, 0.15, 0xe9eae6)); }
+      continue;
+    }
     const y = highwayHeight(x), ya = highwayHeight(x - STEP / 2), yb = highwayHeight(x + STEP / 2), ym = (ya + yb) / 2, tilt = Math.atan2(yb - ya, STEP); // Modelle folgen der Steigung, Stöße ohne Stufe
     const west = !railed(x - STEP), east = !railed(x + STEP); // Ende zur Kreuzung hin
     M(west || east ? 'Schutzwand-Ende' : 'Schutzwand', x, ym, HW_Z, west ? Math.PI : 0, tilt, () => P(x, y, HW_Z, STEP + 0.05, 0.85, 0.55, 0xb9b9b4));
@@ -70,7 +73,7 @@ export function addHighway(data: ChunkData, cx: number, cz: number) {
         P(xg + side * 0.6, y + 5.55, zp, 0.15, 2.8, 9.4, 0x14499a);
       });
       const L = (dy: number, text: string) => data.labels.push({ x: xg + side * 0.71, y: y + dy, z: zp, ry: side * Math.PI / 2, w: 8.9, h: 1.26, text, style: 'motorway' });
-      L(7.6, side < 0 ? 'A1:s:Ost · Wüste' : 'A1:s:West · Hügel');
+      L(7.6, `A1:s:${side < 0 ? (xg < 0 ? 'Stadt · Ost' : 'Ost · Wüste') : xg < 0 ? 'Bonn' : 'Stadt · Bonn'}`);
       L(6.28, `${Math.abs(k) + 1}:r:Landstraße`);
     }
   }

@@ -1406,11 +1406,13 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
     {
       // Autobahn A1 (Mitte z = 241): Betonmittelstreifen, zwei Spuren je Richtung, Randlinien, Standstreifen
       float hd = abs(vWPos.z - 241.0);
-      float onHw = (1.0 - smoothstep(10.7, 11.1, hd)) * step(abs(vWPos.x), 6200.0) * step(-0.7, vWPos.y) * abs(vRoad);
-      vec3 hw = vec3(0.19, 0.195, 0.21) * (hd > 8.6 ? 1.12 : 1.0);
-      hw = mix(hw, vec3(0.52, 0.53, 0.54), 1.0 - smoothstep(0.85, 1.05, hd));
-      float dashL = (1.0 - smoothstep(0.08, 0.17, abs(hd - 4.7))) * step(0.5, fract(vWPos.x / 14.0));
-      float edgeL = 1.0 - smoothstep(0.1, 0.19, abs(hd - 8.5));
+      float eng = clamp((vWPos.x + 2968.0) / 122.0, 0.0, 1.0), rand = mix(5.6, 8.5, eng), aus = mix(6.0, 11.0, eng); // Verengung vor Bonn (hwVoll)
+      float onHw = (1.0 - smoothstep(aus - 0.3, aus + 0.1, hd)) * step(abs(vWPos.x), 6200.0) * step(-0.7, vWPos.y) * abs(vRoad);
+      vec3 hw = vec3(0.19, 0.195, 0.21) * (hd > rand + 0.1 ? 1.12 : 1.0) * mix(0.4, 1.0, smoothstep(0.0, 0.5, eng));
+      hw = mix(hw, vec3(0.52, 0.53, 0.54), (1.0 - smoothstep(0.95 * eng - 0.1, 0.95 * eng + 0.1, hd)) * step(0.08, eng));
+      float dashL = (1.0 - smoothstep(0.08, 0.17, abs(hd - 4.7))) * step(0.5, fract(vWPos.x / 14.0)) * step(0.5, eng);
+      dashL = max(dashL, (1.0 - smoothstep(0.05, 0.1, hd)) * (1.0 - step(0.08, eng)));
+      float edgeL = 1.0 - smoothstep(0.1, 0.19, abs(hd - rand));
       hw = mix(hw, vec3(0.92), max(dashL, edgeL) * 0.9);
       diffuseColor.rgb = mix(diffuseColor.rgb, hw, onHw);
     }

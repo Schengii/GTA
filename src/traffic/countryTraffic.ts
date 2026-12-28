@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
 import { bonnNah, inBonn } from '../bonn/region';
-import { HW_Z, hwRest, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
+import { HW_ENG, HW_Z, hwRest, hwVoll, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { laneOffset, type Pt } from './trafficAI';
@@ -36,6 +36,8 @@ const lateral = (o: { x: number; z: number }, d: Driver) => (d.alongZ ? -(o.x - 
  * Verkehr auf den Landstraßen außerhalb der Stadt: Autos fahren geradeaus auf ihrer Spur (Rechtsverkehr),
  * halten Abstand zu Fahrzeugen und zum Spieler und verschwinden in der Ferne. Kreuzungen werden ohne Ampel passiert.
  */
+const autobahn = (d: Driver) => !d.alongZ && d.line === HW_Z;
+
 export class CountryTraffic {
   private drivers: Driver[] = [];
   private spawnTimer = 0;
@@ -74,11 +76,19 @@ export class CountryTraffic {
     this.drivers.splice(this.drivers.indexOf(d), 1);
   }
 
+  /** Ein Wagen fährt über die Stadtgrenze nach Bonn: `true`, wenn der Bonner Verkehr ihn weiterfährt. */
+  nachBonn: ((v: Vehicle) => boolean) | null = null;
+  /** Übernimmt einen Wagen, der aus Bonn auf die Autobahn fährt. */
+  uebernehmen(v: Vehicle): boolean {
+    const at = v.z - HW_Z; if (hwRest(v.x) < 0 || Math.abs(at) > 8 || Math.sin(v.heading) < 0.8) return false;
+    const inner = Math.random() < 0.45; this.drivers.push({ vehicle: v, alongZ: false, sign: 1, cruise: inner ? 27 + Math.random() * 9 : 19 + Math.random() * 7, line: HW_Z, lane: inner ? 2.75 : 6.25, at }); return true;
+  }
+
   /** Autobahn: je Richtung zwei Spuren (innen schneller), Verkehr nur in der Nähe des Spielers. */
   private spawnHighway(px: number) {
     const sign: 1 | -1 = Math.random() < 0.5 ? 1 : -1, inner = Math.random() < 0.45, lane = inner ? 2.75 : 6.25;
     const x = px + (Math.random() - 0.5) * 2 * 260, z = HW_Z + sign * lane;
-    if (hwRest(x) < 50 || inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
+    if (hwRest(x) < HW_ENG + 20 || inBonn(x, z) || isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE))) return false;
     if (Math.abs(x - px) < 90 || this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 30) || this.nearShut(x, z)) return false;
     const base = SPECS[Math.floor(Math.random() * SPECS.length)];
     const spec: VehicleSpec = base.fixedColor ? base : { ...base, color: COLORS[Math.floor(Math.random() * COLORS.length)] };
@@ -164,7 +174,7 @@ export class CountryTraffic {
     // Ziel: Spurmitte voraus; beim Überholen eines stehenden Hindernisses wandert die Fahrlinie auf die Gegenspur und zurück
     const pos = (d.alongZ ? v.z : v.x) * d.sign;
     if (d.passEnd !== undefined && pos > d.passEnd) d.passEnd = undefined;
-    const goal = d.passEnd === undefined ? d.lane : d.lane > 3 ? (d.lane > 4 ? 2.75 : 6.25) : -d.lane, at0 = d.at ?? d.lane; // Autobahn: auf die andere Spur der eigenen Richtung
+    const spur = d.passEnd === undefined ? d.lane : autobahn(d) ? (d.lane > 4 ? 2.75 : 6.25) : -d.lane, goal = autobahn(d) ? 3 + (spur - 3) * hwVoll(v.x + dir.dx * 25) : spur, at0 = d.at ?? d.lane; // Autobahn: auf die andere Spur der eigenen Richtung
     d.at = at0 + clamp(goal - at0, -Math.max(0, fs) * 0.25 * dt, Math.max(0, fs) * 0.25 * dt);
     const ahead = Math.max(7, lookahead(fs, v.spec.length)), off = d.at + clamp(goal - d.at, -ahead * 0.25, ahead * 0.25);
     const laneC = d.line + (d.alongZ ? -dir.dz * off : dir.dx * off); // Rechtsverkehr, wie laneOffset
@@ -172,7 +182,7 @@ export class CountryTraffic {
     const steer = steerTo(v, fs, tx, tz);
 
     const shut = wildClosure.stretches.length ? this.shut(dt, d) : Infinity;
-    let desired = Math.min(d.cruise, shut);
+    let desired = Math.min(d.cruise, shut, autobahn(d) && d.sign < 0 ? 14 + Math.max(0, hwRest(v.x) - 40) * 0.1 : Infinity); // vor Bonn auf Tempo 50
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
     let nearest = Infinity, stopped: Vehicle | null = null;
     if (d.passEnd !== undefined) desired = Math.min(desired, 9);
@@ -190,7 +200,7 @@ export class CountryTraffic {
     if (stopped && shut === Infinity && d.waitT > 1 && d.passEnd === undefined) {
       const dist = nearest + stopped.spec.length + v.spec.length + 6;
       const parked = others.some((o) => o !== v && o.speed < 0.5 && lateral(o, d) < 0 && lateral(o, d) > -4.5 && Math.abs((d.alongZ ? o.z : o.x) * d.sign - pos - dist / 2) < dist / 2 + 3); // auch die Gegenspur ist zugestellt
-      if (d.lane > 3 || (!parked && oncomingFree(v, dir, d.lane, 4.5, dist, dist / 8 + 2, others))) { d.passEnd = pos + dist; d.waitT = 0; }
+      if (autobahn(d) || (!parked && oncomingFree(v, dir, d.lane, 4.5, dist, dist / 8 + 2, others))) { d.passEnd = pos + dist; d.waitT = 0; }
     }
     for (const p of peds) {
       const dx = p.x - v.x, dz = p.z - v.z, lz = dx * s + dz * c, lx = dx * -c + dz * s;
@@ -204,12 +214,12 @@ export class CountryTraffic {
 
   /** Kreuzung zweier Landstraßen: rechts vor links, also vor einem Wagen von rechts abbremsen. Liefert das Höchsttempo. */
   private giveWay(d: Driver, pos: number, fs: number): number {
-    if (d.lane > 3) return Infinity; // Autobahn
+    if (autobahn(d)) return Infinity; // Autobahn
     const c = d.sign * snap(d.sign * (pos + WILD_ROAD_SPACING / 2)), dist = c - pos; // nächste Kreuzung voraus (Längskoordinate in Fahrtrichtung)
     if (dist < 13 || dist > 60) return Infinity;
     const cross = d.sign * c;
     for (const o of this.drivers) {
-      if (o.alongZ === d.alongZ || Math.abs(o.line - cross) > 1 || o.lane > 3) continue;
+      if (o.alongZ === d.alongZ || Math.abs(o.line - cross) > 1 || autobahn(o)) continue;
       // von rechts: Fahrtrichtung nach +z hat Wagen Richtung +x rechts, Fahrtrichtung nach +x Wagen Richtung -z
       if (o.sign !== (d.alongZ ? d.sign : -d.sign)) continue;
       const rest = o.sign * (d.line - (o.alongZ ? o.vehicle.z : o.vehicle.x));
@@ -254,6 +264,7 @@ export class CountryTraffic {
       const v = d.vehicle;
       const off = Math.hypot(v.x - px, v.z - pz) > 300 || inBonn(v.x, v.z) || (d.line !== HW_Z && bonnNah(v.x, v.z)) || isCityChunk(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE));
       const lane = d.alongZ ? Math.abs(v.x - d.line) : Math.abs(v.z - d.line);
+      if (d.sign < 0 && autobahn(d) && inBonn(v.x, v.z) && this.nachBonn?.(v)) { this.drivers.splice(this.drivers.indexOf(d), 1); continue; }
       if (v.wrecked || lane > 12) { this.release(v); continue; } // Wracks und Abgekommene rollen aus
       if (off) { this.remove(d); continue; }
       this.step(dt, d, this.vehicles, peds, world);
