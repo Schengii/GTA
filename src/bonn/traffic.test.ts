@@ -80,9 +80,18 @@ describe('Bonn: Verwaltung des Verkehrs', () => {
     const flat = { h: new Float32Array(65 * 65).fill(12), raise: new Uint8Array(496 * 496) }; for (let i = -43; i <= -37; i++) for (let j = -5; j <= 1; j++) setBonnGround(i, j, flat);
     const scene = new THREE.Scene(), cars: Vehicle[] = [], T = new BonnTraffic(scene, cars, town), x = -9905, z = -404, look = { x, z, dx: 0, dz: 1 };
     for (let k = 0; k < 700; k++) { const n = T.count; T.update(0.05, x, z, null, [], [], k * 0.05, 12, 0, look); if (T.count > n) { const v = cars[cars.length - 1]; expect(Math.hypot(v.x - x, v.z - z)).toBeGreaterThan(75); } }
-    expect(T.count).toBe(12); expect(cars).toHaveLength(12); expect(cars.every((v) => v.aiControlled)).toBe(true);
-    expect(T.release(cars[0])).toBe(true); expect(T.count).toBe(11); expect(cars[0].aiControlled).toBe(false); expect(T.release(cars[0])).toBe(false);
+    const voll = T.count; expect(voll).toBe(T.ziel(12)); expect(voll).toBeGreaterThanOrEqual(12); expect(voll).toBeLessThanOrEqual(22); expect(cars).toHaveLength(voll); expect(cars.every((v) => v.aiControlled)).toBe(true);
+    expect(T.release(cars[0])).toBe(true); expect(T.count).toBe(voll - 1); expect(cars[0].aiControlled).toBe(false); expect(T.release(cars[0])).toBe(false);
     T.update(0.05, x + 4000, z, null, [], [], 30, 12, 0, look); expect(T.count).toBe(0); expect(cars).toHaveLength(1); for (let i = -43; i <= -37; i++) for (let j = -5; j <= 1; j++) setBonnGround(i, j, null);
+  });
+});
+
+describe('Bonn: Verkehrsmenge', () => {
+  it('auf großen Straßen fahren mehr Wagen als in ruhigen Vierteln, aber nie über der Obergrenze', () => {
+    const T = new BonnTraffic(new THREE.Scene(), [], town) as unknown as { planen(x: number, z: number): void; ziel(n: number): number; voll: number; soll: number[] };
+    T.planen(-8900, 1650); const b9 = T.ziel(20), wohn = T.soll[Way.wohn]; expect(b9).toBeGreaterThan(28); expect(b9).toBeLessThanOrEqual(36); expect(T.soll[Way.bundes]).toBeGreaterThan(wohn * 4);
+    T.voll = 1.2; expect(T.ziel(20)).toBe(24); expect(T.ziel(0)).toBe(0); T.voll = 1.8;
+    T.planen(4000, 0); expect(T.ziel(20)).toBe(20); // keine Straßen: Grundwert
   });
 });
 
