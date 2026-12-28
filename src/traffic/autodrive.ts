@@ -177,6 +177,7 @@ import { dirIndexOfHeading, netRoute, nodeIndex } from './netRoute';
 import { areaRoute, isWild, wildRoute } from './wildAccess';
 import { LANE_MAIN, laneInto } from '../world/network';
 import { hasRoundabout, mainStyle } from '../world/city';
+import { bonnTown, inBonn } from '../bonn/region';
 
 /** Zustand der Routenfahrt: Wegpunkte über Kreuzungen und das Ziel, für das sie berechnet wurden. */
 export interface RouteState extends DriveState, LaneState { /** Weg durch eine ummauerte Anlage: bis zum Ende folgen, auch nahe am Ziel */ area?: boolean; /** Schon beim Losfahren in Richtung des ersten Wegpunkts gedreht? */ aligned?: boolean; route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; /** Sekunden, die das Fahrzeug schon dicht (unter ORBIT_DIST) am nächsten Wegpunkt kreist */ nearT?: number; /** Nächster Abstand zum aktuellen Wegpunkt und Sperrzeit fürs Neuplanen (verpasste Abbiegung) */ aimRef?: { x: number; z: number }; aimBest?: number; replanCd?: number }
@@ -237,6 +238,13 @@ const GASSE_MEDIAN = 2.7, GASSE_MAIN = 0.8, GASSE_SIDE = 0.4;
 const TURN_LONG = 4.5, TURN_CAR = 6.5;
 /** Fahrlinie zur Kreuzung `c` und durch sie hindurch bis in die Straße zur nächsten (`n`): schon passierter Punkt und der Rest. */
 export interface LaneState { lane?: { c: Pt; n: Pt | null; d: Dir; end: Dir; prev: Pt; q: Pt[] } }
+/** Neben der Straße (Grundstück, Unfallort am Rand): erst auf die nächste Straße, statt quer über die Hausecke zur Kreuzung `c`. Null, wenn er schon auf einer steht. */
+export function toRoad(v: Pt, c: Pt): (Pt & { max: number }) | null {
+  const n = intersectionCenter(...nodeIndex(v.x, v.z)), dx = Math.abs(v.x - n.x), dz = Math.abs(v.z - n.z), alongZ = dx < dz, off = Math.min(dx, dz);
+  if (off < ROAD / 2 - 1 || off > 24 || Math.max(dx, dz) < ROAD) return null;
+  const ahead = (at: number, to: number) => at + Math.sign(to - at) * Math.min(Math.abs(to - at), 9);
+  return alongZ ? { x: n.x, z: ahead(v.z, c.z), max: 7 } : { x: ahead(v.x, c.x), z: n.z, max: 7 };
+}
 const SAMPLES = new PathSamples(), same = (a: Pt | null | undefined, b: Pt | null | undefined) => (!a && !b) || (!!a && !!b && a.x === b.x && a.z === b.z);
 /**
  * Lenkziel auf der eigenen Fahrbahnhälfte für die Fahrt über `route`: geradeaus auf der Spur, an Kreuzungen auf demselben Bogen wie der
@@ -255,7 +263,7 @@ export function laneAim(v: { x: number; z: number; speed: number; spec: { width:
   // Gilt noch, solange die Kreuzung dieselbe ist oder der Wagen gerade noch im Bogen zur nächsten steckt
   if (!L?.q.length || !((same(L.c, c) && same(L.n, next)) || same(L.n, c))) {
     const ex = c.x - v.x, ez = c.z - v.z, alongX = Math.abs(ex) > Math.abs(ez), d = alongX ? { dx: Math.sign(ex), dz: 0 } : { dx: 0, dz: Math.sign(ez) };
-    if (Math.abs(alongX ? ez : ex) > 8) { st.lane = undefined; return plain; }
+    if (Math.abs(alongX ? ez : ex) > 8) { st.lane = undefined; return toRoad(v, c) ?? plain; }
     const side = (n: Pt, e: Dir) => {
       const [i, j] = nodeIndex(n.x, n.z);
       if (laneInto(i, j, e.dx, e.dz) !== LANE_MAIN) return GASSE_SIDE;
@@ -284,6 +292,7 @@ export function laneAim(v: { x: number; z: number; speed: number; spec: { width:
 export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, others?: readonly Other[], around: readonly Other[] | undefined = others): number {
   const dist = Math.hypot(tx - v.x, tz - v.z);
   if (v.staged) return dist; // rückt gerade aus der Wache aus
+  if (v.careful && bonnTown.einsatz && inBonn(v.x, v.z)) { const d = bonnTown.einsatz(v, st, tx, tz, stop, dt, world); if (d !== null) return d; } // Bonn: auf der Fahrspur wie der übrige Verkehr
   if (dist < 30 && !(st.area && (st.route?.length ?? 0) > 1)) { st.route = undefined; st.area = false; return driveTo(v, st, tx, tz, stop, dt, world, undefined, others, around); }
   if (!st.route || !st.routeTo || Math.hypot(st.routeTo.x - tx, st.routeTo.z - tz) > 25) {
     // Start an der Kreuzung VOR dem Wagen (20 m in Fahrtrichtung), nicht an der nächsten: ein Wagen kurz hinter einer Kreuzung
@@ -319,7 +328,7 @@ export function driveRoute(v: Vehicle, st: RouteState, tx: number, tz: number, s
   }
   const at = laneAim(v, st, st.route);
   // Ohne Spurlinie (Umland, quer zur Straße) scharf auf den Wegpunkt lenken: der sanfte Bogen verfehlt sonst enge Tore
-  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, around, st.lane ? at : undefined); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
+  driveTo(v, st, aim.x, aim.z, 0.5, dt, world, pass, undefined, around, st.lane || at.max < Infinity ? at : undefined); // Wegpunkte: nicht einreihen, aber nie in einen Wagen versetzen
   if (others && dist < 90) capSpeed(v, Math.sqrt(SCENE_SPEED * SCENE_SPEED + 2 * APPROACH_DECEL * Math.max(0, dist - SCENE_R))); // Einsatzfahrt: vor dem Ort auch auf dem Weg über Kreuzungen langsam
   return dist;
 }

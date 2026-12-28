@@ -119,13 +119,17 @@ export class BonnTown {
   /** Weg zwischen zwei Stellen in Bonn; `heading` beim Fahren, null zu Fuß (Autofahrer kommen in Fußgängerzonen nur bis an den Rand). */
   route(from: P2, to: P2, heading: number | null): P2[] { return (heading === null ? this.foot : this.drive).route(from, to, heading); }
 }
-/** Startplatz eines Einsatzwagens in Bonn: auf einer Straße in `range` m Abstand, in Fahrtrichtung zum Ziel. */
+/** Startplatz eines Einsatzwagens in Bonn: auf einer Straße in `range` m Abstand, in Fahrtrichtung zum Ziel; von mehreren Stellen die mit kurzer Anfahrt. */
 export function bonnSpawn(t: BonnTown, ax: number, az: number, range: [number, number], free: (x: number, z: number) => boolean, rnd: () => number): { x: number; z: number; heading: number } | null {
-  for (let i = 0; i < 24; i++) {
-    const a = rnd() * Math.PI * 2, r = range[0] + rnd() * (range[1] - range[0]), s = t.drive.snap(ax + Math.sin(a) * r, az + Math.cos(a) * r, 80, (w) => w.cls >= Way.bundes && w.cls <= Way.spiel); if (!s) continue;
-    const p = bonnDrive(t, s, { x: ax, z: az }, null); if (p.length < 2 || Math.hypot(p[0].x - ax, p[0].z - az) < range[0] * 0.6 || !free(p[0].x, p[0].z)) continue; return { ...p[0], heading: Math.atan2(p[1].x - p[0].x, p[1].z - p[0].z) };
+  let best: { x: number; z: number; heading: number } | null = null, kurz = Infinity;
+  for (let i = 0, gut = 0; i < 30 && gut < 6; i++) {
+    const a = rnd() * Math.PI * 2, r = range[0] + rnd() * (range[1] - range[0]), s = t.drive.snap(ax + Math.sin(a) * r, az + Math.cos(a) * r, 80, (w) => w.cls >= Way.bundes && w.cls <= Way.spiel && !(w.flags & (WayFlag.tunnel | WayFlag.bruecke))); // auf und unter Brücken wäre die Höhe nicht eindeutig
+    if (!s || Math.hypot(s.x - ax, s.z - az) < range[0] * 0.6 || !free(s.x, s.z)) continue; const w = t.drive.spur(s, { x: ax, z: az }, null, () => 0); if (!w) continue; gut++;
+    const E = t.drive.edges, L = w.lanes, e = E[L[0] >> 1], back = L[0] & 1, len = L.length === 1 ? Math.abs(w.to - w.from) : (back ? w.from : e.len - w.from) + L.slice(1, -1).reduce((q, l) => q + E[l >> 1].len, 0) + (L[L.length - 1] & 1 ? E[L[L.length - 1] >> 1].len - w.to : w.to); if (len >= kurz) continue;
+    const c = t.drive.cut(e, w.from, back ? Math.max(0, w.from - 4) : Math.min(e.len, w.from + 4)), n = c[c.length - 1], l = Math.hypot(n.x - s.x, n.z - s.z); if (l < 0.5) continue; const ux = (n.x - s.x) / l, uz = (n.z - s.z) / l, q = t.data.ways[e.way], k = q.flags & WayFlag.einbahn ? 0 : Math.min(1.9, q.w / 40);
+    kurz = len; best = { x: s.x - uz * k, z: s.z + ux * k, heading: Math.atan2(ux, uz) }; if (len < range[1] * 1.4) break;
   }
-  return null;
+  return best;
 }
 /** Punkt auf einer Straße im Abstand `min`..`max` (m), von der Mitte aus erreichbar; dient Aufträgen, Fahrgästen und Lieferungen als Ziel. */
 export function bonnSpot(t: BonnTown, x: number, z: number, min: number, max: number, rnd: () => number): P2 | null {
