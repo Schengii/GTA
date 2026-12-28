@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Ray } from '../combat/hitbox';
 import type { ChunkData } from '../world/city';
-import { type Anlage, BREIT, DECKE, type Kiste, type Plan, TIEF, TORHOEHE, bodenAn, ebene, eingang, lokal, plane, steigung, stossAn, strahlAn, welt } from './garagenplan';
+import { type Anlage, BREIT, DECKE, type Kiste, type Plan, TIEF, TORHOEHE, bodenAn, ebene, eingang, plane, steigung, stossAn, strahlAn, welt } from './garagenplan';
 import daten from './garagen.json';
 import { loch } from './materials';
 import type { Unten } from './region';
@@ -129,4 +129,3 @@ export class Garagen implements Unten {
 }
 /** Zum Vorbereiten der Shader. */
 export const garagenMuster = () => { const n = new Netz([0, 0]); n.viereck([[0, 0, 0], [0.01, 0, 0], [0.01, 0.01, 0], [0, 0.01, 0]], 0xffffff); const g = new THREE.Group(); for (const m of [mat, bodenMat]) g.add(new THREE.Mesh(n.geo(), m)); return g; };
-export { lokal };

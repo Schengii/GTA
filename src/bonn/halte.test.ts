@@ -5,7 +5,7 @@ import { facadeGeometry } from '../world/facadeScene';
 import { buildTile, type BonnBuilt } from './build';
 import { deckAt } from './buildParts';
 import { klarGeometry } from './durchsicht';
-import { HALTE, HALTESTELLEN, STEIG, schiene } from './halte';
+import { AUE, HALTE, HALTESTELLEN, STEIG, aueSteig, schiene } from './halte';
 import { bonnSurface, setBonnBase, setBonnGround } from './region';
 import { solidPush } from './solids';
 
@@ -29,6 +29,18 @@ describe('Bonn: Haltestellen an der B9', () => {
       expect(y - h.y - schiene(h, ende)).toBeCloseTo(STEIG, 1);
     }
     expect(fehler).toEqual([]);
+  });
+  it('Rheinaue: vom Platz unter der Brücke führen Stufen und Rampe ohne Hindernis auf den Bahnsteig, der Rollsteig daneben auch', () => {
+    const fehler: string[] = [], welt = (s: number, v: number) => [AUE.at[0] + AUE.u[0] * s - AUE.u[1] * v, AUE.at[1] + AUE.u[1] * s + AUE.u[0] * v]; for (const s of [-100, 0, 47]) kachel(...(welt(s, 0) as [number, number]));
+    for (const quer of [-0.9, 1.63]) {
+      let y = NaN; for (let s = -100; s < 46; s += 0.25) {
+        const [x, z] = welt(s, s < -41 ? quer : -1.2), b = kachel(x, z), g = bonnSurface(x, z, Number.isNaN(y) ? 12.5 : y + 0.4);
+        if (Math.abs(g - y) > 0.3) fehler.push(`Stufe ${(g - y).toFixed(2)} bei ${s}/${quer}`); if (solidPush(b.solids, x, z, 0.35, g + 0.1)) fehler.push(`versperrt bei ${s}/${quer}`); y = g;
+      }
+      expect(y).toBeCloseTo(aueSteig(46), 1);
+    }
+    expect(fehler).toEqual([]); const [x, z] = welt(-80, 0); kachel(x, z); expect(bonnSurface(x, z, 20)).toBeGreaterThan(16.8); // oben auf der Decke zwischen den Gleisen
+    const [a, b] = welt(-55, 6.28); expect(solidPush(kachel(a, b).solids, a, b, 0.3, 17)).toBeTruthy(); // Leitwand zur Autobahn
   });
   it('die Scheiben sind durchsichtig und fehlen in der gemeinsamen Szene', () => {
     for (const l of HALTESTELLEN) {

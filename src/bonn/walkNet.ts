@@ -17,6 +17,25 @@ export type Clear = (x: number, z: number) => P2 | null;
 /** Belag einer Stelle, siehe `bonnBelag`. */
 export type Belag = (x: number, z: number) => -1 | 0 | 1 | 2;
 
+/** Gleise der Karte, nach Feldern sortiert. `da`: Liegt die Stelle zwischen oder dicht neben den Schienen, und verläuft (tx, tz) längs dazu? Wer quer hinübergeht, zählt nicht. */
+export class Gleisfeld {
+  private feld = new Map<number, number[]>();
+  constructor(rails: readonly { pts: readonly number[] }[], ox: number, oz: number) {
+    for (const { pts } of rails) for (let i = 2; i < pts.length; i += 2) {
+      const a = ox + pts[i - 2] / 10, b = oz + pts[i - 1] / 10, c = ox + pts[i] / 10, d = oz + pts[i + 1] / 10, n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 6)), da = new Set<number>();
+      for (let k = 0; k <= n; k++) da.add(this.key(a + ((c - a) * k) / n, b + ((d - b) * k) / n)); for (const q of da) { const l = this.feld.get(q); if (l) l.push(a, b, c, d); else this.feld.set(q, [a, b, c, d]); }
+    }
+  }
+  private key(x: number, z: number, i = 0, j = 0) { return (Math.floor(x / 12) + i) * 65536 + Math.floor(z / 12) + j; }
+  da(x: number, z: number, tx: number, tz: number, r = GLEIS): boolean {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = this.feld.get(this.key(x, z, i, j)); if (l) for (let k = 0; k < l.length; k += 4) {
+      const dx = l[k + 2] - l[k], dz = l[k + 3] - l[k + 1], q = dx * dx + dz * dz; if (!q || Math.abs(dx * tx + dz * tz) < 0.7 * Math.sqrt(q)) continue; const t = Math.max(0, Math.min(1, ((x - l[k]) * dx + (z - l[k + 1]) * dz) / q)); if (Math.hypot(l[k] + dx * t - x, l[k + 1] + dz * t - z) < r) return true;
+    } }
+    return false;
+  }
+}
+/** Näher (m) an der Mitte eines Gleises liegt kein Gehweg, sondern der Bahnkörper zwischen den Zäunen. */
+const GLEIS = 2.6;
 /** So weit (m) geht man höchstens in einem Zug über eine Fahrbahn. */
 const QUER = 28;
 const isRoad = (w: MapWay) => w.cls < Way.zone;
@@ -32,7 +51,7 @@ export function strollWeight(w: MapWay): number {
 }
 
 export class WalkNet {
-  constructor(readonly graph: RoadGraph, private belag: Belag = () => -1) {}
+  constructor(readonly graph: RoadGraph, private belag: Belag = () => -1, private gleise: Gleisfeld | null = null) {}
   way(e: number) { return this.graph.ways[this.graph.edges[e].way]; }
   /** Straßenstück, auf dessen Fahrbahn die Stelle liegt (gleiche Ebene: Brücke, Tunnel oder Boden wie `flags`), sonst -1. */
   private drives(x: number, z: number, flags: number, own = -1): number {
@@ -41,14 +60,20 @@ export class WalkNet {
   }
   private taken = new Map<number, boolean>();
   /** Liegt der Gehweg (`right`: rechts von a nach b, sonst links) auf einer anderen Fahrbahn? So die Innenseiten getrennter Fahrbahnen und Radspuren, die als eigener Weg eingetragen sind. */
-  private shut(e: number, right: number): boolean { return this.innen(e, right) || this.kahl(e, right); }
+  private shut(e: number, right: number): boolean { return this.innen(e, right) || this.amGleis(e, right) || this.kahl(e, right); }
+  private bahn = new Map<number, boolean>();
+  /** Läuft diese Seite über den Bahnkörper neben der Straße? */
+  private amGleis(e: number, right: number): boolean {
+    if (!this.gleise) return false; const k = e * 2 + +(right > 0), old = this.bahn.get(k); if (old !== undefined) return old; const w = this.way(e), L = this.graph.edges[e].len, s: Stroll = { edge: e, dir: 1, side: right > 0 ? 1 : -1, off: strollOffset(w, 0.5) }; let n = 0, on = 0;
+    if (!(w.flags & (WayFlag.bruecke | WayFlag.tunnel))) for (let m = Math.min(2, L / 2); m <= L; m += 4) { const p = this.at(s, m); n++; on += +this.gleise.da(p.x, p.z, p.tx, p.tz); } const v = on > n * 0.2; this.bahn.set(k, v); return v;
+  }
   private ohne = new Map<number, boolean>();
-  /** Liegt neben der Fahrbahn auf dieser Seite überwiegend nur weitere Fahrbahn, also gar kein Gehweg? Steht erst fest, wenn die Kachel geladen ist. */
+  /** Hat diese Seite gar keinen Gehweg, nur Fahrbahn oder Grün? Auch in Zufahrten und schmalen Spielstraßen geht nur jemand, wo ein Streifen gepflastert ist. Steht erst fest, wenn die Kacheln geladen sind. */
   private kahl(e: number, right: number): boolean {
-    const w = this.way(e), k = e * 2 + +(right > 0), old = this.ohne.get(k); if (old !== undefined) return old; if (!isRoad(w) || w.cls >= Way.spiel || w.flags & (WayFlag.bruecke | WayFlag.tunnel)) return false;
-    const L = this.graph.edges[e].len, s: Stroll = { edge: e, dir: 1, side: right > 0 ? 1 : -1, off: strollOffset(w, 0.5) }; let n = 0, frei = 0; if (L < 6) return false;
-    for (let m = Math.min(L * 0.3, 7); m <= L - Math.min(L * 0.3, 7); m += 5) { const p = this.platz(s, m), b = this.belag(p.x, p.z); if (b < 0) return false; n++; frei += +(b === 0); }
-    const v = n > 0 && frei > n * 0.4; this.ohne.set(k, v); return v;
+    const w = this.way(e), k = e * 2 + +(right > 0), old = this.ohne.get(k); if (old !== undefined) return old; if (!isRoad(w) || w.flags & (WayFlag.bruecke | WayFlag.tunnel)) return false;
+    const L = this.graph.edges[e].len, s: Stroll = { edge: e, dir: 1, side: right > 0 ? 1 : -1, off: strollOffset(w, 0.5) }; let n = 0, fest = 0, ganz = true;
+    for (let m = Math.min(L * 0.3, 7); m <= L - Math.min(L * 0.3, 7); m += 5) { const p = this.platz(s, m), b = this.belag(p.x, p.z); if (b < 0) { ganz = false; continue; } n++; fest += +(b === 1); }
+    const v = n > 0 && fest < n * 0.6; if (ganz) this.ohne.set(k, v); return v;
   }
   private innen(e: number, right: number): boolean {
     const k = e * 2 + +(right > 0), old = this.taken.get(k); if (old !== undefined) return old; const w = this.way(e), L = this.graph.edges[e].len, road = isRoad(w), rand = Math.min(L * 0.3, 7), s: Stroll = { edge: e, dir: 1, side: right > 0 ? 1 : -1, off: strollOffset(w, 0.5) }; let n = 0, on = 0;
@@ -77,7 +102,7 @@ export class WalkNet {
     const w = this.way(s.edge); if (!isRoad(w) || w.flags & (WayFlag.bruecke | WayFlag.tunnel)) return s.off;
     const h = w.w / 20, weg = w.cls >= Way.spiel ? 3 : 9, art = (o: number) => this.belag(p.x - p.tz * s.side * (o - s.off), p.z + p.tx * s.side * (o - s.off)); if (art(s.off) < 0) return s.off;
     let von = -1, best = -1, breit = 0; for (let o = Math.max(1, h - 1.5); o <= h + weg; o += 0.25) {
-      if (art(o) === 1) { if (von < 0) von = o; if (o - von < 2.2) continue; } if (von < 0) continue; const b = o - von; if (b > breit) { breit = b; best = von; } if (b >= 1) break; von = -1; // breit genug: weiter außen liegen nur noch Vorgärten
+      if (o > h + 1 && this.gleise?.da(p.x - p.tz * s.side * (o - s.off), p.z + p.tx * s.side * (o - s.off), p.tx, p.tz)) break; if (art(o) === 1) { if (von < 0) von = o; if (o - von < 2.2) continue; } if (von < 0) continue; const b = o - von; if (b > breit) { breit = b; best = von; } if (b >= 1) break; von = -1; // breit genug: weiter außen liegen nur noch Vorgärten
     }
     if (breit < 0.5) return s.off; const k = Math.max(0, Math.min(1, (s.off - h - 0.75) / 0.7)), rand = Math.min(0.5, breit / 2), o = best + rand + k * Math.max(0, breit - 2 * rand);
     return Math.abs(o - s.off) > 1.5 && this.drives(p.x - p.tz * s.side * (o - s.off), p.z + p.tx * s.side * (o - s.off), w.flags, s.edge) >= 0 ? s.off : o;
@@ -97,6 +122,12 @@ export class WalkNet {
       out.push(q); last = p; drauf = [];
     }
     const e = drauf[drauf.length - 1]; if (e && last && Math.hypot(e.x - last.x, e.z - last.z) > QUER) out.push(...drauf); return out;
+  }
+  /** Liegt die Stelle dort, wo niemand entlanggehen soll: auf einer Fahrbahn oder längs im Bahnkörper? Nur für den Boden, nicht für Brücken. */
+  falsch(x: number, z: number, tx: number, tz: number): boolean {
+    if (this.gleise?.da(x, z, tx, tz)) return true; if (this.belag(x, z) !== 0) return false; let strasse = Infinity, weg = Infinity;
+    for (const e of this.graph.near(x, z, 14)) { const w = this.way(e); if (w.flags & (WayFlag.bruecke | WayFlag.tunnel)) continue; const d = this.graph.project(e, x, z).d - w.w / 20; if (isRoad(w)) strasse = Math.min(strasse, d); else weg = Math.min(weg, d); }
+    return strasse < 0 || (strasse < 5 && weg > 0.3); // gebaute Fahrbahnen sind mit Abbiege- und Parkstreifen oft breiter als in der Karte; Fußgängerzonen und Wege haben ihren eigenen Belag
   }
   /** Rückt eine Stelle, die auf Fahrbahnhöhe oder im Gras liegt, auf das nächste Pflaster im Umkreis von 4 m. */
   private aufPflaster(p: P2, n: P2): P2 {

@@ -9,7 +9,7 @@ import type { BonnTile, Deck, Line, Thing } from './format.ts';
 import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
 import { KAHL } from './gebiet.ts';
 import { PARKBAUTEN, PARKHAUS, type Raster } from './parkbauten.ts';
-import { FLAECHE, Reader, Side, Style, ThingKind, Writer } from './format.ts';
+import { FLAECHE, GARTENLINIE, LineKind, Reader, Side, Style, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
 export type Kasten = readonly [number, number, number, number, number, number?];
@@ -153,9 +153,11 @@ const FARBEN: readonly (readonly [number, number, number])[] = [[0.5, 0.06, 0.04
 const HAUT = [0xe0b48c, 0xd2a078, 0xc08a62, 0x8a5a3c, 0xf0c8a4], STOFF = [0x2f80c8, 0xd0443a, 0xf0ede2, 0x3f8a52, 0xe2a93a, 0x6b4a8c, 0x26303c, 0xd98aa8];
 
 /** Ergänzt eine gelesene Kachel um Markierungen, Möbel und Schaufenster und nimmt Bäume von Spielfeldern. */
+const EINFRIEDUNG: ReadonlySet<number> = new Set([LineKind.zaun, LineKind.mauer, LineKind.hecke]);
 export function orteAnwenden(t: Pick<BonnTile, 'lines' | 'things' | 'houses'>, o: OrteKachel) {
   const gruen: ReadonlySet<number> = new Set([ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch]); if (o.frei.length) t.things = t.things.filter((q) => !gruen.has(q.kind) || !o.frei.some(([x, z, r]) => Math.hypot(q.x - x, q.z - z) < r));
-  t.lines.push(...o.lines); t.things.push(...o.things);
+  t.lines.push(...o.lines.map((l) => (EINFRIEDUNG.has(l.kind) ? { ...l, name: GARTENLINIE } : l))); // hält als schmaler Grundriss auf wie ein Gartenzaun
+  t.things.push(...o.things);
   for (const [x, z, art] of o.laeden) {
     if (art === PARKHAUS) { for (const h of t.houses) if (h.facades.some((f) => Math.hypot(f.x - x, f.z - z) < 3)) { h.style = Style.schuppen; h.color = 0xa09d95; h.gauben = []; for (const f of h.facades) { f.side = Side.blind; f.shops = []; } } continue; }
     // die Wand, deren Mitte der Stelle am nächsten liegt

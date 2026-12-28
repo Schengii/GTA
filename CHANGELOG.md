@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- **Zäune, Mauern und Hecken in Bonn:** Fast jedes Grundstück ist jetzt eingefriedet, auch Mietshäuser, Vorgärten und Gewerbe. Friedhöfe haben Mauer, Gitter oder Hecke mit Toren an den Wegen, und Spielplätze an Straßen sind eingezäunt.
+- **Haltestelle Rheinaue neu gebaut:** Glaskasten, Rampe, Rollsteig, Dächer und Oberlicht nach Fotos, dazu der Platz unter der Brücke. Vom Platz führen Stufen und Rampe auf den Bahnsteig der Autobahnbrücke.
+- **Rettungskräfte kommen auf Brücken und Autobahnen an:** Sie halten auf der richtigen Ebene statt unter der Brücke, und Wracks auf der A 562 werden abgeschleppt.
+- **Parkhäuser und Tiefgaragen in Bonn sind befahrbar:** Durch das Tor geht es über Rampen auf alle Ebenen, mit Stellplätzen und geparkten Autos. Private Garagentore bleiben zu.
 - **Mehr Verkehr auf Bonns großen Straßen:** Auf A 59, A 565, B 9 und B 42 fahren am Tag bis zu doppelt so viele Autos wie bisher, in Wohnstraßen bleibt es ruhig.
 - **Die Einfahrt nach Bonn ruckelt nicht mehr:** Die Shader der Kacheln werden passend vorbereitet, der Stillstand von rund vier Sekunden am Stadtrand ist weg.
 - **Einsatzkräfte bleiben nicht mehr hängen:** Streifen, Rettungswagen, Feuerwehr und Abschleppdienst folgen in Bonn der Fahrspur, wenden in engen Straßen, dürfen gegen kleine Einbahnstraßen und starten nur noch auf echten Straßen statt in Häuserblocks. Zivilautos fahren in schmalen Straßen vor dem Blaulicht weiter oder setzen zurück, statt den Weg zu versperren. In der Spielstadt fahren Wagen, die neben der Straße stehen, erst auf die Fahrbahn, und Streifen kehren über die Straßen zur Wache zurück.
@@ -13,7 +17,7 @@
 - **Fähren und Garagen in Bonn:** Die Fähren in Graurheindorf und Bad Godesberg legen an ihrer Rampe an statt einige Meter davor. Vor Parkhauseinfahrten steht kein Gitter mehr, und Tiefgaragentore sitzen an einer Wand mit freier Zufahrt, ohne Hecke, Zaun oder geparkte Autos davor.
 - **Kleinere Mängel in Bonn behoben:** Taxis warten nicht mehr quer vor Gassen und Fußwegen (Wenzelgasse), auf Grabbeeten wächst kein Rasen, und das Handy meldet in Bonn keinen Sandsturm.
 - **Friedhöfe in Bonn haben Gräber:** Rund 17 000 Grabreihen mit bepflanzten Beeten, Hecken, Urnengräbern, Brunnen und Toren stehen auf den Friedhöfen der Karte. Der Alte Friedhof und Poppelsdorf zeigen alte Kreuze, Obelisken und Engel, die jüdischen Friedhöfe schlichte Steine, der Nordfriedhof ein Feld mit Kriegsgräbern. Namen stehen auf keinem Stein.
-- **Parkhäuser und Tiefgaragen in Bonn:** 27 Parkhäuser haben offene Decks mit Brüstung, Lamellen oder Kletterpflanzen, 20 davon eine Einfahrt mit Schranken, Höhenband und P-Schild. Dazu kommen rund 180 Tore und Rampen von Tiefgaragen. Hineinfahren kann man nicht.
+- **Parkhäuser und Tiefgaragen in Bonn:** 27 Parkhäuser haben offene Decks mit Brüstung, Lamellen oder Kletterpflanzen, 20 davon eine Einfahrt mit Schranken, Höhenband und P-Schild. Dazu kommen rund 180 Tore und Rampen von Tiefgaragen.
 - **Passanten in Bonn gehen auf dem Gehweg** statt auf einem Streifen am Fahrbahnrand. Sie überqueren Straßen in einem Zug und meiden Seiten ohne Gehweg.
 - **Bonner Dienstwagen:** Eigene Modelle nach aktuellen Fotos für Taxis, Polizei, Rettungsdienst, Feuerwehr und Stadtreinigung, 13 Wagen, mit Bonner Kennzeichen und rein blauem Blaulicht. Sie fahren im Verkehr und zu Einsätzen und stehen an ihren echten Wachen, Krankenhäusern, dem Betriebshof und den Taxiständen. Die Besatzungen tragen Bonner Dienstkleidung, die Feuerwehr mit Helm.
 - **Straßen- und Stadtbahn in Bonn** tragen die aktuelle Lackierung, und vor den Häusern stehen Mülltonnen in den Bonner Farben: grau, grün, blau und mit gelbem Deckel.

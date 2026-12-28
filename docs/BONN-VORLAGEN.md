@@ -268,3 +268,20 @@ Dienstkleidung und Tonnen: nur über die Bildersuche angesehen (Bilder bis Dezem
 - **Tiefgaragen**: Rolltor oder Gitter im Betonrahmen, im Freien eine eingehauste Rampe.
 
 Lage der Friedhöfe, Wege, Tore, Brunnen, Ehrenmale und Garageneinfahrten: OpenStreetMap; Parkhäuser zusätzlich aus dem Liegenschaftskataster. Fotos nur über die Bildersuche angesehen (bis Dezember 2026), nichts gespeichert. Die einzelnen Gräber sind erfunden.
+
+## Haltestelle Rheinaue (Stand Dezember 2026)
+
+Fotos von Wikimedia Commons, nur als Vorlage benutzt:
+
+| Motiv | Aufnahme | Lizenz | Urheber |
+| --- | --- | --- | --- |
+| Zugang und Platz unter der Brücke | 2020-08 | CC BY-SA 4.0 | Leit |
+| Haltestelle an der A 562 | 2020-08 | CC BY-SA 4.0 | Image-Improver Bonn |
+| Haltestelle | 2019-10 | CC BY-SA 4.0 | Axel Kirch |
+| Bahnsteig, Rampe, Rollsteig, Glaskasten (29 Bilder) | 2004 bis 2015 | CC BY-SA 4.0 | Axel Kirch |
+| Zugang unter der Brücke | 2013-09 | CC BY-SA 3.0 de | Eckhard Henkel |
+| Bahnsteig | 2006-01 | CC BY-SA 2.5 | Nicolas von Kospoth |
+| Übersicht | vor 2007 | CC BY 2.5 | Qualle |
+| Petra-Kelly-Allee | 2006-07 | gemeinfrei | Leit |
+
+Lage und Maße: amtliches Luftbild und Geländemodell (Geobasis NRW), Wege aus OpenStreetMap. Zäune und Mauern um Grundstücke, Friedhöfe und Spielplätze sind in keiner Quelle vollständig erfasst; Art und Höhe sind dort frei gewählt.

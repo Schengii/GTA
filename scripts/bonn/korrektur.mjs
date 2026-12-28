@@ -6,7 +6,7 @@ import { Ground } from '../../src/bonn/format.ts';
 import { ABGAENGE, SCHAECHTE } from '../../src/bonn/ubahn.ts';
 import { LICHTER, unterDach } from '../../src/bonn/bahnsteig.ts';
 import { EBENE, LICHTMASTEN, MASTHOEHE, PLATZ, STEIGE, UMRISS, WESTBEET, WESTPLATZ } from '../../src/bonn/bushof.ts';
-import { HALTE, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
+import { AUE, AUE_BODEN, AUE_GRUBE, AUE_STEIG, HALTE, aueSteig, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 
 const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
@@ -191,9 +191,12 @@ const rund = (p) => { for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatM
 const an = (model) => { const f = frame(LANDMARKS.find((l) => l.model === model)); return ([x, z]) => toWorld(f, x, z); };
 /** Flächen wie aus der Karte: `t.belag` nennt den Belag aus `Ground`. */
 export const korrektur = FLAECHEN.map((k, i) => ({ id: -1 - i, t: { belag: k.belag }, r: [k.um ? k.ring.map(([x, z]) => [k.um[0] + x, k.um[1] + z]) : k.ring.map(an(k.an))] }));
+/** Rechnet ein eigenes Maß mit Ursprung `at` und Achse `u` in Weltpunkte um. */
+const imMass = ({ at, u }) => ([s, v]) => [at[0] + u[0] * s - u[1] * v, at[1] + u[1] * s + u[0] * v];
 export const einschnitte = EINSCHNITTE.map((e) => { const f = e.um ? ([x, z]) => [e.um[0] + x, e.um[1] + z] : an(e.an); return { ring: e.ring.map(f), line: (e.linien ?? [e.line]).flatMap((l, i) => [...(i ? [[...f([0, 0]), -999]].map(([a, b, y]) => [a, y, b]) : []), ...l.map(([x, y, z]) => { const [a, b] = f([x, z]); return [a, y, b]; })]), belag: e.belag.map((b) => ({ kind: Ground[b.belag], ring: b.ring.map(f) })) }; }).concat(HALTE.map((h) => { // Gleisbett der Haltestellen an der B9 (20 cm unter der Schiene): Zwischen Bahnsteigen und Straßen ist es zu schmal für das Raster, unter den Dächern ist das Geländemodell nur überbrückt
   const f = an(h.model), r = bettring(h), x = r.map((p) => p[0]), a = Math.min(...x), b = Math.max(...x), l = [a, ...(h.eben ? [h.eben] : []), b]; return { bett: true, ring: r.map(f), belag: [], line: l.map((s) => { const [e, n] = f([s, 0]); return [e, h.y + schiene(h, s) - 0.2, n]; }) };
-})).concat(SCHAECHTE.map((s) => ({ bett: true, belag: [], ...s }))); // Treppenschächte der U-Bahn
+})).concat([{ unterBruecke: true, // Straßen und Gleise darüber bleiben auf ihrer Höhe
+  ring: AUE_GRUBE.map(imMass(AUE)), line: AUE_BODEN.map(([s, y]) => { const [x, z] = imMass(AUE)([s, 0]); return [x, y, z]; }), belag: [{ kind: Ground.beton, ring: [[-70.9, -2.5], [-42.3, -2.5], [-42.3, 3], [-70.9, 3]].map(imMass(AUE)) }, { kind: Ground.kopfstein, ring: AUE_GRUBE.map(imMass(AUE)) }] }]).concat(SCHAECHTE.map((s) => ({ bett: true, belag: [], ...s }))); // Treppenschächte der U-Bahn
 /** Baumreihe auf der Ufermauer der Rheinallee in Königswinter (Luftbild und Oberflächenmodell; auf Pflaster zählen gemessene Kronen sonst erst ab 7 m). */
 const ALLEE = [[-3745.5, 6651.5, 5.5], [-3742.5, 6662.5, 6.2], [-3738.5, 6668.5, 5.3], [-3736.5, 6674.5, 5.4], [-3733.5, 6679.5, 4.9], [-3730.5, 6686.5, 5.2], [-3727.5, 6691.5, 5.2], [-3723.5, 6697.5, 6.1], [-3715.5, 6708.5, 4.2], [-3713.5, 6714.5, 4.7], [-3711.5, 6720.5, 5], [-3707.5, 6726.5, 5.7], [-3704.5, 6732.5, 4.8], [-3702.5, 6736.5, 5.6], [-3699.5, 6741.5, 4.5], [-3697.5, 6746.5, 4.3]];
 const MOEBEL_IN = MOEBLIERT.map((q) => q.ring.map(an(q.an))), BAUM_WEG = BAEUME.flatMap((q) => q.weg.map(([x, z, r]) => [...an(q.an)([x, z]), r])), drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < ((r[j][0] - r[i][0]) * (z - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
@@ -203,10 +206,14 @@ export const hoehen = HOEHEN.map((h) => { return { y: h.y, ring: h.ring.map(h.um
 export const handhoehe = (x, z) => { const q = hoehen.findLast((h) => drin(h.ring, x, z)); return q ? (q.ebene?.(x, z) ?? q.y) : null; };
 /** Bahnsteige der Haltestellen mit eigenem Modell: Umriss samt Rampe, Länge der Rampe an beiden Enden (in Richtung der Achse `u`); Kante und Streifen bringt das Modell mit. */
 export const steige = new Map([[44673619, 0, -1], [44673621, 0, 1], [44331756, 1, -1], [44331755, 1, 1], [34038295, 2, -1], [34038294, 2, 1]].map(([id, i, s]) => { const h = HALTE[i], l = Math.abs(h.rampe - h.steig[h.rampe > 0 ? 1 : 0]); return [id, { u: h.u, ring: steigring(h, s).map(an(h.model)), rampe: h.rampe > 0 ? [0, l] : [l, 0], hoehe: (x, z) => h.y + steighoehe(h, imHalt(h, x, z)[0]) + 0.01 }]; }));
+steige.set(171056975, { u: AUE.u, ring: AUE_STEIG.map(imMass(AUE)), rampe: [0, 0], hoehe: (x, z) => aueSteig(imHalt(AUE, x, z)[0]) });
 const imHalt = (h, x, z) => { const a = x - h.at[0], b = z - h.at[1]; return [a * h.u[0] + b * h.u[1], b * h.u[0] - a * h.u[1]]; };
-/** Mast der Fahrleitung auf einem dieser Bahnsteige: rückt an die Mauer (neben die Leuchten), unter dem Dach entfällt er (null). */
+/** Rheinaue: Stelle aus der Verteilung, Platz nach dem Luftbild (x), Gleis (z). */
+const AUE_MASTEN = [[-14.9, -10.2, -4.75], [5, -10.2, 4.7], [22.1, 46.8, -4.2], [35.3, 46.8, 4.62]];
+/** Mast der Fahrleitung (mit Punkt am Gleis, wenn er versetzt ist) auf einem dieser Bahnsteige: rückt an die Mauer (neben die Leuchten), unter dem Dach entfällt er (null). */
 export function mastplatz(x, z) {
   if (unterDach(x, z, 1)) return null; // Hauptbahnhof
+  { const [s, v] = imHalt(AUE, x, z); if (Math.abs(v) < 6.5 && s > -67 && s < 52) { const q = AUE_MASTEN.find((m) => Math.abs(m[0] - s) < 5 && Math.sign(m[2]) === Math.sign(v)); return q ? [...imMass(AUE)([q[1], 0.25]), ...imMass(AUE)([q[1], q[2]])] : null; } } // Rheinaue: mitten auf dem Steig zwischen den Dächern und am Ende
   for (const h of HALTE) {
     let [s, v] = imHalt(h, x, z); if (Math.abs(v) > 6.4 || Math.abs(v) < 2.9 || s < Math.min(h.steig[0], h.rampe) || s > Math.max(h.steig[1], h.rampe)) continue;
     if (s > h.halle[0] - 1.5 && s < h.halle[1] + 1.5) return null; if (h.lampen.some((l) => Math.abs(l - s) < 1)) s += 1.6; const q = Math.sign(v) * 5.72; return [h.at[0] + h.u[0] * s - h.u[1] * q, h.at[1] + h.u[1] * s + h.u[0] * q];
