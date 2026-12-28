@@ -48,6 +48,15 @@ describe('Bonn: Einsatzfahrten', () => {
     const e = net.graph.edges.findIndex((q) => { const w = net.graph.ways[q.way]; return q.len > 60 && w.cls === Way.wohn && q.back === Infinity && q.go < Infinity; }), a = net.at(e * 2, 50), b = net.at(e * 2, 10);
     expect(einsatzWeg(net, a, b, null)!.lanes).toEqual([e * 2 + 1]); const r = net.graph.route(a, b); expect(r.length === 0 || r.reduce((s, p, i) => (i ? s + Math.hypot(p.x - r[i - 1].x, p.z - r[i - 1].z) : 0), 0) > 60).toBe(true);
   });
+  it('Einsatzort auf der A 562 an der Haltestelle Rheinaue: Der Wagen startet auf der Autobahn und nicht im Park darunter', () => {
+    const O = [-7362.3, 2252.7], u = [-0.481, 0.877], ort = (a: number, b: number) => ({ x: O[0] + a * u[0] - b * u[1], z: O[1] + a * u[1] + b * u[0] }), g = town.drive, art = (e: number) => g.ways[g.edges[e].way].cls;
+    for (const [a, b] of [[-10, 11], [10, -10], [0, 0]]) {
+      const p = { ...ort(a, b), y: 16.6 }, z = g.ziele(p); expect(z.length).toBeGreaterThan(0); expect(art(z[0].edge)).toBeLessThanOrEqual(Way.schnell); for (const q of z) expect(Math.abs(g.hoehe!(g.ways[g.edges[q.edge].way], q.x, q.z) - 16.6)).toBeLessThan(3);
+      bonnTown.ziel = () => 16.6; const s = bonnSpawn(town, p.x, p.z, [70, 100], () => true, makeRng(3)); bonnTown.ziel = undefined; expect(s).not.toBeNull(); expect(art(g.snap(s!.x, s!.z, 12)!.edge)).toBeLessThanOrEqual(Way.schnell); expect(Math.hypot(s!.x - p.x, s!.z - p.z)).toBeLessThan(260);
+      const w = einsatzWeg(net, s!, p, s!.heading)!; expect(w.lanes.reduce((m, l) => m + g.edges[l >> 1].len, 0), 'kurze Anfahrt').toBeLessThan(1500);
+    }
+    const tief = g.ziele({ ...ort(-100, 0), y: 11.5 }); for (const q of tief) expect(g.hoehe!(g.ways[g.edges[q.edge].way], q.x, q.z)).toBeLessThan(14.6);
+  });
   it('Zivilautos bleiben in engen Straßen nicht vor dem Blaulicht stehen, in breiten fahren sie rechts ran', () => {
     const auto = (eng: boolean) => { const l = net.graph.edges.findIndex((q, i) => { const w = net.graph.ways[q.way], f = w.w - w.pl - w.pr; return net.good[i * 2] && q.len > 80 && w.cls >= Way.sammel && (eng ? f < 48 : f > 65); }) * 2, p = net.at(l, 40), h = Math.atan2(p.tx, p.tz), d = new BonnDriver(new Vehicle(VEHICLE_SPECS.sedan, p.x, p.z, h), net, l, 40, makeRng(2)), b = net.at(l, 20); d.blaulicht(neu(b.x, b.z, h, VEHICLE_SPECS.firetruck)); return d; };
     expect(auto(true).yieldT).toBe(0); expect(auto(false).yieldT).toBeGreaterThan(1); const d = auto(false); d.platz('vor'); expect(d.yieldT).toBe(0); expect(d.flucht).toBeGreaterThan(1);

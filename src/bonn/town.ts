@@ -6,7 +6,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import { type MapData, type MapQuarter, type MapWay, Way, WayFlag, readMap } from './mapFormat';
 import { Crossings } from './crossings';
 import { CZ0, ZEILEN } from './gebiet';
-import { BONN_BOX, inBonn } from './region';
+import { BONN_BOX, bonnHeight, bonnSurface, bonnTown, inBonn } from './region';
 import { RoadGraph, type P2 } from './roadGraph';
 import { SIGHTS } from './sights';
 import type { SolidData } from './solids';
@@ -42,7 +42,7 @@ export class BonnTown {
     this.data = readMap(bytes);
     this.data.ways.forEach((w, n) => { for (let i = 2; i < w.pts.length; i += 2) { const k = this.cell(OX + (w.pts[i - 2] + w.pts[i]) / 20, OZ + (w.pts[i - 1] + w.pts[i + 1]) / 20), l = this.byCell.get(k); if (!l) this.byCell.set(k, [n]); else if (l[l.length - 1] !== n) l.push(n); } });
   }
-  get drive() { return (this.car ??= new RoadGraph(this.data.ways, OX, OZ)); }
+  get drive() { if (!this.car) { this.car = new RoadGraph(this.data.ways, OX, OZ); this.car.hoehe = strassenHoehe; } return this.car; }
   get foot() { return (this.walk ??= new RoadGraph(this.data.ways, OX, OZ, true)); }
   /** Ampeln, Haltelinien und Vorfahrt. */
   get crossings() { return (this.rules ??= new Crossings(this.drive, this.data.halts, OX, OZ)); }
@@ -120,17 +120,23 @@ export class BonnTown {
   route(from: P2, to: P2, heading: number | null): P2[] { return (heading === null ? this.foot : this.drive).route(from, to, heading); }
 }
 /** Startplatz eines Einsatzwagens in Bonn: auf einer Straße in `range` m Abstand, in Fahrtrichtung zum Ziel; von mehreren Stellen die mit kurzer Anfahrt. */
-export function bonnSpawn(t: BonnTown, ax: number, az: number, range: [number, number], free: (x: number, z: number) => boolean, rnd: () => number): { x: number; z: number; heading: number } | null {
-  let best: { x: number; z: number; heading: number } | null = null, kurz = Infinity;
+export function bonnSpawn(t: BonnTown, ax: number, az: number, range: [number, number], free: (x: number, z: number) => boolean, rnd: () => number): { x: number; z: number; heading: number; y?: number } | null {
+  let best: { x: number; z: number; heading: number; y?: number } | null = null, kurz = Infinity; const ziel = { x: ax, z: az, y: bonnTown.ziel?.(ax, az) };
   for (let i = 0, gut = 0; i < 30 && gut < 6; i++) {
     const a = rnd() * Math.PI * 2, r = range[0] + rnd() * (range[1] - range[0]), s = t.drive.snap(ax + Math.sin(a) * r, az + Math.cos(a) * r, 80, (w) => w.cls >= Way.bundes && w.cls <= Way.spiel && !(w.flags & (WayFlag.tunnel | WayFlag.bruecke))); // auf und unter Brücken wäre die Höhe nicht eindeutig
-    if (!s || Math.hypot(s.x - ax, s.z - az) < range[0] * 0.6 || !free(s.x, s.z)) continue; const w = t.drive.spur(s, { x: ax, z: az }, null, () => 0); if (!w) continue; gut++;
+    if (!s || Math.hypot(s.x - ax, s.z - az) < range[0] * 0.6 || !free(s.x, s.z)) continue; const w = t.drive.spur(s, ziel, null, () => 0); if (!w) continue; gut++;
     const E = t.drive.edges, L = w.lanes, e = E[L[0] >> 1], back = L[0] & 1, len = L.length === 1 ? Math.abs(w.to - w.from) : (back ? w.from : e.len - w.from) + L.slice(1, -1).reduce((q, l) => q + E[l >> 1].len, 0) + (L[L.length - 1] & 1 ? E[L[L.length - 1] >> 1].len - w.to : w.to); if (len >= kurz) continue;
     const c = t.drive.cut(e, w.from, back ? Math.max(0, w.from - 4) : Math.min(e.len, w.from + 4)), n = c[c.length - 1], l = Math.hypot(n.x - s.x, n.z - s.z); if (l < 0.5) continue; const ux = (n.x - s.x) / l, uz = (n.z - s.z) / l, q = t.data.ways[e.way], k = q.flags & WayFlag.einbahn ? 0 : Math.min(1.9, q.w / 40);
     kurz = len; best = { x: s.x - uz * k, z: s.z + ux * k, heading: Math.atan2(ux, uz) }; if (len < range[1] * 1.4) break;
   }
+  if (kurz > range[1] * 3) for (let i = 0; i < 24; i++) { // Autobahn und Brücken: Von den Nebenstraßen führt nur ein weiter Umweg dorthin, also kommt er auf derselben Fahrbahn
+    const p = t.drive.davor(ziel, range[0] + rnd() * (range[1] - range[0]) * (1 + i / 12), rnd); if (!p || Math.hypot(p.x - ax, p.z - az) < range[0] * 0.5 || !free(p.x, p.z)) continue; const e = t.drive.edges[p.edge], q = t.data.ways[e.way], c = t.drive.cut(e, p.s, p.rueck ? Math.max(0, p.s - 4) : Math.min(e.len, p.s + 4)), n = c[c.length - 1], l = Math.hypot(n.x - p.x, n.z - p.z); if (l < 0.5 || q.flags & WayFlag.tunnel) continue;
+    const ux = (n.x - p.x) / l, uz = (n.z - p.z) / l, k = q.flags & WayFlag.einbahn ? 0 : Math.min(1.9, q.w / 40), x = p.x - uz * k, z = p.z + ux * k; return { x, z, heading: Math.atan2(ux, uz), y: strassenHoehe(q, x, z) };
+  }
   return best;
 }
+/** Höhe der Fahrbahn eines Wegs: auf der Brücke deren Oberkante, im Tunnel der Boden darunter, sonst das Gelände. */
+export const strassenHoehe = (w: MapWay, x: number, z: number) => (w.flags & WayFlag.bruecke ? bonnSurface(x, z, 1e6) : w.flags & WayFlag.tunnel ? bonnSurface(x, z, bonnHeight(x, z) - 3) : bonnHeight(x, z));
 /** Punkt auf einer Straße im Abstand `min`..`max` (m), von der Mitte aus erreichbar; dient Aufträgen, Fahrgästen und Lieferungen als Ziel. */
 export function bonnSpot(t: BonnTown, x: number, z: number, min: number, max: number, rnd: () => number): P2 | null {
   for (let i = 0; i < 16; i++) {

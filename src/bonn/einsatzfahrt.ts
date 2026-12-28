@@ -11,7 +11,7 @@ import { PathDriver, drivers, level, type Limit } from '../traffic/pathDriver';
 import { roadConditions, type Vehicle } from '../vehicles/vehicle';
 import type { Lane } from './crossings';
 import { Way, WayFlag } from './mapFormat';
-import { inBonn } from './region';
+import { bonnSurface, bonnTown, inBonn } from './region';
 import type { BonnDriver, BonnTraffic } from './traffic';
 import { Route, type RoutePt, type TrafficNet } from './trafficNet';
 
@@ -145,7 +145,7 @@ export class EinsatzFahrer extends PathDriver {
 }
 
 /** Weg der Einsatzwagen: gesperrte Stücke meiden, für Gegenverkehr zu enge möglichst auch. */
-export function einsatzWeg(net: TrafficNet, von: Pt, nach: Pt, heading: number | null, sperre = -1) {
+export function einsatzWeg(net: TrafficNet, von: Pt, nach: Pt & { y?: number }, heading: number | null, sperre = -1) {
   const g = net.graph, weg = g.spur(von, nach, heading, (l) => (net.rules.shut.has(l) || l === sperre ? GESPERRT : 0) + (g.ways[g.edges[l >> 1].way].cls > Way.sammel && !(g.ways[g.edges[l >> 1].way].flags & WayFlag.einbahn) && net.way(l).w - net.way(l).pl - net.way(l).pr < 42 ? ENG : 0)); if (!weg) return null;
   const l = weg.lanes[0]; return { lanes: weg.lanes, from: l & 1 ? g.edges[l >> 1].len - weg.from : weg.from };
 }
@@ -153,11 +153,18 @@ export function einsatzWeg(net: TrafficNet, von: Pt, nach: Pt, heading: number |
 /** Der Fahrdienst: ein Fahrer je Einsatzwagen, neu geplant, sobald sich das Ziel verschiebt. */
 export function einsatzfahrt(verkehr: BonnTraffic) {
   const fahrer = new WeakMap<Vehicle, EinsatzFahrer>();
+  /** Einsatzorte unter Brücken [x, z, Höhe], zuletzt gebraucht (s). */
+  const unten: { x: number; z: number; y: number; t: number }[] = [];
+  const ziel = bonnTown.ziel = (x: number, z: number) => {
+    const o = verkehr.vehicles.find((v) => v.wrecked && Math.hypot(v.x - x, v.z - z) < 3), p = o ? null : verkehr.leute?.find((q) => q.state === 'down' && Math.hypot(q.x - x, q.z - z) < 3), s = verkehr.spieler, y = o ? o.group.position.y : p ? p.human.group.position.y : s && Math.hypot(s.x - x, s.z - z) < 12 ? s.y : undefined;
+    if (y !== undefined && y < bonnSurface(x, z, 1e6) - 2.5) { const u = unten.find((q) => Math.hypot(q.x - x, q.z - z) < 20); if (u) u.t = performance.now(); else unten.push({ x, z, y, t: performance.now() }); } return y;
+  };
+  bonnTown.ebene = (x, z) => { for (let i = unten.length - 1; i >= 0; i--) { const u = unten[i]; if (performance.now() - u.t > 90_000) unten.splice(i, 1); else if (Math.abs(u.x - x) < 45 && Math.abs(u.z - z) < 45) return u.y + 1.5; } return Infinity; };
   return (v: Vehicle, st: { aligned?: boolean }, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, jagd = false): number | null => {
     if (!inBonn(tx, tz)) return null; let f = fahrer.get(v);
     const zu = !!f && f.zu > 2.5, sperre = zu ? f!.route.legs[0].lane : -1;
     if (!f || zu || (Math.hypot(f.ziel.x - tx, f.ziel.z - tz) > NEU && (!jagd || f.alter > 1.2)) || (f.daneben > VERLOREN && v.speed > 0.5 && f.alter > 3)) {
-      const frei = !st.aligned && v.speed < 2, weg = einsatzWeg(verkehr.roads, v, { x: tx, z: tz }, frei ? null : zu ? v.heading + Math.PI : v.heading, sperre); if (!weg) return null;
+      const frei = !st.aligned && v.speed < 2, weg = einsatzWeg(verkehr.roads, v, { x: tx, z: tz, y: ziel(tx, tz) }, frei ? null : zu ? v.heading + Math.PI : v.heading, sperre); if (!weg) return null;
       f = new EinsatzFahrer(v, verkehr.roads, weg.lanes, weg.from, { x: tx, z: tz }, (o) => verkehr.raeume(o)); fahrer.set(v, f);
       if (frei && Math.abs(Math.sin((f.start - v.heading) / 2)) > 0.5 && footprintFree(v, f.start, verkehr.vehicles)) { v.heading = f.start; v.sync(); } st.aligned = true;
     }

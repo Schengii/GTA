@@ -9,6 +9,8 @@ export interface Snap { edge: number; /** Meter ab `a` */ s: number; x: number; 
 export interface P2 { x: number; z: number }
 /** Weg als Folge von Stücken in Fahrtrichtung; `from` und `to`: Meter ab `a` auf dem ersten und letzten Stück. */
 export interface Spur { lanes: number[]; from: number; to: number }
+/** So weit (m) darf eine Straße höher oder tiefer liegen als das Ziel. */
+const STUFE = 3;
 const CELL = 100, key = (i: number, j: number) => (i + 4096) * 16384 + (j + 4096);
 
 export class RoadGraph {
@@ -74,9 +76,27 @@ export class RoadGraph {
     if (this.parts) return this.parts; const up = Int32Array.from(this.nodes, (_, i) => i), root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, E = this.edges, out = new Int32Array(E.length + 1), size = new Map<number, number>(); let best = 0;
     for (const e of E) { if (e.go === Infinity && e.back === Infinity) continue; const a = root(e.a), b = root(e.b); if (a !== b) up[a] = b; } E.forEach((e, i) => { const r = out[i] = root(e.a), n = (size.get(r) ?? 0) + 1; size.set(r, n); if (n > best) { best = n; out[E.length] = r; } }); return (this.parts = out);
   }
+  /** Höhe der Fahrbahn an einer Stelle; damit unterscheidet die Zielsuche die Brücke von der Straße darunter. */
+  hoehe: ((w: MapWay, x: number, z: number) => number) | null = null;
+  /** Straßen am Ziel; kennt es seine Höhe, nur solche auf derselben Ebene. */
+  ziele(to: P2 & { y?: number }): Snap[] {
+    const main = (w: MapWay) => this.foot || w.cls < Way.zufahrt, { y } = to, H = this.hoehe; if (y !== undefined && H) for (const weit of [60, 160]) {
+      const l = this.near(to.x, to.z, weit).filter((e) => this.ways[this.edges[e].way].cls <= Way.zufahrt && !(this.ways[this.edges[e].way].flags & WayFlag.bus)).map((e) => this.project(e, to.x, to.z)).filter((q) => q.d < weit && Math.abs(H(this.ways[this.edges[q.edge].way], q.x, q.z) - y) < STUFE).sort((a, b) => a.d - b.d); if (l.length) return l.slice(0, 5);
+    }
+    return this.spots(to, 0, 600, 3, main);
+  }
+  /** Stelle `weit` m vor dem Ziel auf dem Weg, auf dem man es erreicht (rückwärts durch das Netz, an Kreuzungen zufällig); null, wenn das Netz vorher endet. */
+  davor(to: P2 & { y?: number }, weit: number, rnd: () => number): { edge: number; /** Meter ab `a` */ s: number; rueck: boolean; x: number; z: number } | null {
+    const l = this.ziele(to).slice(0, 3); if (!l.length) return null; const B = l[0], E = this.edges, frei = (e: RoadEdge, rueck: boolean) => (rueck ? e.back : e.go) < Infinity; let rueck = !frei(E[B.edge], false) || (frei(E[B.edge], true) && rnd() < 0.5), edge = B.edge, bis = rueck ? E[edge].len - B.s : B.s;
+    for (let i = 0; i < 40; i++) {
+      const e = E[edge]; if (bis >= weit) { const s = rueck ? e.len - bis + weit : bis - weit, p = this.cut(e, s, s)[0]; return { edge, s, rueck, x: p.x, z: p.z }; }
+      weit -= bis; const n = rueck ? e.b : e.a, w = this.nodes[n].e.flatMap((k) => (k === edge ? [] : [...(E[k].b === n && frei(E[k], false) ? [[k, 0]] : []), ...(E[k].a === n && frei(E[k], true) ? [[k, 1]] : [])])); if (!w.length) return null; const q = w[Math.floor(rnd() * w.length)]; edge = q[0]; rueck = q[1] === 1; bis = E[edge].len;
+    }
+    return null;
+  }
   /** Schnellster Weg als Folge von Straßenstücken in Fahrtrichtung (`Kante * 2 + rückwärts`); null, wenn es keinen gibt. `extra`: Aufschlag (s) je Stück für Einsatzwagen, die dann auch gegen kleine Einbahnstraßen fahren. */
-  spur(from: P2, to: P2, heading: number | null = null, extra: ((lane: number) => number) | null = null): Spur | null {
-    const main = (w: MapWay) => this.foot || w.cls < Way.zufahrt, A = this.spots(from, 60, 600, 5, main), B = this.spots(to, 0, 600, 3, main), c = this.part();
+  spur(from: P2, to: P2 & { y?: number }, heading: number | null = null, extra: ((lane: number) => number) | null = null): Spur | null {
+    const main = (w: MapWay) => this.foot || w.cls < Way.zufahrt, A = this.spots(from, 60, 600, 5, main), B = this.ziele(to), c = this.part();
     if (!A.some((a) => B.some((b) => c[a.edge] === c[b.edge]))) { const gross = (w: MapWay, e: number) => main(w) && c[e] === c[c.length - 1], a = this.snap(from.x, from.z, 600, gross), b = this.snap(to.x, to.z, 600, gross); if (a) A.push(a); if (b) B.push(b); } // abgeschnittener Weg (Hof, Bahnsteig): vom nächsten Weg des großen Netzes aus
     for (const a of A) for (const b of B) { if (c[a.edge] !== c[b.edge]) continue; const r = this.between(a, b, heading, extra); if (r) return r; } // Richtungsfahrbahn ohne Ausfahrt: die nächste versuchen
     return null;

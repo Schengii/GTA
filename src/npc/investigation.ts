@@ -106,7 +106,7 @@ export class Investigations {
     let cop: Cop | null = null;
     if (wild) { // Umland: die Streife kommt über die Landstraße
       const s = wildSpawnSpot(x, z, [100, 130], (a, b) => !this.vehicles.some((w) => Math.hypot(w.x - a, w.z - b) < 12));
-      if (s) { cop = this.police.makeCopCar(s.x, s.z, s.heading); cop.vehicle.group.position.y = groundHeight(s.x, s.z); cop.vehicle.sync(); }
+      if (s) { cop = this.police.makeCopCar(s.x, s.z, s.heading); cop.vehicle.group.position.y = groundHeight(s.x, s.z, s.y); cop.vehicle.sync(); }
     }
     const idle = wild ? null : this.police.dispatchIdle(x, z);
     if (idle) cop = this.police.makeCopCar(idle.x, idle.z, idle.heading, undefined, idle);

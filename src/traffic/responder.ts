@@ -64,7 +64,7 @@ export function spawnOnRoad(scene: THREE.Scene, vehicles: Vehicle[], spec: Vehic
     const s = wildSpawnSpot(ax, az, range, (x, z) => Math.hypot(x - px, z - pz) >= 25 && !vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 12));
     if (!s) return null;
     const v = new Vehicle(hier(spec, s.x, s.z), s.x, s.z, s.heading);
-    v.group.position.y = groundHeight(s.x, s.z); v.sync();
+    v.group.position.y = groundHeight(s.x, s.z, s.y); v.sync();
     v.aiControlled = true; v.disposable = false; v.careful = true;
     scene.add(v.group); vehicles.push(v);
     return { v, origin: { x: s.x, z: s.z }, side: 0, stuckT: 0, reverseT: 0, leaving: false, age: 0 };
