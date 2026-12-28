@@ -58,8 +58,8 @@ test('Beamte steigen nach der Fahndung wieder in ihren Streifenwagen', async ({ 
     let maxCarSpeed = 0, left = -1;
     for (let i = 0; i < 600; i++) { // 30 s
       g.step(0.05);
-      const n = g.police.officers.filter((o: any) => o.fromCar).length;
-      if (n > 0) for (const c of cars) maxCarSpeed = Math.max(maxCarSpeed, Math.abs(c.speed)); // solange jemand draußen ist, steht sein Wagen
+      const out = g.police.officers.filter((o: any) => o.fromCar), n = out.length;
+      for (const c of cars) if (out.some((o: any) => o.car === c)) maxCarSpeed = Math.max(maxCarSpeed, Math.abs(c.speed)); // solange jemand aus diesem Wagen draußen ist, steht er; andere dürfen schon fahren
       if (n === 0 && left < 0) left = i * 0.05;
     }
     return { out, boardedAfter: left, maxCarSpeed };

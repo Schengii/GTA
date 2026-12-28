@@ -2,6 +2,7 @@
  * Durchgänge in Zäunen, Mauern und Hecken der Kacheln: Die Karte zeichnet sie oft quer über einen öffentlichen Weg, ohne die Pforte einzutragen. Wo ein Weg der
  * Stadtkarte (`karte.bin`) eine solche Linie kreuzt, bekommt sie eine Lücke in seiner Breite. Brücken, Tunnel und private Wege zählen nicht, ebenso wenig Mauern,
  * die einen Hang stützen (Boden beiderseits mehr als 0,9 m verschieden). Beliebig oft wiederholbar; nach `bahnbruecken.mjs`, vor `orte.mjs`:
+ * Treppen reichen in der Karte bis zur Straßenmitte und laufen auf dem ebenen Gehweg weiter; hier enden sie am Bordstein und dort, wo der Hang aufhört.
  *   node --no-warnings scripts/bonn/wegluecken.mjs [pruefen]   (rund 15 s; `pruefen` zählt nur)
  */
 import fs from 'node:fs';
@@ -10,13 +11,14 @@ import { GEBIET } from '../../src/bonn/gebiet.ts';
 import { HN, LineKind, readTile, writeTile } from '../../src/bonn/format.ts';
 import { Way, WayFlag, readMap } from '../../src/bonn/mapFormat.ts';
 
-const SIZE = 248, X0 = GEBIET.cx0 * SIZE, Z0 = GEBIET.cz0 * SIZE, FELD = 31, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', zahl = { kacheln: 0, zaun: 0, mauer: 0, hecke: 0, stuetz: 0 };
+const SIZE = 248, X0 = GEBIET.cx0 * SIZE, Z0 = GEBIET.cz0 * SIZE, FELD = 31, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', zahl = { kacheln: 0, zaun: 0, mauer: 0, hecke: 0, stuetz: 0, treppe: 0 };
 const offen = (f) => { const b = fs.readFileSync(f); return new Uint8Array(b[0] === 0x1f ? zlib.gunzipSync(b) : b); };
 /** Zäune der Bahn und Stützmauern aus `bahnbruecken.mjs` halten Übergänge schon frei. */
 const fremd = (l) => l.name === 'gs' || (l.kind === LineKind.zaun && l.a === 160 && l.b === 3 && l.name === 'g');
 
-const netz = new Map();
+const netz = new Map(), bahn = new Map(), eintragen = (karte, s) => { for (let x = Math.floor((Math.min(s[0], s[2]) - s[4]) / FELD); x <= Math.floor((Math.max(s[0], s[2]) + s[4]) / FELD); x++) for (let z = Math.floor((Math.min(s[1], s[3]) - s[4]) / FELD); z <= Math.floor((Math.max(s[1], s[3]) + s[4]) / FELD); z++) { const k = `${x},${z}`; if (!karte.has(k)) karte.set(k, []); karte.get(k).push(s); } };
 for (const w of readMap(offen(ordner + 'karte.bin')).ways) {
+  if (w.cls <= Way.wohn && !(w.flags & (WayFlag.bruecke | WayFlag.tunnel))) for (let i = 2; i < w.pts.length; i += 2) eintragen(bahn, [X0 + w.pts[i - 2] / 10, Z0 + w.pts[i - 1] / 10, X0 + w.pts[i] / 10, Z0 + w.pts[i + 1] / 10, w.w / 20 + 0.15]);
   if (w.cls < Way.wohn || w.flags & (WayFlag.bruecke | WayFlag.tunnel | WayFlag.privat)) continue; const halb = Math.max(0.7, Math.min(w.cls <= Way.zufahrt ? 5 : 2.5, w.w / 20)) + 0.35;
   for (let i = 2; i < w.pts.length; i += 2) {
     const s = [X0 + w.pts[i - 2] / 10, Z0 + w.pts[i - 1] / 10, X0 + w.pts[i] / 10, Z0 + w.pts[i + 1] / 10, halb], x1 = Math.floor(Math.max(s[0], s[2]) / FELD), z1 = Math.floor(Math.max(s[1], s[3]) / FELD);
@@ -26,7 +28,16 @@ for (const w of readMap(offen(ordner + 'karte.bin')).ways) {
 for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) {
   const [cx, cz] = f.slice(0, -4).split('_').map(Number), ox = cx * SIZE, oz = cz * SIZE, roh = offen(ordner + f), t = readTile(roh); let neu = false;
   const boden = (x, z) => { const u = Math.max(0, Math.min(HN - 2.001, ((x - ox) / SIZE) * 64 + 1)), v = Math.max(0, Math.min(HN - 2.001, ((z - oz) / SIZE) * 64 + 1)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * HN + i, h = t.heights; return ((h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + HN] * (1 - a) + h[q + HN + 1] * a) * b) / 100; };
+  const fahrbahn = (x, z) => (bahn.get(`${Math.floor(x / FELD)},${Math.floor(z / FELD)}`) ?? []).some((s) => { const dx = s[2] - s[0], dz = s[3] - s[1], k = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(s[0] + dx * k - x, s[1] + dz * k - z) < s[4]; });
+  /** Treppe ohne die Enden auf der Fahrbahn und im Ebenen; null, wenn nichts zu kürzen ist. */
+  const kuerzen = (l) => {
+    const p = [], P = l.pts; for (let i = 0; i < P.length; i += 2) { const x = ox + P[i] / 100, z = oz + P[i + 1] / 100, a = p.at(-1); if (a) { const n = Math.ceil(Math.hypot(x - a[0], z - a[1]) / 0.5); for (let j = 1; j < n; j++) p.push([a[0] + ((x - a[0]) * j) / n, a[1] + ((z - a[1]) * j) / n]); } p.push([x, z, true]); }
+    const n = p.length, h = p.map((q) => boden(q[0], q[1])); if (n < 4 || Math.abs(h[0] - h[n - 1]) < 0.25) return null; let a = 0, b = n - 1;
+    const eben = (i, d) => fahrbahn(p[i][0], p[i][1]) || (i + 2 * d >= 0 && i + 2 * d < n && Math.abs(h[i] - h[i + 2 * d]) < 0.06); while (a < b && eben(a, 1)) a++; while (b > a && eben(b, -1)) b--; if (a < 2 && b > n - 3) return null; if (b - a < 2) return [];
+    return [{ ...l, pts: p.slice(a, b + 1).filter((q, i, o) => q[2] || !i || i === o.length - 1).flatMap((q) => [Math.round((q[0] - ox) * 100), Math.round((q[1] - oz) * 100)]) }];
+  };
   t.lines = t.lines.flatMap((l) => {
+    if (l.kind === LineKind.treppe) { const k = kuerzen(l); if (!k) return [l]; neu = true; zahl.treppe++; return k; }
     const art = l.kind === LineKind.zaun ? 'zaun' : l.kind === LineKind.mauer ? 'mauer' : l.kind === LineKind.hecke ? 'hecke' : null; if (!art || fremd(l)) return [l];
     const p = l.pts.map((v, i) => v / 100 + (i % 2 ? oz : ox)), weg = []; let s0 = 0;
     for (let i = 2; i < p.length; i += 2) {
