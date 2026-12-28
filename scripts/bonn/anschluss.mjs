@@ -3,6 +3,7 @@
  *  - Zwei Platten, die an derselben Stelle verschieden hoch enden, treffen sich in der Mitte.
  *  - Sackt der Boden vor einer Platte ab oder liegt sie höher als die Straße davor, führt ein kurzes Stück ohne Geländer weiter, bis beides glatt anschließt.
  *  - Das Gelände vor einer Straßenbrücke liegt auf ganzer Breite so hoch wie die Platte: Sie ist quer eben, ein Hang daneben ergäbe an den äußeren Spuren eine Stufe.
+ *  - Der Boden eines Trogs beginnt so hoch wie die Straße davor.
  *  - Fußgängerbrücken liegen überall, wo es ihre Rampen erlauben, mindestens `LICHT` über der Fahrbahn darunter.
  * Beliebig oft wiederholbar (danach findet der Lauf nichts mehr); nach `bahnbruecken.mjs`, vor `orte.mjs` und `fern.mjs`:
  *   node --no-warnings scripts/bonn/anschluss.mjs [pruefen]   (rund 15 s; `pruefen` zählt nur und nennt die Stellen)
@@ -11,7 +12,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { HN, LineKind, readTile, writeTile } from '../../src/bonn/format.ts';
 
-const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', LICHT = 4.5, zahl = { kacheln: 0, stoss: 0, anschluss: 0, offen: 0, licht: 0, eng: 0, quer: 0 }, orte = { stoss: [], anschluss: [], offen: [], licht: [], eng: [] };
+const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', LICHT = 4.5, zahl = { kacheln: 0, stoss: 0, anschluss: 0, offen: 0, licht: 0, eng: 0, quer: 0, trog: 0 }, orte = { trog: [], stoss: [], anschluss: [], offen: [], licht: [], eng: [] };
 const kacheln = new Map();
 for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) { const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = zlib.gunzipSync(fs.readFileSync(ordner + f)); kacheln.set(`${cx},${cz}`, { f, t: readTile(new Uint8Array(roh)), ox: cx * SIZE, oz: cz * SIZE, roh }); }
 const zelle = (x, z) => kacheln.get(`${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`);
@@ -26,6 +27,9 @@ for (const g of STEGE) {
   const nah = platten.filter((q) => q.art === 1 && q.p.every((v) => g.p.some((o, i) => i && Math.abs((v[0] - o[0]) * (g.p[i - 1][2] - o[2]) - (v[2] - o[2]) * (g.p[i - 1][0] - o[0])) / Math.hypot(o[0] - g.p[i - 1][0], o[2] - g.p[i - 1][2]) < 1.5 && Math.hypot(v[0] - g.bei[0], v[2] - g.bei[1]) < 24))), tief = nah.find((q) => q.p.some((v) => Math.hypot(v[0] - g.bei[0], v[2] - g.bei[1]) < 4 && v[1] < g.hoch)); if (!tief) continue;
   for (const q of nah) { platten.splice(platten.indexOf(q), 1); q.k.t.decks.splice(q.k.t.decks.indexOf(q.d), 1); } const d = { ...tief.d, kind: 1 }; tief.k.t.decks.push(d); platten.push({ k: tief.k, d, p: g.p.map((v) => [...v]), art: 1, trag: false, neu: true });
 }
+/** Buckel in einer Straßenplatte, die sich nicht aus den Daten ergeben: Plattenpunkt (x, z) und richtige Höhe. A 59 bei Vilich-Müldorf: kleine Unterführung, die Fahrbahn darüber ist eben. */
+const EBEN = [[-7248.4, -2835.6, 11.72], [-7247.9, -2833.7, 11.7], [-7247.3, -2831.8, 11.62], [-7246.6, -2828.9, 11.45]];
+for (const [x, z, y] of EBEN) for (const q of platten) if (q.art === 0) for (const v of q.p) if (Math.hypot(v[0] - x, v[2] - z) < 0.3 && Math.abs(v[1] - y) > 0.02) { v[1] = y; q.neu = true; }
 const enden = platten.filter((q) => q.p.length > 1 && [0, 1, 3, 4].includes(q.art)).flatMap((q) => [{ q, vorn: true }, { q, vorn: false }]), punkt = (e) => (e.vorn ? e.q.p[0] : e.q.p.at(-1));
 const gitter = new Map(), feld = (p) => `${Math.round(p[0] / 4)},${Math.round(p[2] / 4)}`; for (const e of enden) { const k = feld(punkt(e)); if (!gitter.has(k)) gitter.set(k, []); gitter.get(k).push(e); }
 const nahe = (p, r) => { const l = [], a = Math.round(p[0] / 4), b = Math.round(p[2] / 4); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of gitter.get(`${a + i},${b + j}`) ?? []) if (Math.hypot(punkt(e)[0] - p[0], punkt(e)[2] - p[2]) < r) l.push(e); return l; };
@@ -39,11 +43,21 @@ const erledigt = new Set(); for (const e of enden) {
   if (erledigt.has(e)) continue; if (e.q.trag) continue; const p = punkt(e), l = nahe(p, 0.8).filter((o) => o.q !== e.q && !o.q.trag && (o.q.art === 0) === (e.q.art === 0) && Math.abs(punkt(o)[1] - p[1]) < 1.2 && !erledigt.has(o)); if (!l.length) continue;
   const g = [e, ...l], y = g.map((o) => punkt(o)[1]), m = y.reduce((a, b) => a + b, 0) / y.length; g.forEach((o) => erledigt.add(o)); if (Math.max(...y) - Math.min(...y) < 0.08) continue; zahl.stoss++; orte.stoss.push([p[0], p[2], Math.max(...y) - Math.min(...y)]); g.forEach((o, i) => heben(o, m - y[i]));
 }
-// --- Fußgängerbrücken über Fahrbahnen
+// --- Fahrbahnen nach den Achsen der Karte
 const achsen = new Map(); for (const k of kacheln.values()) for (const l of k.t.lines) if (l.kind === LineKind.achse) for (let i = 2; i < l.pts.length; i += 2) {
   const s = [k.ox + l.pts[i - 2] / 100, k.oz + l.pts[i - 1] / 100, k.ox + l.pts[i] / 100, k.oz + l.pts[i + 1] / 100, l.a / 200]; for (let x = Math.floor((Math.min(s[0], s[2]) - s[4]) / 20); x <= Math.floor((Math.max(s[0], s[2]) + s[4]) / 20); x++) for (let z = Math.floor((Math.min(s[1], s[3]) - s[4]) / 20); z <= Math.floor((Math.max(s[1], s[3]) + s[4]) / 20); z++) { const c = `${x},${z}`; if (!achsen.has(c)) achsen.set(c, []); achsen.get(c).push(s); }
 }
 const strasse = (x, z) => (achsen.get(`${Math.floor(x / 20)},${Math.floor(z / 20)}`) ?? []).some((s) => { const dx = s[2] - s[0], dz = s[3] - s[1], k = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(s[0] + dx * k - x, s[1] + dz * k - z) < s[4]; });
+// --- Tröge: Der erste Punkt traf im Höhenraster oft schon die Böschung daneben
+const aufPlatte = (x, z, y) => platten.some((q) => q.art === 0 && q.p.some((v, i) => { if (!i) return false; const a = q.p[i - 1], dx = v[0] - a[0], dz = v[2] - a[2], k = ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1); return k > 0 && k < 1 && Math.hypot(a[0] + dx * k - x, a[2] + dz * k - z) < q.d.w / 200 && Math.abs(a[1] + (v[1] - a[1]) * k - y) < 1.5; }));
+for (const k of kacheln.values()) for (const c of k.t.cuts) if (c.art !== 2 && c.line.length >= 6) for (const vorn of [true, false]) {
+  const p = []; for (let i = 0; i < c.line.length; i += 3) p.push([k.ox + c.line[i] / 100, c.line[i + 1] / 100, k.oz + c.line[i + 2] / 100]); if (!vorn) p.reverse(); const weg = [0]; for (let i = 1; i < p.length; i++) weg.push(weg[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
+  const L = weg.at(-1), M = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]); if (L < 6 || M < 0.05) continue; const ux = (p[0][0] - p[1][0]) / M, uz = (p[0][2] - p[1][2]) / M; let d = 0.3; while (d < 6 && imEinschnitt(p[0][0] + ux * d, p[0][2] + uz * d)) d += 0.3; if (d >= 6) continue; // geht in der Nachbarkachel oder im Tunnel weiter
+  const x = p[0][0] + ux * (d + 0.3), z = p[0][2] + uz * (d + 0.3), g = boden(x, z), fern = boden(x + ux * 4, z + uz * 4); if (g === null || fern === null || !strasse(x, z) || !strasse(p[0][0] - ux * 2, p[0][2] - uz * 2) || Math.abs(fern - g) > 0.6 || aufPlatte(x, z, g)) continue; const dy = p[0][1] - g; if (Math.abs(dy) < 0.15 || Math.abs(dy) > 1.5) continue;
+  const D = Math.min(12, L * 0.8), j = weg.findIndex((s) => s >= D), q = (D - weg[j - 1]) / (weg[j] - weg[j - 1] || 1), ziel = p[j - 1][1] + (p[j][1] - p[j - 1][1]) * q; if (Math.abs(ziel - g) / D > 0.12) continue; zahl.trog++; orte.trog.push([p[0][0], p[0][2], dy, D]);
+  const neu = [[p[0][0], g, p[0][2]], ...p.slice(1, j).map((v, i) => [v[0], g + ((ziel - g) * weg[i + 1]) / D, v[2]]), [p[j - 1][0] + (p[j][0] - p[j - 1][0]) * q, ziel, p[j - 1][2] + (p[j][2] - p[j - 1][2]) * q], ...p.slice(q > 0.99 ? j + 1 : j)]; if (!vorn) neu.reverse(); c.line = neu.flatMap(([a, y, b]) => [Math.round((a - k.ox) * 100), Math.round(y * 100), Math.round((b - k.oz) * 100)]);
+}
+// --- Fußgängerbrücken anheben
 /** Gehweg einer Straßenbrücke: Daneben liegt ihre Fahrbahn auf gleicher Höhe, er bleibt an ihr. */
 const nebenbahn = platten.filter((q) => q.art === 0), anBruecke = ([x, y, z]) => nebenbahn.some((q) => q.p.some((v, i) => { if (!i) return false; const a = q.p[i - 1], dx = v[0] - a[0], dz = v[2] - a[2]; if (Math.abs(a[0] - x) > 40 || Math.abs(a[2] - z) > 40) return false; const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * k - x, a[2] + dz * k - z) < q.d.w / 200 + 4 && Math.abs(a[1] + (v[1] - a[1]) * k - y) < 1; }));
 const gesehen = new Set(); for (const q0 of platten) {
