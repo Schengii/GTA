@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Fußgänger in Bonn bleiben von der Straße:** Niemand geht mehr in schmalen Straßen und Zufahrten ohne Gehweg, auf Fahrbahnen unter Brücken oder zwischen den Zäunen der Bahnstrecken entlang.
 - **Zäune, Mauern und Hecken in Bonn:** Fast jedes Grundstück ist jetzt eingefriedet, auch Mietshäuser, Vorgärten und Gewerbe. Friedhöfe haben Mauer, Gitter oder Hecke mit Toren an den Wegen, und Spielplätze an Straßen sind eingezäunt.
 - **Haltestelle Rheinaue neu gebaut:** Glaskasten, Rampe, Rollsteig, Dächer und Oberlicht nach Fotos, dazu der Platz unter der Brücke. Vom Platz führen Stufen und Rampe auf den Bahnsteig der Autobahnbrücke.
 - **Rettungskräfte kommen auf Brücken und Autobahnen an:** Sie halten auf der richtigen Ebene statt unter der Brücke, und Wracks auf der A 562 werden abgeschleppt.
