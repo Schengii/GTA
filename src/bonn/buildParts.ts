@@ -27,6 +27,10 @@ export class Kit {
     for (const s of [1, -1]) { this.quad(P(-s, 0, s), P(s, 0, s), P(s, 1, s), P(-s, 1, s), [-az * s, 0, ax * s], col, kind, [0, 0, 2 * hx, h]); this.quad(P(s, 0, s), P(s, 0, -s), P(s, 1, -s), P(s, 1, s), [ax * s, 0, az * s], col, kind, [0, 0, 2 * hz, h]); }
     this.quad(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), [0, 1, 0], col, kind, [0, 0, 2 * hx, 2 * hz]);
   }
+  /** Runde Stütze. */
+  rund(x: number, y: number, z: number, r: number, h: number, col: C3) {
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.28319, b = ((i + 1) / 14) * 6.28319, m = (a + b) / 2, P = (w: number, q: number): V3 => [x + Math.cos(w) * r, q, z + Math.sin(w) * r]; this.quad(P(b, y), P(a, y), P(a, y + h), P(b, y + h), [Math.cos(m), 0, Math.sin(m)], col, Part.beton, [0, 0, 0.2, h]); }
+  }
   /** Schüttstein: fünfeckig, nach oben schmaler, jede Fläche mit eigener Neigung. */
   stein(x: number, y: number, z: number, r: number, h: number, zufall: (i: number) => number, col: C3) {
     const P = (i: number, k: number, up: number): V3 => { const a = ((i % 5) / 5) * 6.2832 + zufall(1) * 6.28, q = r * k * (0.72 + 0.5 * zufall(i % 5 + 2)); return [x + Math.cos(a) * q, y + up * (0.8 + 0.4 * zufall(i % 5 + 8)), z + Math.sin(a) * q * 0.8]; };
@@ -189,10 +193,12 @@ function deck(k: Kit, d: Deck, Y: (x: number, z: number) => number, ox: number, 
 }
 /** Halbe Dicke eines Brückenpfeilers (m). */
 const PFEILER = 0.45;
+/** Platz unter der A 562 an der Haltestelle Rheinaue: Dort stehen runde weiße Stützen. */
+const amRheinauenplatz = (x: number, z: number) => { const a = x + 7362.3, b = z - 2252.7, s = b * 0.87679 - a * 0.48088; return s > -160 && s < -66 && Math.abs(a * 0.87679 + b * 0.48088) < 40; };
 /** Pfeiler einer Brücke (`LineKind.pfeiler`): Stützen bis zur Unterkante `a`, zwei davon verbindet ein Querbalken. */
 function pfeiler(k: Kit, l: Line, Y: (x: number, z: number) => number, ox: number, oz: number) {
   const p = l.pts.map((v) => v / 100), oben = l.a / 100 - PFEILER_NULL, con: C3 = [168, 164, 156], q = p.slice(2), dx = q.length ? q[0] - p[0] : 1, dz = q.length ? q[1] - p[1] : 0, n = Math.hypot(dx, dz) || 1, ax = dx / n, az = dz / n, balken = q.length ? 0.7 : 0;
-  for (let i = 0; i < p.length; i += 2) { const g = Y(p[i], p[i + 1]) - 0.5; k.box(ox + p[i], g, oz + p[i + 1], PFEILER, oben - balken - g, PFEILER, ax, az, con, Part.beton); }
+  for (let i = 0; i < p.length; i += 2) { const g = Y(p[i], p[i + 1]) - 0.5; if (amRheinauenplatz(ox + p[i], oz + p[i + 1])) { k.rund(ox + p[i], g, oz + p[i + 1], PFEILER, oben - balken - g, [214, 211, 203]); continue; } k.box(ox + p[i], g, oz + p[i + 1], PFEILER, oben - balken - g, PFEILER, ax, az, con, Part.beton); }
   if (balken) k.box(ox + p[0] + dx / 2, oben - balken, oz + p[1] + dz / 2, n / 2 + 0.75, balken, 0.55, ax, az, con, Part.beton);
 }
 /** Hindernisse der Brücken (cm): Geländer, damit niemand seitlich hinunterfällt, und Pfeiler. Das Geländer ist nach außen dicker als gezeichnet, sonst schlüpft ein schneller Wagen hindurch. */

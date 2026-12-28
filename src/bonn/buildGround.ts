@@ -229,11 +229,11 @@ function deckUnter(decks: readonly Deck[], x: number, z: number, dx: number, dz:
 /** Markierungen: Bänder knapp über der Fahrbahn; `aMark` = Lage quer (0…1) und Art (0 weiß, 1 gelb). */
 function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox: number, oz: number) {
   const band = (p: readonly number[], w: number, kind: number) => {
-    let L = -1, R = -1; const n = p.length / 2;
+    let L = -1, R = -1, vor = 0; const n = p.length / 2;
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * w * 0.5, nz = (dx / l) * w * 0.5, x = p[i * 2], z = p[i * 2 + 1];
       const g = (s: number) => { const y = Y(x + nx * s, z + nz * s); return t.decks.length ? deckUnter(t.decks, x, z, dx, dz, y) : y; };
-      const v = (s: number) => m.vert(ox + x + nx * s, g(s) + 0.015, oz + z + nz * s, 0, 1, 0, s * 0.5 + 0.5, kind), l1 = v(-1), r1 = v(1); if (i) m.quad(L, R, r1, l1); L = l1; R = r1;
+      const v = (s: number) => m.vert(ox + x + nx * s, g(s) + 0.015, oz + z + nz * s, 0, 1, 0, s * 0.5 + 0.5, kind), l1 = v(-1), r1 = v(1), h = g(0); if (i && Math.abs(h - vor) < 0.3 + 0.35 * Math.hypot(x - p[i * 2 - 2], z - p[i * 2 - 1])) m.quad(L, R, r1, l1); /* sonst hinge ein Strich vom Rand der Brücke bis auf den Boden darunter */ L = l1; R = r1; vor = h;
     }
   };
   const at = (p: readonly number[], s: number): [number, number] => { for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], l = Math.hypot(dx, dz); if (s <= l || i === p.length - 2) { const k = l ? Math.min(1, s / l) : 0; return [p[i - 2] + dx * k, p[i - 1] + dz * k]; } s -= l; } return [p[0], p[1]]; };

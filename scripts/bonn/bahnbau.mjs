@@ -59,7 +59,7 @@ export function fahrleitung(D, strassen, unter, R, BIT) {
     for (let k = 0; k < zahl; k++) {
       const m = ((k + 0.5) * L) / zahl, i = Math.max(1, s.findIndex((v) => v >= m)), u = (m - s[i - 1]) / (s[i] - s[i - 1] || 1), [a, b] = [w.p[i - 1], w.p[i]], x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u, l = hyp(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (imTrog(x, z)) continue;
       let best = null; for (const v of [-1, 1]) for (let d = weit; d < 7; d += 0.7) { const px = x + nx * v * d, pz = z + nz * v * d, n = netz.nah(px, pz, (q) => q !== w); if (n && n.d < weit - 0.15) break; /* dahinter liegt schon das nächste Gleis */ if (spur.tief(px, pz, 0.35) || R.at(px, pz) & BIT.haus || imTrog(px, pz)) continue; const wert = d + (n && n.d < 6 ? 2 : 0); if (!best || wert < best.wert) best = { wert, x: px, z: pz }; break; }
-      if (!best || eng(best.x, best.z)) continue; const platz = mastplatz(best.x, best.z); if (!platz) continue; const q = [...platz, x, z, bahn]; out.push(q); const e = key(best.x, best.z); if (!zelle.has(e)) zelle.set(e, []); zelle.get(e).push(q);
+      if (!best || eng(best.x, best.z)) continue; const platz = mastplatz(best.x, best.z); if (!platz) continue; const q = platz.length > 2 ? [...platz, bahn] : [...platz, x, z, bahn]; out.push(q); const e = key(best.x, best.z); if (!zelle.has(e)) zelle.set(e, []); zelle.get(e).push(q);
     }
   }
   return out;

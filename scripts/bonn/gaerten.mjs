@@ -101,17 +101,17 @@ const zaun = (b, cm) => ({ kind: L.zaun, a: cm, b }), mauer = (b, cm) => ({ kind
 /** Was an einer Grenze ohne gemessene Hecke steht; `h`, `i`: größtes Haus beider Seiten, `w`: fester Zufall. */
 function zaunart(p, q, h, i, w, w2) {
   const hoch = Math.round(w2 * 40);
-  if (p.u === 'G') return q.u === 'S' ? (w < 0.3 ? zaun(Z.matte, 160 + hoch) : null) : w < 0.62 ? zaun(w2 < 0.7 ? Z.matte : Z.maschen, 180 + (hoch >> 1)) : null;
-  if (p.u === 'O') return q.u === 'O' ? null : w < (q.u === 'S' ? 0.35 : 0.6) ? zaun(Z.matte, 125 + hoch) : null;
+  if (p.u === 'G') return q.u === 'S' ? (w < 0.55 ? zaun(Z.matte, 160 + hoch) : w < 0.78 ? zaun(Z.maschen, 160) : null) : w < 0.88 ? zaun(w2 < 0.7 ? Z.matte : Z.maschen, 180 + (hoch >> 1)) : null;
+  if (p.u === 'O') return q.u === 'O' ? null : w < (q.u === 'S' ? 0.6 : 0.8) ? zaun(Z.matte, 125 + hoch) : w < 0.74 || (q.u !== 'S' && w < 0.93) ? zaun(Z.maschen, 125) : q.u === 'S' && w < 0.88 ? mauer(3, 45 + hoch) : null;
   if (q.u === 'B') return zaun(w < 0.6 ? Z.matte : Z.maschen, 170);
-  if (q.u === 'S') return w < 0.2 ? zaun(Z.matte, 105 + (hoch >> 1)) : w < 0.34 ? zaun(Z.latten, 100) : w < 0.44 ? zaun(Z.jaeger, 90) : w < 0.62 ? mauer(w2 < 0.4 ? 3 : 0, 45 + hoch) : null;
-  if (q.u !== 'W') return w < 0.42 ? zaun(Z.maschen, 125 + (hoch >> 1)) : w < 0.7 ? zaun(Z.matte, 125 + hoch) : w < 0.8 ? zaun(Z.latten, 110) : null;
-  if (Math.max(h?.hoch ?? 0, i?.hoch ?? 0) > 9 && Math.max(p.a, q.a) > 1100 && (h?.jahr ?? 1960) > 1918) return w < 0.2 ? zaun(Z.matte, 125) : w < 0.34 ? zaun(Z.maschen, 110) : null; // zwischen Mietshäusern bleibt meist offener Rasen
+  if (q.u === 'S') return w < 0.2 ? zaun(Z.matte, 105 + (hoch >> 1)) : w < 0.34 ? zaun(Z.latten, 100) : w < 0.44 ? zaun(Z.jaeger, 90) : w < 0.72 ? mauer(w2 < 0.4 ? 3 : 0, 45 + hoch) : w < 0.94 ? zaun(w2 < 0.6 ? Z.stab : Z.matte, 95 + (hoch >> 1)) : null;
+  if (q.u !== 'W') return w < 0.42 ? zaun(Z.maschen, 125 + (hoch >> 1)) : w < 0.7 ? zaun(Z.matte, 125 + hoch) : w < 0.94 ? zaun(Z.latten, 110) : null;
+  if (Math.max(h?.hoch ?? 0, i?.hoch ?? 0) > 9 && Math.max(p.a, q.a) > 1100 && (h?.jahr ?? 1960) > 1918) return w < 0.2 ? zaun(Z.matte, 125) : w < 0.45 ? zaun(Z.maschen, 110) : null; // zwischen Mietshäusern bleibt meist offener Rasen
   const jahr = Math.max(h?.jahr || 0, i?.jahr || 0) || 1960;
-  if (jahr <= 1918) return w < 0.44 ? mauer(w2 < 0.7 ? 1 : 0, 175 + hoch) : w < 0.62 ? zaun(Z.stab, 120 + hoch) : w < 0.74 ? zaun(Z.maschen, 130) : w < 0.86 ? zaun(Z.sicht, 180) : null;
-  if (jahr < 1960) return w < 0.36 ? zaun(Z.maschen, 110 + hoch) : w < 0.48 ? zaun(Z.latten, 100 + (hoch >> 1)) : w < 0.59 ? zaun(Z.jaeger, 90) : w < 0.67 ? zaun(Z.matte, 125) : w < 0.76 ? zaun(Z.sicht, 180) : null;
-  if (jahr < 1995) return w < 0.3 ? zaun(Z.maschen, 110 + hoch) : w < 0.46 ? zaun(Z.matte, 105 + hoch) : w < 0.59 ? zaun(Z.jaeger, 90) : w < 0.71 ? zaun(Z.sicht, 180) : null;
-  return w < 0.42 ? zaun(Z.matte, 105 + hoch) : w < 0.54 ? zaun(Z.streifen, 180) : w < 0.68 ? zaun(Z.sicht, 180) : null;
+  if (jahr <= 1918) return w < 0.44 ? mauer(w2 < 0.7 ? 1 : 0, 175 + hoch) : w < 0.62 ? zaun(Z.stab, 120 + hoch) : w < 0.74 ? zaun(Z.maschen, 130) : w < 0.86 ? zaun(Z.sicht, 180) : w < 0.96 ? zaun(Z.latten, 120) : null;
+  if (jahr < 1960) return w < 0.36 ? zaun(Z.maschen, 110 + hoch) : w < 0.48 ? zaun(Z.latten, 100 + (hoch >> 1)) : w < 0.59 ? zaun(Z.jaeger, 90) : w < 0.67 ? zaun(Z.matte, 125) : w < 0.76 ? zaun(Z.sicht, 180) : w < 0.95 ? zaun(Z.maschen, 100 + (hoch >> 1)) : null;
+  if (jahr < 1995) return w < 0.3 ? zaun(Z.maschen, 110 + hoch) : w < 0.46 ? zaun(Z.matte, 105 + hoch) : w < 0.59 ? zaun(Z.jaeger, 90) : w < 0.71 ? zaun(Z.sicht, 180) : w < 0.84 ? zaun(Z.maschen, 105) : w < 0.95 ? zaun(Z.matte, 100) : null;
+  return w < 0.42 ? zaun(Z.matte, 105 + hoch) : w < 0.54 ? zaun(Z.streifen, 180) : w < 0.68 ? zaun(Z.sicht, 180) : w < 0.94 ? zaun(Z.matte, 100 + (hoch >> 1)) : null;
 }
 
 const SCHRITT = 0.75;

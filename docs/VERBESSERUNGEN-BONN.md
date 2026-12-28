@@ -1,0 +1,58 @@
+# Bonn: nächste Verbesserungen
+
+Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messungen. Was noch im Spiel geprüft werden muss, ist mit „prüfen“ markiert. Aufwand: klein, mittel, groß.
+
+**Wichtigster Befund:** Bonn ist als Stadt weit gebaut, aber die meisten Spielsysteme kennen es nicht. Kurierfahrten, Polizei, Rettungsdienst, Bus, Bahn und Karte funktionieren dort, vieles andere nur in der Spielstadt.
+
+## 1. Zuerst: Lücken, die beim Spielen auffallen
+
+| Nr. | Punkt | Befund | Aufwand |
+| --- | --- | --- | --- |
+| 1 | Startgröße senken | 897,4 von 900 kB belegt, für neue Funktionen ist kaum Platz | mittel |
+| 2 | Tanken in Bonn | Die Kacheln melden keine Zapfsäulen (`pumpNear` in `chunkManager.ts`), die Bonner Tankstellen sind damit nur Kulisse | klein |
+| 3 | Aufwachen in Bonn | Nach Tod oder Ohnmacht geht es immer zur Wohnung in der Spielstadt, rund 10 km entfernt. Besser: Bonner Klinik, nach einer Festnahme eine Bonner Wache | mittel |
+| 4 | Zufallsereignisse | Taschendieb, Überfall, Verfolgung und Panne entstehen nur, wo `inCityAt` gilt, also nicht in Bonn | mittel |
+| 5 | Stadtteilzentren beleben | `crowdTargets` kennt in Bonn nur ein Zentrum an der Innenstadt. Bad Godesberg, Beuel und Duisdorf gelten als Rand | klein |
+
+## 2. Schon beauftragt, noch offen
+
+| Nr. | Punkt | Befund | Aufwand |
+| --- | --- | --- | --- |
+| 6 | Fahrgäste in Stationen, Bahnen und Taxis | Bahnsteige sind begehbar, aber leer | mittel |
+| 7 | Läden der Innenstadt begehbar | Ladenfronten haben Türen und Auslagen, aber keine Räume. Anfangen mit Markt, Sternstraße, Remigiusstraße | groß |
+| 8 | Schwimmen | Wasser im Spiel hängt an der Meereshöhe, der Rhein liegt anders. Ein angefangener Entwurf ist vorhanden | mittel |
+
+## 3. Spielinhalte für Bonn
+
+| Nr. | Punkt | Befund | Aufwand |
+| --- | --- | --- | --- |
+| 9 | Einsatzfahrten | Schichten für Taxi, Rettungsdienst, Feuerwehr und Müllabfuhr haben keine Bonner Startpunkte, obwohl Wachen und Standplätze gebaut sind (prüfen, was heute schon anläuft) | mittel |
+| 10 | Buslinien selbst fahren | Fahrplan und Linien liegen vor, bisher nur zum Mitfahren | mittel |
+| 11 | Straßenrennen | In Bonn ausdrücklich ausgeschlossen, weil Gegner das Straßenraster brauchen. Die Fahrspuren der Einsatzwagen könnten sie ersetzen | groß |
+| 12 | Sammelobjekte und Wohnung | Päckchen und Immobilien gibt es nur in der Spielstadt | mittel |
+| 13 | Parkhäuser nutzen | Befahrbar sind sie. Es fehlen Parkschein und ein Stellplatz, auf dem der eigene Wagen stehen bleibt (prüfen) | klein |
+
+## 4. Leben und Stimmung
+
+| Nr. | Punkt | Aufwand |
+| --- | --- | --- |
+| 14 | Wochenmarkt am Alten Rathaus, volle Biergärten am Abend, Studierende am Hofgarten, Betrieb an Schulen | mittel |
+| 15 | Geräusche je Ort: Rhein, Stadtbahn in der Station, Kirchenglocken, Schulhof, Vögel im Kottenforst | mittel |
+| 16 | Jahreszeiten: Kirschblüte in der Altstadt, Weihnachtsmarkt, Hochwasser am Rhein | groß |
+| 17 | Wahrzeichen von innen: Münster, Hauptbahnhof, Haus der Geschichte | groß |
+
+## 5. Technik und Restmängel
+
+| Nr. | Punkt | Befund | Aufwand |
+| --- | --- | --- | --- |
+| 18 | Bildrate in Bonn überwachen | `e2e/perf.e2e.ts` hat keinen einzigen Messort in Bonn, eine Verschlechterung fiele nicht auf. Vorschlag: Innenstadt, Rheinaue und Bad Godesberg bei Nacht | klein |
+| 19 | Fußgänger | Rest von unter 1 % der Strecke auf Fahrbahn oder Gleisen an den auffälligsten Stellen | klein |
+| 20 | Straßen | Buckel in der Gerhardstraße, Kanten von 20 bis 30 cm an kleinen Brücken | klein |
+| 21 | Kachelbau | Der Vollbau dauert rund 18 Minuten und legt bis zu 60 MB in Git ab | mittel |
+
+## Empfohlene Reihenfolge
+
+1. Platz und schnelle Lücken: 1, 2, 5, 18
+2. Bonn spielbar machen: 3, 4, 9
+3. Beauftragte Punkte: 6, 7, 8
+4. Danach nach Lust: 10 bis 17

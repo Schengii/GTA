@@ -16,11 +16,15 @@ const offen = (f) => { const b = fs.readFileSync(f); return new Uint8Array(b[0] 
 /** Zäune der Bahn und Stützmauern aus `bahnbruecken.mjs` halten Übergänge schon frei. */
 const fremd = (l) => l.name === 'gs' || (l.kind === LineKind.zaun && l.a === 160 && l.b === 3 && l.name === 'g');
 
+/** Private Zufahrten zu befahrbaren Parkhäusern [x, z, Umkreis]: Auch dort steht das Tor offen. */
+const PARKHAUS = [[-6184, 1478, 30]];
+
 const netz = new Map(), bahn = new Map(), eintragen = (karte, s) => { for (let x = Math.floor((Math.min(s[0], s[2]) - s[4]) / FELD); x <= Math.floor((Math.max(s[0], s[2]) + s[4]) / FELD); x++) for (let z = Math.floor((Math.min(s[1], s[3]) - s[4]) / FELD); z <= Math.floor((Math.max(s[1], s[3]) + s[4]) / FELD); z++) { const k = `${x},${z}`; if (!karte.has(k)) karte.set(k, []); karte.get(k).push(s); } };
 for (const w of readMap(offen(ordner + 'karte.bin')).ways) {
   if (w.cls <= Way.wohn && !(w.flags & (WayFlag.bruecke | WayFlag.tunnel))) for (let i = 2; i < w.pts.length; i += 2) eintragen(bahn, [X0 + w.pts[i - 2] / 10, Z0 + w.pts[i - 1] / 10, X0 + w.pts[i] / 10, Z0 + w.pts[i + 1] / 10, w.w / 20 + 0.15]);
-  if (w.cls < Way.wohn || w.flags & (WayFlag.bruecke | WayFlag.tunnel | WayFlag.privat)) continue; const halb = Math.max(0.7, Math.min(w.cls <= Way.zufahrt ? 5 : 2.5, w.w / 20)) + 0.35;
+  if (w.cls < Way.wohn || w.flags & (WayFlag.bruecke | WayFlag.tunnel)) continue; const privat = (w.flags & WayFlag.privat) !== 0; const halb = Math.max(0.7, Math.min(w.cls <= Way.zufahrt ? 5 : 2.5, w.w / 20)) + 0.35;
   for (let i = 2; i < w.pts.length; i += 2) {
+    if (privat && !PARKHAUS.some(([x, z, r]) => { const ax = X0 + w.pts[i - 2] / 10, az = Z0 + w.pts[i - 1] / 10, dx = X0 + w.pts[i] / 10 - ax, dz = Z0 + w.pts[i + 1] / 10 - az, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * k - x, az + dz * k - z) < r; })) continue;
     const s = [X0 + w.pts[i - 2] / 10, Z0 + w.pts[i - 1] / 10, X0 + w.pts[i] / 10, Z0 + w.pts[i + 1] / 10, halb], x1 = Math.floor(Math.max(s[0], s[2]) / FELD), z1 = Math.floor(Math.max(s[1], s[3]) / FELD);
     for (let x = Math.floor(Math.min(s[0], s[2]) / FELD); x <= x1; x++) for (let z = Math.floor(Math.min(s[1], s[3]) / FELD); z <= z1; z++) { const k = `${x},${z}`; if (!netz.has(k)) netz.set(k, []); netz.get(k).push(s); }
   }

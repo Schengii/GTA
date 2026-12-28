@@ -75,7 +75,7 @@ export class ParkedCars {
       if (this.vehicles.some((o) => Math.hypot(o.x - sp.x, o.z - sp.z) < 3 && Math.abs(o.group.position.y - sy) < 2.5)) continue;
       const look = fest ? { spec: fest, color: fest.color } : far ? townLook(sp.seed, sp.len) : fittingLook(sp.seed, sp.len);
       const v = new Vehicle({ ...look.spec, color: look.color }, sp.x, sp.z, sp.heading);
-      if (sy > 0) { v.group.position.y = sy; v.sync(); }
+      if (sp.y !== undefined) { v.group.position.y = sy; v.sync(); }
       this.scene.add(v.group);
       this.vehicles.push(v);
       this.slots.set(sp.id, { id: sp.id, vehicle: v, x: sp.x, z: sp.z, fixed: !!fest });

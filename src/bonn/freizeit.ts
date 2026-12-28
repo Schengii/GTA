@@ -9,7 +9,7 @@ import type { BonnTile, Deck, Line, Thing } from './format.ts';
 import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
 import { KAHL } from './gebiet.ts';
 import { PARKBAUTEN, PARKHAUS, type Raster } from './parkbauten.ts';
-import { FLAECHE, Reader, Side, Style, ThingKind, Writer } from './format.ts';
+import { FLAECHE, GARTENLINIE, LineKind, Reader, Side, Style, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
 export type Kasten = readonly [number, number, number, number, number, number?];
@@ -153,9 +153,11 @@ const FARBEN: readonly (readonly [number, number, number])[] = [[0.5, 0.06, 0.04
 const HAUT = [0xe0b48c, 0xd2a078, 0xc08a62, 0x8a5a3c, 0xf0c8a4], STOFF = [0x2f80c8, 0xd0443a, 0xf0ede2, 0x3f8a52, 0xe2a93a, 0x6b4a8c, 0x26303c, 0xd98aa8];
 
 /** Ergänzt eine gelesene Kachel um Markierungen, Möbel und Schaufenster und nimmt Bäume von Spielfeldern. */
+const EINFRIEDUNG: ReadonlySet<number> = new Set([LineKind.zaun, LineKind.mauer, LineKind.hecke]);
 export function orteAnwenden(t: Pick<BonnTile, 'lines' | 'things' | 'houses'>, o: OrteKachel) {
   const gruen: ReadonlySet<number> = new Set([ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch]); if (o.frei.length) t.things = t.things.filter((q) => !gruen.has(q.kind) || !o.frei.some(([x, z, r]) => Math.hypot(q.x - x, q.z - z) < r));
-  t.lines.push(...o.lines); t.things.push(...o.things);
+  t.lines.push(...o.lines.map((l) => (EINFRIEDUNG.has(l.kind) ? { ...l, name: GARTENLINIE } : l))); // hält als schmaler Grundriss auf wie ein Gartenzaun
+  t.things.push(...o.things);
   for (const [x, z, art] of o.laeden) {
     if (art === PARKHAUS) { for (const h of t.houses) if (h.facades.some((f) => Math.hypot(f.x - x, f.z - z) < 3)) { h.style = Style.schuppen; h.color = 0xa09d95; h.gauben = []; for (const f of h.facades) { f.side = Side.blind; f.shops = []; } } continue; }
     // die Wand, deren Mitte der Stelle am nächsten liegt
@@ -172,7 +174,8 @@ export function freizeitBauen(o: OrteKachel, aus: Sammler, boden: (x: number, z:
     const f: Freizeitding = FREIZEIT[q.n], x = q.x / 100, z = q.z / 100, y = q.y === null ? boden(x, z) : q.y / 100, ry = (q.ry / 256) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry), sx = q.l && f.mass?.[0] ? q.l / 10 / f.mass[0] : 1, sz = q.b && f.mass?.[1] ? q.b / 10 / f.mass[1] : 1, cm = (a: number, b: number) => [Math.round((x + a * c + b * s) * 100), Math.round((z - a * s + b * c) * 100)];
     if (f.raster) { // nur von vorn zu sehen, deshalb mit Außenrichtung
       const { b, h, auch } = f.raster, L = q.l / 10, H = q.b / 10, nx = Math.max(1, Math.round(L / b)), ny = Math.max(1, Math.round(H / h)), w = L / nx, g = H / ny; aus.farbe = 0; aus.wand(ox + x, y + H / 2, oz + z, Math.hypot(L, H) / 2 + 1, s, c, FARBEN[0]);
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const u = (i + 0.5) * w - L / 2, n = Math.floor(hash(ox + x + i * 7.3, oz + z + j * 3.1) * (auch.length + 1)); aus.teil(n ? auch[n - 1] : (f.name as FreizeitTeil), ox + x + u * c, y + j * g, oz + z - u * s, w / b, g / h, 1); }
+      const tore = o.orte.filter((t) => FREIZEIT[t.n].name === 'Parkhauseinfahrt').map((t) => [(t.x / 100 - x) * c - (t.z / 100 - z) * s, (t.x / 100 - x) * s + (t.z / 100 - z) * c]); // im Tor steht kein Feld
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const u = (i + 0.5) * w - L / 2; if (!j && tore.some(([a, b]) => Math.abs(b) < 1 && Math.abs(a - u) < 3.6 + w / 2 - 0.3)) continue; const n = Math.floor(hash(ox + x + i * 7.3, oz + z + j * 3.1) * (auch.length + 1)); aus.teil(n ? auch[n - 1] : (f.name as FreizeitTeil), ox + x + u * c, y + j * g, oz + z - u * s, w / b, g / h, 1); }
       continue;
     }
     aus.farbe = q.farbe; aus.wand(ox + x, y + 1, oz + z, (f.dazu ? 3 : f.raster ? Math.hypot(q.l, q.b) / 20 : Math.max(f.r, q.l / 20, q.b / 20)) + 1.5, 0, 0, FARBEN[Math.floor(hash(ox + x, oz + z) * FARBEN.length)], ry); aus.teil(f.name as FreizeitTeil, ox + x, y, oz + z, sx, 1, sz);

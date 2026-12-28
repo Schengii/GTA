@@ -4,7 +4,7 @@ import { type MapWay, Way } from './mapFormat';
 import { BONN_BOX } from './region';
 import { RoadGraph } from './roadGraph';
 import { BonnTown } from './town';
-import { type Stroll, WalkNet, strollOffset } from './walkNet';
+import { Gleisfeld, type Stroll, WalkNet, strollOffset } from './walkNet';
 
 const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const way = (pts: number[], more: Partial<MapWay> = {}): MapWay => ({ cls: Way.wohn, flags: 0, lanes: 2, speed: 50, w: 60, pl: 0, pr: 0, name: '', pts, ...more });
@@ -40,6 +40,14 @@ describe('Gebauter Gehweg', () => {
   it('Punkte auf der Fahrbahn zwischen zwei Gehwegen werden zu einer Überquerung', () => {
     const n = netz(), g = n.glatt({ x: 40, z: 94 }, [{ x: 42, z: 98 }, { x: 43, z: 102 }, { x: 44, z: 106 }]); expect(g).toHaveLength(1); expect(g[0]).toMatchObject({ x: 44, z: 106 }); expect(g[0].cross).toBeDefined();
     const weit = [{ x: 60, z: 100 }, { x: 90, z: 100 }, { x: 94, z: 106 }]; expect(n.glatt({ x: 40, z: 106 }, weit)).toHaveLength(3); // zu weit für einen Zug: Punkte bleiben
+  });
+  it('niemand geht längs auf dem Bahnkörper, quer darüber schon', () => {
+    const g = new Gleisfeld([{ pts: [0, 1070, 2000, 1070] }], 0, 0); expect(g.da(50, 106, 1, 0)).toBe(true); expect(g.da(50, 106, 0, 1)).toBe(false); expect(g.da(50, 111, 1, 0)).toBe(false);
+    const n = new WalkNet(new RoadGraph([way([0, 1000, 1000, 1000, 2000, 1000])], 0, 0, true), belag(false), g), rnd = makeRng(5); let da = 0; for (let i = 0; i < 200; i++) { const s = n.spot(60, 100, 0, 60, rnd, 0.5); if (s) { da++; expect(n.at(s.stroll, s.m).z).toBeLessThan(100); } } expect(da).toBeGreaterThan(100); // südlich der Straße liegen die Schienen
+    expect(n.falsch(50, 106, 1, 0)).toBe(true); expect(n.falsch(50, 102, 1, 0)).toBe(true); expect(n.falsch(50, 94, 1, 0)).toBe(false);
+  });
+  it('in Zufahrten ohne gepflasterten Streifen geht niemand', () => {
+    const n = new WalkNet(new RoadGraph([way([0, 1000, 2000, 1000], { cls: Way.zufahrt })], 0, 0, true), (_x, z) => (Math.abs(z - 100) < 3 ? 0 : 2)), rnd = makeRng(5); for (let i = 0; i < 100; i++) expect(n.spot(60, 100, 0, 60, rnd, 0.5)).toBeNull();
   });
   it('auf einer Seite ohne Gehweg geht niemand', () => {
     const n = netz(true), rnd = makeRng(9); for (let i = 0; i < 200; i++) { const s = n.spot(60, 100, 0, 60, rnd, 0.5); if (s?.stroll.edge === west(n)) expect(s.stroll.dir * s.stroll.side).toBe(-1); }

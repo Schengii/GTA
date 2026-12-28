@@ -85,7 +85,7 @@ export function nearestWildRoad(x: number, z: number): { x: number; z: number; a
  * Startpunkt eines Einsatzwagens für den Ort (ax, az) in `range` m Abstand: auf der Landstraße, sonst im Gelände Richtung Straße.
  * `free(x, z)` lehnt belegte Stellen ab, `rnd` ist der Zufall.
  */
-export function wildSpawnSpot(ax: number, az: number, range: [number, number], free: (x: number, z: number) => boolean, rnd: () => number = Math.random): { x: number; z: number; heading: number } | null {
+export function wildSpawnSpot(ax: number, az: number, range: [number, number], free: (x: number, z: number) => boolean, rnd: () => number = Math.random): { x: number; z: number; heading: number; /** nur auf Brücken in Bonn */ y?: number } | null {
   if (inBonn(ax, az) && bonnTown.map) return bonnTown.spawn!(bonnTown.map, ax, az, range, free, rnd);
   if (overTunnel(ax, az, 0)) { // Ziel in der Röhre: Start vor einem Portal, zuerst vor dem näheren
     for (let tries = 0; tries < 6; tries++) {

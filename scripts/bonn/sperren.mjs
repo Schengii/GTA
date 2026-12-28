@@ -14,7 +14,8 @@ const seite = async () => {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('pageerror', (e) => console.log('FEHLER', String(e).slice(0, 200))); await p.goto(`http://localhost:${port}/?seed=4&manual`); await p.waitForFunction(() => !!window.__game, null, { timeout: 90000 });
   await p.evaluate(async () => {
     const q = window.__game; q.ui.start(); await q.bonn.load(); for (let i = 0; i < 300 && !q.bonn.traffic; i++) await new Promise((r) => setTimeout(r, 100));
-    const [{ groundHeight }, T, { Crossings }, { HaltKind }, { BONN_BOX: B, bonnTown, bonnHeight, inBonn }] = await Promise.all(['/src/world/city.ts', '/src/bonn/trafficNet.ts', '/src/bonn/crossings.ts', '/src/bonn/mapFormat.ts', '/src/bonn/region.ts'].map((f) => import(f))), town = bonnTown.map;
+    const geladen = performance.getEntriesByType('resource').map((e) => e.name); // mit Zeitstempel des Servers, sonst entstünde nach einer Änderung eine zweite, leere Fassung des Moduls
+    const [{ groundHeight }, T, { Crossings }, { HaltKind }, { BONN_BOX: B, bonnTown, bonnHeight, inBonn }] = await Promise.all(['/src/world/city.ts', '/src/bonn/trafficNet.ts', '/src/bonn/crossings.ts', '/src/bonn/mapFormat.ts', '/src/bonn/region.ts'].map((f) => import(geladen.find((u) => new URL(u).pathname === f) ?? f))), town = bonnTown.map;
     window.__pr = { groundHeight, bonnHeight, inBonn, T, net: new T.TrafficNet(town.drive, new Crossings(town.drive, town.data.halts.filter((h) => h.kind !== HaltKind.zu), B.x0, B.z0)) }; // Netz ohne die bisherigen Sperren
   });
   return p;

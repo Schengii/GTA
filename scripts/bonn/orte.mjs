@@ -15,6 +15,7 @@ import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 import { isRoad, RANK } from './strassen.mjs';
 import { parken } from './parkbauten.mjs';
 import { friedhoefe } from './friedhof.mjs';
+import { einfriedung } from './einfriedung.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
 const SIZE = 248, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), aus = new Map(), zahl = {}, G = Ground;
@@ -94,6 +95,8 @@ const netz = new Map(); for (const w of strassen) for (let i = 1; i < w.p.length
 /** Nächste Straße: Punkt der Achse, Richtung, Abstand. `rang`: höchste zulässige Ordnungszahl. */
 function naechste(x, z, weit = 90, rang = 9) { let best = null; const n = Math.ceil(weit / 100), cx = Math.floor(x / 100), cz = Math.floor(z / 100); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const [a, b, w] of netz.get(`${cx + i}_${cz + j}`) ?? []) { if ((RANK[w.t.highway] ?? 9) > rang || w.t.highway === 'service') continue; const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (l * l))), px = a[0] + dx * k, pz = a[1] + dz * k, d = Math.hypot(px - x, pz - z); if (d < weit && (!best || d < best.d)) best = { x: px, z: pz, d, dx: dx / l, dz: dz / l, w }; } return best; }
 const im = (x, z) => x > D.box[0] && x < D.box[2] && z > D.box[1] && z < D.box[3];
+
+const zaeune = einfriedung({ D, LineKind, um, belag, linie, strecke, drin, drinFlach, zahl });
 
 // ---------------------------------------------------------------- Tankstellen
 const MARKEN = { Rheinol: 0x1f4f96, Tankeck: 0xb8241f, Sprint: 0x2f8a4a, Bergoel: 0xe07a1c };
@@ -219,7 +222,8 @@ for (const w of plaetze) {
   // Rand: Schild am Eingang, Bänke mit Blick zur Mitte, Papierkorb
   let ein = null, ed = 1e9; const n = w.r.length, st = naechste(mx, mz, 120), umfang = []; for (let i = 0; i < n; i++) { const [a, b] = w.r[i], [c, d] = w.r[(i + 1) % n], len = Math.hypot(c - a, d - b); for (let s = 0.5; s < len; s += 1.2) { const x = a + ((c - a) * s) / len, z = b + ((d - b) * s) / len, ix = -(d - b) / len, iz = (c - a) / len, g = drin(w.r, x + ix * 0.4, z + iz * 0.4) ? 1 : -1; umfang.push([x, z, ix * g, iz * g]); } }
   for (const [x, z, ix, iz] of umfang) { const e = (WEG.has(belag(x - ix * 1.5, z - iz * 1.5)) ? 0 : 12) + (st ? Math.hypot(x - st.x, z - st.z) * 0.2 : 0); if (e < ed && frei(x + ix * 0.5, z + iz * 0.5, 0.35) && !strasse(x + ix * 0.5, z + iz * 0.5, 0.5)) { ed = e; ein = [x + ix * 0.5, z + iz * 0.5, Math.atan2(-ix, -iz)]; } }
-  if (ein) setze('Spielplatzschild', ...ein); const bank = um(mx, mz, Math.sqrt(A)).flatMap((t) => t.dinge).filter((o) => o[3] === ThingKind.bank && (drin(w.r, o[0], o[1]) || amRand(w.r, o[0], o[1]) < 4)).length; let fehlt = Math.min(4, Math.ceil(A / 260)) - bank; const erst = fehlt;
+  if (ein) setze('Spielplatzschild', ...ein); // Zaun, wo eine Straße nah ist oder der Platz klein; auf Schul- und Kitagelände steht er am Grundstück, große Plätze mitten im Park bleiben offen
+  if (!schulen.some((s) => drin(s.r, mx, mz)) && (A < 900 || naechste(mx, mz, 45 + Math.sqrt(A) / 2))) zaeune.ziehe(w.r, h(12) < 0.72 ? zaeune.art.matte(1.05) : h(12) < 0.88 ? zaeune.art.hecke(1.1) : zaeune.art.maschen(1.1), [...zaeune.kreuzungen(w.r).map(([x, z, b]) => [x, z, b + 0.4]), ...(ein ? [[ein[0], ein[1], 1.3]] : [])]); const bank = um(mx, mz, Math.sqrt(A)).flatMap((t) => t.dinge).filter((o) => o[3] === ThingKind.bank && (drin(w.r, o[0], o[1]) || amRand(w.r, o[0], o[1]) < 4)).length; let fehlt = Math.min(4, Math.ceil(A / 260)) - bank; const erst = fehlt;
   for (let k = 0; fehlt > 0 && k < umfang.length; k++) { const [x, z, ix, iz] = umfang[Math.floor(hash(mx, mz, k + 40) * umfang.length)], u = x + ix * 0.9, v = z + iz * 0.9; if (frei(u, v, 0.95, { eben: 0.35 }) && !strasse(u, v, 0.8)) { ding(ThingKind.bank, u, v, Math.atan2(ix, iz)); if (fehlt-- === erst) { const p = u + iz * 1.5, q = v - ix * 1.5; if (frei(p, q, 0.3) && !strasse(p, q, 0.5)) ding(ThingKind.papierkorb, p, q, 0); } } }
 }
 
@@ -277,8 +281,8 @@ for (const w of anlagen) {
   }
 }
 
-parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin });
-friedhoefe({ D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
+parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin, strecke });
+friedhoefe({ zaeune, D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
 
 const bytes = writeOrte(aus), gz = zlib.gzipSync(bytes, { level: 9 }); fs.writeFileSync('public/bonn/orte.bin', gz);
 console.log(Object.entries(zahl).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')); console.log(`orte.bin: ${aus.size} Kacheln (${geladen} gelesen), ${bytes.length} → ${gz.length} Bytes`);

@@ -26,7 +26,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   basis: { calls: 120, tris: 190_000 },
   stadtflughafen: { calls: 300, tris: 300_000 },
   // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
-  'stadt-abend': { calls: 380, tris: 690_000 }, // gemessen 259 bis 332
+  'stadt-abend': { calls: 400, tris: 690_000 }, // 2026-12-28: gemessen 296 bis 349 (lokal, drei Läufe), 384 in der CI; vorher 259 bis 332 mit Grenze 380
   // Unfallort mit zwei Wracks nach 60 s (Polizei, Feuerwehr, Rettungswagen, Absperrung), Mittag
   // Draw-Calls schwanken je nach Einsatzfahrzeugen von Lauf zu Lauf (373 bis 467 ohne Codeänderung): Grenze am oberen Ende
   unfallort: { calls: 490, tris: 930_000 }, // gemessen 365 bis 397 Draw-Calls; Dreiecke 2026-12-19: 600k bis 625k (2026-12-16: 518k bis 565k; schwankt mit den Einsatzfahrzeugen)

@@ -15,7 +15,7 @@ const MAX_HANG = 0.45; // Höhenunterschied (m) längs einer Reihe von 5,6 m
 /** Linienzug ohne Zwischenpunkte, die weniger als `d` abweichen. */
 const glatt = (p, d = 1.2) => { if (p.length < 3) return p; const [a, b] = [p[0], p[p.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let w = 0, m = d; for (let i = 1; i < p.length - 1; i++) { const q = l < 0.1 ? Math.hypot(p[i][0] - a[0], p[i][1] - a[1]) : Math.abs((p[i][0] - a[0]) * (b[1] - a[1]) - (p[i][1] - a[1]) * (b[0] - a[0])) / l; if (q > m) { m = q; w = i; } } return w ? [...glatt(p.slice(0, w + 1), d).slice(0, -1), ...glatt(p.slice(w), d)] : [a, b]; };
 
-export function friedhoefe({ D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl }) {
+export function friedhoefe({ zaeune, D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl }) {
   const voll = new Set(), zelle = (x, z) => `${Math.floor(x * 2)}_${Math.floor(z * 2)}`;
   /** Rasterpunkte (0,4 m) eines Rechtecks: Mitte, Längsrichtung, halbe Länge, Tiefe von v0 bis v1. */
   const raster = (x, z, dx, dz, a, v0, v1) => { const l = []; for (let u = -a; u <= a + 0.01; u += 0.4) for (let v = v0; v <= v1 + 0.01; v += 0.4) l.push([x + dx * u - dz * v, z + dz * u + dx * v]); return l; };
@@ -40,12 +40,14 @@ export function friedhoefe({ D, ringe, belag, hoehe, frei, strasse, setze, ding,
     let brunnen = 0; for (const p of hahn) if (nah(p) && im(p.x, p.z) && einzel('Friedhofsbrunnen', p.x, p.z, 1.3)) brunnen++;
     const gross = (x1 - x0) * (z1 - z0) * 0.6; if (!brunnen && !juedisch) for (const s of strecken) { if (brunnen > gross / 14000) break; if (h(s.x, s.z, 2) < 0.5 && einzel('Friedhofsbrunnen', s.x + s.dx * 3, s.z + s.dz * 3, 1.3)) brunnen++; }
     if (!juedisch && gross > 12000) { let n = 0; for (const s of [...strecken].sort((a, b) => h(a.x, a.z, 3) - h(b.x, b.z, 3))) { if (n > gross / 60000) break; if (s.l > 15 && einzel('Urnenwand', s.x + s.dx * s.l * 0.5, s.z + s.dz * s.l * 0.5, 2.9, 6)) n++; } }
-    for (const p of tore) { // Tore stehen in der Einfriedung, die Flügel nach innen
+    const kreuz = zaeune.kreuzungen(f.r).filter(([x, z], i, l) => !l.slice(0, i).some((q) => Math.hypot(q[0] - x, q[1] - z) < 4)), offen = [];
+    for (const p of [...tore, ...kreuz.filter(([x, z]) => !tore.some((t) => Math.hypot(t.x - x, t.z - z) < 9)).map(([x, z]) => ({ x, z }))]) { // Tore stehen in der Einfriedung, die Flügel nach innen
       if (!nah(p) || amRand(f.r, p.x, p.z) > 4) continue; let e = null, d = 1e9; f.r.forEach(([ax, az], i) => { const [bx, bz] = f.r[(i + 1) % f.r.length], l = Math.hypot(bx - ax, bz - az); if (l < 0.5) return; const u = Math.max(0, Math.min(l, ((p.x - ax) * (bx - ax) + (p.z - az) * (bz - az)) / l)), q = Math.hypot(ax + ((bx - ax) * u) / l - p.x, az + ((bz - az) * u) / l - p.z); if (q < d) { d = q; e = [(bx - ax) / l, (bz - az) / l]; } });
       let n = [-e[1], e[0]]; if (!im(p.x + n[0] * 4, p.z + n[1] * 4)) n = [-n[0], -n[1]]; // Richtung nach innen
       if (strasse(p.x, p.z, 0.5) || voll.has(zelle(p.x, p.z)) || !frei(p.x + e[0] * 1.95, p.z + e[1] * 1.95, 0.4, { zaun: false }) || !frei(p.x - e[0] * 1.95, p.z - e[1] * 1.95, 0.4, { zaun: false }) || !frei(p.x, p.z, 1, { zaun: false, baum: false })) continue;
-      setze('Friedhofstor', p.x, p.z, Math.atan2(-n[0], -n[1])); sperre(p.x, p.z, 3); for (const s of [3.4, -3.4]) { const a = p.x + e[0] * s - n[0] * 0.6, b = p.z + e[1] * s - n[1] * 0.6; if (frei(a, b, 0.6, { zaun: false }) && !strasse(a, b, 0.6)) { setze('Friedhofsschild', a, b, Math.atan2(-n[0], -n[1])); break; } }
+      offen.push([p.x, p.z, 2.15]); setze('Friedhofstor', p.x, p.z, Math.atan2(-n[0], -n[1])); sperre(p.x, p.z, 3); for (const s of [3.4, -3.4]) { const a = p.x + e[0] * s - n[0] * 0.6, b = p.z + e[1] * s - n[1] * 0.6; if (frei(a, b, 0.6, { zaun: false }) && !strasse(a, b, 0.6)) { setze('Friedhofsschild', a, b, Math.atan2(-n[0], -n[1])); break; } }
     }
+    let rand = 0; { const k = h(x0, z0, 9), A = zaeune.art; rand = zaeune.ziehe(f.r, juedisch || (ALT[f.id] ?? 0) >= 0.5 ? A.mauer(1.7, 2) : k < 0.42 ? A.hecke(1.5) : k < 0.8 ? A.matte(1.4) : A.stab(1.4), [...offen, ...kreuz.map(([x, z, b]) => [x, z, b + 0.4])]); }
     // ---- Reihen
     /** Platz für eine Reihe: Mitte des Rückgrats, Längsrichtung, Tiefe nach vorn und hinten. */
     const passt = (s, x, z, dx, dz, a, v0, v1, weg) => {
@@ -75,7 +77,7 @@ export function friedhoefe({ D, ringe, belag, hoehe, frei, strasse, setze, ding,
     if (!juedisch) durchgang(true); durchgang(false);
     // Bänke an den Wegen, wo noch Platz ist
     for (const s of strecken) if (!s.mitte && !juedisch && s.l > 14 && h(s.x, s.z, 12) < 0.3) for (const o of [1.9, -1.9]) { const u = s.l * 0.4, x = s.x + s.dx * u - s.dz * o, z = s.z + s.dz * u + s.dx * o; if (im(x, z) && gruen(x, z) && !voll.has(zelle(x, z)) && frei(x, z, 1)) { ding(ThingKind.bank, x, z, Math.atan2(s.dz * Math.sign(o), -s.dx * Math.sign(o))); break; } }
-    bericht.push([f.t.name ?? f.id, reihen - vor, strecken.length]);
+    bericht.push([f.t.name ?? f.id, reihen - vor, strecken.length, `${Math.round(rand * 100)}%`]);
   }
   zahl.Grabreihen = reihen; console.log('Friedhöfe:', bericht.map((b) => b.join(' ')).join(' | '));
 }

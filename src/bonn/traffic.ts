@@ -16,11 +16,11 @@ import { mustClear, patrolPlan } from '../traffic/trafficManager';
 import type { Lane } from './crossings';
 import { HaltKind, Way, WayFlag } from './mapFormat';
 import { ParkedFar } from './parkedFar';
-import { bonnBelag, bonnGround, inBonn } from './region';
+import { BONN_BOX, bonnBelag, bonnGround, inBonn } from './region';
 import type { BonnTown } from './town';
 import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets, zweiSpur } from './trafficNet';
 import type { BonnBusse } from './busse';
-import { WalkNet } from './walkNet';
+import { Gleisfeld, WalkNet } from './walkNet';
 import { BonnWalk } from './walkers';
 import { istStreife } from '../vehicles/ortsSpec';
 import { ALLTAG, EINSATZ, streife } from './einsatz';
@@ -206,11 +206,15 @@ export class BonnTraffic {
   /** Abgestellte Autos in der Ferne. */
   readonly parked: ParkedFar;
   /** Gehwege für die Passanten. */
-  walk(city: ChunkManager) { return new BonnWalk(new WalkNet(this.town.foot, bonnBelag), this.town.crossings, city); }
+  walk(city: ChunkManager) { return new BonnWalk(new WalkNet(this.town.foot, bonnBelag, new Gleisfeld(this.town.data.rails, BONN_BOX.x0, BONN_BOX.z0)), this.town.crossings, city); }
   constructor(readonly scene: THREE.Scene, readonly vehicles: Vehicle[], private town: BonnTown) { this.parked = new ParkedFar(scene); }
   get count() { return this.list.length; }
   get drivers(): readonly BonnDriver[] { return this.list; }
   get aiVehicles() { return this.list.map((d) => d.vehicle); }
+  /** Alle Passanten (von `main.ts` gesetzt) und der Spieler des letzten Bilds: Daran liest `einsatzfahrt.ts` ab, wie hoch ein Einsatzort liegt. */
+  leute: readonly (Pt & { state: string; human: { group: THREE.Object3D } })[] | null = null; spieler: { x: number; y: number; z: number } | null = null;
+  /** Befahrbare Garagen, sobald geladen. */
+  garagen: import('./garage').Garagen | null = null;
   /** Linienbusse, sobald geladen. */
   busse: BonnBusse | null = null;
   /** Mitte des rechten Fahrstreifens (m rechts der Straßenmitte). */
@@ -237,7 +241,8 @@ export class BonnTraffic {
    * @param target Grundwert für die Zahl der Wagen (`ziel` rechnet die Straßen der Umgebung ein), @param night Dunkelheit 0..1 (mehr Streifen)
    * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
    */
-  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number }) {
+  update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number; /** Höhe des Spielers */ y?: number }) {
+    this.spieler = { x: px, y: look.y ?? 0, z: pz }; this.garagen?.update(dt, px, look.y ?? 0, pz);
     const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; }; this.sicht = seen;
     for (const d of [...this.list]) {
       const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);
