@@ -216,6 +216,14 @@ export class BonnTraffic {
 
   /** Spieler oder Polizei übernimmt den Wagen: Die KI endet, das Auto bleibt stehen. */
   release(v: Vehicle) { const i = this.list.findIndex((d) => d.vehicle === v); if (i < 0) return false; this.list.splice(i, 1); v.aiControlled = false; v.disposable = true; return true; }
+  /** Ein Wagen verlässt Bonn über die Autobahn: `true`, wenn ihn der Verkehr im Umland weiterfährt. */
+  nachLand: ((v: Vehicle) => boolean) | null = null;
+  /** Fährt einen Wagen weiter, der aus dem Umland kommt. */
+  uebernehmen(v: Vehicle): boolean {
+    if (!bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE))) return false; const net = this.roads, g = net.graph;
+    for (const e of g.near(v.x, v.z, 12)) { const q = g.project(e, v.x, v.z); for (const l of [e * 2, e * 2 + 1]) { const s = l & 1 ? g.edges[e].len - q.s : q.s, u = net.at(l, s); if (!net.good[l] || q.d > 8 || g.edges[e].len - s < 3 || u.tx * Math.sin(v.heading) + u.tz * Math.cos(v.heading) < 0.9) continue; this.list.push(new BonnDriver(v, net, l, s)); return true; } }
+    return false;
+  }
   private sicht: ((x: number, z: number, far: number) => boolean) | null = null;
   /** Ein Zivilauto versperrt einem Einsatzwagen den Weg: Sieht es gerade niemand, verschwindet es. */
   raeume(v: Vehicle): boolean { const d = this.list.find((q) => q.vehicle === v); if (!d || this.sicht?.(v.x, v.z, 160) !== false) return false; this.remove(d); return true; }
@@ -229,6 +237,7 @@ export class BonnTraffic {
     const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; }; this.sicht = seen;
     for (const d of [...this.list]) {
       const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);
+      if (!bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE)) && this.nachLand?.(v)) { d.ende(); this.list.splice(this.list.indexOf(d), 1); continue; }
       if (away > GONE || !bonnGround(Math.floor(v.x / CHUNK_SIZE), Math.floor(v.z / CHUNK_SIZE)) || (d.stuck && (d.hopeless || !seen(v.x, v.z, 130)) && away > 25)) { this.remove(d); continue; }
       for (const e of emergency) if (e !== v && mustClear(v, d.dir, e)) { d.blaulicht(e); break; }
       d.step(dt, world, this.vehicles, peds, time);

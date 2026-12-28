@@ -72,7 +72,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
     expect(r.respHits).toBe(0); // Einsatzwagen fahren keine Passanten an
   }
   expect(median('maxSpeedNear')).toBeLessThan(15); // langsam am Ort (höchstens rund 50 km/h)
-  expect(median('jumps')).toBeLessThanOrEqual(2); // über zwölf Startwerte 0 bis 3 gemessen (2026-12-10)
+  expect(median('jumps')).toBeLessThanOrEqual(3); // Freisetzen festgefahrener Wagen um 2,5 m (autodrive.ts); 54 Läufe auf zwei Ständen: meist 2 bis 3, Median je Durchgang 2 bis 3 (2026-12-28)
   expect(median('pushes')).toBeLessThan(10); // Einsatzwagen bremsen vor stehenden Wagen (noseBlocked)
   expect(median('overlap')).toBeLessThan(80); // Mittelpunkte unter 3 m: ineinander oder Seite an Seite gedrückt; Bilder, nicht Wagen
 });

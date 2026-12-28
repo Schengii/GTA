@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateChunk } from './city';
 import { CHUNK_SIZE } from './dims';
-import { HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING, highwayHeight } from './terrain';
+import { HW_ENG, HW_HALF, HW_X0, HW_Z, hwVoll, ROAD_OFFSET, WILD_ROAD_SPACING, highwayHeight } from './terrain';
 
 const cz = Math.floor(HW_Z / CHUNK_SIZE);
 /** Autobahn-Modelle rund um die Anschlussstelle bei x ≈ 2300. */
@@ -35,5 +35,12 @@ describe('Autobahn-Ausstattung', () => {
       expect(Math.sin(l.ry)).toBeCloseTo(east ? -1 : 1);
       expect(l.y - highwayHeight(l.x) - l.h / 2).toBeGreaterThan(5);
     }
+  });
+
+  it('vor Bonn enden Planken und Wand vor der Verengung, die Tafeln nennen die Ziele', () => {
+    const nah = Array.from({ length: 24 }, (_, i) => generateChunk(Math.floor(HW_X0 / CHUNK_SIZE) + i, cz)), f = nah.flatMap((c) => c.furniture ?? []).filter((q) => Math.abs(q.z - HW_Z) < HW_HALF + 1);
+    const planken = f.filter((q) => /^(Schutz|Planke)/.test(q.model)); expect(planken.length).toBeGreaterThan(20); for (const q of planken) expect(q.x).toBeGreaterThan(HW_X0 + HW_ENG - 3);
+    expect(f.some((q) => q.model === 'Leitpfosten' && q.x < HW_X0 + 60)).toBe(true); expect([hwVoll(HW_X0), hwVoll(HW_X0 + HW_ENG)]).toEqual([0, 1]);
+    const texte = nah.flatMap((c) => c.labels.filter((l) => l.style === 'motorway')).map((l) => l.text); expect(texte).toContain('A1:s:Bonn'); expect(texte).toContain('A1:s:Stadt · Ost');
   });
 });

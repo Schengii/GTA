@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CountryTraffic } from './countryTraffic';
-import { ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
-import type { Vehicle } from '../vehicles/vehicle';
+import { HW_X0, HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
 
 describe('CountryTraffic', () => {
   it('spawnt nur in der Wildnis und bleibt auf der Landstraße', () => {
@@ -26,5 +26,12 @@ describe('CountryTraffic', () => {
       const off = Math.min(dx, WILD_ROAD_SPACING - dx, dz, WILD_ROAD_SPACING - dz);
       expect(off).toBeLessThan(6);
     }
+  });
+
+  it('übernimmt an der Stadtgrenze von Bonn nur Wagen, die nach Osten auf der Autobahn fahren', () => {
+    const v = (dz: number, ry: number) => new Vehicle(VEHICLE_SPECS.sedan, HW_X0 + 2, HW_Z + dz, ry), ost = v(3, Math.PI / 2), vehicles = [ost], ct = new CountryTraffic(new THREE.Scene(), vehicles, 4);
+    expect(ct.uebernehmen(v(3, -Math.PI / 2))).toBe(false); expect(ct.uebernehmen(v(30, Math.PI / 2))).toBe(false); expect(ct.uebernehmen(ost)).toBe(true); ost.aiControlled = true;
+    for (let i = 0; i < 400; i++) ct.update(0.05, HW_X0 + 150, HW_Z + 60, null, []);
+    expect(ost.x).toBeGreaterThan(HW_X0 + 150); expect(ost.z - HW_Z).toBeGreaterThan(2); expect(ost.z - HW_Z).toBeLessThan(7.5);
   });
 });

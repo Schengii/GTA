@@ -91,4 +91,9 @@ describe('Abgestellte Autos aus der Ferne', () => {
     const plaetze = (id: string) => ({ chunkCount: 1, parkingNear: () => Array.from({ length: 30 }, (_, i) => ({ id: `${id}${i}`, x: i * 3, z: 40, heading: 0, seed: i * 7, len: 5.2, y: 1 })) }) as unknown as ChunkManager, nah = { version: 0, covers: (id: string) => id.endsWith('9') } as unknown as ParkedCars;
     for (const [id, n] of [['0,0,1,', 0], ['bonn:', 27]] as const) { const f = new ParkedFar(new THREE.Scene()); for (let i = 0; i < 30; i++) f.update(0, 0, plaetze(id), nah); expect(f.count, id).toBe(n); }
   });
+
+  it('die Zufahrt zur Autobahn des Spiels gehört in beiden Richtungen zum Netz', () => {
+    const da = net.graph.near(-2990, 241, 10).flatMap((e) => [e * 2, e * 2 + 1]).filter((l) => net.good[l] && Math.abs(net.at(l, 1).tx) > 0.99); expect(da.length).toBe(2);
+    const west = da.find((l) => net.at(l, 1).tx < 0)!, seen = new Set([west]), offen = [west]; while (offen.length && seen.size < 400) for (const m of net.next(offen.pop()!)) if (!seen.has(m)) { seen.add(m); offen.push(m); } expect(seen.size).toBeGreaterThan(300); // von dort geht es weiter in die Stadt
+  });
 });
