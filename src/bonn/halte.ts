@@ -86,4 +86,30 @@ function rheinaue(): Landmark {
     solids: [...solids, { ...box(-66.7, -66.4, -2.6, 3.1, 4.1), unten: H(16.6) }, ...[-1, 1].flatMap((s) => zug(H(14), 0.08, [-87.3, s * 6.95], [-71, s * 6.95])), box(48, 48.2, -2.3, 3.1, S(48) + 1.1), ...rund(0.12, ...[...Array(9)].flatMap((_, i) => [-35.2 + i * 2.88, -8.3 + i * 2.88].map((x) => [x, 0.25, S(x) + 2.9] as const))), ...LEITWAND.flatMap((l) => zug(0.85, 0.13, ...l)), ...rund(0.3, [-93, 0.9, 9])],
     clear: [...frei(3, [-72, 0.3], [48.5, 0.3]).map(([x, z]) => [x, z, 4.7, 2] as const), [-82, 0.7, 2, 2], [-85.7, 0.8, 3.3, 3]] };
 }
-export const HALTESTELLEN: readonly Landmark[] = [...HALTE.map(halt), palme(), rheinaue()];
+/**
+ * Die beiden Tannenbuscher Halte liegen offen im Einschnitt. Die Steige baut die Kachel, das Modell bringt Glasdächer, Leuchten, Schilder und Sitze mit; y = 0 ist hier der Steig.
+ * `steige`: [von, bis, Kante, Rücken] (Mittelbahnsteig: zwei Kanten); `daecher`: [von, bis, linker Rand, rechter Rand, Mittelträger]; `leuchten` und `schilder`: [Lage, quer].
+ * Lage aus dem amtlichen Luftbild, Höhe aus dem Oberflächenmodell. Dieselben Zahlen liest `scripts/blender/bonn_halte.py`.
+ */
+export interface GlasHalt { model: string; name: string; at: readonly [number, number]; u: readonly [number, number]; y: number; dach: number; mittig: boolean; steige: readonly (readonly [number, number, number, number])[]; daecher: readonly (readonly [number, number, number, number, number])[]; leuchten: readonly (readonly [number, number])[]; schilder: readonly (readonly [number, number])[] }
+export const GLASHALTE: readonly GlasHalt[] = [
+  { model: 'Halt-Tannenbusch-Sued', name: 'Tannenbusch Süd', at: [-13172, -1268], u: [0.93369, 0.35809], y: 10.72, dach: 2.5, mittig: false, steige: [[-43, 45, -4.1, -8.1], [-48.7, 41.1, 2.9, 7]], daecher: [[-14, 2, -7.6, -4.9, -7], [-3, 21, 3.7, 6.7, 6.1]],
+    leuchten: [[3.8, -6.7], [16.0, -6.9], [27.1, -6.7], [39.4, -6.5], [-5.2, 6.5], [25.4, 6.0], [31.7, 6.2], [36.5, 6.1], [-38.2, -7.1], [-39.8, 6.0]], schilder: [[-34.5, -7], [15, -7], [33, -7], [-41, 6], [30, 6]] },
+  { model: 'Halt-Tannenbusch-Mitte', name: 'Tannenbusch Mitte', at: [-13798, -2250], u: [-0.0196, 0.99981], y: 5.85, dach: 2.55, mittig: true, steige: [[-52.2, 53.7, -3, 3.3]], daecher: [[-26.3, -1.3, -2.3, 1.5, -0.42], [3.3, 27, -0.6, 3, 1.15]],
+    leuchten: [[-47.9, 0.4], [-39.6, 0.3], [-30.8, 0.4], [2.1, 0.4], [35.0, 0.3]], schilder: [[-40.5, 0.3], [41.5, 0.4]] },
+];
+function glashalt(h: GlasHalt): Landmark {
+  const solids: Solid[] = [];
+  for (const [a, b, , , m] of h.daecher) {
+    solids.push(...rund(0.13, ...glasstuetzen(a, b).map((s) => [s, m, 2.5] as const)));
+    const mitte = (a + b) / 2, s = h.mittig ? 0 : Math.sign(m); // Ausstattung unter dem Dach: Sitze, Schaukasten, Automat, Windschutz
+    solids.push(box(mitte - 5.3, mitte - 1.9, m - (s ? 0.28 : 0.45), m + (s ? 0.28 : 0.45), 0.9), box(mitte + 1.4, mitte + 3.3, m - 0.12, m + 0.12, 1.9));
+    solids.push(box(mitte + 4.3, mitte + 5.2, Math.min(m, m + (s || 1) * 0.65), Math.max(m, m + (s || 1) * 0.65), 1.85));
+  }
+  solids.push(...rund(0.13, ...h.leuchten.map(([s, v]) => [s, v, 4] as const)));
+  return { model: h.model, file: 'halte', a: [h.at[0] - h.u[0], h.at[1] - h.u[1]], b: [h.at[0] + h.u[0], h.at[1] + h.u[1]], y: h.y, over: [], reach: 380, solids,
+    clear: h.steige.flatMap(([a, b, k, r]) => frei(1.6, [a + 1.8, (k + r) / 2], [b - 1.8, (k + r) / 2])).map(([x, z, r]) => [x, z, r, 2] as const) };
+}
+/** Stützen unter dem Mittelträger eines Glasdachs, höchstens 6 m auseinander. */
+export function glasstuetzen(a: number, b: number): number[] { const n = Math.ceil((b - a - 2) / 6); return Array.from({ length: n + 1 }, (_, i) => a + 1 + ((b - a - 2) * i) / n); }
+export const HALTESTELLEN: readonly Landmark[] = [...HALTE.map(halt), palme(), rheinaue(), ...GLASHALTE.map(glashalt)];

@@ -46,9 +46,9 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | Nr. | Punkt | Befund | Aufwand |
 | --- | --- | --- | --- |
 | 18 | Bildrate in Bonn überwachen (**erledigt 2026-12-29**) | `e2e/perf.e2e.ts` hat keinen einzigen Messort in Bonn, eine Verschlechterung fiele nicht auf. Vorschlag: Innenstadt, Rheinaue und Bad Godesberg bei Nacht | klein |
-| 19 | Fußgänger | Rest von unter 1 % der Strecke auf Fahrbahn oder Gleisen an den auffälligsten Stellen | klein |
-| 20 | Straßen | Buckel in der Gerhardstraße, Kanten von 20 bis 30 cm an kleinen Brücken | klein |
-| 22 | Bahnsteige | Tannenbusch Süd hat in der Karte keine Bahnsteige, Tannenbusch Mitte bei einer Richtung die falsche Seite. Niederflurbahnen (62, 65) halten in Oberkassel und am Bertha-von-Suttner-Platz an 1 m hohen Bahnsteigen, ihr Boden liegt rund 40 cm tiefer (prüfen, wie es vor Ort ist). Ohne Wartende: LVR-Klinik, zwei Kanten in Vilich, je ein Zuggleis in Hauptbahnhof und Duisdorf | mittel |
+| 19 | Fußgänger (**erledigt 2026-12-29**) | An 20 Orten gemessen: 311 von 86 827 Schritten (0,36 %) auf Fahrbahn oder Gleis, nirgends über 0,9 % | klein |
+| 20 | Straßen (**erledigt 2026-12-29**) | Buckel in der Gerhardstraße und an der Königswinterer Straße weg, Stufen über 13 cm von 49 auf 33 Stellen gesunken. Rest: zehn Stellen mit 20 bis 36 cm an Brückenköpfen, am größten in der Ferdinand-Mülhens-Straße | klein |
+| 22 | Bahnsteige (**erledigt 2026-12-29**) | Tannenbusch Süd und Mitte, niedrige Steige in Oberkassel und am Bertha-von-Suttner-Platz, Gleishöhen vor Brücken. Ohne Wartende bleiben fünf von 145 Kanten: LVR-Klinik, zwei in Vilich, je ein Zuggleis in Hauptbahnhof und Duisdorf | mittel |
 | 21 | Kachelbau | Der Vollbau dauert rund 18 Minuten und legt bis zu 60 MB in Git ab | mittel |
 
 ## Empfohlene Reihenfolge

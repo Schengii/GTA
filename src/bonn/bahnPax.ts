@@ -28,8 +28,6 @@ export function kanten(plaetze: readonly Halteplatz[]): Kante[] {
 /** Lage der Türen eines haltenden Zugs, bezogen auf die Mitte des Halts (m in Fahrtrichtung). */
 export function tuerLage(z: Pick<Zug, 's' | 'kurs'>, halt: number): number[] { return z.kurs.bauart.wagen.flatMap((w) => w.tueren.map((d) => z.s - w.ab + d - halt)); }
 
-/** Halte, an denen die Karte keinen Bahnsteig hat oder ihn auf der falschen Seite führt (`docs/VERBESSERUNGEN-BONN.md` Nr. 22): Dort wartet niemand im Schotter. */
-const OHNE_STEIG = (k: Kante) => !k.tief && (k.name === 'Tannenbusch Süd' || (k.name === 'Tannenbusch Mitte' && k.rechts));
 
 /** Umkreis (m), in dem jemand wartet, und der, ab dem alle verschwinden; so viele Bahnsteige und Leute höchstens. */
 const NAH = 75, WEIT = 105, KANTEN = 3, LEUTE = 24;
@@ -39,7 +37,7 @@ interface Wagenlage { x: number; z: number; group: { position: { y: number } } }
 
 export class BonnPax {
   readonly group = new THREE.Group(); private kanten: Kante[]; private da: Steig[] = []; private takt = 0;
-  constructor(scene: THREE.Object3D, plaetze: readonly Halteplatz[], private rnd: () => number = Math.random) { this.group.name = 'Fahrgäste Bonn'; scene.add(this.group); this.kanten = kanten(plaetze).filter((k) => !OHNE_STEIG(k)); }
+  constructor(scene: THREE.Object3D, plaetze: readonly Halteplatz[], private rnd: () => number = Math.random) { this.group.name = 'Fahrgäste Bonn'; scene.add(this.group); this.kanten = kanten(plaetze); }
   /** Alle Fahrgäste, für Tests und Bilder. */
   get people() { return this.da.flatMap((s) => s.flow.people); }
   get steige(): readonly { k: Kante; flow: PaxFlow }[] { return this.da; }

@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Bahnsteige in Bonn:** Tannenbusch Süd hat jetzt Bahnsteige, und in Tannenbusch Mitte öffnen alle Bahnen auf der richtigen Seite. Beide Haltestellen haben ihre Glasdächer, Leuchten und Sitze. In Oberkassel und am Bertha-von-Suttner-Platz sind die Steige für die Niederflurbahnen niedrig.
+- **Bahnen vor Brücken:** Züge und Stadtbahnen sanken vor rund 15 Brücken und über einigen Unterführungen bis zu 8 Meter ab, zum Beispiel in Vilich, Beuel und auf der linken Rheinstrecke. Jetzt bleiben sie auf dem Gleis. In Rhöndorf ist die Straße unter der Bahn wieder hoch genug.
+- **Weniger Stufen in Bonner Straßen:** Der Buckel in der Gerhardstraße und mehrere Kanten vor kleinen Brücken sind weg. An steilen Hängen parken keine Autos mehr.
 - **Erste Hilfe:** Polizisten helfen Verletzten jetzt auch, wenn der Rettungsdienst schon unterwegs ist. Vorher standen sie manchmal daneben, bis die Trage kam.
 - **Abschleppwagen:** Steht er beim Einhängen dicht an einem Haus, fährt er langsam frei. Vorher sprang er dabei mehrere Meter zur Seite.
 - **Schwimmen in Bonn:** In Freibädern, Teichen und dem Rheinauensee schwimmst du jetzt, statt über den Grund zu laufen. Im Rhein treibt dich die Strömung flussab, die Zeit reicht aber bis ans andere Ufer.

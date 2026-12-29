@@ -20,6 +20,10 @@ describe('Bonn: Brücken', () => {
     const knick = [deck(0, [20, 10, 50, 40, 10, 50, 40, 10, 80])]; for (let w = 0; w < 6.28; w += 0.2) for (const r of [1, 3.5]) { const x = 40 + Math.cos(w) * r, z = 50 + Math.sin(w) * r; expect(deckAt(knick, x, z, 10), `${w} ${r}`).toBeCloseTo(10); }
     expect(deckAt([deck(0, gerade)], 60.5, 50, 10)).toBeCloseTo(10); expect(deckAt([deck(FLAECHE, gerade)], 61, 50, 10)).toBeNull();
   });
+  it('ein kurzes erstes Stück mit Gefälle hebt die Straße davor nicht an', () => {
+    const rampe = [deck(0, [20, 10, 50, 24, 10.5, 50, 60, 12, 50]), deck(0, [20, 10, 50, 16, 9.5, 50])];
+    expect(deckAt(rampe.slice(0, 1), 18.5, 50, 10)).toBeNull(); let y = 9.6; for (let x = 16.5; x < 40; x += 0.5) { const h = deckAt(rampe, x, 52, y + 0.5)!; expect(Math.abs(h - y), `${x}`).toBeLessThan(0.15); y = h; }
+  });
   it('Pfeiler stehen auf keiner Fahrbahn, die Bahn ist eingezäunt', () => {
     const drin = (rings: number[][], x: number, z: number) => { let on = false; for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }; let pfeiler = 0, zaun = 0;
     for (const n of ['-30_8', '-42_-11', '-43_-11', '-24_2', '-45_-2', '-14_26', '-16_24', '-36_8']) {

@@ -29,6 +29,13 @@ def daten():
     return {h['model']: h for h in json.loads('[' + block + ']')}
 
 
+def glasdaten():
+    with open(os.path.join(W.HERE, '..', '..', 'src', 'bonn', 'halte.ts'), encoding='utf8') as f:
+        block = f.read().split('GLASHALTE: readonly GlasHalt[] = [')[1].split('\n];')[0]
+    block = re.sub(r"([{,]\s*)(\w+):", r'\1"\2":', block).replace("'", '"').rstrip().rstrip(',')
+    return {h['model']: h for h in json.loads('[' + block + ']')}
+
+
 class Trog:
     """Bauteile im Maß der Haltestelle; `k` neigt alles mit dem Gleis, `schief` verschiebt es quer (schräge Dachenden)."""
 
@@ -741,8 +748,80 @@ def rheinaue():
     return t.b.t.skins
 
 
+# ---------------------------------------------------------------- Tannenbusch Süd und Mitte
+def glashalt(h):
+    """Offener Bahnsteig im Einschnitt: flache Glasdächer auf einer Reihe dunkler Stützen, weiße V-Leuchten, Schilder, Sitze. h = 0 ist der Steig."""
+    GERIPPE, GLAS, MASTGRAU, LEUCHTE = 0x39434d, 'klar#a9c6d0', 0x7f868b, 0xf1f2ef
+
+    def bau():
+        t = Trog()
+        D = h['dach']
+        for a, b, v0, v1, m in h['daecher']:
+            n = math.ceil((b - a - 2) / 6)
+            for i in range(n + 1):
+                s = a + 1 + (b - a - 2) * i / n
+                t.b.dreh(GERIPPE, s, m, [(0.17, 0.0), (0.17, 0.025), (0.075, 0.03), (0.075, D - 0.3)], 12, False)
+                for z, v in ((-1, v0), (1, v1)):  # schräge Streben unter die Querrippen
+                    if abs(v - m) > 1.2:
+                        t.rohr(GERIPPE, [(s, D - 0.75, m + z * 0.06), (s, D - 0.13, m + z * 1.0)], 0.03, 6)
+            t.kiste(GERIPPE, a - 1.0, b + 1.0, D - 0.32, D - 0.04, m - 0.11, m + 0.11, True)  # Mittelträger, steht an beiden Enden über
+            t.kiste(GERIPPE, a - 1.0, b + 1.0, D - 0.04, D - 0.01, m - 0.17, m + 0.17, True)
+            r = round((b - a) / 1.25)
+            for i in range(r + 1):
+                s = a + (b - a) * i / r
+                t.kiste(GERIPPE, s - 0.03, s + 0.03, D - 0.14, D, v0 + 0.05, v1 - 0.05, True)
+                t.kiste(KASTEN, s - 0.035, s + 0.035, D + 0.03, D + 0.045, v0, v1)  # Klemmleiste
+            for v in (v0 + 0.05, v1 - 0.05):
+                t.kiste(GERIPPE, a, b, D - 0.1, D, v - 0.03, v + 0.03, True)
+            for i in range(r):
+                p, q = a + (b - a) * i / r + 0.036, a + (b - a) * (i + 1) / r - 0.036
+                t.on(GLAS).face([t.P(p, D + 0.025, v0), t.P(q, D + 0.025, v0), t.P(q, D + 0.025, v1), t.P(p, D + 0.025, v1)], (0, 1, 0))
+            k = max(2, round((b - a) / 4))
+            for i in range(k):  # Lichtleisten am Träger
+                s = a + (b - a) * (i + 0.5) / k
+                for z in (-1, 1):
+                    t.kiste(LEUCHTE, s - 0.75, s + 0.75, D - 0.3, D - 0.22, *sorted((m + z * 0.11, m + z * 0.22)), True)
+                    t.on('licht').face([t.P(s + p, D - 0.303, m + z * q) for p, q in ((-0.7, 0.12), (0.7, 0.12), (0.7, 0.21), (-0.7, 0.21))], (0, -1, 0))
+            c = (a + b) / 2
+            z = 0 if h['mittig'] else (1 if m > 0 else -1)
+            for q in ((1, -1) if not z else (z,)):
+                t.sitze(c - 5.0, 6, 0.0, m + q * (0.17 if not z else 0.05), -q if not z else q)
+            if z:
+                t.schaukasten(c + 1.4, c + 3.3, 0.0, m - z * 0.06, z)
+            else:
+                for q in (-1, 1):
+                    t.schaukasten(c + 1.4, c + 3.3, 0.0, m + q * 0.1, -q)
+            t.automat(c + 4.75, 0.0, m, z or 1)
+            t.eimer(c - 6.2, 0.0, m)
+            # Zugzielanzeiger und Namensschilder unter dem Dach
+            for s in (a + 3.2, b - 3.2):
+                t.namen(h['name'], s, D - 0.55, m, 2.9, 0.34, gross=0.2)
+            s = c - 0.8
+            for q in ((-1, 1) if not z else (-z,)):
+                v = m + q * 0.95
+                t.kiste(DUNKEL, s - 0.1, s + 0.1, D - 0.62, D - 0.16, v - 0.6, v + 0.6, True)
+                for e in (-1, 1):
+                    for y, l in ((0.32, 0.95), (0.14, 0.7)):
+                        t.on('licht#ffb84a').face([t.P(s + e * 0.104, D - 0.62 + y + w, v + u) for u, w in ((-0.5, -0.04), (-0.5 + l, -0.04), (-0.5 + l, 0.04), (-0.5, 0.04))], (e, 0, 0))
+        # Mast mit zwei langen, leicht ansteigenden Leuchtbalken entlang des Steigs
+        for s, v in h['leuchten']:
+            t.b.dreh(MASTGRAU, s, v, [(0.12, 0.0), (0.12, 0.03), (0.06, 0.04), (0.05, 4.05)], 10)
+            for z in (-1, 1):
+                q0, q1, h0, h1 = 0.12, 1.75, 3.85, 4.2
+                (p, a0), (q, a1) = sorted(((s + z * q0, h0), (s + z * q1, h1)))
+                t.kiste(LEUCHTE, p, q, a0, a0 + 0.09, v - 0.13, v + 0.13, True, h2=(a1, a1 + 0.09))
+                t.on('licht').face([t.P(p + 0.04, a0 - 0.004, v - 0.1), t.P(q - 0.04, a1 - 0.004, v - 0.1), t.P(q - 0.04, a1 - 0.004, v + 0.1), t.P(p + 0.04, a0 - 0.004, v + 0.1)], (0, -1, 0))
+        for s, v in h['schilder']:
+            t.namen(h['name'], s, 2.3, v, 3.4, 0.4, gross=0.23)
+            for q in (-1.45, 1.45):
+                t.rohr(MASTGRAU, [(s + q, 0.0, v), (s + q, 2.1, v)], 0.035, 7)
+        return t.b.t.skins
+    return bau
+
+
 H = daten()
 MODELS = {
+    **{m: glashalt(h) for m, h in glasdaten().items()},
     'Halt-Ollenhauerstrasse': halt(H['Halt-Ollenhauerstrasse'], 'Ollenhauerstraße'), 'Halt-Max-Loebner': halt(H['Halt-Max-Loebner'], 'Max-Löbner-Straße'),
     'Halt-Hochkreuz': halt(H['Halt-Hochkreuz'], 'Hochkreuz'), 'Halt-Olof-Palme': palme, 'Halt-Rheinaue': rheinaue,
 }

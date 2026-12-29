@@ -6,7 +6,7 @@ import { Ground } from '../../src/bonn/format.ts';
 import { ABGAENGE, SCHAECHTE } from '../../src/bonn/ubahn.ts';
 import { LICHTER, unterDach } from '../../src/bonn/bahnsteig.ts';
 import { EBENE, LICHTMASTEN, MASTHOEHE, PLATZ, STEIGE, UMRISS, WESTBEET, WESTPLATZ } from '../../src/bonn/bushof.ts';
-import { AUE, AUE_BODEN, AUE_GRUBE, AUE_STEIG, HALTE, aueSteig, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
+import { AUE, AUE_BODEN, AUE_GRUBE, AUE_STEIG, GLASHALTE, HALTE, aueSteig, bettring, schiene, steighoehe, steigring } from '../../src/bonn/halte.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 
 const kreis = (x, z, r, n = 24) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((i * 2 * Math.PI) / n), z + r * Math.sin((i * 2 * Math.PI) / n)]);
@@ -114,12 +114,19 @@ const BAEUME = [{ an: 'U-Universitaet', weg: [[-5, 1, 3.4]], dazu: [] }, { an: '
 export const WANDFARBEN = [{ um: [-6158.1, 5797.2], farbe: 0xf1f0ea }]; // weißer Flachbau neben der Stadthalle Bad Godesberg
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];
 /**
+ * Neues Gleis der S 13 über der Königswinterer Straße in Beuel: Die amtlichen Höhen stammen von vor dem Bau, es läge sechs Meter zu tief quer auf der Fahrbahn.
+ * Es liegt als Brücke neben dem Bahndamm auf dessen Höhe (`BRUECKENHOEHE`); vom letzten Weg nur das Stück bis zum genannten Punkt, es bekommt die Nummer dahinter.
+ */
+const GLEIS_AUF_BRUECKE = new Map([[1570137474], [1570137476], [1415955694, 2, 6]].map(([id, ...teil]) => [id, teil]));
+/**
  * Straßen, die gerade abgerissen oder im Umbau sind, auf den Stand davor setzen: 2026 steht die Vorlandbrücke der A 565 am Rheinufer nicht mehr (Neubau bis 2028),
  * und die Anschlussstelle Endenich wird umgebaut. Ohne sie endete die Autobahn vor der Nordbrücke in der Luft.
  */
 export function vorDemUmbau(wege) {
   wege.push({ id: 5, t: { highway: 'footway', tunnel: 'building_passage', width: '1.6', surface: 'paving_stones' }, p: [[-9792.3, -284.6], [-9801.1, -294.9]], kn: [], zu: false }); // westlicher Seitengang des Stockentors
-  for (const w of wege) {
+  for (const w of [...wege]) {
+    const teil = GLEIS_AUF_BRUECKE.get(w.id), hoch = { ...w.t, bridge: 'yes', layer: '1' }; if (teil && !teil.length) w.t = hoch;
+    else if (teil) { const [n, id] = teil; wege.push({ ...w, id, t: hoch, p: w.p.slice(0, n + 1), kn: w.kn?.slice(0, n + 1) }); w.p = w.p.slice(n); w.kn = w.kn?.slice(n); w.vorn = id; }
     const [x, z] = w.p[0], k = (x > -10950 && x < -10150 && z > -2750 && z < -2250 ? w.t['removed:highway'] : null) ?? (w.t.highway === 'construction' ? w.t.construction : null); if (!k || !/^(motorway|trunk|primary|residential)(_link)?$|^path$/.test(k)) continue;
     w.t = { ...w.t, highway: k, ...(/^motorway/.test(k) && { oneway: 'yes', lanes: w.t.lanes ?? (k === 'motorway' ? '2' : '1') }) };
   }
@@ -168,7 +175,7 @@ export const MODELLMAUERN = new Set([893415534, 893415535, 1000279153, 102212553
 /** Fußgängerbrücken mit rotem Geländer (Nummer des Wegs in OpenStreetMap): Brücke über die Ludwig-Erhard-Allee am Rosengarten. */
 export const ROTE_GELAENDER = [98113887];
 /** Brücken, deren Höhe die Messung nicht hergibt (Stadtbahn unter der Autobahn, Bahnbaustelle in Beuel): erster und letzter Punkt in Spielmetern. */
-export const BRUECKENHOEHE = { 26378209: [[0, 160.4], [57.7, 168.8], [82.6, 172.45]], /* Viadukt der Drachenfelsbahn, oben auf dem Damm */ 19713165: [15, 15], 176608436: [15, 15], /* Stadtbahn über der Bahn in Vilich: bei der Befliegung ausgebaut */ 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3] };
+export const BRUECKENHOEHE = { 26378209: [[0, 160.4], [57.7, 168.8], [82.6, 172.45]], /* Viadukt der Drachenfelsbahn, oben auf dem Damm */ 19713165: [15, 15], 176608436: [15, 15], 26378188: [11.3, 11.3], /* Bahn über der Straße An der Helte, das zweite Gleis liegt auf gleicher Höhe */ /* Stadtbahn über der Bahn in Vilich: bei der Befliegung ausgebaut */ 27736578: [14.1, 14.1], 43269207: [14.1, 14.1], /* Stadtbahn über der A 562 */ 44798626: [14.9, 17.3], 177220132: [17.3, 15], 51326155: [10.8, 15.9], 177220134: [15.9, 10.8], 1570137477: [11.3, 11.3], 1570137480: [11.3, 11.3], 1570137481: [11.3, 11.3], 1570137476: [9.6, 11.3], 1570137475: [11.3, 11.3], 1570137474: [11.3, 11.3], 1570137473: [11.3, 11.4], 6: [11.4, 12] };
 /**
  * Rheinbrücken: Die Karte kennt nur Achsen, die echte Aufteilung der Fahrbahn stammt aus dem Luftbild. `um` ist die Brückenmitte, `achse` die Richtung, s = Meter
  * längs, v = Meter quer. `quer` verschiebt die Lage der Wege (v der Karte → v im Luftbild), `breit` ist ihre Breite. Zwischen `trag` bringt das Modell aus
@@ -207,6 +214,10 @@ export const handhoehe = (x, z) => { const q = hoehen.findLast((h) => drin(h.rin
 /** Bahnsteige der Haltestellen mit eigenem Modell: Umriss samt Rampe, Länge der Rampe an beiden Enden (in Richtung der Achse `u`); Kante und Streifen bringt das Modell mit. */
 export const steige = new Map([[44673619, 0, -1], [44673621, 0, 1], [44331756, 1, -1], [44331755, 1, 1], [34038295, 2, -1], [34038294, 2, 1]].map(([id, i, s]) => { const h = HALTE[i], l = Math.abs(h.rampe - h.steig[h.rampe > 0 ? 1 : 0]); return [id, { u: h.u, ring: steigring(h, s).map(an(h.model)), rampe: h.rampe > 0 ? [0, l] : [l, 0], hoehe: (x, z) => h.y + steighoehe(h, imHalt(h, x, z)[0]) + 0.01 }]; }));
 steige.set(171056975, { u: AUE.u, ring: AUE_STEIG.map(imMass(AUE)), rampe: [0, 0], hoehe: (x, z) => aueSteig(imHalt(AUE, x, z)[0]) });
+/** Niedrige Bahnsteige an Gleisen der Stadtbahn (m über der Schiene; die Karte nennt nur „Bahnsteig für Niederflur-Straßenbahn“ oder „Linie 62 mit Stufe“): Bertha-von-Suttner-Platz Steig B, Oberkassel Nord, Mitte und Süd/Römlinghoven, nach Fotos. */
+export const NIEDRIG = new Map([[9902883, 0.22], ...[98301981, 177220155, 98301982, 98301996, 98301974, 98301997].map((id) => [id, 0.25])]);
+/** Bahnsteige auf fester Höhe, weil ein Modell darauf steht (Tannenbusch Süd und Mitte, `GLASHALTE`): Unter der Straßenbrücke misst das Geländemodell sonst zu tief. */
+export const EBENE_STEIGE = new Map([[48003002, 0], [48003003, 0], [47267108, 1]].map(([id, i]) => [id, GLASHALTE[i].y]));
 const imHalt = (h, x, z) => { const a = x - h.at[0], b = z - h.at[1]; return [a * h.u[0] + b * h.u[1], b * h.u[0] - a * h.u[1]]; };
 /** Rheinaue: Stelle aus der Verteilung, Platz nach dem Luftbild (x), Gleis (z). */
 const AUE_MASTEN = [[-14.9, -10.2, -4.75], [5, -10.2, 4.7], [22.1, 46.8, -4.2], [35.3, 46.8, 4.62]];
