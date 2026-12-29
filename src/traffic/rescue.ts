@@ -145,6 +145,18 @@ export interface RescueHooks {
 interface Closure { spot: ClosureSpot; built: { group: THREE.Group; gate: THREE.Group; officer: Human; car: Responder | null; /** Restzeit (s), die das Gitter noch offen bleibt; wie weit es offen ist (0..1). */ openT: number; swing: number } | null }
 
 /**
+ * Musste der Abschleppwagen beim Einhängen dicht an ein Haus (`planHook` ohne freien Weg), schiebt ihn das hier langsam heraus; die gewöhnliche Kollision
+ * versetzte ihn beim Losfahren um mehrere Meter auf einmal. Wahr, solange er noch in etwas Festem steht.
+ */
+export function easeOut(v: Vehicle, world: Pick<ChunkManager, 'pushOutCircle'> | null, dt: number): boolean {
+  const s = Math.sin(v.heading), c = Math.cos(v.heading); let x = 0, z = 0;
+  for (const o of [0.3, 0, -0.3]) { const p = world?.pushOutCircle(v.x + s * o * v.spec.length, v.z + c * o * v.spec.length, v.spec.width * 0.5, v.group.position.y); if (p && Math.hypot(p.x, p.z) > Math.hypot(x, z)) { x = p.x; z = p.z; } }
+  const d = Math.hypot(x, z); if (d < 0.3) return false; const k = Math.min(1, (EASE_OUT * dt) / d); v.x += x * k; v.z += z * k; return true;
+}
+/** Tempo (m/s) dabei. */
+const EASE_OUT = 1.6;
+
+/**
  * Einsatz nach einem Wrack (Unfall oder Brand): Polizei sperrt ab, der Rettungswagen versorgt den Verletzten, die Feuerwehr löscht.
  * Erst danach kommt der Abschleppwagen, hängt das Wrack an (Animation) und fährt es zum Schrottplatz.
  */
@@ -446,7 +458,7 @@ export class RescueService {
     for (const n of this.incidents) {
       if (!n.injured || n.dead || n.crew?.reached || n.heliOp?.heli.crew?.reached || n.ambState === 'done' || Math.hypot(n.injured.x - x, n.injured.z - z) > AID_REACH) continue;
       const c = n.hurt ??= { x: n.injured.x, z: n.injured.z, human: n.injured.h };
-      c.taken = !!(n.crew ?? n.heliOp?.heli.crew); c.relieved = false; // zu dem geht niemand mehr hin, wer schon hilft, macht weiter
+      c.taken = !!(n.crew ?? n.heliOp?.heli.crew); c.relieved = false; // Beamte helfen, bis die Sanitäter ihn erreichen
       out.push(c);
     }
     return out;
@@ -896,7 +908,7 @@ export class RescueService {
         const r = inc.tow;
         if (!r || !inc.rig) { this.dropRig(inc); this.finish(i, true); continue; }
         const dest = inc.dest ?? r.origin;
-        const d = driveTo(r.v, r, dest.x, dest.z, 4, dt, world, this.vehicles);
+        const d = driveTo(r.v, r, dest.x, dest.z, 4, dt, inc.t < 8 && easeOut(r.v, world, dt) ? null : world, this.vehicles);
         capSpeed(r.v, HAUL_SPEED); // Begrenzer: mit Last nicht schneller
         r.from ??= { x: w.x, z: w.z };
         leaveSlow(r.v, r.from.x, r.from.z); // langsam vom Unfallort weg

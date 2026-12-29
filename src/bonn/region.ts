@@ -110,7 +110,9 @@ function unterBoden(cuts: readonly BonnCut[], x: number, z: number, y: number): 
   for (const c of cuts) { if (c.art !== 2 || !imRing(c.ring, x, z)) continue; const f = tunnelFloor(c, x, z, cuts); if (y < f + (c.dach ?? 0) && (best === null || (f <= y + 1.5 ? f > best || best > y + 1.5 : f < best))) best = f; }
   return best;
 }
-export interface BonnGround { cuts?: readonly BonnCut[]; /** 65 × 65 Höhen (m) */ h: Float32Array; /** Aufhöhung der Gehwege in cm, 0,5 m je Feld (496 × 496); Bit 7: Gras */ raise: Uint8Array; deck?: BonnDeckAt }
+/** Stehendes Gewässer: Höhe des Spiegels und Ringe [x, z, …] in Metern ab der Kachelecke. */
+export interface BonnWasser { y: number; rings: readonly (readonly number[])[] }
+export interface BonnGround { wasser?: readonly BonnWasser[]; cuts?: readonly BonnCut[]; /** 65 × 65 Höhen (m) */ h: Float32Array; /** Aufhöhung der Gehwege in cm, 0,5 m je Feld (496 × 496); Bit 7: Gras */ raise: Uint8Array; deck?: BonnDeckAt }
 const N = 64, CELL = CHUNK_SIZE / N, RN = 496;
 const fine = new Map<number, BonnGround>(), keyOf = (cx: number, cz: number) => (cx - BONN.cx0) * 64 + (cz - BONN.cz0);
 export const setBonnGround = (cx: number, cz: number, g: BonnGround | null) => { if (g) fine.set(keyOf(cx, cz), g); else fine.delete(keyOf(cx, cz)); };
@@ -134,6 +136,11 @@ export function bonnHeight(x: number, z: number): number {
   if (!g) return bonnCoarse(x, z);
   const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, cut = g.cuts ? cutAt(g.cuts, lx, lz) : null; if (cut && !cut.art) return profile(cut.line, lx, lz);
   return (cut ? profile(cut.line, lx, lz) : meshHeight(g.h, lx / CELL, lz / CELL)) + g.raise[Math.min(RN - 1, Math.floor(lz * 2)) * RN + Math.min(RN - 1, Math.floor(lx * 2))] % 128 / 100;
+}
+/** Wasserspiegel eines Teichs oder Freibeckens an dieser Stelle, sonst null (der Rhein liegt auf Meereshöhe). */
+export function bonnWasser(x: number, z: number): number | null {
+  if (x > BONN_EAST) return null; const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), w = fine.get(keyOf(cx, cz))?.wasser; if (!w) return null; const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
+  for (const q of w) if (q.rings.reduce((on, r) => on !== imRing(r, lx, lz), false)) return q.y; return null;
 }
 /** Wächst hier Gras (Rasen, Wiese, Garten)? */
 export function bonnGrass(x: number, z: number): boolean {

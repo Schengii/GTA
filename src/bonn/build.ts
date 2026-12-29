@@ -16,13 +16,13 @@ import { type ParkTeil, parkTeile } from './park';
 import type { FassadenDaten, Tuer } from './fassaden';
 import { beeteFrei, freizeitBauen, freizeitLeute, orteAnwenden, type OrteKachel, zapfplaetze } from './freizeit';
 import { type HausTeil, hausteile } from './hausteile';
-import type { BonnCut } from './region';
+import type { BonnCut, BonnWasser } from './region';
 import { tunnelSolids } from './tunnel';
 import { SCHACHTE_ALLE, imSchacht } from './ubahn';
 
 export interface BonnBuilt {
   cx: number; cz: number; geos: { ground: Geo; marks: Geo; walls: Geo; roofs: Geo; parts: Geo }; /** Einfache Fassung der Wahrzeichen dieser Kachel */ far: FarHouse[]; light: Uint8Array; h: Float32Array; raise: Uint8Array;
-  decks: Deck[]; cuts: BonnCut[]; solids: SolidData; things: ChunkData; male: Mal[]; fassaden: FassadenDaten; /** Türen der Läden */ tueren: Tuer[]; /** Kleinteile der Rheinaue (`park.ts`) */ park: ParkTeil[]; /** Bausteine an den Häusern von Friesdorf (`hausteile.ts`) */ haus: HausTeil[];
+  decks: Deck[]; cuts: BonnCut[]; solids: SolidData; things: ChunkData; male: Mal[]; /** Teiche und Freibecken: Wasserspiegel und Umriss (m ab der Kachelecke); der Rhein liegt auf Meereshöhe */ wasser: BonnWasser[]; fassaden: FassadenDaten; /** Türen der Läden */ tueren: Tuer[]; /** Kleinteile der Rheinaue (`park.ts`) */ park: ParkTeil[]; /** Bausteine an den Häusern von Friesdorf (`hausteile.ts`) */ haus: HausTeil[];
 }
 /** Mauern, Zäune, Geländer, Hecken und Bordsteine der Karte enden an den Treppenschächten der U-Bahn, sonst lägen sie quer über den Stufen. */
 function schachtFrei(t: BonnTile, ox: number, oz: number) {
@@ -37,7 +37,7 @@ export function buildTile(bytes: Uint8Array, cx: number, cz: number, orte?: Orte
   const t = readTile(bytes), ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE; if (orte) orteAnwenden(t, orte); clearThings(t, ox, oz); if (t.cuts.length) schachtFrei(t, ox, oz); let frei: ReturnType<typeof freizeitBauen> = { solids: [], decks: [] };
   const f = heightField(t), g = buildGround(t, f, new Drops(t), ox, oz), cuts = t.cuts.map((c) => ({ ring: c.ring.map((v) => v / 100), line: c.line.map((v) => v / 100), art: c.art, dach: c.dach / 100, halb: c.halb / 100 })), Y = groundAt(f.h, g.raise, cuts), hs = buildHouses(t, ox, oz, Y, orte && ((teile) => { frei = freizeitBauen(orte, teile, Y, ox, oz); })), sights = sightParts(ox, oz, CHUNK_SIZE); const male: Mal[] = []; durchgaenge(t, hs.garten.luecken); t.lines.push(...hs.garten.lines); t.things.push(...hs.garten.things); clearCourts(g.raise, RN, ox, oz); if (orte) beeteFrei(orte, g.raise, RN);
   const park = parkTeile(t, ox, oz, CHUNK_SIZE, Y), haus = hausteile(t, ox, oz, CHUNK_SIZE, Y), things = buildThings(t, f.h, g.raise, cuts, cx, cz, male); const leute = orte ? [...park.leute, ...freizeitLeute(orte, Y, ox, oz)] : park.leute; if (leute.length) things.people = leute; if (orte) things.pumps = zapfplaetze(orte, ox, oz);
-  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks, ...frei.decks], cuts, solids: buildSolids(t, ox, oz, [...sights.solids, ...park.solids, ...haus.solids, ...frei.solids, ...(t.cuts.some((c) => c.art) ? tunnelSolids(t, Y) : []), ...zaunkoerper(t, Y), ...brueckenkoerper(t, Y)]), things, male, fassaden: hs.fassaden, tueren: hs.tueren, park: park.teile, haus: haus.teile };
+  return { cx, cz, geos: { ground: g.ground, marks: g.marks, walls: hs.walls, roofs: hs.roofs, parts: buildParts(t, Y, hs.posts, ox, oz) }, far: hs.far, light: buildLight(t), h: f.h, raise: g.raise, decks: [...t.decks, ...sights.decks, ...frei.decks], cuts, solids: buildSolids(t, ox, oz, [...sights.solids, ...park.solids, ...haus.solids, ...frei.solids, ...(t.cuts.some((c) => c.art) ? tunnelSolids(t, Y) : []), ...zaunkoerper(t, Y), ...brueckenkoerper(t, Y)]), things, male, wasser: t.water.filter((w) => w.y !== -150).map((w) => ({ y: w.y / 100, rings: w.rings.map((r) => r.map((v) => v / 100)) })), fassaden: hs.fassaden, tueren: hs.tueren, park: park.teile, haus: haus.teile };
 }
 /** Speicherblöcke, die beim Versand ans Hauptprogramm übergehen statt kopiert zu werden. */
 export function transfers(b: BonnBuilt): ArrayBuffer[] {

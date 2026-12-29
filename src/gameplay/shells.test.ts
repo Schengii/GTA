@@ -49,4 +49,17 @@ describe('footWorld', () => {
     expect(swimming).toBe(true);
     expect(pos.y).toBeCloseTo(-5.7);
   });
+  it('im Teich trägt der eigene Wasserspiegel, der Fluss treibt einen ab', () => {
+    let vy = 0, swimming = false, ground = 8, pool: number | null = 10, gerettet = 0; const pos = { x: 0, y: 14, z: 0 };
+    const env = {
+      city: { resolveCollisions() {} }, player: () => ({ position: pos }), vehicles: [], cordons: () => [], keys: new Set(['Space']), seaLevel: -1.5, pool: () => pool, current: () => ({ x: 1, z: 0 }),
+      isCityChunk: () => true, chunkSize: 64, groundHeight: () => ground, isCrouched: () => false, vy: { get: () => vy, set: (v: number) => { vy = v; } }, swimming: { get: () => swimming, set: (v: boolean) => { swimming = v; } }, rescueFromWater() { gerettet++; }, banner() {},
+    } as unknown as FootWorldEnv, { update } = createFootWorld(env);
+    update(0.05); expect(swimming).toBe(false); expect(pos.y).toBe(14); // Sprung vom Turm
+    pos.y = 9.4; update(0.05); expect(swimming).toBe(true); expect(pos.y).toBeCloseTo(9.4); pos.y = 8.2; update(0.05); expect(pos.y).toBeCloseTo(9.3);
+    for (let k = 0; k < 4000; k++) update(0.05); expect(gerettet).toBe(0); expect(pos.x).toBe(0);
+    ground = 9.6; pos.y = 9.3; update(0.05); expect(swimming).toBe(false); expect(pos.y).toBe(9.6); // Nichtschwimmerbecken
+    pool = null; ground = -6; pos.y = -2.4; for (let k = 0; k < 200; k++) update(0.05); expect(swimming).toBe(true); expect(pos.y).toBeCloseTo(-2.2); expect(pos.x).toBeCloseTo(10, 0); expect(gerettet).toBe(0);
+    for (let k = 0; k < 2900; k++) update(0.05); expect(gerettet).toBe(1);
+  });
 });

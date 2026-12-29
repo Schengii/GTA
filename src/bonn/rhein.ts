@@ -47,6 +47,14 @@ export function rheinPunkt(s: number, q = 0): { x: number; z: number; dx: number
   const [ax, az] = punkt(s - 45), [bx, bz] = punkt(s + 45), l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, [x, z] = punkt(s); return { x: x - dz * q, z: z + dx * q, dx, dz };
 }
 
+/** Strömung (m/s) an einer Stelle im Rhein, am Ufer schwächer, dazu die Richtung zum nächsten Ufer; null abseits des Flusses. */
+export function rheinStrom(x: number, z: number): { x: number; z: number; ufer: [number, number] } | null {
+  let best = 0, bd = Infinity; for (let i = 0; i < LAUF.length; i += 2) { const d = Math.hypot(LAUF[i] - x, LAUF[i + 1] - z); if (d < bd) { bd = d; best = i / 2; } } if (bd > 320) return null;
+  const p = rheinPunkt(best * SCHRITT), q = (x - p.x) * -p.dz + (z - p.z) * p.dx, v = STROEMUNG * Math.max(0.25, 1 - (Math.abs(q) / 220) ** 2), s = q < 0 ? -1 : 1; return { x: p.dx * v, z: p.dz * v, ufer: [-p.dz * s, p.dx * s] };
+}
+/** Strömung in der Flussmitte (m/s). */
+const STROEMUNG = 1.1;
+
 /** Halbe Breite und Länge je Schiff. */
 const MASS: Record<string, readonly [number, number]> = { 'Rhein-Frachter': [5.9, 53], 'Rhein-Container': [5.9, 53], 'Rhein-Tanker': [5.9, 53], 'Rhein-Fahrgastschiff': [4.5, 25], 'Rhein-Fahrgastschiff-liegt': [4.5, 25] };
 /** So weit (m) sind Schiffe zu sehen; Tonnen und Tafeln `KLEIN`. */

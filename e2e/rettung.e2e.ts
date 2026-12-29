@@ -17,14 +17,14 @@ test('Wrack-Einsatz: Erste Hilfe durch die Polizei, Absperrung, Trage und Abschl
     g.tp(30, 62, 0); g.step(0.05);
     const last = new Map<any, { x: number; z: number; h: number }>();
     const jumps: Record<string, number> = {}, maxJ: Record<string, number> = {};
-    const phaseLog: string[] = []; let lastPh = '';
+    const wo: string[] = []; /* Stelle eines Sprungs, für die Fehlersuche */ const phaseLog: string[] = []; let lastPh = '';
     const track = (key: string, o: any, x: number, z: number, h: number, lim = 0.3, ref?: { dx: number; dz: number }) => {
       const p = last.get(o);
       if (p) {
         let dx = x - p.x, dz = z - p.z; if (ref) { dx -= ref.dx; dz -= ref.dz; }
         const d = Math.hypot(dx, dz), dh = Math.abs(Math.atan2(Math.sin(h - p.h), Math.cos(h - p.h)));
         maxJ[key] = Math.max(maxJ[key] ?? 0, d);
-        if (d > lim || dh > 0.6) jumps[key] = (jumps[key] ?? 0) + 1;
+        if (d > lim || dh > 0.6) { jumps[key] = (jumps[key] ?? 0) + 1; if (wo.length < 3) wo.push(`${key} ${p.x.toFixed(1)}/${p.z.toFixed(1)}/${p.h.toFixed(2)} → ${x.toFixed(1)}/${z.toFixed(1)}/${h.toFixed(2)}, Tempo ${o.speed?.toFixed?.(1)}, nah: ${g.vehicles.filter((v: any) => v !== o && Math.hypot(v.x - x, v.z - z) < 12).map((v: any) => `${v.spec.name} ${v.x.toFixed(1)}/${v.z.toFixed(1)}`).join(', ')}`); }
       }
       last.set(o, { x, z, h });
     };
@@ -60,7 +60,7 @@ test('Wrack-Einsatz: Erste Hilfe durch die Polizei, Absperrung, Trage und Abschl
         truckPrev = { x: tr.x, z: tr.z };
       }
     }
-    return { gone, cordonDoneAt, treatAt, aidAt, jumps, maxJ: Object.fromEntries(Object.entries(maxJ).map(([k, v]) => [k, +v.toFixed(2)])), phaseLog };
+    return { gone, cordonDoneAt, treatAt, aidAt, jumps, wo, maxJ: Object.fromEntries(Object.entries(maxJ).map(([k, v]) => [k, +v.toFixed(2)])), phaseLog };
   });
   console.log('EINSATZ', JSON.stringify(out));
   expect(out.gone).toBeGreaterThan(0); // abgeschleppt

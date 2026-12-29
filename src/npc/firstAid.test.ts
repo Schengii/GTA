@@ -47,6 +47,12 @@ describe('Erste Hilfe der Polizei', () => {
     a.stop(oa);
     expect(a.target).toBeNull();
   });
+  it('sind die Sanitäter erst zugeteilt, hilft der Beamte trotzdem; wer noch niemanden hat, geht vor', () => {
+    const a = new FirstAid(), b = new FirstAid(), o = officer(1, 0), c = lying(0, 0), d = lying(9, 0); c.taken = true; c.relieved = false;
+    a.drive(o, 0.05, walk, [c, d]); expect(a.target).toBe(d); a.stop(o);
+    b.drive(o, 0.05, walk, [c]); expect(b.target).toBe(c); b.stop(o);
+    c.relieved = true; expect(b.drive(officer(1, 0), 0.05, walk, [c])).toBe(false);
+  });
   it('am Tatort: einer hilft, der andere sperrt allein ab; der Einsatz wartet auf den Rettungsdienst', () => {
     const scene = new THREE.Scene(), vehicles: Vehicle[] = [], police = new PoliceManager(scene, vehicles), c = lying(34, 46, 1);
     police.investigations.casualties = () => (c.taken ? [] : [c]);
