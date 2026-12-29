@@ -79,12 +79,12 @@ test('Bonn: Schichten als Rettungsdienst, Feuerwehr, Müllabfuhr und Streife', a
   expect(r.police.weit as number).toBeLessThan(230); expect(r.police.weg as number).toBeGreaterThan(60); expect(r.police.neben as number).toBeLessThan(45);
 });
 
-test('Bonn: Abschleppdienst und Buslinie als Schicht', async ({ page }) => {
+test('Bonn: Abschleppdienst als Schicht', async ({ page }) => {
   test.setTimeout(240_000); const errors = await los(page);
   const r = await page.evaluate(async () => {
     const g = (window as any).__game, out: Record<string, Record<string, unknown>> = {}, kd = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
     const ruhe = () => { g.police.clear(); g.wanted.clear(); g.stats.health = 200; }, net = g.bonn.traffic.roads, x0 = -8560, z0 = -850; await g.bonn.arrive(x0, z0);
-    for (const [art, spec] of [['tow', g.SPECS.flatbed], ['bus', g.SPECS.bus]] as const) {
+    for (const [art, spec] of [['tow', g.SPECS.flatbed]] as const) {
       const e = net.graph.snap(x0, z0, 200, (w: any, k: number) => w.cls >= 3 && w.cls <= 5 && net.graph.edges[k].len > 40), p = net.at(e.edge * 2, net.graph.edges[e.edge].len / 2);
       g.tp(p.x, p.z); await g.bonn.arrive(p.x, p.z); g.step(0.05); const h = Math.atan2(p.tx, p.tz), car = new g.VehicleCls(spec, p.x, p.z, h); g.scene.add(car.group); g.vehicles.push(car); car.sync(); g.tp(p.x + 1.9 * Math.cos(h), p.z - 1.9 * Math.sin(h));
       for (let k = 0; k < 4 && g.getDriving() !== car; k++) { kd('KeyF'); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
@@ -100,6 +100,26 @@ test('Bonn: Abschleppdienst und Buslinie als Schicht', async ({ page }) => {
   });
   console.log('BONN SCHICHT 2', JSON.stringify(r)); expect(errors).toEqual([]);
   for (const [name, o] of Object.entries(r)) { expect(o.sitzt, name).toBe(true); expect(o.art, name).toBe(name); expect(o.geld as number, name).toBeGreaterThan(100); }
+});
+
+test('Bonn: Buslinie selbst fahren, Halt für Halt nach Fahrplan', async ({ page }) => {
+  test.setTimeout(240_000); const errors = await los(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, taste = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const ruhe = () => { g.police.clear(); g.wanted.clear(); g.stats.health = 200; }; await g.bonn.arrive(-9465, 232); g.tp(-9465, 232);
+    for (let k = 0; k < 400 && !g.bonn.traffic?.busse; k++) { g.step(0.05); await new Promise((ok) => setTimeout(ok, 25)); }
+    const o = g.bonn.traffic.busse.halteNah(-9465, 232, 500)[0], h = Math.atan2(o.dx, o.dz), car = new g.VehicleCls(g.SPECS.bus, o.x, o.z, h); g.scene.add(car.group); g.vehicles.push(car); car.sync();
+    g.tp(o.x + 1.9 * Math.cos(h), o.z - 1.9 * Math.sin(h)); for (let k = 0; k < 4 && g.getDriving() !== car; k++) { taste('KeyF'); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
+    const start = async () => { taste('KeyJ'); for (let i = 0; i < 200 && !g.buslinie; i++) { g.step(0.05); ruhe(); if (i % 20 === 0) await new Promise((ok) => setTimeout(ok, 20)); } return g.buslinie; };
+    const geld = g.stats.money, eins = await start(), name = `${eins?.linie.linie} ${eins?.linie.nach}`; taste('KeyJ'); g.step(0.05); const aus = g.buslinie === null, f = await start(), zwei = `${f?.linie.linie} ${f?.linie.nach}`, namen: string[] = []; let tuer = 0;
+    for (let k = 0; k < 3; k++) {
+      const q = f.h, z = f.ziel; namen.push(f.halt.name); await g.bonn.arrive(z.x, z.z); for (let i = 0; i < 160; i++) { car.x = z.x; car.z = z.z; car.vx = car.vz = 0; g.step(0.05); ruhe(); } if (f.haelt && f.steigt === 1) tuer++;
+      const n = f.linie.halte[q + 1], d = Math.hypot(n.x - z.x, n.z - z.z); car.x += ((n.x - z.x) / d) * 20; car.z += ((n.z - z.z) / d) * 20; g.step(0.05); if (f.h !== q + 1) namen.push('hängt');
+    }
+    const kasse = f.geld, bedient = f.bedient; taste('KeyJ'); for (let i = 0; i < 5; i++) g.step(0.05); return { sitzt: g.getDriving() === car, name, zwei, aus, namen, tuer, bedient, kasse, bezahlt: g.stats.money - geld, ende: g.buslinie === null };
+  });
+  console.log('BONN LINIE', JSON.stringify(r)); expect(errors).toEqual([]); expect(r.sitzt).toBe(true); expect(r.aus).toBe(true); expect(r.zwei).not.toBe(r.name);
+  expect(new Set(r.namen).size).toBe(3); expect(r.namen).not.toContain('hängt'); expect(r.tuer).toBe(3); expect(r.bedient).toBe(3); expect(r.kasse).toBeGreaterThan(150); expect(r.bezahlt).toBe(r.kasse); expect(r.ende).toBe(true);
 });
 
 test('Bonn: Fahrgäste warten, steigen ein und aus, über und unter der Erde', async ({ page }) => {

@@ -2395,7 +2395,7 @@ const dutyEnv: DutyEnv = {
   scene, vehicles, city, marker: questMarker(0xff4a3a), mapTargets, missionEl,
   driving: () => driving, blocked: () => !!interior || questBusy || missions.phase === 'active', stars: () => wanted.stars, banner,
   pay: (n) => { stats.earn(n); progress.dutyJobs++; gainXp(DUTY_XP); },
-  towSound: (kind, x, z) => rescueHooks.sound?.(kind, x, z),
+  towSound: (kind, x, z) => rescueHooks.sound?.(kind, x, z), buslinien: () => bonnGate.traffic?.busse ?? null,
 };
 let dutySvc: ReturnType<typeof import('./gameplay/dutyWiring').createDutyRunner> | null = null, dutyLoad: Promise<void> | null = null;
 function loadDuty() {
@@ -3170,6 +3170,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   race,
   collectibles,
   get duty() { return dutyRun.duty; },
+  get buslinie() { return dutySvc?.linienfahrt ?? null; },
   getDutySuspect: dutyRun.suspect,
   getDutyWreck: dutyRun.wreck,
   pickups,
