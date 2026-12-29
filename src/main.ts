@@ -2699,6 +2699,7 @@ function stepTraffic(dt: number) {
   if (bonnGate.traffic) { bonnGate.traffic.voll = settings.quality ? 1.8 : 1.2; bonnGate.traffic.leute ??= pedestrians.peds; bonnGate.traffic.nachLand ??= (v) => !!countryTraffic?.uebernehmen(v); const l = camera.getWorldDirection(lookDir), h = Math.hypot(l.x, l.z) || 1; bonnGate.traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles(), traffic.time, Math.round(traffic.target * 1.4), nightUniform.value, { x: camera.position.x, z: camera.position.z, dx: l.x / h, dz: l.z / h, y: player.position.y }); }
   parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
   album.update(dt);
+  if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => bonnGate.alltag!.schreck(x, z, r); bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),

@@ -70,11 +70,15 @@ const gasthaus = (): Partial<Landmark> => ({
     ...rund(1.6, [12.6, 18.1, 1.1]), ...rund(0.5, ...TISCHE.map(([x, z]) => [x, z, 0.75] as const)), ...rund(0.3, [13.9, 6.6, 1.9], [6.6, 13.6, 1.9], [-1.2, 14.6, 1.9], [14.4, -5.6, 1.9], [15, -1.4, 1.9], [10.2, -10.4, 1.9]), ...rund(0.09, [22.8, 13.2, 2.9], [10.4, 25.6, 2.9], [6.6, 20.9, 2.9], [19, 20.4, 2.9]),
     ...zug(0.9, 0.05, [25.4, 17.4], [21.6, 22.2], [16.2, 27]), ...zug(0.75, 0.05, [28, -11.2], [25.9, -9], [25, -5.6], [25.3, -1.2], [27.6, 2.3], [31, 4.7]), ...rund(1.4, [27.6, 15.6, 1.4], [29.4, 14.4, 1.2], [3.6, 27.6, 1.8], [5.4, 29.4, 1.6], [6.6, 27.6, 1.4])],
 });
+/** Schirme des Biergartens (Maß des Restaurants) mit je zwei Garnituren. */
+const SCHIRME = [[5.2, 43.9], [10.9, 42.9], [16.8, 43.8], [8, 47.9], [18.6, 48.6], [9, 52.6], [14, 51], [13, 59], [18, 57.6]] as const;
+/** Garnituren im Biergarten [x, z, Drehung] in Weltmaßen, für die Gäste (`alltag.ts`). */
+export const AUE_TISCHE: readonly (readonly [number, number, number])[] = [...SCHIRME.flatMap(([x, z]) => [1, -1].map((e) => [-7254 + x - 11.4 + 0.273 * e, 2432 + z - 46.4 + 1.22 * e, 0.22] as const)), [-7254 + 10.5, 2432 - 6.4, 0.75], [-7254 - 1.6, 2432 - 11.7, 0.1]];
 /** Biergarten: Hütten, Schirmfüße mit je zwei Garnituren, Zelte. Standorte wie in `bonn_gast.py` (Maß des Restaurants, um den Abstand der beiden Modelle versetzt). */
 const biergarten = (): Partial<Landmark> => {
   const hier = ([x, z]: Punkt): Punkt => [x - 11.4, z - 46.4], garnitur = (x: number, z: number, w: number, l = 1.1): Solid => ({ top: 0.76, ring: [[-l, -0.7], [l, -0.7], [l, 0.7], [-l, 0.7]].flatMap(([u, v]) => [x + u * Math.cos(w) + v * Math.sin(w), z - u * Math.sin(w) + v * Math.cos(w)]) });
   return { clear: [[10.4, -6.4, 2.6], [-1.6, -11.7, 2]], solids: [
-    ...([[5.2, 43.9], [10.9, 42.9], [16.8, 43.8], [8, 47.9], [18.6, 48.6], [9, 52.6], [14, 51], [13, 59], [18, 57.6]] as const).map(hier).flatMap(([x, z]) => [garnitur(x + 0.273, z + 1.22, 0.22), garnitur(x - 0.273, z - 1.22, 0.22), ...rund(0.3, [x, z, 2.5])]),
+    ...SCHIRME.map(hier).flatMap(([x, z]) => [garnitur(x + 0.273, z + 1.22, 0.22), garnitur(x - 0.273, z - 1.22, 0.22), ...rund(0.3, [x, z, 2.5])]),
     box(-14, -10, -10, -6, 2.9), box(-15, -9.8, -3.3, 4.5, 3), garnitur(10.5, -6.4, 0.75), garnitur(-1.6, -11.7, 0.1), ...rund(0.36, [-8.1, -12, 1], [13.1, -3.9, 1], [14.1, 5.1, 1])] };
 };
 

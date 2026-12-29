@@ -175,7 +175,9 @@ export function createVanHeistRunner(env: VanHeistEnv) {
 // ---------------------------------------------------------------- Marktstand
 
 /** `back` = Seite des Händlers (+1: +z, ohne Angabe +1); die Kundschaft steht gegenüber. */
-export interface StallInfo { x: number; z: number; back?: 1 | -1 }
+export interface StallInfo { x: number; z: number; back?: 1 | -1; /** Verkaufswagen: Der Händler steht drinnen, `ab` m hinter der Mitte und `hoch` m über dem Boden */ drin?: { ab: number; hoch: number } }
+/** So viele Stände in der Nähe haben Händler und Kundschaft. */
+const BESETZT = 26;
 
 export interface StallEnv {
   scene: THREE.Scene;
@@ -221,17 +223,18 @@ export function createStallRunner(env: StallEnv) {
     },
   });
 
-  /** Händler an den Marktständen in der Nähe (höchstens 8 Figuren, werden mit dem Stand erzeugt und entfernt). */
+  /** Händler an den Marktständen in der Nähe (höchstens `BESETZT`, werden mit dem Stand erzeugt und entfernt; je Bild kommt eine Figur dazu). */
   function updateVendors(dt: number, px: number, pz: number) {
-    const near = new Set<string>();
+    const near = new Set<string>(); let neu = 1;
     const stalls = env.stallsNear(px, pz, 60);
     for (const s of stalls) {
       const key = stallKey(s);
-      if (Math.hypot(s.x - px, s.z - pz) > 60 || near.size >= 8) continue;
+      if (Math.hypot(s.x - px, s.z - pz) > 60 || near.size >= BESETZT) continue;
       near.add(key);
-      const vz = s.z + (s.back ?? 1) * 1.5;
+      const vz = s.z + (s.back ?? 1) * (s.drin?.ab ?? 1.5), fern = Math.hypot(s.x - px, s.z - pz) > 24;
       let h = vendors.get(key);
-      if (!h) { h = createHuman(randomLook()); h.group.position.set(s.x, groundHeight(s.x, vz), vz); env.scene.add(h.group); vendors.set(key, h); }
+      if (!h) { if (neu-- <= 0) continue; h = createHuman(randomLook()); h.group.position.set(s.x, groundHeight(s.x, vz) + (s.drin?.hoch ?? 0), vz); env.scene.add(h.group); vendors.set(key, h); }
+      h.setFar(fern);
       h.group.rotation.y = Math.atan2(px - s.x, pz - vz); // wendet sich dem Spieler zu
       if (rob?.vendor !== h) { // Schüsse in der Nähe: Händler duckt sich und hebt die Hände
         const scared = env.now() - lastShot.t < 4 && Math.hypot(lastShot.x - s.x, lastShot.z - s.z) < 30;
@@ -243,7 +246,7 @@ export function createStallRunner(env: StallEnv) {
       const key = stallKey(s);
       if (!near.has(key) || Math.abs(Math.round(s.x) * 7 + Math.round(s.z) * 13) % 2 === 0) continue; // nur jeder zweite Stand hat einen Kunden
       let c = customers.get(key);
-      if (!c) { const h = createHuman(randomLook()); env.scene.add(h.group); c = { h, away: 0, dir: 1 }; customers.set(key, c); }
+      if (!c) { if (neu-- <= 0) continue; const h = createHuman(randomLook()); env.scene.add(h.group); c = { h, away: 0, dir: 1 }; customers.set(key, c); }
       const robbed = !!rob && rob.x === s.x && rob.z === s.z && holdup.phase !== 'idle';
       const shot = env.now() - lastShot.t < 4 && Math.hypot(lastShot.x - s.x, lastShot.z - s.z) < 30;
       if (robbed || shot) { // flieht durch die Gasse, weg vom Spieler
@@ -253,7 +256,7 @@ export function createStallRunner(env: StallEnv) {
       const back = s.back ?? 1, gx = s.x + 1.1 + c.dir * c.away, gz = s.z - back * (1.7 + Math.min(0.9, c.away));
       c.h.group.position.set(gx, groundHeight(gx, gz), gz);
       c.h.group.rotation.y = c.away > 0.1 ? (c.dir * Math.PI) / 2 : Math.atan2(s.x - gx, s.z - gz);
-      c.h.handsUp(c.away > 0.1 && c.away < 39 ? 0.6 : 0); c.h.animate(c.away > 0.1 && c.away < 39 ? 4.5 : 0, dt);
+      c.h.setFar(Math.hypot(s.x - px, s.z - pz) > 24); c.h.handsUp(c.away > 0.1 && c.away < 39 ? 0.6 : 0); c.h.animate(c.away > 0.1 && c.away < 39 ? 4.5 : 0, dt);
     }
     for (const [k, c] of customers) if (!near.has(k)) { env.scene.remove(c.h.group); customers.delete(k); }
   }

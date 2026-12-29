@@ -1,3 +1,4 @@
+import type { StallInfo } from '../gameplay/holdupWiring';
 import { specialShare, type Owned, type Special } from './specials';
 import { treeGeometry, treeAtlas } from './treeData';
 import { TREE_FORMS, treeLook } from './treeLook';
@@ -842,9 +843,9 @@ export class ChunkManager {
 
   /** Alle Marktstände im Umkreis r. */
   stallsNear(x: number, z: number, r: number) {
-    const out: { x: number; z: number }[] = [];
+    const out: StallInfo[] = [];
     for (const c of this.chunks.values()) for (const a of c.stalls) if (Math.hypot(a.x - x, a.z - z) < r) out.push(a);
-    return out;
+    return this.bonnStaende ? [...out, ...this.bonnStaende(x, z, r)] : out;
   }
 
   /** Nächster freier Bankplatz im Umkreis r (`taken` nennt belegte), oder null. */
@@ -858,7 +859,7 @@ export class ChunkManager {
   stallNear(x: number, z: number, r: number) {
     let best: { x: number; z: number } | null = null, bd = r;
     for (const c of this.chunks.values()) for (const a of c.stalls) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
-    return best;
+    return best ?? this.bonnStaende?.(x, z, r)[0] ?? null;
   }
 
   /** Geldautomaten im Umkreis r (für die Karte). */
@@ -929,6 +930,8 @@ export class ChunkManager {
     return out;
   }
 
+  /** Stände des Bonner Wochenmarkts, die nächsten zuerst (`bonn/alltag.ts`), solange er aufgebaut ist. */
+  bonnStaende: ((x: number, z: number, r: number) => StallInfo[]) | null = null;
   /** Haltestellen der Bonner Buslinien (`bonn/busse.ts`), sobald geladen. */
   bonnStops: ((x: number, z: number, r: number) => ChunkData['busStops']) | null = null;
   /** `alle`: auch die in Bonn (ohne sie nur Haltestellen mit Wartehäuschen aus dem Straßenbau). */

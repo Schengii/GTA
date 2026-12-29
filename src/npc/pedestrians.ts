@@ -377,8 +377,11 @@ export class PedestrianManager {
     return true;
   }
 
+  /** Andere Leute im Umkreis erschrecken mit (Gäste in Bonn, `bonn/alltag.ts`). */
+  onAlarm: ((x: number, z: number, r: number) => void) | null = null;
   /** Gefahr (Feuer, Schüsse, Explosion): Passanten im Radius geraten in Panik und laufen vom Punkt weg. */
   alarm(x: number, z: number, r: number, secs: number) {
+    this.onAlarm?.(x, z, r);
     for (const p of this.peds) {
       if (p.state !== 'walk' || p.angry || Math.hypot(p.x - x, p.z - z) > r) continue;
       if (p.help?.mode === 'report' && Math.hypot(p.x - x, p.z - z) > CALL_SCARE) continue; // der Zeuge telefoniert aus der Distanz weiter

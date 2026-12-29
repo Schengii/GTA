@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Wochenmarkt in Bonn:** Vor dem Alten Rathaus stehen von 8 bis 18 Uhr Marktstände und Verkaufswagen mit Händlern und Kundschaft. Einkaufen kannst du dort wie an jedem Marktstand (E). Morgens wird aufgebaut, abends ist der Platz wieder leer.
+- **Biergärten in Bonn:** An 13 Orten vom Alten Zoll bis zum Kottenforst stehen Bänke, Schirme und ein Ausschank, in der Rheinaue kommen Gäste an die vorhandenen Tische. Abends ist es voll und die Lichterketten brennen, bei Regen gehen fast alle.
+- **Hofgarten und Schulen:** Auf der Hofgartenwiese sitzen Leute auf Picknickdecken. Vor Schulen und Kitas warten morgens, mittags und nachmittags Erwachsene.
 - **Bahnsteige in Bonn:** Tannenbusch Süd hat jetzt Bahnsteige, und in Tannenbusch Mitte öffnen alle Bahnen auf der richtigen Seite. Beide Haltestellen haben ihre Glasdächer, Leuchten und Sitze. In Oberkassel und am Bertha-von-Suttner-Platz sind die Steige für die Niederflurbahnen niedrig.
 - **Bahnen vor Brücken:** Züge und Stadtbahnen sanken vor rund 15 Brücken und über einigen Unterführungen bis zu 8 Meter ab, zum Beispiel in Vilich, Beuel und auf der linken Rheinstrecke. Jetzt bleiben sie auf dem Gleis. In Rhöndorf ist die Straße unter der Bahn wieder hoch genug.
 - **Weniger Stufen in Bonner Straßen:** Der Buckel in der Gerhardstraße und mehrere Kanten vor kleinen Brücken sind weg. An steilen Hängen parken keine Autos mehr.
