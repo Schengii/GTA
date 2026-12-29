@@ -5,6 +5,8 @@
 export interface Collectible { id: number; x: number; z: number; y: number }
 
 export const COLLECTIBLE_COUNT = 50;
+/** Päckchen in Bonn (`bonn/pakete.ts`), eigene Zählung. */
+export const BONN_COLLECTIBLES = 25;
 /** Aufhebe-Abstand waagerecht und senkrecht (Meter). */
 export const PICK_RADIUS = 2.2, PICK_HEIGHT = 2.5;
 

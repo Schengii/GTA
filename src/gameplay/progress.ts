@@ -26,6 +26,8 @@ export interface ProgressData {
   /** Gefundene Päckchen als zwei Bitmasken (0–24, 25–49), siehe world/collectibles.ts. */
   pkgA: number;
   pkgB: number;
+  /** Gefundene Päckchen in Bonn (`bonn/pakete.ts`). */
+  pkgC: number;
   /** Erledigte Einsätze im Dienstwagen (gameplay/duty.ts). */
   dutyJobs: number;
   /** Höchste ausgezahlte Fahrkunst-Kombo (gameplay/driveSkill.ts). */
@@ -57,7 +59,7 @@ export interface ProgressData {
   blessed: number;
 }
 
-export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, burglaries: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0, xp: 0, stuntMask: 0, bestJump: 0, pkgA: 0, pkgB: 0, dutyJobs: 0, bestSkill: 0, racesWon: 0, rangeBest: 0, photoMask: 0, heists: 0, heistAt: 0, fishMask: 0, goalDay: 0, goalClaim: 0, goalBase0: 0, goalBase1: 0, goalBase2: 0, achMask: 0, fitness: 0, gymAt: 0, readAt: 0, blessed: 0 });
+export const emptyProgress = (): ProgressData => ({ kills: 0, copKills: 0, muggings: 0, holdups: 0, burglaries: 0, carsSold: 0, deaths: 0, busted: 0, shots: 0, distance: 0, playSeconds: 0, pickups: 0, xp: 0, stuntMask: 0, bestJump: 0, pkgA: 0, pkgB: 0, pkgC: 0, dutyJobs: 0, bestSkill: 0, racesWon: 0, rangeBest: 0, photoMask: 0, heists: 0, heistAt: 0, fishMask: 0, goalDay: 0, goalClaim: 0, goalBase0: 0, goalBase1: 0, goalBase2: 0, achMask: 0, fitness: 0, gymAt: 0, readAt: 0, blessed: 0 });
 
 /** Liest gespeicherte Statistik streng; fehlende oder ungültige Felder werden 0. */
 export function parseProgress(raw: unknown): ProgressData {

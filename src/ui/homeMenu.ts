@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { WEAPONS, type Loadout, type WeaponId } from '../combat/weapons';
-import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, UPGRADE_KEYS, buyUpgrade, collectRent, deposit, garageCapacity, parkVehicle, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, upgradeCost, upgradeLevel, weaponCapacity, withdraw, type HomeState } from '../gameplay/home';
+import { OUTFITS, PROPERTIES, RENT_MAX_DAYS, UPGRADES, upgradesOf, buyUpgrade, collectRent, deposit, garageCapacity, parkVehicle, rentPerDay, stashOf, storeWeapon, takeVehicle, takeWeapon, upgradeCost, upgradeLevel, weaponCapacity, withdraw, type HomeState } from '../gameplay/home';
 import { type OwnedVehicle } from '../gameplay/shops';
 import { XP } from '../gameplay/level';
 import { baseKey, decodeVehicle, encodeVehicle, isTuned } from '../gameplay/tuning';
@@ -22,6 +22,8 @@ export interface HomeCtx {
   /** Immobilie, in der der Spieler steht, und Mittelpunkt des Innenraums (= Position der Tür draußen). */
   readonly prop: string;
   readonly spot: { cx: number; cz: number } | null;
+  /** Bonn: freier Platz am Straßenrand statt im Raster der Spielstadt */
+  readonly stellplatz?: ((x: number, z: number) => { x: number; z: number; heading: number } | null) | null;
   /** Feste Hindernisse am Bordstein (Leitkegel, Poller) für den Ausparkplatz. */
   readonly blocked?: Blocked;
   /** Preisfaktor (Level-Rabatt) und erlaubte Zahl eigener Autos. */
@@ -69,14 +71,14 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
     } });
     st.garage.forEach((key, i) => items.push({ label: `Ausparken: ${VEHICLE_SPECS[baseKey(key) as OwnedVehicle].name}${isTuned(decodeVehicle(key).tune) ? ' (getunt)' : ''}`, run: () => {
       if (!c.spot) return;
-      const spot = freeParkingSpot(c.spot.cx, c.spot.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5), c.blocked);
+      const spot = c.stellplatz ? c.stellplatz(c.spot.cx, c.spot.cz) : freeParkingSpot(c.spot.cx, c.spot.cz, (x, z) => !vehicles.some((o) => Math.hypot(o.x - x, o.z - z) < 5.5), c.blocked);
       if (!spot || owned.filter((o) => !o.v.wrecked).length >= c.ownedCap) return `Kein Platz draußen (höchstens ${c.ownedCap} Fahrzeuge).`;
       const k = takeVehicle(home, pid, i);
       if (k) c.addOwned(k, spot.x, spot.z, spot.heading);
       return 'Fahrzeug steht vor der Tür.';
     } }));
   } else if (page === 'upgrades') {
-    for (const k of UPGRADE_KEYS) {
+    for (const k of upgradesOf(pid)) {
       const d = UPGRADES[k], lv = upgradeLevel(home, pid, k);
       items.push({ label: lv >= d.max ? `${d.name}: Stufe ${lv}/${d.max} (voll ausgebaut)` : `${d.name} Stufe ${lv + 1}/${d.max} · ${d.desc} · ${money(Math.round(upgradeCost(pid, k, lv) * c.priceFactor))}`, run: () => {
         const r = buyUpgrade(home, stats, pid, k, c.priceFactor);
@@ -85,7 +87,7 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
         return r.msg;
       } });
     }
-    const todo = UPGRADE_KEYS.filter((k) => upgradeLevel(home, pid, k) < UPGRADES[k].max).sort((a, b) => upgradeCost(pid, a, upgradeLevel(home, pid, a)) - upgradeCost(pid, b, upgradeLevel(home, pid, b)))[0];
+    const todo = upgradesOf(pid).filter((k) => upgradeLevel(home, pid, k) < UPGRADES[k].max).sort((a, b) => upgradeCost(pid, a, upgradeLevel(home, pid, a)) - upgradeCost(pid, b, upgradeLevel(home, pid, b)))[0];
     items.push({ label: todo ? `Tipp: ${UPGRADES[todo].name} ist die günstigste Aufwertung (${money(Math.round(upgradeCost(pid, todo, upgradeLevel(home, pid, todo)) * c.priceFactor))})` : 'Alles voll ausgebaut. Mehr geht nicht.', run: () => 'Ausbau und Einrichtung erhöhen Wert, Miete und Lager.' });
   } else if (page === 'wardrobe') {
     OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { c.setOutfit(i); return 'Umgezogen.'; } }));
@@ -95,11 +97,12 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
     items.push({ label: 'Abheben $500', run: () => withdraw(home, pid, stats, 500).msg });
     items.push({ label: 'Alles abheben', run: () => withdraw(home, pid, stats, st.vault).msg });
   } else {
-    for (const id of home.properties) {
+    const hier = (id: string) => !PROPERTIES[id].bonn === !PROPERTIES[pid].bonn; // die Liste hat neun Zeilen: zuerst, was in derselben Stadt liegt
+    for (const id of [...home.properties].sort((a, b) => Number(hier(b)) - Number(hier(a)))) {
       const r = rentPerDay(id, home), w = Math.floor(home.rent[id] ?? 0);
       items.push({ label: `${id === home.respawn ? '✓ ' : ''}${PROPERTIES[id].name}${r > 0 ? ` · Miete ${money(r)}/Tag (wartet: ${money(w)})` : ''} – hier aufwachen`, run: () => { home.respawn = id; return `Respawn-Punkt: ${PROPERTIES[id].name}`; } });
     }
-    for (const id of Object.keys(PROPERTIES)) if (!home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} (${money(PROPERTIES[id].price)}, Miete ${money(rentPerDay(id))}/Tag)`, run: () => 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.' });
+    for (const id of Object.keys(PROPERTIES)) if (hier(id) && !home.properties.includes(id)) items.push({ label: `Zu kaufen: ${PROPERTIES[id].name} (${money(PROPERTIES[id].price)}, Miete ${money(rentPerDay(id))}/Tag)`, run: () => (PROPERTIES[id].bonn ? 'Kaufen: an der Haustür mit dem grünen Schild.' : 'Kaufen: beim Immobilienmakler (gelb auf der Karte) oder an der Tür des Hauses.') });
   }
   return items.slice(0, 9);
 }

@@ -21,6 +21,7 @@ import { Freileitungen, seilMat } from './strom';
 import type { Geo } from './mesh';
 import { BonnFassaden, loadFassaden } from './fassadenScene';
 import type { Tuer } from './fassaden';
+import { schilder, wohnungstueren } from './wohnungen';
 import { SHOPS } from './format';
 import { gestalt } from './laden';
 import { SHOP_SIGNS } from './names';
@@ -156,7 +157,7 @@ export class BonnScene {
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
     for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [], viele: true }); }
     for (const m of d.park) { const [model, reach, , , ab] = FORMEN[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff, ...(m.drift && { drift: m.drift }) }, file: 'park', reach, far: [], viele: true, ab, tags: TAGS.has(m.form) }); }
-    d.things.shops = d.tueren.map(ladentuer);
+    d.things.shops = [...d.tueren.map(ladentuer), ...wohnungstueren(d.cx, d.cz)]; if (typeof document !== 'undefined') group.add(...schilder(d.cx, d.cz));
     setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false }); this.fassaden?.add(k, d.fassaden); this.haus.auffrischen();
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.wasser.length && { wasser: d.wasser }), ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }

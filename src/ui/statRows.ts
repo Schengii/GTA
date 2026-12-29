@@ -4,7 +4,7 @@ import { FISH, fishCount } from '../gameplay/fishing';
 import { levelInfo } from '../gameplay/level';
 import { stuntCount } from '../gameplay/stunts';
 import { ramps } from '../world/ramps';
-import { COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
+import { BONN_COLLECTIBLES, COLLECTIBLE_COUNT, foundCount } from '../world/collectibles';
 import { money as fmtMoney } from './html';
 import { FITNESS_MAX } from '../gameplay/wellness';
 import { completionPercent, type CompletionPart } from '../gameplay/completion';
@@ -44,5 +44,6 @@ export function statRows(progress: ProgressData, money: number, earned: number, 
     ['Fischarten gefangen', `${fishCount(progress.fishMask)} / ${FISH.length}`],
     ['Einsätze im Dienstwagen', String(progress.dutyJobs)],
     ['Päckchen gefunden', `${foundCount(progress.pkgA, progress.pkgB)} / ${COLLECTIBLE_COUNT}`],
+    ...(progress.pkgC > 0 ? [['Päckchen in Bonn', `${foundCount(progress.pkgC, 0)} / ${BONN_COLLECTIBLES}`] as [string, string]] : []),
   ];
 }

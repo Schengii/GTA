@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- **Eigene Wohnung in Bonn:** Vier Adressen stehen zum Verkauf, eine Altbauwohnung in der Altstadt, eine Wohnung in Beuel, ein Gründerzeithaus in der Südstadt und eine Villa in Bad Godesberg. Du erkennst sie am grünen Schild neben der Haustür und kaufst sie dort mit E. Schlafen, Lager, Garage, Miete und Ausbau funktionieren wie in der Spielstadt. Wählst du sie als Aufwachpunkt, wachst du dort statt im Krankenhaus auf.
+- **Päckchen in Bonn:** An 25 bekannten Orten ist je ein Päckchen versteckt, vom Alten Zoll bis zur Siegfähre. Sie zählen getrennt von den 50 der Spielwelt und bringen dieselben Prämien.
 - **Straßenrennen in Bonn:** Aufträge am gelben Marker bringen jetzt auch in Bonn Rennen gegen zwei Gegner. Es gibt acht Rundkurse, zum Beispiel durchs Regierungsviertel, über den Venusberg, durch Bad Godesberg oder über zwei Rheinbrücken. In den übrigen Stadtteilen geht es über größere Straßen in der Nähe.
 - **Buslinien in Bonn selbst fahren:** Steig in einen Bus und drück J. Du übernimmst eine echte Bonner Linie und fährst ihre Halte der Reihe nach ab, mit Fahrplan und Zuschlag für pünktliche Abfahrten. Steigst du in einen Linienbus ein, fährst du dessen Linie weiter. Zweimal J kurz nacheinander wählt eine andere Linie aus der Nähe.
 - **Geräusche in Bonn:** Kirchen schlagen von 7 bis 21 Uhr die Stunde und läuten um 12 und 18 Uhr. Am Rheinufer hörst du Wellen, im Grünen Vögel und nachts im Wald einen Kauz. Markt und Biergärten klingen nach Stimmen, Schulen nach Pause und Gong, U-Bahn-Stationen nach Lüftung.

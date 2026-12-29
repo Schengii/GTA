@@ -18,7 +18,11 @@ export interface PropertyDef {
   h: number; color: number;
   /** zusätzliche Garagenplätze */
   slots: number;
+  /** Wohnung in einem vorhandenen Haus in Bonn (dann ohne Grundstück im Raster): Standpunkt vor der Haustür, Außenrichtung, Bodenhöhe */
+  bonn?: { x: number; z: number; nx: number; nz: number; y: number };
 }
+/** Kein Grundstück in der Spielstadt; NaN gleicht keiner Zelle. */
+const IN_BONN = { i: NaN, j: NaN, lx: 0, lz: 0, h: 0, color: 0 } as const;
 
 export const PROPERTIES: Record<string, PropertyDef> = {
   home: { name: 'Zuhause (Garage)', price: 0, i: 0, j: 0, lx: 1, lz: 1, h: 5.2, color: 0x8a8f96, slots: 4 },
@@ -29,17 +33,23 @@ export const PROPERTIES: Record<string, PropertyDef> = {
   apartment: { name: 'Apartment am Westring', price: 19000, i: -7, j: -3, lx: 1, lz: 0, h: 15, color: 0xcfa98e, slots: 3 },
   hillvilla: { name: 'Villa Hügelblick', price: 65000, i: -8, j: -7, lx: 0, lz: 1, h: 8, color: 0xf0ead8, slots: 7 },
   manor: { name: 'Herrenhaus am Park', price: 120000, i: -4, j: 8, lx: 0, lz: 0, h: 11, color: 0xd9c9a8, slots: 9 },
+  bonnAltstadt: { ...IN_BONN, name: 'Altbauwohnung in der Bonner Altstadt', price: 22000, slots: 2, bonn: { x: -10359.07, z: -813.70, nx: 0.929, nz: 0.371, y: 11.03 } },
+  bonnBeuel: { ...IN_BONN, name: 'Wohnung in Beuel', price: 30000, slots: 3, bonn: { x: -9024.46, z: -1042.61, nx: 0.175, nz: 0.985, y: 5.36 } },
+  bonnSuedstadt: { ...IN_BONN, name: 'Gründerzeithaus in der Bonner Südstadt', price: 75000, slots: 5, bonn: { x: -10020.92, z: 596.37, nx: 0.853, nz: -0.522, y: 10.96 } },
+  bonnGodesberg: { ...IN_BONN, name: 'Villa in Bad Godesberg', price: 130000, slots: 8, bonn: { x: -5660.66, z: 5071.39, nx: 0.85, nz: -0.527, y: 16.55 } },
 };
 export const PROPERTY_IDS = Object.keys(PROPERTIES);
+/** Grundstücke der Spielstadt; die Wohnungen in Bonn zählen nicht zum Gesamtfortschritt, sonst fiele ein fertiger Spielstand zurück. */
+export const CITY_PROPERTIES = PROPERTY_IDS.filter((id) => !PROPERTIES[id].bonn);
 export const PROPERTY_SIZE = { w: 14, d: 12 };
 
 const CELL = 62, LOT = 24;
-/** Mittelpunkt des Grundstücks und Tür an der Straßenseite (`side`: +1 Osten, -1 Westen; Gehweg davor) in Weltkoordinaten. */
+/** Mittelpunkt des Grundstücks und Tür an der Straßenseite (`side`: +1 Osten, -1 Westen; Gehweg davor; `nx`, `nz`: Außenrichtung) in Weltkoordinaten. */
 export function propertyPos(id: string) {
-  const p = PROPERTIES[id];
+  const p = PROPERTIES[id], b = p.bonn; if (b) return { cx: b.x, cz: b.z, side: 0, door: { x: b.x, z: b.z, side: 0, nx: b.nx, nz: b.nz } };
   const cx = p.i * CELL + p.lx * LOT + LOT / 2, cz = p.j * CELL + p.lz * LOT + LOT / 2;
   const side = p.lx === 0 ? -1 : 1;
-  return { cx, cz, side, door: { x: cx + side * (PROPERTY_SIZE.w / 2 + 1.0), z: cz, side } };
+  return { cx, cz, side, door: { x: cx + side * (PROPERTY_SIZE.w / 2 + 1.0), z: cz, side, nx: side, nz: 0 } };
 }
 
 export const OUTFITS: { name: string; shirt: number; pants: number; hair?: number; shortSleeves?: boolean; shorts?: boolean; hairStyle?: 0 | 1 | 2 | 3; top?: 3 | 7; accent?: number }[] = [
@@ -85,6 +95,8 @@ export const UPGRADES: Record<UpgradeKey, UpgradeDef> = {
   comfort: { name: 'Einrichtung', desc: 'Schlafen gibt +25 Panzerung', max: 3, factor: 0.15 },
 };
 export const UPGRADE_KEYS = Object.keys(UPGRADES) as UpgradeKey[];
+/** Was sich an einer Immobilie ausbauen lässt; ein Haus in Bonn bekommt kein weiteres Stockwerk. */
+export const upgradesOf = (id: string) => (PROPERTIES[id]?.bonn ? UPGRADE_KEYS.filter((k) => k !== 'floors') : UPGRADE_KEYS);
 export const upgradeLevel = (h: Pick<HomeState, 'upgrades'>, id: string, key: UpgradeKey) => h.upgrades[id]?.[key] ?? 0;
 export const upgradeCost = (id: string, key: UpgradeKey, level: number) => Math.round((Math.max(PROPERTIES[id]?.price ?? 0, 10000) * UPGRADES[key].factor * (level + 1)) / 100) * 100;
 
@@ -239,6 +251,7 @@ export function takeVehicle(h: HomeState, pid: string, index: number): string | 
 /** Eine Stufe einer Aufwertung kaufen. */
 export function buyUpgrade(h: HomeState, stats: PlayerStats, id: string, key: UpgradeKey, factor = 1): ActionResult {
   if (!PROPERTIES[id] || !h.properties.includes(id)) return { ok: false, msg: 'Das gehört dir nicht.' };
+  if (!upgradesOf(id).includes(key)) return { ok: false, msg: 'Das geht an diesem Haus nicht.' };
   const def = UPGRADES[key], lv = upgradeLevel(h, id, key);
   if (lv >= def.max) return { ok: false, msg: `${def.name} ist schon voll ausgebaut.` };
   const cost = Math.round(upgradeCost(id, key, lv) * factor);
