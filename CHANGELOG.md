@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Haus der Geschichte von innen:** Von der Willy-Brandt-Allee gehst du durch die Glastüren ins Foyer mit Information, Garderobe und Museumsladen. Eine Rampe führt zur Galerie mit Café, eine zweite zum großen Rundbalkon und in die Ausstellung unter dem Glasdach: Trümmerwand mit Geländewagen, Plenarsaal, Kinokasse, Kleinwagen, Weltkugel, Mauerteile und ein gläsernes Tor. Besucher laufen, sitzen und schauen, abends ist es fast leer.
 - **Bonner Hauptbahnhof von innen:** Du gehst über die Freitreppe durch die Schiebetüren in die Empfangshalle und weiter über die Stufen zu Gleis 1. Die große Anzeigetafel zeigt die nächsten Züge mit Gleis und Wartezeit, und zwar die, die im Spiel wirklich fahren. Drinnen sind Reisende unterwegs, es gibt Auskunft, Fahrkartenautomaten, Schließfächer und Bänke, über den Eingängen leuchtet das blaue Rundfenster.
 - **Bonner Münster von innen:** Das Nordportal am Münsterplatz öffnet sich, wenn du davorstehst. Drinnen kannst du durch Langhaus, Seitenschiffe und Querarme gehen und über die Treppen in den Hochchor steigen, bis vor den Hochaltar unter dem Goldmosaik. Orgel, Kanzel, Altäre und Buntglasfenster sind nach Fotos nachempfunden, nachts sind die Fenster dunkel.
 - **Einsatz auf der Autobahn:** Polizei, Rettungsdienst und Abschleppwagen starten jetzt auf der Fahrbahn des Unfalls statt hinter der Leitplanke im Gelände. Nach dem Einsatz fahren sie in Fahrtrichtung weiter. Vorher kreisten abrückende Streifenwagen manchmal so lange zwischen den Wracks, bis sie selbst kaputt waren.
