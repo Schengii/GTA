@@ -90,6 +90,9 @@ export class ParkedCars {
     if (!best) return null; const sl = this.slots.get(best.id); if (sl) this.drop(best.id, sl); this.taken.add(best.id); this.version++; return { x: best.x, z: best.z, heading: best.heading };
   }
 
+  /** Auf diesem Stellplatz steht kein abgestelltes Auto mehr (Parkschein des Spielers, `bonn/parken.ts`). */
+  sperre(id: string) { const sl = this.slots.get(id); if (sl) this.drop(id, sl); this.taken.add(id); this.version++; }
+
   /** Nimmt ein unberührtes Auto wieder weg. */
   private drop(id: string, sl: Slot) { this.scene.remove(sl.vehicle.group); const k = this.vehicles.indexOf(sl.vehicle); if (k >= 0) this.vehicles.splice(k, 1); this.slots.delete(id); this.version++; }
 

@@ -249,7 +249,7 @@ describe('Aufwertungen und mehrere Immobilien', () => {
     const s = new PlayerStats(), h = emptyHome();
     s.money = 1e7;
     for (const id of REALTOR_STOCK) expect(buyProperty(h, s, id).ok, id).toBe(true);
-    expect(Object.keys(h.stash).sort()).toEqual(Object.keys(PROPERTIES).sort());
+    expect(Object.keys(h.stash).sort()).toEqual([...CITY_PROPERTIES].sort());
   });
   it('Garagenanbau und Waffenschrank vergrößern das Lager, Kosten steigen mit der Stufe', () => {
     const s = new PlayerStats(), h = emptyHome();

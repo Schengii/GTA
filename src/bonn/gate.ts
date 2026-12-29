@@ -10,6 +10,7 @@ import type { BonnScene } from './bonnScene';
 import type { BonnTraffic } from './traffic';
 import type { BonnBahn } from './bahnen';
 import type { Alltag } from './alltag';
+import type { Garagen } from './garage';
 import type { BonnPakete } from './pakete';
 
 /** Ab diesem Abstand (m) lädt alles nach. Das Geländeraster allein kommt schon früher (westlich von `BASE_X`): Die Hügel ringsum richten sich danach. */
@@ -18,7 +19,7 @@ export const bonnUrl = (name: string) => `${import.meta.env.BASE_URL}bonn/${name
 
 /** `warm`: übersetzt die Shader der neuen Materialien im Hintergrund, bevor die erste Kachel steht. `vehicles`: Fahrzeugliste des Spiels für den Verkehr. */
 export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles: Vehicle[], warm: (o: THREE.Object3D) => void) {
-  let town: BonnScene | null = null, traffic: BonnTraffic | null = null, bahn: BonnBahn | null = null, alltag: Alltag | null = null, pakete: BonnPakete | null = null, onBahn: ((b: BonnBahn) => void) | null = null, living = false, loading: Promise<void> | null = null, mapping: Promise<void> | null = null, basing: Promise<void> | null = null;
+  let town: BonnScene | null = null, traffic: BonnTraffic | null = null, bahn: BonnBahn | null = null, alltag: Alltag | null = null, pakete: BonnPakete | null = null, garagen: Garagen | null = null, onBahn: ((b: BonnBahn) => void) | null = null, living = false, loading: Promise<void> | null = null, mapping: Promise<void> | null = null, basing: Promise<void> | null = null;
   const loadBase = () => (basing ??= retryLoad(() => fetchBin(bonnUrl('basis'))).then((b) => { setBonnBase(new Uint8Array(b)); forgetHeights(); }).catch((e) => { basing = null; throw e; }));
   /** Karte, Straßennamen und Navi. */
   const loadMap = () => (mapping ??= Promise.all([retryLoad(() => import('./town')), retryLoad(() => fetchBin(bonnUrl('karte')))]).then(([m, b]) => { const t = new m.BonnTown(new Uint8Array(b)); t.houses = (cx, cz) => town?.solids(cx, cz) ?? null; bonnTown.drive = m.bonnDrive; bonnTown.spawn = m.bonnSpawn; bonnTown.spot = m.bonnSpot; bonnTown.map = t; }).catch((e) => { mapping = null; if (import.meta.env.DEV) console.warn('Bonn-Karte:', e); }));
@@ -26,7 +27,7 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
   const loadLife = () => { if (living) return; living = true; Promise.all([retryLoad(() => import('./traffic')), loadMap(), retryLoad(() => import('./einsatz')).then((e) => retryLoad(e.ladeEinsatz).then(() => e))]).then(([m, , e]) => { if (bonnTown.map) { city.bonnDienst = e.dienstNah; traffic = new m.BonnTraffic(scene, vehicles, bonnTown.map); bonnTown.walk = traffic.walk(city); bonnTown.einsatz = m.einsatzfahrt(traffic); bonnTown.rennen = m.rennen(bonnTown.map); warm(traffic.parked.sample()); void loadPakete(); void loadBahn().then(loadAlltag); void loadBusse(traffic); } else living = false; }).catch(() => { living = false; }); };
   const loadBusse = (t: BonnTraffic) => Promise.all([retryLoad(() => import('./busse')), retryLoad(() => fetchBin(bonnUrl('bus')))]).then(([m, b]) => m.ladeBusse(new Uint8Array(b), t)).then((q) => { t.busse = q; city.bonnStops = (x, z, r) => q.halteNah(x, z, r); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Busse:', e); });
   /** Züge und Schranken, zuletzt: Bis sie da sind, bleiben die Gleise leer. */
-  const loadBahn = () => retryLoad(() => import('./bahnStart')).then((m) => m.ladeBahn(scene, city, warm, bonnUrl('bahn'))).then((b) => { bahn = b; onBahn?.(b); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Bahnen:', e); }).then(() => retryLoad(() => import('./garage'))).then((m) => { warm(m.garagenMuster()); const g = new m.Garagen(scene, bonnTown.unten), dienst = city.bonnDienst; bonnTown.unten = g; if (traffic) traffic.garagen = g; city.bonnDienst = (x, z, r) => [...g.plaetze(x, z, r), ...(dienst?.(x, z, r) ?? [])]; }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Garagen:', e); });
+  const loadBahn = () => retryLoad(() => import('./bahnStart')).then((m) => m.ladeBahn(scene, city, warm, bonnUrl('bahn'))).then((b) => { bahn = b; onBahn?.(b); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Bahnen:', e); }).then(() => retryLoad(() => import('./garage'))).then((m) => { warm(m.garagenMuster()); const g = new m.Garagen(scene, bonnTown.unten), dienst = city.bonnDienst; bonnTown.unten = garagen = g; if (traffic) traffic.garagen = g; city.bonnDienst = (x, z, r) => [...g.plaetze(x, z, r), ...(dienst?.(x, z, r) ?? [])]; }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Garagen:', e); });
   /** Wochenmarkt, Biergärten, Picknick und Wartende an Schulen. */
   const loadPakete = () => retryLoad(() => import('./pakete')).then((m) => { pakete = new m.BonnPakete(scene, bonnHeight); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Päckchen:', e); });
   const loadAlltag = () => retryLoad(() => import('./alltagStart')).then((m) => m.ladeAlltag(scene, city, warm, bonnUrl('orte'))).then((a) => { alltag = a; }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Alltag:', e); });
@@ -44,7 +45,7 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
     },
     /** Zeigt die Fernfassung diesen Chunk (`x,z`)? Dann lässt ihn die Fernstadt aus. */
     covers(key: string) { const [cx, cz] = key.split(',').map(Number); return !!town?.fern?.covers(cx, cz); },
-    load, loadMap, get town() { return town; }, get traffic() { return traffic; }, get bahn() { return bahn; }, get alltag() { return alltag; }, get pakete() { return pakete; }, /** Einmal, sobald die Bahnen da sind (Ton anschließen). */ set onBahn(f: (b: BonnBahn) => void) { onBahn = f; },
+    load, loadMap, get town() { return town; }, get traffic() { return traffic; }, get bahn() { return bahn; }, get alltag() { return alltag; }, get pakete() { return pakete; }, get garagen() { return garagen; }, /** Einmal, sobald die Bahnen da sind (Ton anschließen). */ set onBahn(f: (b: BonnBahn) => void) { onBahn = f; },
     update(x: number, z: number, builds = 1, dt = 0) { if (ziel) { if (performance.now() < reise && Math.hypot(x - ziel.x, z - ziel.z) > 200) return; ziel = null; } if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); },
     /** Wartet, bis die Umgebung einer Stelle steht (Schnellreise), höchstens `ms`. */
     async arrive(x: number, z: number, ms = 15000) {

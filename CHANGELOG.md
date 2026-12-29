@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Parkhäuser in Bonn nutzen:** Steigst du in einem Parkhaus oder einer Tiefgarage auf einem Stellplatz aus, ziehst du einen Parkschein. Der Wagen bleibt dort stehen, auch nach dem Neuladen und auch, wenn er dir nicht gehört. Bezahlt wird beim Hinausfahren, je Stunde $3 und höchstens $24 am Tag. Bis zu sechs Wagen kannst du so abstellen, die Karte zeigt sie blau.
 - **Eigene Wohnung in Bonn:** Vier Adressen stehen zum Verkauf, eine Altbauwohnung in der Altstadt, eine Wohnung in Beuel, ein Gründerzeithaus in der Südstadt und eine Villa in Bad Godesberg. Du erkennst sie am grünen Schild neben der Haustür und kaufst sie dort mit E. Schlafen, Lager, Garage, Miete und Ausbau funktionieren wie in der Spielstadt. Wählst du sie als Aufwachpunkt, wachst du dort statt im Krankenhaus auf.
 - **Päckchen in Bonn:** An 25 bekannten Orten ist je ein Päckchen versteckt, vom Alten Zoll bis zur Siegfähre. Sie zählen getrennt von den 50 der Spielwelt und bringen dieselben Prämien.
 - **Straßenrennen in Bonn:** Aufträge am gelben Marker bringen jetzt auch in Bonn Rennen gegen zwei Gegner. Es gibt acht Rundkurse, zum Beispiel durchs Regierungsviertel, über den Venusberg, durch Bad Godesberg oder über zwei Rheinbrücken. In den übrigen Stadtteilen geht es über größere Straßen in der Nähe.
