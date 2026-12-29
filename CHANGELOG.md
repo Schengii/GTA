@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonner Münster von innen:** Das Nordportal am Münsterplatz öffnet sich, wenn du davorstehst. Drinnen kannst du durch Langhaus, Seitenschiffe und Querarme gehen und über die Treppen in den Hochchor steigen, bis vor den Hochaltar unter dem Goldmosaik. Orgel, Kanzel, Altäre und Buntglasfenster sind nach Fotos nachempfunden, nachts sind die Fenster dunkel.
 - **Einsatz auf der Autobahn:** Polizei, Rettungsdienst und Abschleppwagen starten jetzt auf der Fahrbahn des Unfalls statt hinter der Leitplanke im Gelände. Nach dem Einsatz fahren sie in Fahrtrichtung weiter. Vorher kreisten abrückende Streifenwagen manchmal so lange zwischen den Wracks, bis sie selbst kaputt waren.
 - **Parkhäuser in Bonn nutzen:** Steigst du in einem Parkhaus oder einer Tiefgarage auf einem Stellplatz aus, ziehst du einen Parkschein. Der Wagen bleibt dort stehen, auch nach dem Neuladen und auch, wenn er dir nicht gehört. Bezahlt wird beim Hinausfahren, je Stunde $3 und höchstens $24 am Tag. Bis zu sechs Wagen kannst du so abstellen, die Karte zeigt sie blau.
 - **Eigene Wohnung in Bonn:** Vier Adressen stehen zum Verkauf, eine Altbauwohnung in der Altstadt, eine Wohnung in Beuel, ein Gründerzeithaus in der Südstadt und eine Villa in Bad Godesberg. Du erkennst sie am grünen Schild über der Haustür und kaufst sie dort mit E. Schlafen, Lager, Garage, Miete und Ausbau funktionieren wie in der Spielstadt. Wählst du sie als Aufwachpunkt, wachst du dort statt im Krankenhaus auf.
