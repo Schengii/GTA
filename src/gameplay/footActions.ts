@@ -16,7 +16,7 @@ import type { StreetEvents } from './streetEvents';
 import type { BountyRun } from './bountyWiring';
 import type { createStallRunner, createVanHeistRunner } from './holdupWiring';
 import { PROPERTIES, buyProperty, type emptyHome } from './home';
-import { SHOPS, muggingLoot, type ShopKind } from './shops';
+import { SHOPS, WINTERMARKT, WOCHENMARKT, muggingLoot, type ShopKind } from './shops';
 import { XP } from './level';
 import { serviceDest } from '../world/rail';
 import { JEWELVAN_SPEC, isCashVan } from '../traffic/trafficManager';
@@ -130,8 +130,8 @@ export function createFootActions(env: FootActionsEnv) {
       hintEl.textContent = empty ? 'Die Kasse ist leer' : 'E: Stand ausrauben';
       if (!empty && pressed.has('KeyE')) { if (stalls.startRob(stall)) env.sfx.unlock(); }
     } else if (stall) {
-      hintEl.textContent = 'E: Marktstand (Obst und Gemüse)';
-      if (pressed.has('KeyE')) { keys.clear(); env.openMenu('market'); env.resetMenu(); }
+      hintEl.textContent = stall.winter ? 'E: Weihnachtsmarkt (Essen und Punsch)' : 'E: Marktstand (Obst und Gemüse)';
+      if (pressed.has('KeyE')) { keys.clear(); Object.assign(SHOPS.market, stall.winter ? WINTERMARKT : WOCHENMARKT); env.openMenu('market'); env.resetMenu(); }
     }
     const van = vans && !door && !atm && !interior ? env.vehicles.find((v) => isCashVan(v.spec) && !v.wrecked && v.speed < 1.5 && !vans.robbed.has(v) && !vans.heist && Math.hypot(v.x - px0, v.z - pz0) < 4.5 && (v.hp < 60 || env.gunDown())) : undefined;
     if (vans?.heist?.active && vans.van) {

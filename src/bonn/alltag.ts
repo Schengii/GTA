@@ -16,6 +16,7 @@ import { type Ding, type Frei, GAERTEN, type Ort, type Platz, aueGarten, biergar
 import { lackMat } from './bahnModell';
 import type { BonnOrtsklang } from './klang';
 import { bonnBelag, bonnTown } from './region';
+import { type Jahreszeit, WINTER, jahreszeit } from '../world/jahreszeit';
 
 /** Aufbau und Abbau eines Ortes (m bis zu seinem Rand); Menschen ab `LEUTE_NAH`, höchstens `LEUTE` auf einmal. */
 const NAH = 210, WEG = 260, LEUTE_NAH = 110, LEUTE_WEIT = 130, LEUTE = 40;
@@ -25,15 +26,18 @@ const GEHT = 1.25, RENNT = 4.4, FLUCHT = 45;
 
 const bauteile = new Map<string, Geo>();
 const einzeln = (name: string): Geo => { let g = bauteile.get(name); if (!g) bauteile.set(name, (g = merge(carModel(name)!.parts.map(({ g: q, mat }) => paint(q.clone(), typeof mat === 'number' ? mat : 0x8f969c))))); return g; };
-const birneMat = new THREE.MeshBasicMaterial({ color: 0xffdc96 }), birneGeo = new THREE.SphereGeometry(0.045, 6, 5), drahtMat = new THREE.LineBasicMaterial({ color: 0x2a2a28 });
+/** Beleuchtete Teile (`WM-hell-…`) tragen ihr Licht in der Farbe. */
+const hellMat = new THREE.MeshBasicMaterial({ vertexColors: true }), GRUEN: readonly Jahreszeit[] = [0, 1, 2], KALT: readonly Jahreszeit[] = [WINTER], DREHT = 0.32;
+const birneMat = new THREE.MeshBasicMaterial({ color: 0xffdc96 }), birneGeo = new THREE.SphereGeometry(0.045, 6, 5), birneFern = new THREE.IcosahedronGeometry(0.05), drahtMat = new THREE.LineBasicMaterial({ color: 0x2a2a28 });
 /** Lichtfleck unter der Lichterkette: innen warm, nach außen schwarz (addiert). */
 const scheinGeo = (() => { const g = new THREE.CircleGeometry(3.4, 18).rotateX(-Math.PI / 2), n = g.getAttribute('position').count, c = new Float32Array(n * 3); c.set([0.2, 0.14, 0.065]); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; })();
 const scheinMat = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
+const ACHSE = new THREE.Vector3(0, 0, 1), ROLLE = new THREE.Quaternion();
 interface Stueck { d: Ding; y: number; /** 0 = weg, 1 = steht */ k: number; cols: Collider[]; mesh: THREE.InstancedMesh; i: number }
 interface Gast { p: Platz; ort: Aufbau; human: Human; /** kommt, da, geht */ was: 'kommt' | 'da' | 'geht'; weg: [number, number][]; tempo: number; t: number; y: number; ziel?: { x: number; z: number; ry: number }; far: boolean }
 interface Aufbau { ort: Ort; quelle: Quelle; group: THREE.Group; stuecke: Stueck[]; licht: THREE.Object3D[]; gaeste: Map<Platz, Gast>; stand: (StallInfo & { von: number; bis: number; s: Stueck })[]; /** Uhrzeit (Spielsekunden), bis zu der nach Schüssen niemand kommt */ leer: number; neu: boolean }
-interface Quelle { x: number; z: number; r: number; bau: (frei: Frei) => Ort }
+interface Quelle { x: number; z: number; r: number; /** nur in diesen Jahreszeiten */ jahr?: readonly Jahreszeit[]; bau: (frei: Frei) => Ort }
 export interface AlltagLage { px: number; pz: number; /** Uhrzeit 0–24 */ stunde: number; regen: number; nacht: number; /** Fahrender Wagen des Spielers */ wagen: { x: number; z: number; speed: number } | null }
 type Stadt = Pick<ChunkManager, 'has' | 'extraColliders' | 'pushOutCircle'>;
 
@@ -41,12 +45,14 @@ type Stadt = Pick<ChunkManager, 'has' | 'extraColliders' | 'pushOutCircle'>;
 export interface Schule { x: number; z: number; ry: number; kita: boolean }
 
 export class Alltag {
-  private quellen: Quelle[]; private da: Aufbau[] = []; private takt = 0; private uhr = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private farbe = new THREE.Color();
+  private quellen: Quelle[]; private da: Aufbau[] = []; private takt = 0; private uhr = 0; private stunde = 12; private winterDa = false; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private farbe = new THREE.Color();
   constructor(private scene: THREE.Object3D, private city: Stadt, schulen: readonly Schule[], aue: readonly (readonly [number, number, number])[] = []) {
     const mitte = (ring: readonly (readonly [number, number])[]) => ({ x: ring.reduce((a, p) => a + p[0], 0) / ring.length, z: ring.reduce((a, p) => a + p[1], 0) / ring.length });
-    this.quellen = [{ x: -9956, z: -437, r: 34, bau: markt }, { x: -9775, z: -120, r: 105, bau: hofgarten }, { x: -7254, z: 2432, r: 20, bau: () => aueGarten(aue) },
-      ...GAERTEN.map((g) => ({ ...mitte(g.ring), r: 25, bau: (f: Frei) => biergarten(g, f) })), ...schulen.map((s) => ({ x: s.x, z: s.z, r: 7, bau: (f: Frei) => schultor(s.x, s.z, s.ry, s.kita, f) }))];
+    this.quellen = [{ x: -9956, z: -437, r: 34, bau: markt }, { x: -9775, z: -120, r: 105, jahr: GRUEN, bau: hofgarten }, { x: -7254, z: 2432, r: 20, jahr: GRUEN, bau: () => aueGarten(aue) },
+      ...GAERTEN.map((g) => ({ ...mitte(g.ring), r: 25, jahr: GRUEN, bau: (f: Frei) => biergarten(g, f) })), ...schulen.map((s) => ({ x: s.x, z: s.z, r: 7, bau: (f: Frei) => schultor(s.x, s.z, s.ry, s.kita, f) }))];
   }
+  /** Holt Plan und Modelle des Weihnachtsmarkts, sobald es das erste Mal Winter ist (setzt `alltagStart.ts`). */
+  holeWinter: (() => Promise<readonly Quelle[]>) | null = null;
   /** Geräusche je Ort (setzt `alltagStart.ts`). */
   klang: BonnOrtsklang | null = null;
   /** Menschen im Umkreis: Gäste, dazu Händler und Kundschaft an den Ständen. */
@@ -56,7 +62,7 @@ export class Alltag {
 
   /** Aufgebaute Marktstände, die nächsten zuerst (Händler, Einkauf und Überfall laufen wie auf den Märkten der Spielstadt). */
   staende(x: number, z: number, r: number): StallInfo[] {
-    const out: { s: StallInfo; d: number }[] = []; for (const a of this.da) for (const s of a.stand) { const d = Math.hypot(s.x - x, s.z - z); if (d < r && s.s.k >= 1) out.push({ s, d }); } return out.sort((p, q) => p.d - q.d).map((o) => o.s);
+    const out: { s: StallInfo; d: number }[] = []; for (const a of this.da) for (const s of a.stand) { const d = Math.hypot(s.x - x, s.z - z); if (d < r && s.s.k >= 1 && this.stunde < s.bis && this.stunde >= s.von - 1) out.push({ s, d }); } return out.sort((p, q) => p.d - q.d).map((o) => o.s);
   }
   /** Schuss oder Explosion: Wer in der Nähe ist, läuft weg. */
   schreck(x: number, z: number, r = 45) { for (const a of this.da) { if (Math.hypot(a.ort.x - x, a.ort.z - z) > a.ort.r + r) continue; a.leer = this.uhr + FLUCHT; for (const g of a.gaeste.values()) if (Math.hypot(g.human.group.position.x - x, g.human.group.position.z - z) < r) this.flieh(g, x, z); } }
@@ -68,10 +74,11 @@ export class Alltag {
   private geladen(q: Quelle) { for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (!this.city.has(`${Math.floor((q.x + a * q.r) / CHUNK_SIZE)},${Math.floor((q.z + b * q.r) / CHUNK_SIZE)}`)) return false; return true; }
 
   update(dt: number, u: AlltagLage) {
-    this.uhr += dt; let sofort = false;
+    this.uhr += dt; this.stunde = u.stunde; let sofort = false; const jahr = jahreszeit(), passt = (q: Quelle) => !q.jahr || q.jahr.includes(jahr);
+    if (jahr === WINTER && !this.winterDa && this.holeWinter) { this.winterDa = true; this.holeWinter().then((l) => this.quellen.push(...l.map((q) => ({ ...q, jahr: KALT }))), () => { this.winterDa = false; }); }
     if ((this.takt -= dt) <= 0) {
-      this.takt = 0.3; for (const a of [...this.da]) if (Math.hypot(a.quelle.x - u.px, a.quelle.z - u.pz) > a.quelle.r + WEG || !this.geladen(a.quelle)) this.ab(a);
-      for (const q of this.quellen) if (Math.abs(q.x - u.px) < q.r + NAH && Math.abs(q.z - u.pz) < q.r + NAH && Math.hypot(q.x - u.px, q.z - u.pz) < q.r + NAH && !this.da.some((a) => a.quelle === q) && this.geladen(q)) { this.auf(q); break; } // je Takt ein Ort
+      this.takt = 0.3; for (const a of [...this.da]) if (Math.hypot(a.quelle.x - u.px, a.quelle.z - u.pz) > a.quelle.r + WEG || !passt(a.quelle) || !this.geladen(a.quelle)) this.ab(a);
+      for (const q of this.quellen) if (passt(q) && Math.abs(q.x - u.px) < q.r + NAH && Math.abs(q.z - u.pz) < q.r + NAH && Math.hypot(q.x - u.px, q.z - u.pz) < q.r + NAH && !this.da.some((a) => a.quelle === q) && this.geladen(q)) { this.auf(q); break; } // je Takt ein Ort
       sofort = true;
     }
     for (const a of this.da) { this.stelle(a, dt, u); if (sofort) this.lichter(a, u); }
@@ -82,17 +89,18 @@ export class Alltag {
     const ort = q.bau(this.frei), group = new THREE.Group(), stuecke: Stueck[] = [], je = new Map<string, Ding[]>(); group.name = `Alltag ${ort.name}`;
     for (const d of ort.dinge) { const l = je.get(d.m); if (l) l.push(d); else je.set(d.m, [d]); }
     for (const [name, l] of je) {
-      const mesh = new THREE.InstancedMesh(einzeln(name), lackMat, l.length); mesh.castShadow = !name.startsWith('AL-decke'); mesh.receiveShadow = true;
+      const mesh = new THREE.InstancedMesh(einzeln(name), name.startsWith('WM-hell') ? hellMat : lackMat, l.length); mesh.castShadow = !name.startsWith('AL-decke') && !/^WM-(hell|laden|tisch)/.test(name); mesh.receiveShadow = true;
       l.forEach((d, i) => { const y = groundHeight(d.x, d.z), c = Math.cos(d.ry), s = Math.sin(d.ry); if (l.some((o) => o.farbe !== undefined)) mesh.setColorAt(i, this.farbe.setHex(d.farbe ?? 0xffffff)); stuecke.push({ d, y, k: -1, mesh, i, cols: d.hart.map(([a, b, r, h]) => ({ x: d.x + a * c + b * s, z: d.z - a * s + b * c, r: -1e3, h, y, r0: r })) }); });
       group.add(mesh);
     }
     const licht: THREE.Object3D[] = [];
     if (ort.birnen.length) {
-      const b = new THREE.InstancedMesh(birneGeo, birneMat, ort.birnen.length), linie: THREE.Vector3[] = [], flecken: THREE.Vector3[] = []; let vor: THREE.Vector3 | null = null;
-      ort.birnen.forEach(([x, h, z], i) => { const p = new THREE.Vector3(x, groundHeight(x, z) + h, z); b.setMatrixAt(i, this.m.makeTranslation(p)); if (vor && vor.distanceTo(p) < 1.6) linie.push(vor.clone().setY(vor.y + 0.05), p.clone().setY(p.y + 0.05)); if (i % 4 === 0) flecken.push(new THREE.Vector3(x, groundHeight(x, z) + 0.04, z)); vor = p; });
+      const b = new THREE.InstancedMesh(ort.immerhell ? birneFern : birneGeo, birneMat, ort.birnen.length), linie: THREE.Vector3[] = [], flecken: THREE.Vector3[] = []; let vor: THREE.Vector3 | null = null;
+      ort.birnen.forEach(([x, h, z], i) => { const p = new THREE.Vector3(x, groundHeight(x, z) + h, z); b.setMatrixAt(i, this.m.makeTranslation(p)); if (vor && vor.distanceTo(p) < 1.6) linie.push(vor.clone().setY(vor.y + 0.05), p.clone().setY(p.y + 0.05)); if (!ort.flecken && i % 4 === 0) flecken.push(new THREE.Vector3(x, groundHeight(x, z) + 0.04, z)); vor = p; });
+      for (const [x, z] of ort.flecken ?? []) flecken.push(new THREE.Vector3(x, groundHeight(x, z) + 0.04, z));
       const f = new THREE.InstancedMesh(scheinGeo, scheinMat, flecken.length); flecken.forEach((p, i) => f.setMatrixAt(i, this.m.makeTranslation(p))); f.renderOrder = 2; b.visible = f.visible = false; licht.push(b, f); group.add(b, f, new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(linie), drahtMat));
     }
-    const a: Aufbau = { ort, quelle: q, group, stuecke, licht, gaeste: new Map(), leer: 0, neu: true, stand: ort.staende.map((s) => ({ x: s.x, z: s.z, back: s.back, ...s.drin && { drin: s.drin }, von: s.von, bis: s.bis, s: stuecke.find((o) => o.d.x === s.x && o.d.z === s.z)! })) };
+    const a: Aufbau = { ort, quelle: q, group, stuecke, licht, gaeste: new Map(), leer: 0, neu: true, stand: ort.staende.map((s) => ({ x: s.x, z: s.z, back: s.back, ...s.winter && { winter: s.winter }, ...s.drin && { drin: s.drin }, von: s.von, bis: s.bis, s: stuecke.find((o) => o.d.x === s.x && o.d.z === s.z)! })) };
     this.scene.add(group); this.da.push(a); for (const s of stuecke) this.city.extraColliders.push(...s.cols);
   }
   private ab(a: Aufbau) {
@@ -107,15 +115,21 @@ export class Alltag {
     return d.von === undefined || (u.stunde >= d.von && u.stunde < d.bis!);
   }
   private stelle(a: Aufbau, dt: number, u: AlltagLage) {
+    if (a.ort.immerhell && a.ort.andrang(u.stunde, 0) > 0) a.group.userData.rad = ((a.group.userData.rad as number | undefined) ?? 0) + dt * DREHT;
     for (const s of a.stuecke) {
-      const soll = this.steht(a, s.d, u) ? 1 : 0; if (s.k === soll) continue; if (soll && s.k === 0 && s.d.hart.length && Math.hypot(s.d.x - u.px, s.d.z - u.pz) < PLATZ) continue;
+      const soll = this.steht(a, s.d, u) ? 1 : 0; if (s.d.dreht) { this.drehe(a, s, u); continue; } if (s.k === soll) continue; if (soll && s.k === 0 && s.d.hart.length && Math.hypot(s.d.x - u.px, s.d.z - u.pz) < PLATZ) continue;
       const klappt = s.d.von !== undefined && !a.neu; s.k = klappt ? (soll ? Math.min(1, Math.max(0, s.k) + dt / AUFBAU) : Math.max(0, s.k - dt / AUFBAU)) : soll;
       const k = s.k <= 0 ? 0 : s.k * (2 - s.k); this.m.compose(this.v.set(s.d.x, s.y, s.d.z), this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s.d.ry), this.s.set(k ? 0.75 + 0.25 * k : 0, k, k ? 0.75 + 0.25 * k : 0)); s.mesh.setMatrixAt(s.i, this.m); s.mesh.instanceMatrix.needsUpdate = true; s.mesh.boundingSphere = null;
       for (const c of s.cols as (Collider & { r0: number })[]) c.r = s.k > 0 ? c.r0 : -1e3;
     }
     a.neu = false;
   }
-  private lichter(a: Aufbau, u: AlltagLage) { const an = u.nacht > 0.15 && a.ort.andrang(u.stunde, 0) > 0; for (const l of a.licht) l.visible = an; }
+  /** Riesenrad: läuft, solange geöffnet ist. Die Gondeln hängen aufrecht. */
+  private drehe(a: Aufbau, s: Stueck, u: AlltagLage) {
+    const an = a.ort.andrang(u.stunde, 0) > 0, { hoch, r, w } = s.d.dreht!, g = a.group.userData as { rad?: number }; if (s.k === 1 && !an) return; s.k = 1; const t = (g.rad ??= 0) + w, c = Math.cos(t) * r;
+    this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s.d.ry); if (!r) this.q.multiply(ROLLE.setFromAxisAngle(ACHSE, t)); s.mesh.setMatrixAt(s.i, this.m.compose(this.v.set(s.d.x + c * Math.cos(s.d.ry), s.y + hoch + Math.sin(t) * r, s.d.z - c * Math.sin(s.d.ry)), this.q, this.s.set(1, 1, 1))); s.mesh.instanceMatrix.needsUpdate = true;
+  }
+  private lichter(a: Aufbau, u: AlltagLage) { const auf = a.ort.andrang(u.stunde, 0) > 0, nacht = u.nacht > 0.15 && auf; a.licht.forEach((l, i) => { l.visible = nacht || (i === 0 && auf && !!a.ort.immerhell); }); }
 
   /** Schickt höchstens einen Gast je Takt los und lässt andere aufbrechen. */
   private besetze(u: AlltagLage) {
@@ -158,5 +172,5 @@ export class Alltag {
 /** Muster zum Vorbereiten der Shader (Instanzen, Lichterkette). */
 export function alltagMuster(): THREE.Group {
   const g = new THREE.Group(), a = new THREE.InstancedMesh(paint(new THREE.BoxGeometry(0.01, 0.01, 0.01), 0xffffff), lackMat, 1), b = a.clone(), eins = new THREE.Matrix4(); a.castShadow = a.receiveShadow = b.receiveShadow = true; b.setColorAt(0, new THREE.Color(1, 1, 1));
-  const s = new THREE.InstancedMesh(scheinGeo, scheinMat, 1), k = new THREE.InstancedMesh(birneGeo, birneMat, 1); for (const m of [a, b, s, k]) m.setMatrixAt(0, eins); g.add(a, b, s, k, new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)]), drahtMat)); return g;
+  const h = new THREE.InstancedMesh(a.geometry, hellMat, 1), s = new THREE.InstancedMesh(scheinGeo, scheinMat, 1), k = new THREE.InstancedMesh(birneGeo, birneMat, 1); for (const m of [a, b, h, s, k]) m.setMatrixAt(0, eins); g.add(a, b, h, s, k, new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)]), drahtMat)); return g;
 }

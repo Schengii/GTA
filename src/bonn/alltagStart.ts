@@ -10,6 +10,7 @@ import { AUE_TISCHE } from './aue';
 import { FREIZEIT, readOrte, type OrteKachel } from './freizeit';
 import { BonnOrtsklang } from './klang';
 import alltagUrl from './alltag.bin?url';
+import weihnachtUrl from './weihnacht.bin?url';
 
 /** Schilder vor Schulen und Kitas aus `orte.bin`. */
 export function schulen(orte: ReadonlyMap<string, OrteKachel>): Schule[] {
@@ -17,5 +18,5 @@ export function schulen(orte: ReadonlyMap<string, OrteKachel>): Schule[] {
 }
 export async function ladeAlltag(scene: THREE.Scene, city: ChunkManager, warm: (o: THREE.Object3D) => void, orteUrl: string): Promise<Alltag> {
   const [b] = await Promise.all([retryLoad(() => fetchBin(orteUrl)), loadModels(alltagUrl)]); warm(alltagMuster());
-  const s = schulen(readOrte(new Uint8Array(b))), a = new Alltag(scene, city, s, AUE_TISCHE); a.klang = new BonnOrtsklang(s); city.bonnStaende = (x, z, r) => a.staende(x, z, r); return a;
+  const s = schulen(readOrte(new Uint8Array(b))), a = new Alltag(scene, city, s, AUE_TISCHE); a.klang = new BonnOrtsklang(s); a.holeWinter = () => retryLoad(() => Promise.all([import('./weihnachtsplan'), loadModels(weihnachtUrl)])).then(([m]) => m.WEIHNACHT); city.bonnStaende = (x, z, r) => a.staende(x, z, r); return a;
 }

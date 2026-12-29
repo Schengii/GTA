@@ -857,7 +857,7 @@ export class ChunkManager {
 
   /** Nächster Marktstand im Umkreis r, oder null. */
   stallNear(x: number, z: number, r: number) {
-    let best: { x: number; z: number } | null = null, bd = r;
+    let best: { x: number; z: number; winter?: true } | null = null, bd = r;
     for (const c of this.chunks.values()) for (const a of c.stalls) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
     return best ?? this.bonnStaende?.(x, z, r)[0] ?? null;
   }
