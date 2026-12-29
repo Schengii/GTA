@@ -47,6 +47,8 @@ export const BUS_STOPS = 4, BUS_DWELL = 5;
 export const LOAD_TIME = 3, EXTINGUISH_TIME = 6, ARREST_TIME = 3;
 /** Fluchtwagen gilt als gestellt, wenn seine Lebenspunkte darunter fallen; entkommen ab dieser Entfernung. */
 export const SUSPECT_BROKEN = 45, ESCAPE_DIST = 300;
+/** Der Fluchtwagen startet höchstens so viele Blöcke weit weg, sonst wäre er sofort entkommen. */
+const SUSPECT_BLOCKS = 2.5;
 export const BASE_PAY = { ambulance: 150, fire: 130, police: 350, tow: 215, garbage: 370, bus: 345 } as const;
 export const MAX_LEVEL = 10;
 
@@ -108,7 +110,7 @@ export class DutyJob {
     if (this.phase === 'off') { this.phase = 'wait'; this.wait = 2; return null; }
     if (this.phase === 'wait') {
       if ((this.wait -= dt) > 0) return null;
-      const p = this.kind === 'bus' ? this.busStop(c.x, c.z) : this.pickPlace(c.x, c.z, 2, 5);
+      const p = this.kind === 'bus' ? this.busStop(c.x, c.z) : this.pickPlace(c.x, c.z, 2, this.kind === 'police' ? SUSPECT_BLOCKS : 5);
       if (!p) { this.wait = 2; return null; }
       this.target = p; this.progress = 0;
       this.timeLeft = Math.round((dist(c, p) * this.umweg(p.x, p.z)) / 9 + (this.kind === 'police' ? 70 : this.kind === 'tow' ? 50 : 30)); // rückwärts ansetzen braucht Zeit

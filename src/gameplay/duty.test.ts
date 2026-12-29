@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DutyJob, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, GARBAGE_LOAD_TIME, BUS_STOPS, BUS_DWELL, GARBAGE_STOPS, type DutyCtx, type DutyEvent } from './duty';
+import { DutyJob, ESCAPE_DIST, dutyPay, EXTINGUISH_TIME, LOAD_TIME, TOW_LOAD_TIME, GARBAGE_LOAD_TIME, BUS_STOPS, BUS_DWELL, GARBAGE_STOPS, type DutyCtx, type DutyEvent } from './duty';
 
 const HOSP = { x: -500, z: -300 };
 const seq = (vals: number[]) => { let i = 0; return () => vals[i++ % vals.length]; };
@@ -63,6 +63,11 @@ describe('Einsatzfahrten', () => {
     s.x = 400;
     expect(run(job, c, 1)[0]).toEqual({ type: 'fail', reason: 'Der Fluchtwagen ist entkommen.' });
     expect(job.level).toBe(1);
+  });
+
+  it('Polizei: Der Fluchtwagen startet deutlich näher, als er zum Entkommen braucht', () => {
+    let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+    for (let n = 0; n < 200; n++) { const job = new DutyJob(HOSP, () => true, rnd), x = rnd() * 300, z = rnd() * 300; run(job, { kind: 'police', x, z, speed: 0 }, 40); expect(job.phase).toBe('goto'); expect(Math.hypot(job.target.x - x, job.target.z - z)).toBeLessThan(ESCAPE_DIST - 40); }
   });
 
   it('Polizei: anhalten neben dem stehenden Fluchtwagen nimmt fest', () => {

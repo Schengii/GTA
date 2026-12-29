@@ -68,7 +68,7 @@ test('Bonn: Schichten als Rettungsdienst, Feuerwehr, Müllabfuhr und Streife', a
         o.weg = Math.round(weg); o.neben = neben; v.hp = 40; for (let i = 0; i < 6; i++) g.step(0.05); o.geld = g.stats.money - geld;
       } else {
         const w = g.getDutyWreck(), s = net.graph.snap(g.duty.target.x, g.duty.target.z, 60); o.strasse = +s.d.toFixed(1); if (w) o.wrack = +net.graph.snap(w.x, w.z, 60).d.toFixed(1);
-        for (let k = 0; k < 9 && g.stats.money === geld; k++) { const vorher = g.duty.phase; await stell(art === 'garbage' ? 260 : 150); (o.ablauf ??= [] as string[]) && (o.ablauf as string[]).push(`${vorher}>${g.duty.phase}`); }
+        for (let k = 0; k < 24 && g.stats.money === geld; k++) { const vorher = g.duty.phase; await stell(art === 'garbage' ? 260 : 150); (o.ablauf ??= [] as string[]) && (o.ablauf as string[]).push(`${vorher}>${g.duty.phase}`); }
         o.geld = g.stats.money - geld; o.ziel = { x: Math.round(car.x), z: Math.round(car.z) };
       }
       kd('KeyF'); for (let i = 0; i < 60; i++) g.step(0.05); car.disposable = true; g.vehicles.splice(g.vehicles.indexOf(car), 1); g.scene.remove(car.group);
@@ -76,7 +76,7 @@ test('Bonn: Schichten als Rettungsdienst, Feuerwehr, Müllabfuhr und Streife', a
   });
   console.log('BONN SCHICHT', JSON.stringify(r)); expect(errors).toEqual([]);
   for (const [name, o] of Object.entries(r)) { expect(o.sitzt, name).toBe(true); expect(o.art, name).toBe(name); expect(o.geld as number, name).toBeGreaterThan(100); if (name !== 'police') expect(o.strasse as number, name).toBeLessThan(9); }
-  expect(r.police.weg as number).toBeGreaterThan(60); expect(r.police.neben as number).toBeLessThan(45);
+  expect(r.police.weit as number).toBeLessThan(230); expect(r.police.weg as number).toBeGreaterThan(60); expect(r.police.neben as number).toBeLessThan(45);
 });
 
 test('Bonn: Abschleppdienst und Buslinie als Schicht', async ({ page }) => {

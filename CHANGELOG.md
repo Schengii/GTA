@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Streifendienst:** Der Fluchtwagen startet näher am Spieler. Vorher konnte er so weit weg erscheinen, dass der Einsatz sofort als gescheitert galt.
 - **Schichten in Bonn:** Rettungsdienst, Feuerwehr, Streife, Abschleppdienst, Müllabfuhr und Buslinie (J im Dienstwagen) funktionieren jetzt auch dort, mit Bonner Krankenhäusern und dem Betriebshof als Ziel.
 - **Aufwachen in Bonn:** Wer in Bonn stirbt, wacht vor dem nächsten Bonner Krankenhaus auf. Nach einer Festnahme bringt dich die Polizei nach der Haft zurück zu einer Bonner Wache.
 - **Zufallsereignisse in Bonn:** Taschendiebe, Überfälle, Verfolgungen und Pannen gibt es jetzt auch dort.
