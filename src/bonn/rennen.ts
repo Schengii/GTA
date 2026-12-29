@@ -52,7 +52,7 @@ export function rennen(t: BonnTown) {
           const x = p.x - tz * k, z = p.z + tx * k; return { x, z, heading: Math.atan2(tx, tz), y: strassenHoehe(w, x, z) };
         } return null;
       };
-      for (const m of [-12, -22, 9, 19, 29, 39]) { const p = stelle(m); if (p && free(p.x, p.z) && out.push(p) === 2) break; } return out;
+      for (const m of [-12, -22, -32, 9, 19, 29, 39, 49, 59, 69, 79]) { const p = stelle(m); if (p && free(p.x, p.z) && out.push(p) === 2) break; } return out;
     },
     /** Ein Fahrschritt auf der Fahrspur, zügig und ohne auf Ampeln zu achten; null = kein Weg. */
     fahre: (v: Vehicle, st: { aligned?: boolean }, x: number, z: number, stop: number, dt: number, world: ChunkManager | null) => bonnTown.einsatz?.(v, st, x, z, stop, dt, world, true) ?? null,
