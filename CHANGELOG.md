@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Fahrgäste an Bonner Haltestellen:** An Straßenbahn, Stadtbahn, U-Bahn und Zug warten Leute auf dem Bahnsteig, lassen erst aussteigen und steigen dann ein. Unter der Erde sitzen einige auf den Bänken. Nachts ist weniger los.
+- **Taxis in Bonn:** Leute winken Taxis am Gehweg heran, steigen ein und später wieder aus.
+- **Straßenbahnen bleiben auf dem Gleis:** An einigen hohen Bahnsteigen hob sich die Bahn beim Einfahren um einen Meter, zum Beispiel in Oberkassel und am Bertha-von-Suttner-Platz.
 - **Streifendienst:** Der Fluchtwagen startet näher am Spieler. Vorher konnte er so weit weg erscheinen, dass der Einsatz sofort als gescheitert galt.
 - **Schichten in Bonn:** Rettungsdienst, Feuerwehr, Streife, Abschleppdienst, Müllabfuhr und Buslinie (J im Dienstwagen) funktionieren jetzt auch dort, mit Bonner Krankenhäusern und dem Betriebshof als Ziel.
 - **Aufwachen in Bonn:** Wer in Bonn stirbt, wacht vor dem nächsten Bonner Krankenhaus auf. Nach einer Festnahme bringt dich die Polizei nach der Haft zurück zu einer Bonner Wache.

@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { createHuman, strollLook, type Human } from '../npc/human';
-import { SIDEWALK_H } from '../world/city';
-import type { TrafficAI } from './trafficAI';
+import { groundHeight, SIDEWALK_H } from '../world/city';
+import type { Vehicle } from '../vehicles/vehicle';
+import { bonnTown, inBonn } from '../bonn/region';
+
+/** Fahrer eines Taxis; `yieldT` lässt ihn rechts anhalten (`TrafficAI` in der Stadt, `BonnDriver` in Bonn). */
+type TrafficAI = { vehicle: Vehicle; yieldT: number };
+const boden = (x: number, z: number, y: number) => (inBonn(x, z) ? groundHeight(x, z, y + 1) : SIDEWALK_H);
 
 /**
  * Fahrgäste für KI-Taxis: Ein Fahrgast tritt am Gehweg vor einem Taxi in der Nähe an die Bordsteinkante und winkt, das Taxi hält,
@@ -29,7 +34,7 @@ export class TaxiFares {
 
   private spawn(ai: TrafficAI, at: { x: number; z: number }, tx: number, tz: number, phase: Phase): Fare {
     const human = createHuman(strollLook());
-    human.group.position.set(at.x, SIDEWALK_H, at.z);
+    human.group.position.set(at.x, boden(at.x, at.z, ai.vehicle.group.position.y), at.z);
     human.group.rotation.y = Math.atan2(tx - at.x, tz - at.z);
     this.scene.add(human.group);
     this.busy.add(ai);
@@ -40,17 +45,21 @@ export class TaxiFares {
 
   private drop(f: Fare) { f.human.wave(false); f.human.crouch(0); this.scene.remove(f.human.group); this.busy.delete(f.ai); }
 
-  update(dt: number, px: number, pz: number, taxis: TrafficAI[], time: number) {
+  update(dt: number, px: number, pz: number, taxis: readonly TrafficAI[], time: number) {
     this.checkT -= dt;
     if (this.checkT <= 0) {
       this.checkT = 3;
       if (this.fares.length < MAX_FARES) {
         for (const ai of taxis) {
-          const v = ai.vehicle, d = Math.hypot(v.x - px, v.z - pz);
-          if (this.busy.has(ai) || d < 20 || d > 80 || v.speed < 4 || v.wrecked) continue;
-          if (hash(Math.floor(time / 3), v.x * 0.37 + v.z) > 0.12) continue; // seltener Anlass
+          const v = ai.vehicle, d = Math.hypot(v.x - px, v.z - pz), bonn = inBonn(v.x, v.z); // in Bonn fahren weniger Taxis, dafür winkt dort öfter jemand
+          if (this.busy.has(ai) || d < 20 || d > (bonn ? 100 : 80) || v.speed < 4 || v.wrecked) continue;
+          if (hash(Math.floor(time / 3), v.x * 0.37 + v.z) > (bonn ? 0.6 : 0.12)) continue; // seltener Anlass
           const f = this.fwd(ai), r = this.right(ai), s = HAIL_AHEAD + 4;
           const at = { x: v.x + f.x * s + r.x * 4.4, z: v.z + f.z * s + r.z * 4.4 }; // Gehweg rechts vor dem Taxi
+          if (bonn) { // auf dem Gehweg vor dem Taxi, nah genug an seiner Spur
+            const w = bonnTown.walk?.point(at.x, at.z); if (!w) continue; const dx = w.x - v.x, dz = w.z - v.z, l = dx * f.x + dz * f.z, q = dx * r.x + dz * r.z; if (l < s - 12 || l > s + 14 || q < 1.6 || q > 7) continue;
+            this.spawn(ai, w, w.x, w.z, 'hail'); break;
+          }
           this.spawn(ai, at, v.x + f.x * s + r.x * 2, v.z + f.z * s + r.z * 2, 'hail');
           break;
         }
@@ -65,7 +74,7 @@ export class TaxiFares {
         if (d <= 0.2) return true;
         const s = Math.min(sp, d / Math.max(dt, 1e-3));
         f.x += (dx / d) * s * dt; f.z += (dz / d) * s * dt;
-        g.position.set(f.x, SIDEWALK_H, f.z);
+        g.position.set(f.x, boden(f.x, f.z, v.group.position.y), f.z);
         const want = Math.atan2(dx, dz);
         g.rotation.y += Math.atan2(Math.sin(want - g.rotation.y), Math.cos(want - g.rotation.y)) * Math.min(1, dt * 8);
         f.human.animate(s, dt);
@@ -106,7 +115,7 @@ export class TaxiFares {
           f.ai.yieldT = Math.max(f.ai.yieldT, 0.5);
           if (v.speed < 0.8 && f.t > 1.5) {
             const dr = this.door(f.ai); f.x = dr.x; f.z = dr.z;
-            g.visible = true; g.position.set(f.x, SIDEWALK_H, f.z); f.human.crouch(0.8);
+            g.visible = true; g.position.set(f.x, boden(f.x, f.z, v.group.position.y), f.z); f.human.crouch(0.8);
             f.phase = 'exit'; f.t = 0;
           } else if (f.t > 12) { f.t = 0; f.phase = 'ride'; f.ride = 10; } // kein Platz zum Halten: weiter
           break;
