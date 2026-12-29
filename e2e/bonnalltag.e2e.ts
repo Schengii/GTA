@@ -122,6 +122,25 @@ test('Bonn: Buslinie selbst fahren, Halt für Halt nach Fahrplan', async ({ page
   expect(new Set(r.namen).size).toBe(3); expect(r.namen).not.toContain('hängt'); expect(r.tuer).toBe(3); expect(r.bedient).toBe(3); expect(r.kasse).toBeGreaterThan(150); expect(r.bezahlt).toBe(r.kasse); expect(r.ende).toBe(true);
 });
 
+test('Bonn: Straßenrennen auf einem Rundkurs, Prämie nach Platz', async ({ page }) => {
+  test.setTimeout(240_000); const errors = await los(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, taste = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); g.step(0.05); window.dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    const ruhe = () => { g.police.clear(); g.wanted.clear(); g.stats.health = 200; }, x0 = -10900, z0 = -1100, net = g.bonn.traffic.roads; await g.bonn.arrive(x0, z0);
+    const e = net.graph.snap(x0, z0, 300, (w: any, k: number) => w.cls >= 3 && w.cls <= 5 && net.graph.edges[k].len > 60), p = net.at(e.edge * 2, net.graph.edges[e.edge].len / 2), h = Math.atan2(p.tx, p.tz), sx = p.x - p.tz * 1.9, sz = p.z + p.tx * 1.9;
+    g.tp(sx, sz); g.step(0.05); const car = new g.VehicleCls(g.SPECS.sport, sx, sz, h); g.scene.add(car.group); g.vehicles.push(car); car.sync(); g.tp(sx + 1.9 * Math.cos(h), sz - 1.9 * Math.sin(h));
+    for (let k = 0; k < 4 && g.getDriving() !== car; k++) { taste('KeyF'); for (let i = 0; i < 80 && g.getDriving() !== car; i++) g.step(0.05); }
+    const steh = (x: number, z: number) => { car.x = x; car.z = z; car.vx = car.vz = 0; car.hp = 100; g.step(0.05); ruhe(); };
+    for (let k = 0; k < 60 && !g.missions.def?.race; k++) { if (g.missions.def) g.missions.fail(); g.missions.forceOffer(sx, sz); g.missions.offer.x = sx; g.missions.offer.z = sz; steh(sx, sz); steh(sx, sz); }
+    const def = g.missions.def, R = g.race.rivals, start = R.map((q: any) => ({ d: Math.hypot(q.v.x - sx, q.v.z - sz), y: q.v.group.position.y - car.group.position.y })), hoch: number[] = []; let t = 0, meter = 0, sprung = 0;
+    for (; t < 90; t += 0.05) { const vor = R.map((q: any) => [q.v.x, q.v.z]); steh(sx, sz); R.forEach((q: any, i: number) => { const d = Math.hypot(q.v.x - vor[i][0], q.v.z - vor[i][1]); meter += d; if (d > 4) sprung++; }); if (Math.round(t * 20) % 100 === 0) { hoch.push(net.graph.snap(R[0].v.x, R[0].v.z, 60)?.d ?? 99); await new Promise((ok) => setTimeout(ok, 1)); } }
+    const cps = R.map((q: any) => q.cp), geld = g.stats.money; for (const s of def.steps) { await g.bonn.arrive(s.x, s.z); steh(s.x, s.z); steh(s.x, s.z); }
+    return { sitzt: g.getDriving() === car, titel: def.title, schritte: def.steps.length, start, meter: Math.round(meter / 2), sprung, neben: Math.max(...hoch), cps, geld: g.stats.money - geld, soll: def.reward, banner: document.getElementById('banner')?.textContent };
+  });
+  console.log('BONN RENNEN', JSON.stringify(r)); expect(errors).toEqual([]); expect(r.sitzt).toBe(true); expect(r.titel).toMatch(/^Rennen /); expect(r.start).toHaveLength(2); for (const s of r.start) { expect(s.d).toBeLessThan(45); expect(Math.abs(s.y)).toBeLessThan(3); }
+  expect(r.meter).toBeGreaterThan(700); expect(r.sprung).toBeLessThan(3); expect(r.neben).toBeLessThan(12); expect(Math.max(...r.cps)).toBeGreaterThanOrEqual(1); expect(r.geld).toBe(r.soll); /* Erster, weil der Testwagen springt */
+});
+
 test('Bonn: Fahrgäste warten, steigen ein und aus, über und unter der Erde', async ({ page }) => {
   test.setTimeout(240_000); const errors = await los(page);
   const r = await page.evaluate(async () => {

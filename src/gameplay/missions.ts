@@ -149,7 +149,11 @@ export function generateMission(rand: () => number, px: number, pz: number): Mis
   const start = { x: px, z: pz }, bonn = onBonn(px, pz);
   if (!inCity(px, pz) && !bonn) { const w = wildMission(rand, px, pz); if (w) return w; }
   const roll = rand();
-  if (roll < 0.3 || (bonn && roll < 0.55)) { // Straßenrennen brauchen Gegner auf dem Straßenraster, in Bonn dafür mehr Kurierfahrten
+  if (bonn && roll >= 0.3 && roll < 0.55) { // Bonn: Rundkurs über echte Straßen (`bonn/rennen.ts`), solange der Verkehr noch lädt eine Kurierfahrt
+    const s = bonnTown.rennen?.strecke(px, pz, rand);
+    if (s) return { title: s.name === 'Straßenrennen' ? s.name : `Rennen ${s.name}`, steps: s.punkte.map((p, i) => ({ ...p, radius: 13, needVehicle: true, label: i < s.punkte.length - 1 ? `Checkpoint ${i + 1}/${s.punkte.length}` : 'Ziel' })), timeLimit: Math.round(s.lang / 11 + 40), reward: Math.round(300 + s.lang * 0.3), race: true };
+  }
+  if (roll < 0.3 || (bonn && roll < 0.55)) {
     const a = randomJunction(rand, px, pz, 1, 3);
     const b = randomJunction(rand, a.x, a.z, 3, 6);
     const total = dist(start, a) + dist(a, b);
