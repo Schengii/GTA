@@ -98,15 +98,19 @@ export function bahnlinien(dir, D, H, deckWege, strassen, fuss, cuts = []) {
   const kurse = [];
   for (const r of [...routen(dir), ...zahnradbahn()]) {
     const wagen = WAGEN[r.linie], a = wagen === 9 ? STEIL : wagen > 1 ? ZUG : ART[wagen], p = []; // Verlauf aus den Wegen der Karte (Brückengleise liegen dort schon an ihrem gemessenen Platz)
-    for (const { id, um } of r.wege) {
+    for (const { id, um } of r.wege.flatMap((q) => { const v = wege.get(q.id)?.vorn; return !v ? [q] : q.um ? [q, { id: v, um: true }] : [{ id: v, um: false }, q]; })) { // `vorn`: abgetrenntes Stück am Anfang des Wegs (`korrektur.mjs`)
       const w = wege.get(id); if (!w) { p.push(null); continue; } const d = decks.get(id)?.d, art = (isTunnel(w.t) ? 1 : 0) | (isBridge(w.t) && d ? 2 : 0) | (w.t.embedded === 'yes' || w.t.railway === 'tram' ? 4 : 0), q = um ? w.p.slice().reverse() : w.p, v = Math.min(160, parseFloat(w.t.maxspeed) || a.tempo) / 3.6;
       const hoch = (x, z) => { let b = Infinity, y = 0; for (let i = 1; i < d.length; i++) { const [ax, ay, az] = d[i - 1], ex = d[i][0] - ax, ez = d[i][2] - az, u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), e = hyp(ax + ex * u - x, az + ez * u - z); if (e < b) { b = e; y = ay + (d[i][1] - ay) * u; } } return y; };
       for (let i = 0; i < q.length; i++) { // alle 20 m ein Punkt
-        const o = q[i - 1], [x, z] = q[i], n = o ? Math.max(1, Math.ceil(hyp(x - o[0], z - o[1]) / 20)) : 1; for (let k = o ? 1 : n; k <= n; k++) { const X = o ? o[0] + ((x - o[0]) * k) / n : x, Z = o ? o[1] + ((z - o[1]) * k) / n : z, l = p.at(-1); if (l && hyp(l.x - X, l.z - Z) < 0.3) { l.art |= art & 2; l.v = Math.min(l.v, v); continue; } const tief = art & 2 ? null : unten(X, Z, art & 1); p.push({ x: X, z: Z, art, v, fest: tief !== null, y: art & 2 ? hoch(X, Z) : tief ?? H(X, Z), oben: H(X, Z) }); }
+        const o = q[i - 1], [x, z] = q[i], n = o ? Math.max(1, Math.ceil(hyp(x - o[0], z - o[1]) / 20)) : 1; for (let k = o ? 1 : n; k <= n; k++) { const X = o ? o[0] + ((x - o[0]) * k) / n : x, Z = o ? o[1] + ((z - o[1]) * k) / n : z, l = p.at(-1); if (l && hyp(l.x - X, l.z - Z) < 0.3) { if (art & 2 && !(l.art & 2)) l.y = hoch(X, Z); /* Kopf der Brücke, das Gelände fällt dort oft schon ab */ l.art |= art & 2; l.v = Math.min(l.v, v); continue; } const tief = art & 2 ? null : unten(X, Z, art & 1); p.push({ x: X, z: Z, art, v, fest: tief !== null, y: art & 2 ? hoch(X, Z) : tief ?? H(X, Z), oben: H(X, Z) }); }
       }
     }
     // längstes zusammenhängendes Stück in Bonn
     let best = [], on = []; for (const q of [...p, null]) { if (q && drin([q.x, q.z]) && (!on.length || hyp(q.x - on.at(-1).x, q.z - on.at(-1).z) < 60)) { on.push(q); continue; } if (on.length > best.length) best = on; on = q && drin([q.x, q.z]) ? [q] : []; } if (best.length < 20) continue; const s = [0]; for (let i = 1; i < best.length; i++) s.push(s[i - 1] + hyp(best[i].x - best[i - 1].x, best[i].z - best[i - 1].z));
+    // Eine Unterführung quer unter dem Gleis ist kein Einschnitt für die Bahn: höchstens zwei Punkte darin, davor und dahinter liegt Gelände
+    for (let i = 1; i < best.length - 1; i++) { if (!best[i].fest || best[i].art & 3 || best[i - 1].fest || best[i - 1].art & 1) continue; let j = i; while (best[j + 1]?.fest) j++; if (j - i < 2 && best[j + 1] && !(best[j + 1].art & 1)) for (let k = i; k <= j; k++) if (best[k].oben - best[k].y > 1.5) { best[k].y = best[k].oben; best[k].fest = false; } i = j; }
+    // Kurze Stücke zwischen zwei Brücken liegen auf Höhe der Brücken, das Gelände darunter gehört oft schon der Straße
+    for (let i = 1; i < best.length; i++) { if (best[i].art & 3 || !(best[i - 1].art & 2)) continue; let j = i; while (best[j] && !(best[j].art & 3)) j++; const v = best[i - 1], b = best[j]; if (b?.art & 2 && s[j] - s[i - 1] < 80) for (let k = i; k < j; k++) { const y = v.y + ((b.y - v.y) * (s[k] - s[i - 1])) / (s[j] - s[i - 1]); if (best[k].y < y - 0.6) best[k].y = y; } i = j; }
     // Tunnel: hinter dem Portal mit 4 % hinab, dann in gleichbleibender Tiefe unter dem Gelände
     for (let i = 0; i < best.length; ) {
       if (!(best[i].art & 1) || best[i].fest) { i++; continue; } let j = i; while (best[j + 1]?.art & 1 && !best[j + 1].fest) j++; /* gebaute Stücke hinter den Portalen haben ihre Höhe schon */ const v = best[i - 1], b = best[j + 1], L = s[j] - s[i];
@@ -120,6 +124,13 @@ export function bahnlinien(dir, D, H, deckWege, strassen, fuss, cuts = []) {
     for (const h of r.halte) {
       const o = h.o ?? knoten.get(h.id); if (!o || !drin(o)) continue; let d = Infinity, at = 0, vx = 0, vz = 0; for (let i = 1; i < best.length; i++) { if (s[i] < ab) continue; const v = best[i - 1], b = best[i], ex = b.x - v.x, ez = b.z - v.z, u = Math.max(0, Math.min(1, ((o[0] - v.x) * ex + (o[1] - v.z) * ez) / (ex * ex + ez * ez || 1))), e = hyp(v.x + ex * u - o[0], v.z + ez * u - o[1]); if (e < d - 0.01) { d = e; at = s[i - 1] + (s[i] - s[i - 1]) * u; vx = ex; vz = ez; } } if (d > 12) continue;
       let sd = Infinity, seite = 1; const l = hyp(vx, vz) || 1; for (const f of steige) for (let i = 1; i < f.r.length; i++) { const [ax, az] = f.r[i - 1], ex = f.r[i][0] - ax, ez = f.r[i][1] - az, u = Math.max(0, Math.min(1, ((o[0] - ax) * ex + (o[1] - az) * ez) / (ex * ex + ez * ez || 1))), qx = ax + ex * u - o[0], qz = az + ez * u - o[1], e = hyp(qx, qz); if (e < sd && e > 0.8 && e < 7) { sd = e; seite = (-vz / l) * qx + (vx / l) * qz > 0 ? 1 : 0; } } // 1 rechts, 0 links in Fahrtrichtung
+      { // Der Haltepunkt kann am Ende eines Mittelbahnsteigs liegen: Es zählt, auf welcher Seite der Steig entlang des Zugs liegt
+        let zahl = 0; for (let a = -24; a <= 24; a += 4) {
+          const i = s.findIndex((v) => v >= at + a); if (i < 1) continue; const v = best[i - 1], b = best[i], m = hyp(b.x - v.x, b.z - v.z) || 1, tx = (b.x - v.x) / m, tz = (b.z - v.z) / m, u = at + a - s[i - 1], x = v.x + tx * u, z = v.z + tz * u; let nah = 4.5, da = 0;
+          for (const f of steige) { if (isTunnel(f.t) !== !!(b.art & 1)) continue; for (let j = 1; j < f.r.length; j++) { const [ax, az] = f.r[j - 1], ex = f.r[j][0] - ax, ez = f.r[j][1] - az, w = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))), qx = ax + ex * w - x, qz = az + ez * w - z, e = hyp(qx, qz); if (e < nah && e > 0.3 && Math.abs(qx * tx + qz * tz) < 1.5) { nah = e; da = tx * qz - tz * qx > 0 ? 1 : -1; } } }
+          zahl += da;
+        } if (Math.abs(zahl) > 1) seite = zahl > 0 ? 1 : 0;
+      }
       halte.push({ s: at, name: kurz(h.name), seite }); ab = at + 30;
     }
     kurse.push({ linie: r.linie, nach: kurz(r.nach), von: kurz(r.von), farbe: r.farbe, wagen, p: best, s, halte, roh });

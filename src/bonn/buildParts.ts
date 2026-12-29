@@ -138,6 +138,9 @@ const DRAHT = 5.5, OBEN = [6.9, 8];
 /** Fahrdraht über einem Gleis, bei der Eisenbahn darüber das Tragseil. */
 function draht(k: Kit, raw: number[], bahn: number, Y: (x: number, z: number) => number, ox: number, oz: number, hoch = DRAHT, hoehe?: number[]) {
   const p = hoehe ? raw : split(raw, 8), w = p.map((v, i) => v + (i % 2 ? oz : ox)), c: C3 = [30, 32, 34], y = hoehe ?? Array.from({ length: p.length / 2 }, (_, i) => Y(p[i * 2], p[i * 2 + 1]));
+  if (!hoehe) { // An Brückenköpfen fällt das Gelände unter dem Gleis steil ab; der Draht folgt höchstens 7 % Gefälle
+    const n = y.length, d = (i: number) => 0.07 * Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]); for (let i = 1; i < n; i++) y[i] = Math.max(y[i], y[i - 1] - d(i)); for (let i = n - 1; i > 0; i--) y[i - 1] = Math.max(y[i - 1], y[i] - d(i));
+  }
   for (const h of bahn ? [hoch, hoch + 1.25] : [hoch]) k.sweep(w, y, [{ o: [0, h - 0.014], q: [0, h + 0.014], n: [1, 0], col: c, kind: Part.glatt }, { o: [0.014, h], q: [-0.014, h], n: [0, -1], col: c, kind: Part.glatt }]);
 }
 /** Mast neben dem Gleis mit Ausleger, Seitenhalter und Isolatoren. */
@@ -222,13 +225,13 @@ export function brueckenkoerper(t: Pick<BonnTile, 'decks' | 'lines'>, Y: (x: num
 export function deckAt(decks: readonly Deck[], x: number, z: number, y: number): number | null {
   let best: number | null = null; const nimm = (h: number) => { if (h <= y + 1.5 && (best === null || h > best)) best = h; };
   for (const d of decks) {
-    const w = d.w / 200, q = d.pts, eng = (d.kind & FLAECHE) !== 0, weiter = Math.min(0.6, w * 0.3); let drauf = false, keil: number | null = null;
+    const w = d.w / 200, q = d.pts, eng = (d.kind & FLAECHE) !== 0, weiter = Math.min(0.6, w * 0.3); let drauf = false, keil: number | null = null, vor = 0;
     for (let i = 3; i < q.length; i += 3) {
-      const ax = q[i - 3] / 100, az = q[i - 1] / 100, dx = q[i] / 100 - ax, dz = q[i + 2] / 100 - az, l2 = dx * dx + dz * dz; if (l2 < 1e-4) continue; const k = ((x - ax) * dx + (z - az) * dz) / l2, l = Math.sqrt(l2), aussen = Math.max(-k, k - 1), v = k < 0 ? i - 3 : i;
+      const ax = q[i - 3] / 100, az = q[i - 1] / 100, dx = q[i] / 100 - ax, dz = q[i + 2] / 100 - az, l2 = dx * dx + dz * dz; if (l2 < 1e-4) continue; const k = ((x - ax) * dx + (z - az) * dz) / l2, l = Math.sqrt(l2), aussen = Math.max(-k, k - 1), v = k < 0 ? i - 3 : i, hinter = vor > 1; vor = k;
       const seit = Math.abs((x - ax) * dz - (z - az) * dx) / l <= w, h = (q[i - 2] + (q[i + 1] - q[i - 2]) * Math.max(0, Math.min(1, k))) / 100;
       if (seit && aussen <= 0.02) { drauf = true; nimm(h); continue; } if (eng) continue;
-      // Brücken: am Ende etwas länger, sonst klafft zwischen zwei Stücken ein Spalt; im Knick liegt außen ein Keil neben beiden Abschnitten, dort zählt der Kreis um den gemeinsamen Punkt
-      if (v === 0 || v === q.length - 3 ? seit && aussen * l <= weiter : Math.hypot(x - q[v] / 100, z - q[v + 2] / 100) <= w) keil = q[v + 1] / 100;
+      // Brücken: am Ende etwas länger, sonst klafft zwischen zwei Stücken ein Spalt; im Knick liegt außen ein Keil neben beiden Abschnitten, dort zählt der Kreis um den gemeinsamen Punkt (nur dort: vor dem Anfang der Brücke höbe er die Straße an)
+      if (v === 0 || v === q.length - 3 ? seit && aussen * l <= weiter : k < 0 && hinter && Math.hypot(x - q[v] / 100, z - q[v + 2] / 100) <= w) keil = q[v + 1] / 100;
     }
     if (!drauf && keil !== null) nimm(keil);
   }

@@ -23,6 +23,13 @@ function platte(x, z, r, y) {
     for (const d of k.t.decks) if ((d.kind & 15) === 0 || (d.kind & 15) === 6) for (let a = 3; a < d.pts.length; a += 3) if (Math.abs((d.pts[a - 2] + d.pts[a + 1]) / 200 - y) < 3 && strecke(d.pts[a - 3], d.pts[a - 1], d.pts[a], d.pts[a + 2], X, Z) < d.w / 2 + r * 100) return Math.min(d.pts[a - 2], d.pts[a + 1]) / 100;
   } return null;
 }
+/** Liegt die Stelle unter einer Brücke, die mindestens 3 m über `y` hängt, und nicht an deren Enden? Dort zeigt das Geländemodell oft noch den Bahndamm. */
+function unterBruecke(x, z, y) {
+  const cx = Math.floor(x / SIZE), cz = Math.floor(z / SIZE); for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+    const k = kacheln.get(`${cx + i},${cz + j}`); if (!k) continue; const X = (x - k.cx * SIZE) * 100, Z = (z - k.cz * SIZE) * 100;
+    for (const d of k.t.decks) if ((d.kind & 15) !== 6) { let s = 0, nah = d.w / 2 + 250, bei = -1, h = 0; for (let a = 3; a < d.pts.length; a += 3) { const ax = d.pts[a - 3], az = d.pts[a - 1], dx = d.pts[a] - ax, dz = d.pts[a + 2] - az, l = Math.hypot(dx, dz) || 1, m = Math.max(0, Math.min(1, ((X - ax) * dx + (Z - az) * dz) / (l * l))), q = Math.hypot(ax + dx * m - X, az + dz * m - Z); if (q < nah) { nah = q; bei = s + l * m; h = d.pts[a - 2] / 100; } s += l; } if (bei > 150 && bei < s - 150 && h > y + 3) return true; }
+  } return false;
+}
 /** Boden eines offenen Einschnitts (Trog, Rampe zum Tunnel) an dieser Stelle; dort gilt er statt des Rasters. */
 function trog(x, z) {
   const k = zelle(x, z); if (!k) return null; const X = (x - k.cx * SIZE) * 100, Z = (z - k.cz * SIZE) * 100;
@@ -50,7 +57,7 @@ for (let runde = 0; runde < 8 && bewegt; runde++) { bewegt = 0; stellen.length =
       const kn = Math.abs(y[i + 2] - 2 * y[i] + y[i - 2]); if (kn < KNICK) continue; const q = P[i], feld = `${Math.round(q.x / 6)},${Math.round(q.z / 6)}`; if (fertig.has(feld) || trog(q.x + q.nx * halb * quer, q.z + q.nz * halb * quer) !== null || platte(q.x, q.z, 0.3, y[i]) !== null) continue; fertig.add(feld);
       let a = i, b = i; const geht = (m) => m >= 0 && m < n && Math.abs(m - i) <= WEIT && platte(P[m].x, P[m].z, 0.3, y[m]) === null; while (geht(a - 1)) a--; while (geht(b + 1)) b++; if (b - a < 6) continue; const glatt = (m) => y[a] + ((y[b] - y[a]) * (m - a)) / (b - a), weg = Math.max(...Array.from({ length: b - a + 1 }, (_, m) => Math.abs(glatt(a + m) - y[a + m]))); if (weg < 0.15 || weg > HOCH || Math.abs(y[b] - y[a]) / (b - a) > 0.2) continue; stellen.push([q.x, q.z, weg, w.name]);
       const punkte = new Set(), R = halb + 4; for (let m = a; m <= b; m++) for (let gx = Math.floor((P[m].x - R) / ZELLE); gx <= Math.ceil((P[m].x + R) / ZELLE); gx++) for (let gz = Math.floor((P[m].z - R) / ZELLE); gz <= Math.ceil((P[m].z + R) / ZELLE); gz++) punkte.add(gx * 1e5 + gz + 5e4);
-      for (const k of punkte) { const gz = (((k % 1e5) + 1e5) % 1e5) - 5e4, gx = Math.round((k - gz - 5e4) / 1e5), x = gx * ZELLE, z = gz * ZELLE; let best = 1e9, bm = a; for (let m = a; m <= b; m++) { const d = Math.hypot(P[m].x - x, P[m].z - z); if (d < best) { best = d; bm = m; } } if (best > R || bm === a || bm === b ) continue; const h = hoehe(gx, gz); if (h === null || fremd(x, z, w, best - halb) || (oft.get(k) ?? 0) > 3) continue; const k1 = best < halb + 1 ? 1 : (R - best) / 3; let d = (glatt(bm) - h) * k1; const pl = platte(x, z, 0.5, h); if (pl !== null) d = Math.max(0, Math.min(d, pl - 0.15 - h)); if (Math.abs(d) > 0.03 && Math.abs(d) < (k1 === 1 ? 5.5 : 2.8)) { setze(gx, gz, h + d); bewegt++; oft.set(k, (oft.get(k) ?? 0) + 1); } }
+      for (const k of punkte) { const gz = (((k % 1e5) + 1e5) % 1e5) - 5e4, gx = Math.round((k - gz - 5e4) / 1e5), x = gx * ZELLE, z = gz * ZELLE; let best = 1e9, bm = a; for (let m = a; m <= b; m++) { const d = Math.hypot(P[m].x - x, P[m].z - z); if (d < best) { best = d; bm = m; } } if (best > R || bm === a || bm === b ) continue; const h = hoehe(gx, gz); if (h === null || fremd(x, z, w, best - halb) || (oft.get(k) ?? 0) > 3) continue; const k1 = best < halb + 1 ? 1 : (R - best) / 3; let d = (glatt(bm) - h) * k1; const pl = platte(x, z, 0.5, h); if (pl !== null) d = Math.max(0, Math.min(d, pl - 0.15 - h)); if (Math.abs(d) > 0.03 && Math.abs(d) < (k1 === 1 ? 5.5 : d < 0 && unterBruecke(x, z, glatt(bm)) ? 7 : 2.8)) { setze(gx, gz, h + d); bewegt++; oft.set(k, (oft.get(k) ?? 0) + 1); } }
       for (let m = a; m <= b; m++) y[m] = hier(P[m].x + P[m].nx * halb * quer, P[m].z + P[m].nz * halb * quer) ?? y[m];
     }
   }

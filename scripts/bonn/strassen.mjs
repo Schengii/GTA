@@ -74,6 +74,6 @@ export const isBridge = (t) => !!t.bridge && t.bridge !== 'no';
 export const isRail = (t) => /^(rail|light_rail|tram|subway)$/.test(t.railway ?? '') || isZahn(t);
 /** Zahnradbahn auf den Drachenfels (Meterspur, Zahnstange in der Mitte). */
 export const isZahn = (t) => t.railway === 'narrow_gauge' && !!t.rack;
-/** Gleise mit negativer Ebene, aber ohne `tunnel` liegen im offenen Einschnitt (Tannenbusch). */
-export const isTunnel = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (num(t.layer) < 0 && !/;/.test(t.layer) && !isRail(t)) || t.location === 'underground' || t.indoor === 'yes';
+/** Gleise und Bahnsteige mit negativer Ebene, aber ohne `tunnel` liegen im offenen Einschnitt (Tannenbusch). */
+export const isTunnel = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (num(t.layer) < 0 && !/;/.test(t.layer) && !isRail(t) && t.railway !== 'platform') || t.location === 'underground' || t.indoor === 'yes';
 export const isPassage = (t) => t.tunnel === 'building_passage' || !!t.covered && t.covered !== 'no';

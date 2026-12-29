@@ -269,6 +269,18 @@ Dienstkleidung und Tonnen: nur über die Bildersuche angesehen (Bilder bis Dezem
 
 Lage der Friedhöfe, Wege, Tore, Brunnen, Ehrenmale und Garageneinfahrten: OpenStreetMap; Parkhäuser zusätzlich aus dem Liegenschaftskataster. Fotos nur über die Bildersuche angesehen (bis Dezember 2026), nichts gespeichert. Die einzelnen Gräber sind erfunden.
 
+## Tannenbusch, Oberkassel, Bertha-von-Suttner-Platz (Stand Dezember 2026)
+
+Lage und Form der Glasdächer in Tannenbusch: amtliche Luftbilder (Geobasis NRW), Höhen aus dem Oberflächenmodell. Fotos von Wikimedia Commons, nur als Vorlage benutzt:
+
+| Motiv | Aufnahme | Lizenz | Urheber |
+| --- | --- | --- | --- |
+| Oberkassel Mitte, Bahnsteig Richtung Bonn | 2022-09 | CC BY-SA 4.0 | Image-Improver Bonn |
+| Bertha-von-Suttner-Platz (2 Bilder) | 2015-12 | CC BY-SA 4.0 | Axel Kirch |
+| Oberkassel Süd (2 Bilder) | 1999 | CC BY-SA 2.0 | Dr Neil Clifton |
+| Bertha-von-Suttner-Platz | 2005-10 | CC BY 2.5 | Qualle |
+| Tannenbusch Süd und Mitte (vor dem Umbau) | 2006 | CC BY 2.5 | Qualle |
+
 ## Haltestelle Rheinaue (Stand Dezember 2026)
 
 Fotos von Wikimedia Commons, nur als Vorlage benutzt:
