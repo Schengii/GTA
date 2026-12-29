@@ -32,8 +32,8 @@ export class FirstAid {
   private choose(o: CordonWalker, list: readonly Casualty[]) {
     let best: Casualty | null = null, bd = Infinity;
     for (const c of list) {
-      const by = helped.get(c), d = Math.hypot(c.x - o.x, c.z - o.z);
-      if (c.taken || (by && by !== this && by.target === c) || d >= bd) continue;
+      const by = helped.get(c), d = Math.hypot(c.x - o.x, c.z - o.z) + (c.taken ? AID_REACH : 0); // zugeteilte Sanitäter sind oft noch lange unterwegs: Bis sie da sind, hilft ein freier Beamter, zuerst aber denen, zu denen niemand kommt
+      if (handedOver(c) || (by && by !== this && by.target === c) || d >= bd) continue;
       best = c; bd = d;
     }
     if (!best) return;

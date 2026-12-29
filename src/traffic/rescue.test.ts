@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { seedRandom } from '../testUtil';
 import * as THREE from 'three';
-import { CLOSURE_BUILT_MAX, REINFORCE_MAX, REINFORCE_RANGE, RescueService } from './rescue';
+import { CLOSURE_BUILT_MAX, REINFORCE_MAX, REINFORCE_RANGE, RescueService, TOW_SPEC, easeOut } from './rescue';
 import { MAJOR_INCIDENTS } from './majorIncident';
 import { spawnOnRoad } from './responder';
 import { ROAD_CENTER, intersectionCenter, roadClosure } from './trafficAI';
@@ -10,6 +10,25 @@ import { ROAD_OFFSET } from '../world/terrain';
 import { wildClosure } from './wildClosure';
 import { segmentFrom } from '../world/network';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+
+describe('Abschleppwagen in einer Hauswand', () => {
+  // Haus belegt alles mit x < 0
+  const haus = { pushOutCircle: (x: number, _z: number, r: number) => (x - r < 0 ? { x: r - x, z: 0 } : null) } as unknown as Parameters<typeof easeOut>[1];
+  it('kommt langsam heraus statt zu springen und steht danach frei', () => {
+    const v = new Vehicle(TOW_SPEC, -2, 0, 0);
+    const vorher = v.x; let weiteste = 0, n = 0;
+    for (; n < 400; n++) { const x = v.x; if (!easeOut(v, haus, 0.05)) break; weiteste = Math.max(weiteste, Math.abs(v.x - x)); }
+    expect(v.x - vorher).toBeGreaterThan(2);
+    expect(weiteste).toBeLessThan(0.1);
+    expect(n * 0.05).toBeLessThan(8); // so lange schiebt der Einsatz höchstens
+    expect(v.spec.width * 0.5 - v.x).toBeLessThan(0.3);
+  });
+  it('lässt einen freien Wagen in Ruhe', () => {
+    const v = new Vehicle(TOW_SPEC, 10, 0, 0);
+    expect(easeOut(v, haus, 0.05)).toBe(false);
+    expect(v.x).toBe(10);
+  });
+});
 
 describe('Feuerwehr und Abschleppdienst', () => {
   it('Wrack brennt, wird gelöscht und abgeschleppt', () => {

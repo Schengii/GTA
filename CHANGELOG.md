@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- **Erste Hilfe:** Polizisten helfen Verletzten jetzt auch, wenn der Rettungsdienst schon unterwegs ist. Vorher standen sie manchmal daneben, bis die Trage kam.
+- **Abschleppwagen:** Steht er beim Einhängen dicht an einem Haus, fährt er langsam frei. Vorher sprang er dabei mehrere Meter zur Seite.
 - **Schwimmen in Bonn:** In Freibädern, Teichen und dem Rheinauensee schwimmst du jetzt, statt über den Grund zu laufen. Im Rhein treibt dich die Strömung flussab, die Zeit reicht aber bis ans andere Ufer.
 - **Läden in Bonn sind begehbar:** In fast jeden Laden der Bonner Innenstadt kommst du jetzt mit E hinein, vom Markt über die Stern- und Remigiusstraße bis in die Altstadt und nach Beuel. Neu sind Bäckerei, Modehaus, Schuhhaus, Optiker, Apotheke, Büdchen, Supermarkt, Buchhandlung, Blumenladen, Fahrradladen, Elektronikladen, Arztpraxis, Geschenkeladen und Gaststätte, jeweils eigen eingerichtet, mit eigenen Waren und dem Namen vom Schild.
 - **Fahrgäste an Bonner Haltestellen:** An Straßenbahn, Stadtbahn, U-Bahn und Zug warten Leute auf dem Bahnsteig, lassen erst aussteigen und steigen dann ein. Unter der Erde sitzen einige auf den Bänken. Nachts ist weniger los.
