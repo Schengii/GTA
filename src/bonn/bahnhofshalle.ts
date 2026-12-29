@@ -3,27 +3,19 @@
  * Bilder in `hallenbild.ts`, Aufbau und Türen über `innenbau.ts`. Die Tafel zeigt die nächsten Züge, die im Spiel wirklich fahren; Läden sind erfunden.
  */
 import * as THREE from 'three';
-import { createHuman, strollLook, type Human } from '../npc/human';
 import type { BonnBahn } from './bahnen';
 import { inHalle } from './bahnsteig';
 import { BILD, Tafel, type Zeile, bodenbild, malen } from './hallenbild';
 import { AUSGANG, AUSKUNFT, AUTOMATEN, BAENKE, BANK, BODEN, BOGEN, BREIT, DECKE, EINGANG, FAECHER, HINTEN, MITTE, SOCKEL, STEIG, STUFEN, VORHALLE, VORN, WAND, boden, decke, stoss, strahl } from './hallenplan';
-import { Bau, type Ebene, Innenraum, KERZE, type Loch, type P3, type Raum, type UV, bilder, muster } from './innenbau';
+import { Bau, type Ebene, type Feld, Innenraum, KERZE, type Loch, type P3, type Raum, type UV, bildAuf, bilder, muster, rechteckwand } from './innenbau';
+import { Raumleute, type Platz } from './raumleute';
 import type { P2 } from './raumplan';
 import type { Unten } from './region';
 import { Netz } from './station';
 
 const PUTZ = 0xf0ece2, GRANIT = 0x786a5f, GRANIT2 = 0x6a5d54, STAHL = 0xaab0b5, DUNKEL = 0x2b2d31, LEISTE = 0xd9d3c6, HOLZ = 0x9a6a42, DB = 0x1f3f7a, KOPF = 10.9;
 const vorn = (z: number): Ebene => (u, y, d) => [u, y, z + d], hinten = (z: number): Ebene => (u, y, d) => [u, y, z - d], seite = (s: number, x = BREIT): Ebene => (u, y, d) => [s * (x + d), y, u];
-interface Feld { u0: number; u1: number; y0: number; y1: number }
-/** Wand mit rechteckigen Öffnungen, unten Granit, oben Putz. */
-function wand(b: Bau, E: Ebene, u0: number, u1: number, y0: number, y1: number, l: readonly Feld[], tief = 0, sockel = SOCKEL, unten = GRANIT) {
-  const cut = (v: number[], a: number, c: number) => [...new Set(v.filter((q) => q >= a - 1e-6 && q <= c + 1e-6))].sort((p, q) => p - q), us = cut([u0, u1, ...l.flatMap((o) => [o.u0, o.u1])], u0, u1), ys = cut([y0, y1, sockel, ...l.flatMap((o) => [o.y0, o.y1])], y0, y1);
-  for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) { const u = (us[i] + us[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2; if (l.some((o) => u > o.u0 && u < o.u1 && y > o.y0 && y < o.y1)) continue; b.f(E(us[i], ys[j], 0), E(us[i + 1], ys[j], 0), E(us[i + 1], ys[j + 1], 0), E(us[i], ys[j + 1], 0), y < sockel ? unten : PUTZ); }
-  if (tief) for (const o of l) { const ring: P2[] = [[o.u0, o.y0], [o.u0, o.y1], [o.u1, o.y1], [o.u1, o.y0]], f = o.y0 < sockel ? unten : PUTZ; for (let i = 0; i < 3; i++) b.f(E(...ring[i], 0), E(...ring[i + 1], 0), E(...ring[i + 1], tief), E(...ring[i], tief), f, 0.9); if (o.y0 > y0) b.f(E(o.u0, o.y0, 0), E(o.u1, o.y0, 0), E(o.u1, o.y0, tief), E(o.u0, o.y0, tief), LEISTE); }
-}
-/** Bild auf einer Wandebene, `d` vor (negativ) oder hinter ihr. `um`: gespiegelt, wenn die Ebene von rechts nach links läuft. */
-const bild = (b: Bau, E: Ebene, o: Feld, d: number, uv: UV, um: boolean, l = 1.15, n = b.bild) => { const [a, c] = um ? [o.u1, o.u0] : [o.u0, o.u1]; b.tafel(E(a, o.y0, d), E(c, o.y0, d), E(c, o.y1, d), E(a, o.y1, d), uv, l, n); };
+const bild = bildAuf, wand = (b: Bau, E: Ebene, u0: number, u1: number, y0: number, y1: number, l: readonly Feld[], tief = 0, sockel = SOCKEL, unten = GRANIT) => rechteckwand(b, E, u0, u1, y0, y1, l, tief, sockel, unten, PUTZ);
 /** Hängendes oder angesetztes Schild, von beiden Seiten lesbar (Mitte, Breite, Höhe der Unterkante). */
 function schild(b: Bau, x: number, z: number, y: number, br: number, text: keyof typeof BILD.schild, h = br / 15.9, oben = 0) {
   b.kiste(x - br / 2 - 0.03, x + br / 2 + 0.03, z - 0.05, z + 0.05, y - 0.03, y + h + 0.03, DB, 1.1); bild(b, vorn(z + 0.055), { u0: x - br / 2, u1: x + br / 2, y0: y, y1: y + h }, 0, BILD.schild[text], false, 1.35); bild(b, vorn(z - 0.055), { u0: x - br / 2, u1: x + br / 2, y0: y, y1: y + h }, 0, BILD.schild[text], true, 1.35); if (oben) for (const s of [-1, 1]) b.kiste(x + s * br * 0.4 - 0.015, x + s * br * 0.4 + 0.015, z - 0.015, z + 0.015, y + h, oben, STAHL);
@@ -93,8 +85,7 @@ const raum: Raum = { model: 'Bonn-Hauptbahnhof', name: 'bonn-bahnhofshalle', bod
 /** Wege der Reisenden zwischen Eingang und Bahnsteig (Maß des Modells), an Bänken und Auskunft vorbei. */
 const WEGE: readonly (readonly P2[])[] = [[[0, -0.4], [0.3, -4], [0.5, -9.5], [0, -13], [0, -18.9]], [[-3.19, -0.6], [-3.2, -3.6], [-5.9, -5.5], [-5.4, -10], [-5.1, -13], [-5.11, -18.9]], [[3.19, -0.6], [3.2, -3.8], [1.2, -6.6], [3.4, -9.8], [3.9, -13], [5.11, -18.9]]];
 /** Wer in der Halle steht oder sitzt: x, z, Blick, Haltung. */
-const PLAETZE: readonly (readonly [number, number, number, 'steht' | 'sitzt' | 'liest'])[] = [[-3.9, -5.99, 0, 'sitzt'], [-2.9, -6.81, Math.PI, 'sitzt'], [4.1, -5.99, 0, 'sitzt'], [5.9, -10.4, 0, 'steht'], [5.5, -8.6, Math.PI, 'steht'], [-1.3, -8.4, Math.PI, 'steht'], [1.9, -8.9, Math.PI, 'liest'], [7.1, -6, Math.PI / 2, 'steht'], [-7, -2.75, -Math.PI / 2, 'steht'], [-7.2, -8.4, -Math.PI / 2, 'liest']];
-const NAH = 38, WEIT = 55, GEHT = 1.3;
+const PLAETZE: readonly Platz[] = [[-3.9, -5.99, 0, 'sitzt'], [-2.9, -6.81, Math.PI, 'sitzt'], [4.1, -5.99, 0, 'sitzt'], [5.9, -10.4, 0, 'dienst'], [5.5, -8.6, Math.PI, 'steht'], [-1.3, -8.4, Math.PI, 'steht'], [1.9, -8.9, Math.PI, 'liest'], [7.1, -6, Math.PI / 2, 'steht'], [-7, -2.75, -Math.PI / 2, 'steht'], [-7.2, -8.4, -Math.PI / 2, 'liest']];
 
 /** Lage der Gleise 1 bis 5 quer zur Bahnsteighalle (`inHalle`). */
 const GLEISE = [0, -4.5, -14.9, -24.3, -29];
@@ -102,25 +93,12 @@ const GLEISE = [0, -4.5, -14.9, -24.3, -29];
 export type Abfahrten = () => Zeile[];
 export const zeilen = (b: Pick<BonnBahn, 'abfahrten'> | null): Zeile[] => (b?.abfahrten('Hauptbahnhof') ?? []).slice(0, 18).map((q) => { const v = inHalle(q.x, q.z)[1]; let g = 0; GLEISE.forEach((w, i) => { if (Math.abs(w - v) < Math.abs(GLEISE[g] - v)) g = i; }); return { linie: q.linie.replace(/^([A-Z]+)(\d)/, '$1 $2'), nach: q.nach, ueber: q.ueber, gleis: g + 1, t: q.t }; });
 export class Bahnhofshalle extends Innenraum {
-  /** Uhrzeit (0 bis 24) für die Tafel. */ stunde = 12; readonly tafel = new Tafel(); private takt = 0; private leute: Human[] = []; private laeufer: { h: Human; weg: readonly P2[]; i: number; warte: number }[] = []; private menschen = new THREE.Group(); private tafelMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, map: this.tafel.textur });
-  constructor(scene: THREE.Object3D, sonst: Unten | null, private abfahrten: Abfahrten = () => [], private rnd: () => number = Math.random) { super(scene, raum, sonst); this.gruppe.add(this.menschen); }
-  get besucher() { return this.leute.length + this.laeufer.length; }
+  /** Uhrzeit (0 bis 24) für die Tafel. */ stunde = 12; readonly tafel = new Tafel(); private takt = 0; private leute: Raumleute; private tafelMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, map: this.tafel.textur });
+  constructor(scene: THREE.Object3D, sonst: Unten | null, private abfahrten: Abfahrten = () => [], rnd: () => number = Math.random) { super(scene, raum, sonst); this.leute = new Raumleute(this.gruppe, PLAETZE, WEGE, boden, rnd); }
+  get besucher() { return this.leute.zahl; }
   protected override baue() { super.baue(); const n = new Netz([0, 0]), z = MITTE + 0.17; n.viereck([[-4.85, 5.58, z], [4.85, 5.58, z], [4.85, 8.61, z], [-4.85, 8.61, z]], 0xffffff, 1.25, [0, 0, 1, 1]); this.netz!.add(new THREE.Mesh(n.geo(), this.tafelMat)); this.takt = 0; }
-  protected override weg() { super.weg(); this.leere(); }
-  private leere() { this.menschen.clear(); this.leute.length = this.laeufer.length = 0; }
-  protected override lebe(dt: number, d: number) {
-    if ((this.takt -= dt) <= 0 && this.netz!.visible) { this.takt = 2; this.tafel.zeige(this.abfahrten(), this.stunde); }
-    if (d > WEIT && !this.in) { if (this.besucher) this.leere(); return; } const da = this.in || d < NAH; if (!this.besucher) { if (da) this.fuelle(); return; }
-    this.menschen.visible = this.netz!.visible; if (!this.menschen.visible) return; for (const h of this.leute) h.animate(0, dt);
-    for (const l of this.laeufer) { const p = l.h.group.position; if ((l.warte -= dt) > 0) { l.h.group.visible = false; continue; } l.h.group.visible = true; const [x, z] = l.weg[l.i], dx = x - p.x, dz = z - p.z, r = Math.hypot(dx, dz), s = Math.min(r, GEHT * dt); if (r > 1e-3) { p.x += (dx / r) * s; p.z += (dz / r) * s; const w = Math.atan2(dx, dz), q = l.h.group.rotation; q.y += Math.atan2(Math.sin(w - q.y), Math.cos(w - q.y)) * (1 - Math.exp(-dt * 7)); }
-      p.y = boden(p.x, p.z) ?? p.y; l.h.animate(GEHT, dt); if (r - s > 0.05) continue; if (++l.i >= l.weg.length) this.neu(l); }
-  }
-  /** Läuft als Nächstes einen anderen Weg, von der Stadt zum Zug oder zurück. */
-  private neu(l: { h: Human; weg: readonly P2[]; i: number; warte: number }) { const w = WEGE[Math.floor(this.rnd() * WEGE.length)]; l.weg = this.rnd() < 0.5 ? w : [...w].reverse(); l.i = 1; l.warte = 1 + this.rnd() * 9; const [x, z] = l.weg[0], [a, b] = l.weg[1]; l.h.group.position.set(x, boden(x, z) ?? BODEN, z); l.h.group.rotation.y = Math.atan2(a - x, b - z); }
-  private fuelle() {
-    const nacht = this.stunde < 5 || this.stunde > 23, anteil = nacht ? 0.25 : 0.85; for (const [x, z, ry, art] of PLAETZE) { const dienst = z === -10.4; if (!dienst && this.rnd() > anteil) continue; const h = createHuman({ ...strollLook(), ...(art === 'sitzt' || dienst ? { bag: 0 } : {}) }); h.group.position.set(x, BODEN, z); h.group.rotation.y = ry; if (art === 'sitzt') h.sit(1); if (art === 'liest') h.phone(true, 'read'); h.animate(0, 0.05); this.menschen.add(h.group); this.leute.push(h); }
-    for (let i = 0; i < (nacht ? 1 : 5); i++) { const l = { h: createHuman(strollLook()), weg: WEGE[0], i: 1, warte: 0 }; this.neu(l); l.warte = i * 2.5; l.h.group.visible = false; this.menschen.add(l.h.group); this.laeufer.push(l); }
-  }
+  protected override weg() { super.weg(); this.leute.leere(); }
+  protected override lebe(dt: number, d: number) { if ((this.takt -= dt) <= 0 && this.netz!.visible) { this.takt = 2; this.tafel.zeige(this.abfahrten(), this.stunde); } this.leute.update(dt, d, this.in, this.netz!.visible, this.stunde < 5 || this.stunde > 23); }
 }
 /** Zum Vorbereiten der Shader. */
 export const hallenMuster = () => muster(raum);

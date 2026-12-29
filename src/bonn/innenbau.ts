@@ -61,6 +61,16 @@ export class Bau {
 }
 
 
+export interface Feld { u0: number; u1: number; y0: number; y1: number }
+/** Wand mit rechteckigen Öffnungen: unter `sockel` Farbe `unten`, darüber `oben`; `tief`: Laibungen. */
+export function rechteckwand(b: Bau, E: Ebene, u0: number, u1: number, y0: number, y1: number, l: readonly Feld[], tief: number, sockel: number, unten: number, oben: number) {
+  const cut = (v: number[], a: number, c: number) => [...new Set(v.filter((q) => q >= a - 1e-6 && q <= c + 1e-6))].sort((p, q) => p - q), us = cut([u0, u1, ...l.flatMap((o) => [o.u0, o.u1])], u0, u1), ys = cut([y0, y1, sockel, ...l.flatMap((o) => [o.y0, o.y1])], y0, y1);
+  for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) { const u = (us[i] + us[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2; if (l.some((o) => u > o.u0 && u < o.u1 && y > o.y0 && y < o.y1)) continue; b.f(E(us[i], ys[j], 0), E(us[i + 1], ys[j], 0), E(us[i + 1], ys[j + 1], 0), E(us[i], ys[j + 1], 0), y < sockel ? unten : oben); }
+  if (tief) for (const o of l) { const ring: [number, number][] = [[o.u0, o.y0], [o.u0, o.y1], [o.u1, o.y1], [o.u1, o.y0]], f = o.y0 < sockel ? unten : oben; for (let i = 0; i < 3; i++) b.f(E(...ring[i], 0), E(...ring[i + 1], 0), E(...ring[i + 1], tief), E(...ring[i], tief), f, 0.9); if (o.y0 > y0) b.f(E(o.u0, o.y0, 0), E(o.u1, o.y0, 0), E(o.u1, o.y0, tief), E(o.u0, o.y0, tief), oben, 0.95); }
+}
+/** Bild auf einer Wandebene, `d` vor (negativ) oder hinter ihr. `um`: gespiegelt, wenn die Ebene von rechts nach links läuft. */
+export const bildAuf = (b: Bau, E: Ebene, o: Feld, d: number, uv: UV, um: boolean, l = 1.15, n = b.bild) => { const [a, c] = um ? [o.u1, o.u0] : [o.u0, o.u1]; b.tafel(E(a, o.y0, d), E(c, o.y0, d), E(c, o.y1, d), E(a, o.y1, d), uv, l, n); };
+
 export const steinMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), tuerMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 export interface Bilder { bild: THREE.MeshBasicMaterial; glas: THREE.MeshBasicMaterial; boden: THREE.MeshBasicMaterial }
 export const bilder = (map: THREE.Texture | null, boden: THREE.Texture | null): Bilder => { const m = (t: THREE.Texture | null) => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, ...(t && { map: t }) }); return { bild: m(map), glas: m(map), boden: m(boden) }; };
@@ -68,7 +78,7 @@ export const bilder = (map: THREE.Texture | null, boden: THREE.Texture | null): 
 export interface Tuer { x: number; z: number; fluegel: { geo: THREE.BufferGeometry; mat?: THREE.Material; x: number; y: number; z: number }[]; bewege(m: THREE.Object3D, i: number, auf: number): void }
 /** Beschreibung eines begehbaren Baus im Maß seines Modells. */
 export interface Raum {
-  model: string; name: string; tueren: Tuer[]; boden(x: number, z: number): number | null; stoss(x: number, z: number, r: number, y: number): { x: number; z: number } | null | undefined; strahl(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number | null;
+  model: string; name: string; tueren: Tuer[]; /** Boden unter den Füßen; `y` wählt die Ebene */ boden(x: number, z: number, y?: number): number | null; stoss(x: number, z: number, r: number, y: number): { x: number; z: number } | null | undefined; strahl(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number | null;
   /** Bis zu dieser Höhe reicht der Raum (darüber steht man auf dem Dach). */ decke(x: number, z: number): number; baue(): Bau; bilder(): Bilder;
 }
 /** Aufbauen und abbauen (m bis zur Tür), Türflügel sichtbar, Tür öffnet. */
@@ -86,7 +96,7 @@ export class Innenraum implements Unten {
   get auf() { return Math.max(...this.offen); }
   private lokal(x: number, z: number) { return Math.abs(x - this.f.x) + Math.abs(z - this.f.z) < 80 ? toLocal(this.f, x, z) : null; }
   /** Im Raum, nicht auf dem Dach darüber. */
-  private hier(x: number, y: number, z: number): [number, number] | null { const p = this.lokal(x, z), h = y - this.l.y; if (!p || h < -2.5 || h > this.raum.decke(p[0], p[1])) return null; return this.raum.boden(p[0], p[1]) === null ? null : p; }
+  private hier(x: number, y: number, z: number): [number, number] | null { const p = this.lokal(x, z), h = y - this.l.y; if (!p || h < -2.5 || h > this.raum.decke(p[0], p[1])) return null; return this.raum.boden(p[0], p[1], h) === null ? null : p; }
   update(dt: number, x: number, y: number, z: number) {
     const ab = this.tueren.map((t) => Math.hypot(x - t[0], z - t[1])), d = Math.min(...ab); this.in = !!this.hier(x, y, z); this.gruppe.visible = d < SICHT; if (!this.netz && (d < BAU || this.in)) this.baue(); else if (this.netz && d > AB && !this.in) this.weg();
     this.raum.tueren.forEach((t, k) => { const ziel = ab[k] < AUF && Math.abs(y - this.l.y) < 4 ? 1 : 0, a = (this.offen[k] += Math.max(-dt * 0.8, Math.min(dt * 1.2, ziel - this.offen[k]))); this.fl[k].forEach((m, i) => t.bewege(m, i, a)); });
@@ -96,7 +106,7 @@ export class Innenraum implements Unten {
   protected lebe(_dt: number, _d: number) {}
   protected baue() { const b = this.raum.baue(), m = (this.gemalt ??= this.raum.bilder()), g = new THREE.Group(); for (const [n, q] of [[b.stein, steinMat], [b.bild, m.bild], [b.glas, m.glas], [b.boden, m.boden]] as const) { const o = new THREE.Mesh(n.geo(), q); o.updateMatrix(); o.matrixAutoUpdate = false; g.add(o); } this.netz = g; this.gruppe.add(g); }
   protected weg() { this.netz?.removeFromParent(); this.netz?.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.netz = null; }
-  boden(x: number, z: number, y: number) { const p = this.hier(x, y, z); return p ? this.l.y + this.raum.boden(p[0], p[1])! : this.sonst?.boden(x, z, y) ?? null; }
+  boden(x: number, z: number, y: number) { const p = this.hier(x, y, z); return p ? this.l.y + this.raum.boden(p[0], p[1], y - this.l.y)! : this.sonst?.boden(x, z, y) ?? null; }
   innen(x: number, y: number, z: number) { return !!this.hier(x, y, z) || !!this.sonst?.innen(x, y, z); }
   stoss(x: number, z: number, r: number, y: number) { const p = this.hier(x, y, z), s = p ? this.raum.stoss(p[0], p[1], r, y - this.l.y) : undefined; if (s === undefined) return this.sonst?.stoss(x, z, r, y); if (!s) return null; const [a, b] = toWorld(this.f, s.x, s.z); return { x: a - x, z: b - z }; }
   strahl(r: Ray, maxT: number) { const p = this.hier(r.ox, r.oy, r.oz); if (!p) return this.sonst?.strahl(r, maxT) ?? null; const [a, b] = toLocal(this.f, r.ox + r.dx, r.oz + r.dz); return this.raum.strahl(p[0], r.oy - this.l.y, p[1], a - p[0], r.dy, b - p[1], maxT); }
