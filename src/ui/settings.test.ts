@@ -16,10 +16,10 @@ describe('Einstellungen', () => {
   it('schaltet Schatten um und beschriftet Zeilen', () => {
     const s = changeSetting(DEFAULT_SETTINGS, 'shadows', 1);
     expect(s.shadows).toBe(false);
-    expect(settingRows(s).map((r) => r.value)).toEqual(['normal', '100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', 'an', 'Verfolger', '100 %', 'aus', 'an', 'an']);
+    expect(settingRows(s).map((r) => r.value)).toEqual(['normal', '100 %', '100 %', '100 %', '100 %', '100 %', 'aus', 'hoch', 'an', 'Verfolger', '100 %', 'aus', 'Sommer', 'an', 'an']);
   });
   it('Motor, Sirenen und Umgebung sind einzeln einstellbar und alte Spielstände ohne diese Werte laden mit 100 %', () => {
-    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ difficulty: 1, radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true, ego: false });
+    expect(parseSettings('{"radio":0.5,"sfx":0.7,"shadows":false}')).toEqual({ difficulty: 1, radio: 0.5, sfx: 0.7, motor: 1, sirens: 1, ambient: 1, shadows: false, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true, ego: false, season: 1 });
     let s = { ...DEFAULT_SETTINGS };
     s = changeSetting(s, 'motor', -1); s = changeSetting(s, 'motor', -1);
     s = changeSetting(s, 'sirens', -1);
@@ -27,6 +27,10 @@ describe('Einstellungen', () => {
     expect(changeSetting({ ...s, ambient: 0 }, 'ambient', -1).ambient).toBe(0);
     expect(parseSettings(JSON.stringify(s))).toEqual(s);
     expect(settingRows(s).map((r) => r.label)).toEqual(expect.arrayContaining(['Motor', 'Sirenen und Hubschrauber']));
+  });
+  it('Jahreszeit: Voreinstellung Sommer, läuft im Kreis, unbekannte Werte fallen auf Sommer zurück', () => {
+    let s = parseSettings(null); expect(s.season).toBe(1); expect(parseSettings('{"season":9}').season).toBe(1); expect(parseSettings('{"season":3}').season).toBe(3);
+    const namen: string[] = []; for (let i = 0; i < 4; i++) { s = changeSetting(s, 'season', 1); namen.push(settingRows(s).find((r) => r.key === 'season')!.value); } expect(namen).toEqual(['Herbst', 'Winter', 'Frühling', 'Sommer']); expect(changeSetting({ ...s, season: 0 }, 'season', -1).season).toBe(3);
   });
   it('Grafikstufe: Standard hoch, schaltet stufenweise und bleibt in 0..2, alte Stände ohne Wert laden hoch', () => {
     expect(parseSettings(null).quality).toBe(2);

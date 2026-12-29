@@ -92,12 +92,13 @@ export const groundMat = bonnMat('bonn-ground', {
         float tuff = vnoise(p * 2.6), kahl = smoothstep(0.74, 0.9, vnoise(p * 0.17 + 31.0) + (tuff - 0.5) * 0.25); c *= 1.0 + (tuff - 0.5) * 0.3 * k2; c = mix(c, vec3(0.075, 0.16, 0.05), smoothstep(0.6, 0.8, vnoise(p * 0.55 + 3.0)) * 0.45 * k2); c = mix(c, vec3(0.235, 0.18, 0.11), kahl * 0.6 * k2);
       }
       if (k1 > 0.0) { float h = vnoise(p * vec2(31.0, 17.0)) * 0.6 + vnoise(p.yx * vec2(43.0, 19.0)) * 0.4; c *= 1.0 + (h - 0.5) * 0.75 * k1; vec2 fl = floor(p / 0.16); if (kind < 3 && bhash(fl) > (kind == 1 ? 0.982 : 0.994)) c = mix(c, bhash(fl + 5.0) < 0.6 ? vec3(0.75, 0.74, 0.68) : vec3(0.75, 0.6, 0.06), k1 * (1.0 - smoothstep(0.016, 0.028, length(fract(p / 0.16) - 0.5) * 0.16))); }
+      c = jahrGruen(c); if (uJahr > 1.5) c = leafLitter(c, mod(p, 220.0), smoothstep(0.35, 0.8, vnoise(p * 0.13 + 5.0)) * (uJahr < 2.5 ? 0.6 : 0.12), k1);
       slick = 0.12;
     } else if (kind == 45) { // Efeu: dichte glänzende Blätter, dazwischen Schatten, ältere Triebe rötlich, einzelne trockene Ahornblätter
       vec3 v = cells(p / 0.085); c = mix(vec3(0.052, 0.088, 0.03), vec3(0.135, 0.18, 0.062), v.z); c = mix(c, vec3(0.17, 0.105, 0.05), smoothstep(0.5, 0.85, vnoise(p * 0.9 + 5.0) + (v.z - 0.5) * 0.3) * 0.45);
       c = mix(vec3(0.088, 0.122, 0.045), c * mix(0.35, 1.15, smoothstep(0.0, 0.3, v.y)), 0.25 + 0.75 * k1) * (0.8 + 0.25 * big + 0.2 * mid); c = leafLitter(c, mod(p, 220.0), 0.35, k1); slick = 0.2;
     } else if (kind == 3) { // Waldboden
-      c = mix(vec3(0.115, 0.085, 0.05), vec3(0.09, 0.12, 0.04), smoothstep(0.4, 0.7, mid)) * (0.8 + 0.4 * big); c *= 1.0 + (fine - 0.5) * 0.7 * k1; c = leafLitter(c, mod(p, 220.0), 0.75, k1); slick = 0.1;
+      c = mix(vec3(0.115, 0.085, 0.05), vec3(0.09, 0.12, 0.04), smoothstep(0.4, 0.7, mid)) * (0.8 + 0.4 * big); c *= 1.0 + (fine - 0.5) * 0.7 * k1; c = jahrGruen(c); c = leafLitter(c, mod(p, 220.0), uJahr > 1.5 && uJahr < 2.5 ? 0.95 : 0.75, k1); slick = 0.1;
     } else if (kind == 4) { // Feld
       float f = bhash(floor(p / 140.0)); c = f < 0.4 ? vec3(0.2, 0.135, 0.085) : f < 0.7 ? vec3(0.15, 0.23, 0.07) : vec3(0.5, 0.39, 0.16); c *= (0.85 + 0.3 * big) * (1.0 + 0.3 * sin(q.y * 8.4) * k2); slick = 0.1;
     } else if (kind == 5) { // Beet mit Blumen in Tuffs
@@ -162,6 +163,7 @@ export const groundMat = bonnMat('bonn-ground', {
     } else if (kind == 41) { // Rinne: zwei Reihen Kleinpflaster
       float u = vEdge.x / 80.0, w = vEdge.y / 255.0; float a = abs(fract(w * 2.0) - 0.5), b = abs(fract(u / 0.16 + floor(w * 2.0) * 0.5) - 0.5); c = vec3(0.17, 0.165, 0.16) * (0.75 + 0.5 * bhash(vec2(floor(u / 0.16 + floor(w * 2.0) * 0.5), floor(w * 2.0) + floor(p.x * 0.3)))); c *= 1.0 - 0.5 * max(smoothstep(0.4, 0.47, a), smoothstep(0.42, 0.48, b)) * k1; c = mix(c, vec3(0.07, 0.06, 0.05), 0.3 * mid); slick = 0.9;
     } else c = vec3(0.13, 0.115, 0.095);
+    if (uJahr > 1.5 && uJahr < 2.5 && kind > 8 && kind != 25 && kind != 39) c = leafLitter(c, mod(p, 220.0), smoothstep(0.55, 0.9, vnoise(p * 0.16 + 9.0)) * (kind == 9 ? 0.12 : 0.4), k1); // Herbstlaub auf Wegen und Höfen
     float gLampe = vEdge.z; ${UNTEN}
     ${LIT}
     diffuseColor.rgb = c;
@@ -420,7 +422,7 @@ export const partMat = bonnMat('bonn-parts', { vert: 'attribute vec4 aPart;\natt
     if (kd == 1) c *= (0.84 + 0.24 * blot) * (1.0 + (fine - 0.5) * 0.14 * k1) * (0.75 + 0.25 * smoothstep(-0.1, 0.5, v));
     else if (kd == 2) { vec3 b = laid(vec2(u, v), vec2(0.25, 0.077), 0.5); c *= mix(1.0, 0.72 + 0.56 * bhash(b.yz), k2) * (0.85 + 0.2 * blot); c = mix(c, vec3(0.36, 0.33, 0.29), (1.0 - smoothstep(0.004, 0.01, b.x)) * 0.75 * k1); }
     else if (kd == 3) { vec3 b = cells(vec2(u / 0.42, v / 0.24)); c *= mix(1.0, 0.68 + 0.6 * b.z, k2) * (0.82 + 0.28 * blot); c *= 1.0 - (1.0 - smoothstep(0.03, 0.12, b.y)) * 0.55 * k1; c = mix(c, vec3(0.1, 0.13, 0.05), smoothstep(0.6, 0.85, vnoise(vec2(u, v) * 1.4)) * 0.45); }
-    else if (kd == 4) { float h = vnoise(vec2(u, v) * 9.0) * 0.5 + vnoise(vec2(u, v) * 21.0) * 0.5; c *= 0.55 + 0.95 * h; c *= 0.8 + 0.3 * smoothstep(0.0, 1.2, v); if (k1 > 0.0) { vec3 b = cells(vec2(u, v) / 0.055); c *= mix(1.0, (0.6 + 0.75 * b.z) * (0.62 + 0.46 * smoothstep(0.0, 0.3, b.y)), k1 * 0.85); c = mix(c, c * vec3(1.35, 1.2, 0.8), step(0.86, b.z) * 0.6 * k1); } c *= mix(1.0, 0.82 + 0.3 * vnoise(vec2(u * 1.1, v * 1.6) + 31.0), k2); slick = 0.1; }
+    else if (kd == 4) { c = jahrGruen(c); float h = vnoise(vec2(u, v) * 9.0) * 0.5 + vnoise(vec2(u, v) * 21.0) * 0.5; c *= 0.55 + 0.95 * h; c *= 0.8 + 0.3 * smoothstep(0.0, 1.2, v); if (k1 > 0.0) { vec3 b = cells(vec2(u, v) / 0.055); c *= mix(1.0, (0.6 + 0.75 * b.z) * (0.62 + 0.46 * smoothstep(0.0, 0.3, b.y)), k1 * 0.85); c = mix(c, c * vec3(1.35, 1.2, 0.8), step(0.86, b.z) * 0.6 * k1); } c *= mix(1.0, 0.82 + 0.3 * vnoise(vec2(u * 1.1, v * 1.6) + 31.0), k2); slick = 0.1; }
     else if (kd == 5 || kd == 6) { // Zaun: Stäbe oder Latten, dazwischen Luft
       float h = vPart.y / 40.0, g = kd == 5 ? 0.115 : 0.13, w = kd == 5 ? 0.085 : 0.36, f = abs(fract(u / g) - 0.5), post = abs(fract(u / 2.4) - 0.5) * 2.4; bool rail = abs(v - 0.14) < 0.022 || abs(v - h + 0.1) < 0.022, pole = post < 0.03; float cover = smoothstep(0.0, 1.0, (w - f) / max(aa / g, 0.02) + 0.5);
       float keep = rail || pole ? 1.0 : aa / g > 0.7 ? step(bhash(floor(gl_FragCoord.xy)), 2.0 * w) : cover; if (keep < 0.5) discard; if (kd == 6) c *= 0.75 + 0.5 * bhash(vec2(floor(u / g), 1.0));

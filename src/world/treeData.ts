@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fetchBin, scaled } from '../binFile';
 import url from './trees.bin?url';
 import atlasUrl from './trees.webp?url';
+import winterUrl from './trees-winter.webp?url';
 import type { TreeForm } from './treeLook';
 
 /**
@@ -36,12 +37,16 @@ export function setTreeData(buf: ArrayBuffer) {
   }
 }
 
+async function bild(von: string) { const r = await fetch(von); if (!r.ok) throw new Error(`Baumbilder fehlen (${r.status})`); return createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' }); }
+const zeige = (b: ImageBitmap) => { treeAtlas.image = b; treeAtlas.needsUpdate = true; };
+let sommer: ImageBitmap | null = null, winter: Promise<ImageBitmap> | null = null, kahl = false;
 export async function loadTrees() {
-  const [geo, img] = await Promise.all([fetchBin(url), fetch(atlasUrl)]);
-  if (!img.ok) throw new Error(`Baumbilder fehlen (${img.status})`);
-  setTreeData(geo);
-  treeAtlas.image = await createImageBitmap(await img.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
-  treeAtlas.needsUpdate = true;
+  const [geo, img] = await Promise.all([fetchBin(url), bild(atlasUrl)]); setTreeData(geo); sommer = img; if (!kahl) zeige(img);
+}
+/** Kahle Bäume im Winter: anderes Bild der Zweige, erst beim ersten Mal geholt. */
+export function setKahl(an: boolean) {
+  if (an === kahl) return; kahl = an; if (!an) { if (sommer) zeige(sommer); return; }
+  (winter ??= bild(winterUrl)).then((b) => { if (kahl) zeige(b); }).catch(() => { winter = null; kahl = false; });
 }
 
 /** Geteilte Geometrie einer Baumform (nie verändern oder freigeben); `far`: Stamm und drei gekreuzte Bilder der Krone. */

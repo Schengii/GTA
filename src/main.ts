@@ -10,6 +10,8 @@ import { createBonnGate } from './bonn/gate';
 import { BONN_EAST, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
+import { WINTER, jahrUniform } from './world/jahreszeit';
+import { setKahl } from './world/treeData';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
 import './modelsLoad';
@@ -894,6 +896,7 @@ function syncPostFx() {
   }).catch(() => { /* ohne Effekte weiter */ });
 }
 function applySettings() {
+  jahrUniform.value = settings.season; setKahl(settings.season === WINTER);
   radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
   // Grafikstufe: Pixeldichte, Schattenkarte, Sichtweite (Nebel wird pro Bild in updateSky mit viewScale gesetzt)
