@@ -20,6 +20,8 @@ import { segment } from '../world/network';
 import { cellOf } from './missions';
 
 import { inBonn, bonnTown } from '../bonn/region';
+import type { BonnBusse } from '../bonn/busse';
+import { Linienfahrt } from '../bonn/linienfahrt';
 import { hofNah, klinikNah, randstelle, versetzt } from '../bonn/schicht';
 import { dutyKindOf } from './dutyKinds';
 export { dutyKindOf };
@@ -40,6 +42,8 @@ export interface DutyEnv {
   stars: () => number;
   banner: (text: string) => void;
   pay: (amount: number) => void;
+  /** Bonner Buslinien, sobald geladen. */
+  buslinien?: () => BonnBusse | null;
   /** Geräusch der Abschlepptechnik am Ort. */
   towSound?: (kind: TowSound['kind'], x: number, z: number) => void;
 }
@@ -55,6 +59,10 @@ export function createDutyRunner(env: DutyEnv) {
     return b ? { x: b.x, z: b.z } : null;
   }, (x, z) => (inBonn(x, z) ? 1.6 : 1));
   let on = false;
+  /** Buslinie in Bonn: laufende Fahrt, Pause bis zur nächsten; `wahl` blättert durch die Linien, wenn der Dienst gleich wieder eingeschaltet wird. */
+  let fahrt: Linienfahrt | null = null, pause = 0, wahl = 0, uhr = 0, ausUm = -99;
+  /** Linienbus, dessen eigene Linie schon übernommen wurde: Danach zählt, was in der Nähe hält. */
+  let uebernommen: Vehicle | null = null;
   let patient: ReturnType<typeof createHuman> | null = null;
   /** Müllabfuhr: die Tonnen an der aktuellen Haltestelle und die beiden Müllwerker. */
   let binSpots: BinSpot[] = [], crew: RefuseCrew | null = null;
@@ -181,9 +189,30 @@ export function createDutyRunner(env: DutyEnv) {
     }
   }
 
+  /** Rechnet eine Fahrt ab, die vor der Endstation endet. */
+  function abbruch() { if (!fahrt) return; const { geld, bedient } = fahrt; fahrt = null; marker.visible = false; if (geld > 0) { env.pay(geld); env.banner(`FAHRT BEENDET · ${bedient} HALTE  +${geld}`); } }
+  /** Bonner Buslinie: Halt für Halt nach Fahrplan (`bonn/linienfahrt.ts`). */
+  function linie(dt: number, v: Vehicle, busse: BonnBusse, px: number, pz: number) {
+    if (!fahrt) {
+      marker.visible = false; if ((pause -= dt) > 0) return; pause = 2;
+      const eigen = wahl || uebernommen === v ? null : busse.uebernommen(v), l = busse.linienNah(px, pz, 700), q = eigen && eigen.h < eigen.l.halte.length - 1 ? eigen : l[wahl % Math.max(1, l.length)];
+      if (!q) { env.missionEl.textContent = 'Buslinie: keine Haltestelle in der Nähe'; return; }
+      uebernommen = v; busse.zeige(v, q.l); fahrt = new Linienfahrt(q.l, q.h, (h) => busse.haltOrt(q.l, h)); env.banner(`LINIE ${q.l.linie} NACH ${q.l.nach.toUpperCase()}${l.length > 1 ? ' · J J: ANDERE LINIE' : ''}`);
+    }
+    const f = fahrt, ev = f.step(dt, v.x, v.z, v.speed); v.setBusDoors(f.haelt && v.speed < 0.5, dt);
+    if (ev?.art === 'ab') env.banner(ev.puenktlich ? `PÜNKTLICH  +${ev.geld}` : `+${ev.geld}`);
+    else if (ev?.art === 'verpasst') env.banner(`HALT AUSGELASSEN: ${ev.name.toUpperCase()}`);
+    else if (ev?.art === 'ende') { env.pay(ev.geld); env.banner(`ENDSTATION · ${ev.puenktlich} VON ${ev.halte} HALTEN PÜNKTLICH  +${ev.geld}`); fahrt = null; pause = 6; marker.visible = false; return; }
+    const t = f.ziel; marker.visible = true; marker.position.set(t.x, groundHeight(t.x, t.z, v.group.position.y + 6) + 0.2, t.z);
+    env.mapTargets.push({ x: t.x, z: t.z, color: '#ff4040', label: `${f.letzter ? 'Endstation' : 'Halt'} ${f.halt.name}` }); env.missionEl.textContent = f.text(Math.hypot(t.x - px, t.z - pz));
+  }
+
   function update(dt: number, px: number, pz: number) {
+    uhr += dt;
     const v = env.driving(), kind = v && !v.wrecked ? dutyKindOf(v) ?? null : null;
     if (!kind) on = false;
+    const busse = kind === 'bus' && on && inBonn(px, pz) ? env.buslinien?.() : null; if (!busse) abbruch(); else if (env.blocked()) marker.visible = false;
+    else { duty.update(dt, { kind: null, x: px, z: pz, speed: 0 }); linie(dt, v!, busse, px, pz); return; }
     refuse(dt, kind === 'garbage' && on ? v : null);
     const free = kind && on && !env.blocked() && !(kind === 'police' && env.stars() > 0);
     const s = suspect;
@@ -258,7 +287,9 @@ export function createDutyRunner(env: DutyEnv) {
 
   return {
     duty, update,
-    get on() { return on; }, set on(b: boolean) { on = b; },
+    get on() { return on; }, set on(b: boolean) { if (b && !on) { wahl = uhr - ausUm < 12 ? wahl + 1 : 0; pause = 0; } else if (!b && on) ausUm = uhr; on = b; },
+    /** Laufende Fahrt auf einer Bonner Buslinie. */
+    get linienfahrt() { return fahrt; },
     /** Fahrzeuge des Einsatzes, die der Rettungsdienst nicht anfassen darf. */
     owns: (v: Vehicle) => v === wreck || v === trail?.car || doneWrecks.has(v) || v === suspect?.v,
     suspect: () => suspect?.v ?? null,

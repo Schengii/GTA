@@ -17,7 +17,7 @@ import { CELL, BLOCK } from '../world/city';
 /** Verdeckt vor dem Spieler (gesetzt von `StationRuns`)? Neue Wagen erscheinen möglichst an solchen Stellen. */
 export const spawnView: { hidden: ((x: number, z: number) => boolean) | null } = { hidden: null };
 
-export interface Responder { /** Heimfahrt ohne Blaulicht. */ quiet?: boolean;  v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial; blue?: boolean } }
+export interface Responder { /** Heimfahrt ohne Blaulicht. */ quiet?: boolean; /** Ziel der Rückfahrt von der Autobahn ist geprüft. */ abfahrt?: boolean;  v: Vehicle; origin: { x: number; z: number }; side: number; stuckT: number; reverseT: number; leaving: boolean; age: number; /** Erfolglose Rückwärtsgänge in Folge (von driveTo gezählt). */ jams?: number; /** Einsatzort beim Abrücken (langsam davon weg). */ from?: { x: number; z: number }; /** Gelbe Warnleuchten (nur Abschleppwagen). */ amber?: { a: THREE.MeshBasicMaterial; b: THREE.MeshBasicMaterial; blue?: boolean } }
 
 const amberGeo = new THREE.BoxGeometry(0.34, 0.15, 0.26);
 /** Gelbes Rundumlicht auf dem Dach des Abschleppwagens (blinkt abwechselnd, im Dunkeln gut sichtbar). */

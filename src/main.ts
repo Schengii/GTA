@@ -40,7 +40,7 @@ import { ramps } from './world/ramps';
 import { buildRampMesh, RampDetail } from './world/rampMesh';
 import { BridgeArches } from './world/bridgeArch';
 import { SITE_REACH, SITE_CENTERS } from './world/siteLayout';
-import { COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
+import { BONN_COLLECTIBLES, COLLECTIBLE_COUNT, collectibleAt, collectibles, foundCount, markFound, pickupReward } from './world/collectibles';
 import { buildPackageMesh, updatePackageMesh } from './world/collectibleMesh';
 import { StuntTracker, STUNT_XP, stuntCount, stuntMessage } from './gameplay/stunts';
 import { doorAccess, nightClosed } from './gameplay/doorAccess';
@@ -151,6 +151,8 @@ import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, 
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
 import { isBonnKind } from './gameplay/bonnShops';
+import type { Parkschein } from './gameplay/parkschein';
+import type { Parken } from './bonn/parken';
 import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, backLimit, clampToRoom, pushOutOfBoxes, roomOf, type Interior, type RoomView } from './world/interiorLayout';
 import { CELL_VIEW } from './world/prisonLayout';
@@ -1068,6 +1070,11 @@ function updateCollectibles(dt: number, px: number, pz: number) {
     gainXp(r.xp);
   }
   updatePackageMesh(pkgMesh, collectibles(), progress.pkgA, progress.pkgB, pkgT, cx, cz);
+  const b = inBonn(cx, cz) ? bonnGate.pakete?.update(dt, cx, cy, cz, progress.pkgC) : null;
+  if (b) { // Bonn zählt für sich, mit denselben Prämien
+    [progress.pkgC] = markFound(progress.pkgC, 0, b.id); const n = foundCount(progress.pkgC, 0), r = pickupReward(n); stats.earn(r.money); gainXp(r.xp);
+    banner(`PÄCKCHEN IN BONN ${n}/${BONN_COLLECTIBLES}: ${b.name.toUpperCase()}  +${r.money}${r.stage ? '  ·  STUFENBONUS' : ''}`);
+  }
 }
 const mapTargets: MapDot[] = [];
 /** Eigene Markierung auf der großen Karte (Klick); erscheint auch auf der Minikarte. */
@@ -1593,6 +1600,7 @@ const homeCtx: HomeCtx = {
   get ownedCap() { return ownedCapFor(levelOf(progress.xp)); },
   get prop() { return interior?.prop ?? 'home'; },
   get spot() { return interior ? { cx: interior.cx, cz: interior.cz } : null; },
+  get stellplatz() { return interior && inBonn(interior.cx, interior.cz) ? (x: number, z: number) => parkedCars.platzFrei(x, z, 80, city) : null; },
   setPage: (p) => { homePage = p; },
   sleep: (pid) => {
     stats.health = stats.maxHealth;
@@ -2070,11 +2078,11 @@ function previewLoss(busted: boolean, penalty: number) {
 /** Mindestreserve der Pistole nach dem Aufwachen (zwei Magazine). */
 const RESPAWN_PISTOL_RESERVE = 24;
 
-/** Aufwachpunkt nach dem Tod: in Bonn auf dem Gehweg vor dem nächsten Krankenhaus, sonst vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
+/** Aufwachpunkt nach dem Tod: in Bonn ohne eigene Wohnung dort auf dem Gehweg vor dem nächsten Krankenhaus, sonst vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
 function wakeSpot() {
-  const o = driving ?? player.position; if (inBonn(o.x, o.z) && bonnTown.walk) { const k = naechsterOrt(KLINIKEN, o.x, o.z); return sidewalkPoint(k.x, k.z); }
+  const o = driving ?? player.position; if (inBonn(o.x, o.z) && bonnTown.walk && !PROPERTIES[home.respawn]?.bonn) { const k = naechsterOrt(KLINIKEN, o.x, o.z); return sidewalkPoint(k.x, k.z); }
   const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
-  return { x: d.x + d.side * 1.8, z: d.z };
+  return { x: d.x + d.nx * 1.8, z: d.z + d.nz * 1.8 };
 }
 
 /** In Bonn festgenommen: Wache, zu der es nach der Entlassung zurückgeht. */
@@ -2395,7 +2403,7 @@ const dutyEnv: DutyEnv = {
   scene, vehicles, city, marker: questMarker(0xff4a3a), mapTargets, missionEl,
   driving: () => driving, blocked: () => !!interior || questBusy || missions.phase === 'active', stars: () => wanted.stars, banner,
   pay: (n) => { stats.earn(n); progress.dutyJobs++; gainXp(DUTY_XP); },
-  towSound: (kind, x, z) => rescueHooks.sound?.(kind, x, z),
+  towSound: (kind, x, z) => rescueHooks.sound?.(kind, x, z), buslinien: () => bonnGate.traffic?.busse ?? null,
 };
 let dutySvc: ReturnType<typeof import('./gameplay/dutyWiring').createDutyRunner> | null = null, dutyLoad: Promise<void> | null = null;
 function loadDuty() {
@@ -2697,7 +2705,7 @@ function stepTraffic(dt: number) {
   taxiFares?.update(dt, player.position.x, player.position.z, bonnGate.traffic && inBonn(player.position.x, player.position.z) ? bonnGate.traffic.drivers.filter((d) => d.vehicle.spec.roofSign) : traffic.taxis, timeOfDay * 600);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   if (bonnGate.traffic) { bonnGate.traffic.voll = settings.quality ? 1.8 : 1.2; bonnGate.traffic.leute ??= pedestrians.peds; bonnGate.traffic.nachLand ??= (v) => !!countryTraffic?.uebernehmen(v); const l = camera.getWorldDirection(lookDir), h = Math.hypot(l.x, l.z) || 1; bonnGate.traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles(), traffic.time, Math.round(traffic.target * 1.4), nightUniform.value, { x: camera.position.x, z: camera.position.z, dx: l.x / h, dz: l.z / h, y: player.position.y }); }
-  parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
+  updateParken(); parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
   album.update(dt);
   if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => bonnGate.alltag!.schreck(x, z, r); bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
@@ -2909,6 +2917,15 @@ function update(dt: number) {
 }
 
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
+/** Parkscheine der Bonner Parkhäuser (bonn/parken.ts); bis das Modul da ist, warten sie hier. */
+let parkSave: Parkschein[] = [], parken: Parken | null = null, parkLoad = false;
+function updateParken() {
+  if (parken) { parken.update(); if (inBonn(player.position.x, player.position.z)) for (const o of parken.orte()) mapTargets.push({ x: o.x, z: o.z, color: '#6fa8ff', label: `Geparkt: ${o.name}`, r: 3 }); return; }
+  if (parkLoad || !bonnGate.garagen) return; parkLoad = true;
+  retryLoad(() => import('./bonn/parken')).then((m) => {
+    parken = new m.Parken({ scene, vehicles, owned, garagen: () => bonnGate.garagen, driving: () => driving, jetzt: () => progress.playSeconds, geld: () => stats.money, zahle: (n) => stats.earn(-n), banner, sperre: (id) => parkedCars.sperre(id) }); parken.scheine = parkSave;
+  }).catch(() => { parkLoad = false; });
+}
 function saveGame(): boolean {
   if (!saveEnabled) return true; // im Startmenü darf der Spielstand nicht überschrieben werden
   const spot = flying ? flightSaveSpot(player.position.x, player.position.z) : player.position;
@@ -2916,7 +2933,7 @@ function saveGame(): boolean {
     money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
     missionsCompleted: missions.completed, x: interior ? interior.cx : spot.x, z: interior ? interior.cz : spot.z, story: story.index, side: side.progress,
     armor: stats.armor, rapid: stats.rapid,
-    owned: owned.filter((o) => !o.v.wrecked).map((o) => encodeVehicle(o.key, o.v.tune)),
+    parken: parken ? parken.sichern() : parkSave, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
@@ -2952,7 +2969,7 @@ if (loaded) {
   bountyRun?.load(saved.bounty);
   lootSave = saved.loot;
   burglary?.load(saved.loot);
-  airSave = saved.air;
+  airSave = saved.air; parkSave = saved.parken ?? [];
   airOps?.load(saved.air);
   if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
   stats.armor = saved.armor;
@@ -3170,6 +3187,9 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   race,
   collectibles,
   get duty() { return dutyRun.duty; },
+  get parken() { return parken; },
+  homeTest: { props: PROPERTIES, home: () => home, pkgC: () => progress.pkgC, ausparken: () => homeUi?.homeItems('garage', homeCtx).find((q) => q.label.startsWith('Ausparken'))?.run() },
+  get buslinie() { return dutySvc?.linienfahrt ?? null; },
   getDutySuspect: dutyRun.suspect,
   getDutyWreck: dutyRun.wreck,
   pickups,

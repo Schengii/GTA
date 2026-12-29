@@ -13,6 +13,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import type { Pt } from '../traffic/lanePath';
 import { type BusHalt, type BusLinie, HALT, abfahrt, readBus, streifen, unterwegs } from './busNetz';
 import busUrl from './stadtbus.bin?url';
+import { type Angebot, angebote } from './linienfahrt';
 import { BonnDriver, type BonnTraffic } from './traffic';
 
 /** Zwölf Meter langer Niederflurbus (`scripts/blender/bonn_busse.py`). */
@@ -74,6 +75,9 @@ export class Nachlaeufer {
   ende() { this.balg.removeFromParent(); this.balg.geometry.dispose(); }
 }
 
+/** Zu welchem Fahrer ein Linienbus gehört (hat), auch nachdem ihn der Spieler übernommen hat. */
+const vonLinie = new WeakMap<Vehicle, BusFahrer>();
+
 export class BusFahrer extends BonnDriver {
   /** Nachläufer, falls es ein Gelenkbus ist. */
   hinten: Nachlaeufer | null = null;
@@ -83,12 +87,12 @@ export class BusFahrer extends BonnDriver {
   dwell = 0;
   /** Am letzten Halt sind alle ausgestiegen: fährt leer weiter und verschwindet, sobald niemand hinsieht. */
   fertig = false;
-  private schild = new DestSign();
+  readonly schild = new DestSign();
 
   constructor(v: Vehicle, traffic: BonnTraffic, readonly linie: BusLinie, readonly fahrt: string, i: number, s: number) {
     let k = i; super(v, traffic.roads, linie.lanes[i], s, Math.random, () => linie.lanes[++k]); // hinter der Endstation sucht er sich den Weg selbst
     const at = linie.m[i] + s; this.h = linie.halte.findIndex((h) => h.at > at + 6); if (this.h < 0) this.h = linie.halte.length - 1;
-    v.group.add(new THREE.Mesh(anzeigen(v.spec.name.endsWith('Gelenk') ? 'vorn' : 'ganz'), this.schild.material)); this.schild.set(linie.linie, linie.nach);
+    vonLinie.set(v, this); v.group.add(new THREE.Mesh(anzeigen(v.spec.name.endsWith('Gelenk') ? 'vorn' : 'ganz'), this.schild.material)); this.schild.set(linie.linie, linie.nach);
   }
   /** Hängt den Nachläufer an. */
   kupple(spec: VehicleSpec) { this.hinten = new Nachlaeufer(this.vehicle, spec); this.hinten.wagen.group.add(new THREE.Mesh(anzeigen('heck'), this.schild.material)); return this.hinten; }
@@ -144,6 +148,12 @@ export class BonnBusse {
     if (e.o) return e.o; const net = this.traffic.roads, h = e.l.halte[e.h], lane = e.l.lanes[h.i], p = net.at(lane, h.s), w = net.way(lane), off = this.traffic.mitte(lane) + RAN, x = p.x - p.tz * off, z = p.z + p.tx * off, q = Math.max(2.4, Math.min(6, Math.max(w.w / 20 - off + 1.1, (h.x - x) * -p.tz + (h.z - z) * p.tx)));
     return (e.o = { x, z, dx: p.tx, dz: p.tz, q, n: Math.abs(Math.round(h.x * 7 + h.z * 13)) % 4, y: 0, name: h.name });
   }
+  /** Für den Spieler am Steuer (`linienfahrt.ts`): Linien, die hier halten; Linie und nächster Halt eines übernommenen Linienbusses; Stelle des Busses am Halt. */
+  linienNah(x: number, z: number, r: number): Angebot[] { return angebote(this.nah(x, z, r).map((e) => { const o = this.ort(e); return { l: e.l, h: e.h, d: Math.hypot(o.x - x, o.z - z) }; }), this.nacht > 0.6); }
+  uebernommen(v: Vehicle): { l: BusLinie; h: number } | null { const f = vonLinie.get(v); return f && !f.fertig ? { l: f.linie, h: f.h } : null; }
+  /** Zielanzeige eines Linienbusses, den der Spieler fährt. */
+  zeige(v: Vehicle, l: BusLinie) { vonLinie.get(v)?.schild.set(l.linie, l.nach); }
+  haltOrt(l: BusLinie, h: number): HaltOrt { return this.ort(this.orte.find((e) => e.l === l && e.h === h)!); }
   /** Haltestellen im Umkreis, je Steig eine. */
   halteNah(x: number, z: number, r: number): HaltOrt[] { const out: HaltOrt[] = []; for (const e of this.nah(x, z, r)) { const o = this.ort(e); if (!out.some((q) => Math.hypot(q.x - o.x, q.z - o.z) < 14 && q.dx * o.dx + q.dz * o.dz > 0)) { if (r < 120) o.y = groundHeight(o.x - o.dz * o.q, o.z + o.dx * o.q); out.push(o); } } return out; }
 

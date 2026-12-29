@@ -3,6 +3,7 @@ import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { driveRoute, driveTo, type RouteState } from '../traffic/autodrive';
 import { DIRS, laneOffset } from '../traffic/trafficAI';
+import { bonnTown, inBonn } from '../bonn/region';
 
 /**
  * Straßenrennen mit Gegnern: Zwei KI-Wagen starten neben dem Spieler und fahren die Checkpoints der Mission über das
@@ -16,6 +17,8 @@ export const PLACE_SHARE = [1, 0.55, 0.3] as const;
 export const RACE_COUNTDOWN = 3;
 /** Radius, in dem ein Gegner einen Checkpoint erreicht (wie beim Spieler, etwas enger). */
 const RIVAL_REACH = 8;
+/** In Bonn folgt der Gegner einer Fahrspur und plant am Checkpoint neu: früher zählen, sonst bremst er dort. */
+const BONN_REACH = 26, BONN_ZIEL = 14;
 /** Gegner sind im Rennen robust wie Einsatzwagen: Rempler im Verkehr beenden das Rennen nicht (Beschuss und harte Treffer schon). */
 export const RIVAL_MIN_HP = 60;
 /** Festgefahren: weniger als `STUCK_MOVE` m in `STUCK_REPLAN` s → zurücksetzen und neu planen; nach `STUCK_JUMP` s außer Sicht
@@ -76,9 +79,10 @@ export class StreetRace {
     this.countdown = RACE_COUNTDOWN;
     this.nextPlace = 1;
     const free = (x: number, z: number) => (!world || !world.pushOutCircle(x, z, 1.4)) && !this.vehicles.some((w) => Math.hypot(w.x - x, w.z - z) < 5);
-    const slots = gridSlots(start, checkpoints[0], free);
+    const slots: { x: number; z: number; heading: number; y?: number }[] = inBonn(start.x, start.z) ? bonnTown.rennen?.plaetze(start, checkpoints[0], free) ?? [] : gridSlots(start, checkpoints[0], free);
     slots.forEach((s, k) => {
       const v = new Vehicle(RIVAL_SPECS[k % RIVAL_SPECS.length], s.x, s.z, s.heading);
+      if (s.y !== undefined) v.group.position.y = s.y;
       v.aiControlled = true; v.disposable = false;
       v.recolor(k === 0 ? 0xe0261b : 0x1f4fd8);
       this.scene.add(v.group); this.vehicles.push(v);
@@ -112,7 +116,7 @@ export class StreetRace {
           r.v.sync(); r.st.route = undefined; r.still = 0; r.ref = { x: cp.x, z: cp.z }; d = 0;
         }
       }
-      if (d < RIVAL_REACH) {
+      if (d < (inBonn(cp.x, cp.z) ? (last ? BONN_ZIEL : BONN_REACH) : RIVAL_REACH)) {
         r.cp++;
         if (r.cp >= this.checkpoints.length) {
           r.place = this.nextPlace++; arrived.push(r);
@@ -126,6 +130,7 @@ export class StreetRace {
 
   /** Ein Fahrschritt zum Punkt: im Gelände direkt (Zwischenpunkte ohne Anhalten), sonst über das Straßennetz. */
   private drive(r: Rival, x: number, z: number, stop: number, dt: number, world: ChunkManager | null, pass: boolean) {
+    if (!this.offroad && bonnTown.rennen && inBonn(x, z)) { const d = bonnTown.rennen.fahre(r.v, r.st, x, z, stop, dt, world); if (d !== null) return d; }
     return this.offroad ? driveTo(r.v, r.st, x, z, stop, dt, world, pass ? OFFROAD_PASS : undefined) : driveRoute(r.v, r.st, x, z, stop, dt, world, undefined, this.vehicles);
   }
 

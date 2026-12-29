@@ -41,8 +41,8 @@ describe('Schnellreise-Ziele', () => {
   it('vor den eigenen Häusern blickt man auf die Tür', () => {
     for (const id of PROPERTY_IDS) {
       const s = travelSpots([id], 0, 0).find((t) => t.group === 'Zuhause')!, d = propertyPos(id).door;
-      expect(s.x).toBeCloseTo(d.x + d.side * 1.2);
-      expect(Math.sin(s.heading) * (d.x - s.x), id).toBeGreaterThan(1);
+      expect(s.x).toBeCloseTo(d.x + d.nx * 1.2);
+      expect(Math.sin(s.heading) * (d.x - s.x) + Math.cos(s.heading) * (d.z - s.z), id).toBeGreaterThan(1);
     }
   });
   it('der Strand ist trocken und liegt am Wasser', () => {

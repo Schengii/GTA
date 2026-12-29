@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OUTFITS, PROPERTIES, UPGRADES, buyUpgrade, propertyFloors, syncVisuals, upgradeCost, weaponCapacity, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, storeWeapon, takeVehicle, takeWeapon, withdraw } from './home';
+import { CITY_PROPERTIES, OUTFITS, PROPERTIES, UPGRADES, buyUpgrade, propertyFloors, syncVisuals, upgradeCost, weaponCapacity, accrueRent, buyProperty, collectRent, deposit, emptyHome, garageCapacity, parkVehicle, parseHome, propertyPos, rentPerDay, storeWeapon, takeVehicle, takeWeapon, withdraw } from './home';
 import { PlayerStats } from './health';
 import { Loadout } from '../combat/weapons';
 import { generateChunk, CHUNK_CELLS, REALTOR_LOT, civicLot } from '../world/city';
@@ -100,7 +100,7 @@ describe('Immobilien', () => {
     expect(OUTFITS.length).toBeGreaterThan(3);
   });
   it('Eingänge stehen im Spiel: jede Immobilie hat ihr Grundstück in einem Stadt-Chunk mit Tür', () => {
-    for (const id of Object.keys(PROPERTIES)) {
+    for (const id of CITY_PROPERTIES) { // Bonn: `bonn/wohnungen.test.ts`
       const p = PROPERTIES[id], pos = propertyPos(id);
       const cx = Math.floor(p.i / CHUNK_CELLS), cz = Math.floor(p.j / CHUNK_CELLS);
       expect(isCityChunk(cx, cz)).toBe(true);
@@ -245,11 +245,11 @@ describe('Waffenkammer und Lazarett', () => {
 describe('Aufwertungen und mehrere Immobilien', () => {
   it('es gibt mindestens acht Immobilien, alle im Makler (außer Zuhause) und mit eigenem Lager', () => {
     expect(Object.keys(PROPERTIES).length).toBeGreaterThanOrEqual(8);
-    expect([...REALTOR_STOCK].sort()).toEqual(Object.keys(PROPERTIES).filter((id) => id !== 'home').sort());
+    expect([...REALTOR_STOCK].sort()).toEqual(CITY_PROPERTIES.filter((id) => id !== 'home').sort());
     const s = new PlayerStats(), h = emptyHome();
     s.money = 1e7;
     for (const id of REALTOR_STOCK) expect(buyProperty(h, s, id).ok, id).toBe(true);
-    expect(Object.keys(h.stash).sort()).toEqual(Object.keys(PROPERTIES).sort());
+    expect(Object.keys(h.stash).sort()).toEqual([...CITY_PROPERTIES].sort());
   });
   it('Garagenanbau und Waffenschrank vergrößern das Lager, Kosten steigen mit der Stufe', () => {
     const s = new PlayerStats(), h = emptyHome();

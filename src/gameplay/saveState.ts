@@ -1,6 +1,7 @@
 import type { SaveData } from './save';
 import { parseFleet, type FleetSave } from './fleet';
 import { parseHome, type HomeState } from './home';
+import { parseScheine, type Parkschein } from './parkschein';
 import { parseProgress, type ProgressData } from './progress';
 import { levelOf, maxHealthFor } from './level';
 import { fitnessBonus } from './wellness';
@@ -24,6 +25,7 @@ export interface GameSnapshot {
   /** Kopfgeld (`Bounty.toJSON()`), ungeprüft durchgereicht: das Modul wird nachgeladen. */
   bounty?: unknown;
   air?: unknown;
+  parken?: Parkschein[];
   gear?: unknown;
   /** Einbruchsbeute (`LootSave`), ungeprüft durchgereicht wie das Kopfgeld. */
   loot?: unknown;
@@ -42,7 +44,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     ...(s.heat > 0 ? { heat: s.heat, ...(s.lethal ? { lethal: true } : {}) } : {}), ...(s.jail > 0 ? { jail: s.jail } : {}),
     ...(s.business.owned.length || s.business.earned || s.business.defended ? { business: s.business } : {}),
     ...(s.bounty ? { bounty: s.bounty } : {}),
-    ...(s.air ? { air: s.air } : {}),
+    ...(s.air ? { air: s.air } : {}), ...(s.parken?.length ? { parken: s.parken } : {}),
     ...(s.gear ? { gear: s.gear } : {}),
     ...(s.loot ? { loot: s.loot } : {}),
   };
@@ -87,7 +89,7 @@ export function saveToState(d: SaveData): RestoredState {
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     business: (d.business && typeof d.business === 'object' ? d.business : { owned: [], earned: 0, defended: 0 }) as BusinessSave, // geprüft wird beim Laden (`Business.parse`)
-    bounty: d.bounty, air: d.air, gear: d.gear, loot: d.loot,
+    bounty: d.bounty, air: d.air, ...(d.parken ? { parken: parseScheine(d.parken, progress.playSeconds) } : {}), gear: d.gear, loot: d.loot,
     maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }

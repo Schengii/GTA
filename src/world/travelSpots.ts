@@ -75,7 +75,7 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
     at('Ämter und Wachen', 'Militärbasis (Tor)', BASE_GATES[0].x, BASE_GATES[0].z, Math.PI / 2),
     at('Ämter und Wachen', 'Kraftwerk (Tor)', (GATE.x0 + GATE.x1) / 2, PLANT.z1 + 7, Math.PI),
     ...of('Läden und Freizeit'),
-    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + d.side * DOOR_DIST, d.z, -d.side * Math.PI / 2); }),
+    ...properties.map((id) => { const d = propertyPos(id).door; return at('Zuhause', PROPERTIES[id].name, d.x + d.nx * DOOR_DIST, d.z + d.nz * DOOR_DIST, Math.atan2(-d.nx, -d.nz)); }),
     at('Ausflug', 'Strand', beachX, beachZ, 0),
     at('Ausflug', 'Pier', PIER_X, PIER_Z - 14, 0),
     at('Ausflug', 'Riesenrad', FERRIS.x, FERRIS.z - 18, 0),

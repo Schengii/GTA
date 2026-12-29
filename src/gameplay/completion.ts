@@ -7,7 +7,7 @@ import { stuntCount } from './stunts';
 import { RAMP_COUNT } from '../world/ramps';
 import { PHOTO_KINDS, photoCount } from './photo';
 import { BIZ_KINDS } from './bizPerks';
-import { PROPERTIES } from './home';
+import { CITY_PROPERTIES } from './home';
 import type { ProgressData } from './progress';
 
 export interface CompletionPart { key: string; label: string; done: number; total: number; weight: number }
@@ -15,7 +15,7 @@ export interface CompletionPart { key: string; label: string; done: number; tota
 export const COMPLETION_WEIGHTS = { story: 40, packages: 15, stunts: 15, business: 12, property: 10, photos: 8 } as const;
 
 /** Kaufbare Immobilien (das Zuhause gehört von Anfang an und zählt nicht). */
-export const BUYABLE_PROPERTIES = Object.keys(PROPERTIES).filter((k) => k !== 'home');
+export const BUYABLE_PROPERTIES = CITY_PROPERTIES.filter((k) => k !== 'home');
 
 export interface CompletionInput {
   story: number;

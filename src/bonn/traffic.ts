@@ -199,6 +199,7 @@ export class BonnDriver extends PathDriver {
 }
 
 export { einsatzfahrt } from './einsatzfahrt';
+export { rennen } from './rennen';
 export class BonnTraffic {
   private list: BonnDriver[] = [];
   private timer = 0;

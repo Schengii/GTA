@@ -2,7 +2,7 @@ import { rideHome, stationRuns } from './stationRuns';
 import * as THREE from 'three';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
-import { isWild, onLand } from './wildAccess';
+import { hwAbfahrt, isWild, onLand } from './wildAccess';
 import { HOSPITAL_BLOCK, FIRE_LOTS, EMS_LOTS, groundHeight, scrapGateNear } from '../world/city';
 import { createHuman, type Human } from '../npc/human';
 import { TowRig, planHook, towHitch, turnaroundLegs, type HookScene, type TowSound } from './towAnim';
@@ -951,6 +951,7 @@ export class RescueService {
     for (let i = this.leavers.length - 1; i >= 0; i--) { // Einsatzwagen fahren zurück und verschwinden
       const r = this.leavers[i];
       if (r.v.wrecked) { this.lose(r); this.leavers.splice(i, 1); continue; } // auf der Rückfahrt zerstört: Wrack bleibt liegen
+      if (!r.abfahrt) { r.abfahrt = true; r.origin = hwAbfahrt(r.from ?? r.v, r.v, r.origin) ?? r.origin; }
       r.age += dt;
       this.flashLights(r);
       if (r.from && r.age < LEAVE_WAIT && sceneBusy(r.v, r.from.x, r.from.z, this.vehicles)) { r.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); continue; } // gestaffelt abrücken
