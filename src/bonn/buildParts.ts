@@ -221,19 +221,21 @@ export function brueckenkoerper(t: Pick<BonnTile, 'decks' | 'lines'>, Y: (x: num
   return out;
 }
 
+/** So weit (m) trägt ein Brückendeck über seinen Rand hinaus: Zwischen Fahrbahn, Gleisen und Gehweg derselben Brücke bleiben sonst schmale Fugen, durch die Räder und ganze Autos fallen. */
+const FUGE = 0.3;
 /** Höhe des Brückendecks an einer Stelle (m, Kachelmaß), null daneben. Genommen wird das höchste, das `y` erreicht. */
 export function deckAt(decks: readonly Deck[], x: number, z: number, y: number): number | null {
-  let best: number | null = null; const nimm = (h: number) => { if (h <= y + 1.5 && (best === null || h > best)) best = h; };
+  let best: number | null = null, saum: number | null = null; const nimm = (h: number) => { if (h <= y + 1.5 && (best === null || h > best)) best = h; };
   for (const d of decks) {
     const w = d.w / 200, q = d.pts, eng = (d.kind & FLAECHE) !== 0, weiter = Math.min(0.6, w * 0.3); let drauf = false, keil: number | null = null, vor = 0;
     for (let i = 3; i < q.length; i += 3) {
       const ax = q[i - 3] / 100, az = q[i - 1] / 100, dx = q[i] / 100 - ax, dz = q[i + 2] / 100 - az, l2 = dx * dx + dz * dz; if (l2 < 1e-4) continue; const k = ((x - ax) * dx + (z - az) * dz) / l2, l = Math.sqrt(l2), aussen = Math.max(-k, k - 1), v = k < 0 ? i - 3 : i, hinter = vor > 1; vor = k;
-      const seit = Math.abs((x - ax) * dz - (z - az) * dx) / l <= w, h = (q[i - 2] + (q[i + 1] - q[i - 2]) * Math.max(0, Math.min(1, k))) / 100;
-      if (seit && aussen <= 0.02) { drauf = true; nimm(h); continue; } if (eng) continue;
+      const quer = Math.abs((x - ax) * dz - (z - az) * dx) / l, seit = quer <= w, h = (q[i - 2] + (q[i + 1] - q[i - 2]) * Math.max(0, Math.min(1, k))) / 100;
+      if (seit && aussen <= 0.02) { drauf = true; nimm(h); continue; } if (eng) continue; if (!seit && quer <= w + FUGE && aussen <= 0.02 && h <= y + 1.5 && (saum === null || h > saum)) saum = h;
       // Brücken: am Ende etwas länger, sonst klafft zwischen zwei Stücken ein Spalt; im Knick liegt außen ein Keil neben beiden Abschnitten, dort zählt der Kreis um den gemeinsamen Punkt (nur dort: vor dem Anfang der Brücke höbe er die Straße an)
       if (v === 0 || v === q.length - 3 ? seit && aussen * l <= weiter : k < 0 && hinter && Math.hypot(x - q[v] / 100, z - q[v + 2] / 100) <= w) keil = q[v + 1] / 100;
     }
     if (!drauf && keil !== null) nimm(keil);
   }
-  return best;
+  return best ?? saum;
 }

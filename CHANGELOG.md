@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- **Jahreszeiten:** Im Pausenmenü wählst du Frühling, Sommer, Herbst oder Winter. Im Frühling blühen die Kirschen in der Bonner Altstadt, im Herbst färben sich die Bäume und Laub liegt auf den Wegen, im Winter sind Laubbäume kahl und die meisten Leute tragen Mäntel.
+- **Bonner Weihnachtsmarkt:** Im Winter stehen auf Münsterplatz, Friedensplatz und Bottlerplatz geschmückte Holzhütten, dazu ein Riesenrad und der leuchtende Baum am Beethovendenkmal. Geöffnet ist von 12 bis 21 Uhr, an den Hütten kaufst du mit E Essen und Punsch.
+- **Hochwasser am Rhein:** Ebenfalls im Pausenmenü lässt du den Rhein in Bonn über die Ufer treten. Promenaden und tief liegende Straßen stehen unter Wasser und sind für Verkehr, Busse und Fußgänger gesperrt, Schiffe und Fähren ruhen.
+- **Kennedybrücke dicht:** Autos fallen nicht mehr durch schmale Fugen zwischen Fahrbahn und Straßenbahngleis in den Rhein.
 - **Haus der Geschichte von innen:** Von der Willy-Brandt-Allee gehst du durch die Glastüren ins Foyer mit Information, Garderobe und Museumsladen. Eine Rampe führt zur Galerie mit Café, eine zweite zum großen Rundbalkon und in die Ausstellung unter dem Glasdach: Trümmerwand mit Geländewagen, Plenarsaal, Kinokasse, Kleinwagen, Weltkugel, Mauerteile und ein gläsernes Tor. Besucher laufen, sitzen und schauen, abends ist es fast leer.
 - **Bonner Hauptbahnhof von innen:** Du gehst über die Freitreppe durch die Schiebetüren in die Empfangshalle und weiter über die Stufen zu Gleis 1. Die große Anzeigetafel zeigt die nächsten Züge mit Gleis und Wartezeit, und zwar die, die im Spiel wirklich fahren. Drinnen sind Reisende unterwegs, es gibt Auskunft, Fahrkartenautomaten, Schließfächer und Bänke, über den Eingängen leuchtet das blaue Rundfenster.
 - **Bonner Münster von innen:** Das Nordportal am Münsterplatz öffnet sich, wenn du davorstehst. Drinnen kannst du durch Langhaus, Seitenschiffe und Querarme gehen und über die Treppen in den Hochchor steigen, bis vor den Hochaltar unter dem Goldmosaik. Orgel, Kanzel, Altäre und Buntglasfenster sind nach Fotos nachempfunden, nachts sind die Fenster dunkel.

@@ -137,8 +137,13 @@ export function bonnHeight(x: number, z: number): number {
   const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE, cut = g.cuts ? cutAt(g.cuts, lx, lz) : null; if (cut && !cut.art) return profile(cut.line, lx, lz);
   return (cut ? profile(cut.line, lx, lz) : meshHeight(g.h, lx / CELL, lz / CELL)) + g.raise[Math.min(RN - 1, Math.floor(lz * 2)) * RN + Math.min(RN - 1, Math.floor(lx * 2))] % 128 / 100;
 }
-/** Wasserspiegel eines Teichs oder Freibeckens an dieser Stelle, sonst null (der Rhein liegt auf Meereshöhe). */
-export function bonnWasser(x: number, z: number): number | null {
+/** Hochwasser (`hochwasser.ts`, nachgeladen): Spiegel an einer Stelle, null = nicht im überfluteten Gebiet. */
+export const bonnFlut: { hoehe: ((x: number, z: number) => number | null) | null } = { hoehe: null };
+/** Spiegel des Hochwassers, wenn der Boden hier darunter liegt. */
+export const bonnFlutAt = (x: number, z: number): number | null => { if (!bonnFlut.hoehe || x > BONN_EAST) return null; const y = bonnFlut.hoehe(x, z); return y !== null && bonnHeight(x, z) < y ? y : null; };
+/** Wasserspiegel eines Teichs oder Freibeckens an dieser Stelle, bei Hochwasser auch des Rheins, sonst null (der Rhein liegt auf Meereshöhe). */
+export const bonnWasser = (x: number, z: number): number | null => teich(x, z) ?? bonnFlutAt(x, z);
+function teich(x: number, z: number): number | null {
   if (x > BONN_EAST) return null; const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), w = fine.get(keyOf(cx, cz))?.wasser; if (!w) return null; const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
   for (const q of w) if (q.rings.reduce((on, r) => on !== imRing(r, lx, lz), false)) return q.y; return null;
 }

@@ -4,7 +4,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { fetchBin } from '../binFile';
 import { retryLoad } from '../faultGuard';
 import { forgetHeights } from '../world/terrain';
-import { BONN_EAST, bonnDist, bonnHeight, bonnReady, bonnTown, setBonnBase } from './region';
+import { BONN_EAST, bonnFlut, bonnDist, bonnHeight, bonnReady, bonnTown, setBonnBase } from './region';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { BonnScene } from './bonnScene';
 import type { BonnTraffic } from './traffic';
@@ -39,6 +39,14 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
   }).catch((e) => { loading = null; if (import.meta.env.DEV) console.warn('Bonn:', e); }));
   /** Bis dahin (ms) gehören die Kacheln dem Reiseziel (`arrive`): Der Aufruf je Bild am alten Standort räumte sie sonst gleich wieder ab. */
   let reise = 0, ziel: { x: number; z: number } | null = null; const HALTEN = 4000;
+  /** Hochwasser: gewünscht, geschaltet und in Verkehr, Wegenetz und Schifffahrt eingetragen (die laden nacheinander). */
+  let flut = false, wasser: THREE.Material | null = null, trocken: (() => void) | null = null, hw: typeof import('./hochwasser') | null = null, holt = false, netz = false, verkehr: BonnTraffic | null = null, ort: Alltag | null = null, nass = () => {};
+  const pegel = () => {
+    if (flut && !hw) { if (!holt) { holt = true; retryLoad(() => import('./hochwasser')).then((m) => { hw = m; }).catch(() => { holt = false; }); } return; } if (!hw || !bonnReady()) return;
+    if (flut !== !!bonnFlut.hoehe) { if (flut) trocken = hw.flutAn(scene, wasser!); else { trocken?.(); trocken = null; } ort = null; verkehr = null; netz = false; nass(); }
+    const an = flut; if (town) town.schiffe.ruht = town.faehren.ruht = an; if (alltag && ort !== alltag) { ort = alltag; alltag.neu(); }
+    if (!netz && bonnTown.map) { netz = true; hw.flutNetz(bonnTown.map.drive, an); hw.flutNetz(bonnTown.map.foot, an); } if (netz && traffic && verkehr !== traffic) { verkehr = traffic; traffic.flut(bonnTown.map!.drive.zu); }
+  };
   let weit = 0; const abs = (name: string) => new URL(bonnUrl(name), document.baseURI).href;
   return {
     /** Fernsicht je Bild: 0 = Dunst wie überall, 1 = klar bis zum Siebengebirge. `trueb` = schlechte Sicht 0..1, `weite` = Faktor der Grafikstufe. */
@@ -49,7 +57,9 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
     /** Zeigt die Fernfassung diesen Chunk (`x,z`)? Dann lässt ihn die Fernstadt aus. */
     covers(key: string) { const [cx, cz] = key.split(',').map(Number); return !!town?.fern?.covers(cx, cz); },
     load, loadMap, get town() { return town; }, get traffic() { return traffic; }, get bahn() { return bahn; }, get alltag() { return alltag; }, get pakete() { return pakete; }, get garagen() { return garagen; }, get muenster() { return muenster; }, get halle() { return halle; }, get museum() { return museum; }, /** Uhrzeit 0 bis 24 für Anzeigetafel und Besucher */ set stunde(h: number) { if (halle) halle.stunde = h; if (museum) museum.stunde = h; }, /** Einmal, sobald die Bahnen da sind (Ton anschließen). */ set onBahn(f: (b: BonnBahn) => void) { onBahn = f; },
-    update(x: number, z: number, builds = 1, dt = 0) { if (ziel) { if (performance.now() < reise && Math.hypot(x - ziel.x, z - ziel.z) > 200) return; ziel = null; } if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); },
+    update(x: number, z: number, builds = 1, dt = 0) { if (ziel) { if (performance.now() < reise && Math.hypot(x - ziel.x, z - ziel.z) > 200) return; ziel = null; } if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); if (flut || hw) pegel(); },
+    /** Hochwasser ein- oder ausschalten; `mat` = Material der Wasserfläche, `danach` läuft nach jedem Wechsel. */
+    flut(an: boolean, mat: THREE.Material, danach: () => void) { flut = an; wasser = mat; nass = danach; },
     /** Wartet, bis die Umgebung einer Stelle steht (Schnellreise), höchstens `ms`. */
     async arrive(x: number, z: number, ms = 15000) {
       await load(); const end = performance.now() + ms, hier = { x, z }; ziel = hier; reise = end + HALTEN; while (town && !town.ready(x, z) && performance.now() < end) { town.update(x, z, 2); await new Promise((ok) => setTimeout(ok, 30)); }

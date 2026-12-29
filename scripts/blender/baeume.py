@@ -19,6 +19,7 @@ CELL, AW, AH = 512, 2048, 2048
 CELLS = {'laub': (0, 1), 'nadel': (1, 1), 'zweig': (0, 0), 'rinde': (1, 0), 'pine': (2, 1), 'round': (3, 1), 'birch': (2, 0), 'column': (3, 0),
          'fein': (0, 2), 'haenge': (1, 2), 'platanrinde': (2, 2), 'oak': (3, 2), 'plane': (0, 3), 'poplar': (1, 3), 'birchbig': (2, 3), 'pinebig': (3, 3)}
 SCALE = 4000  # 0,25 mm
+WINTER = os.environ.get('BAUM_WINTER') == '1'  # nur `trees-winter.webp`: dieselben Bäume ohne Blätter (Jahreszeit im Pausenmenü)
 FAR_HALF, FAR_Y0, FAR_Y1 = 2.3, 0.6, 6.4  # Ausschnitt der Fernbilder (m)
 
 
@@ -142,7 +143,8 @@ def leaf(verts, faces, at, ang, size, rnd, width, tip):
 def leaf_sprig(seed, leaf_size, width, tip, sides, spread, per, droop=0.0):
     rnd = random.Random(seed)
     tones = [material(f'blatt{seed}{k}', (c, c, c * 0.92)) for k, c in enumerate((0.42, 0.55, 0.68, 0.8))]
-    wood = material(f'holz{seed}', (0.4, 0.28, 0.2))
+    wood = material(f'holz{seed}', (0.4, 0.37, 0.34) if WINTER else (0.4, 0.28, 0.2))
+    sides = max(6, sides * 6 // 10) if WINTER else sides
     tv, tf = [], []
     lv, lf, lm = [], [], []
 
@@ -156,7 +158,17 @@ def leaf_sprig(seed, leaf_size, width, tip, sides, spread, per, droop=0.0):
         tube2(tv, tf, pts, r, r * 0.35)
         return pts, a
 
+    def bare(pts, a, count, start=0.15):
+        count = max(2, count // 6)
+        for i in range(count):
+            t = start + (1 - start) * (i + 0.5) / count
+            f = t * (len(pts) - 1)
+            q = pts[int(f)].lerp(pts[min(int(f) + 1, len(pts) - 1)], f % 1)
+            twig(q, a + (1 if i % 2 else -1) * rnd.uniform(0.4, 0.85), leaf_size * rnd.uniform(1.1, 2.1) * (1 - 0.3 * t), 0.0046)
+
     def leaves(pts, a, count, start=0.15):
+        if WINTER:
+            return bare(pts, a, count, start)
         for i in range(count):
             t = start + (1 - start) * (i + 0.5) / count
             f = t * (len(pts) - 1)
@@ -179,7 +191,8 @@ def leaf_sprig(seed, leaf_size, width, tip, sides, spread, per, droop=0.0):
         pts, a = twig(p, s * rnd.uniform(*spread), 0.46 * (1 - 0.42 * t) * rnd.uniform(0.85, 1.1), 0.006)
         leaves(pts, a, max(4, int(per * 0.75 * (1 - 0.35 * t))))
     add_mesh('zweige', tv, tf, [wood])
-    add_mesh('blaetter', lv, lf, tones, lm)
+    if lv:
+        add_mesh('blaetter', lv, lf, tones, lm)
 
 
 def fir_sprig():
@@ -545,6 +558,8 @@ def far_tree(form, near, birch):
 def tree_object(tree, atlas_image):
     """Krone als Blender-Objekt mit Atlasbild und Schattierung (nur Emission) für das Fernbild."""
     faces = [f for f in tree.tri if tree.leaf[f[0]][1] > 0.5]
+    if WINTER:
+        faces = [f for i, f in enumerate(faces) if i // 2 % 5 < 2]  # sonst wird die kahle Krone von weitem eine geschlossene Fläche
     me = bpy.data.meshes.new('krone')
     me.from_pydata([(x, -z, y) for x, y, z in tree.pos], [], faces)
     layer, col = me.uv_layers.new(name='uv'), me.color_attributes.new('schatten', 'FLOAT_COLOR', 'POINT')
@@ -665,8 +680,11 @@ def main():
     s = bpy.context.scene.render.image_settings
     s.file_format, s.color_mode, s.quality = 'WEBP', 'RGBA', 88
     final.file_format = 'WEBP'
-    final.filepath_raw = os.path.join(out, 'trees.webp')
+    final.filepath_raw = os.path.join(out, 'trees-winter.webp' if WINTER else 'trees.webp')
     final.save(quality=88)
+    if WINTER:
+        print('WINTER', os.path.getsize(final.filepath_raw))
+        return
 
     head, blobs = {}, []
     for form, tree in near.items():

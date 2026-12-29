@@ -175,7 +175,7 @@ export function createVanHeistRunner(env: VanHeistEnv) {
 // ---------------------------------------------------------------- Marktstand
 
 /** `back` = Seite des Händlers (+1: +z, ohne Angabe +1); die Kundschaft steht gegenüber. */
-export interface StallInfo { x: number; z: number; back?: 1 | -1; /** Verkaufswagen: Der Händler steht drinnen, `ab` m hinter der Mitte und `hoch` m über dem Boden */ drin?: { ab: number; hoch: number } }
+export interface StallInfo { x: number; z: number; /** Hütte auf dem Weihnachtsmarkt */ winter?: true; back?: 1 | -1; /** Verkaufswagen: Der Händler steht drinnen, `ab` m hinter der Mitte und `hoch` m über dem Boden */ drin?: { ab: number; hoch: number } }
 /** So viele Stände in der Nähe haben Händler und Kundschaft. */
 const BESETZT = 26;
 

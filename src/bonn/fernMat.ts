@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { hourUniform, nightUniform, powerUniform } from '../render/daynight';
 import { skyLook } from '../render/materials';
 import { CHUNK_SIZE } from '../world/dims';
+import { JAHR_GLSL, LAUB_GLSL, jahrUniform } from '../world/jahreszeit';
 import { treeAtlas } from '../world/treeData';
 import { FERN_E, FERN_X, FERN_Y } from './buildFern';
 
@@ -21,7 +22,7 @@ const KACHEL = /* glsl */ `
 /** Gelände, Häuser, Brücken und Horizont. */
 export const fernMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
 fernMat.onBeforeCompile = (s) => {
-  Object.assign(s.uniforms, { uStand, uNight: nightUniform, uPower: powerUniform, uHour: hourUniform, uHimmel: skyLook.horizon });
+  Object.assign(s.uniforms, { uJahr: jahrUniform, uStand, uNight: nightUniform, uPower: powerUniform, uHour: hourUniform, uHimmel: skyLook.horizon });
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
     attribute vec4 aArt; attribute vec4 aWand; attribute vec4 aDach; attribute vec2 aHaus;
     varying vec3 vOrt; varying vec3 vWand; varying vec3 vDach; flat varying vec2 vArt; flat varying vec2 vHaus;${KACHEL}`)
@@ -37,12 +38,12 @@ fernMat.onBeforeCompile = (s) => {
       float weite = distance(ort.xz, cameraPosition.xz); if (ort.y < -1.9) ort.y -= weite * 0.004; // Flussbett: in der Ferne tiefer, sonst flimmert es mit dem Wasser
       vOrt = ort.xyz; vec4 mvPosition = viewMatrix * ort; gl_Position = weg ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * mvPosition;`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec3 vOrt; varying vec3 vWand; varying vec3 vDach; flat varying vec2 vArt; flat varying vec2 vHaus; uniform float uNight; uniform float uPower; uniform float uHour; uniform vec3 uHimmel;
+    varying vec3 vOrt; varying vec3 vWand; varying vec3 vDach; flat varying vec2 vArt; flat varying vec2 vHaus; uniform float uNight; uniform float uPower; uniform float uHour; uniform vec3 uHimmel;${JAHR_GLSL}
     float fhash(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
     float frausch(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(fhash(i), fhash(i + vec2(1.0, 0.0)), f.x), mix(fhash(i + vec2(0.0, 1.0)), fhash(i + 1.0), f.x), f.y); }`)
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vArt.x < 7.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));')
     .replace('#include <emissivemap_fragment>', /* glsl */ `
-      if (vArt.x > 7.5) diffuseColor.rgb = vWand * (0.82 + 0.24 * frausch(vOrt.xz * 0.11) + 0.12 * frausch(vOrt.xz * 0.45));
+      if (vArt.x > 7.5) diffuseColor.rgb = jahrGruen(vWand) * (0.82 + 0.24 * frausch(vOrt.xz * 0.11) + 0.12 * frausch(vOrt.xz * 0.45));
       else {
         vec3 wn = inverseTransformDirection(normal, viewMatrix); float zufall = vArt.y / 255.0; vec3 c = vWand * (0.9 + 0.14 * zufall);
         if (wn.y > 0.28) c = vDach * (0.88 + 0.24 * zufall);
@@ -63,16 +64,16 @@ fernMat.customProgramCacheKey = () => 'bonn-fern';
 /** Krone (Bild aus dem Baumatlas, dreht sich zur Kamera) und Stamm. Je Form halbe Breite, Unter- und Oberkante in m bei Maßstab 1 und Ausschnitt im Atlas (Zeilen `KRONE` aus `baeume.py`). */
 export const waldMat = new THREE.MeshLambertMaterial({ map: treeAtlas, side: THREE.DoubleSide, alphaTest: 0.42 });
 waldMat.onBeforeCompile = (s) => {
-  Object.assign(s.uniforms, { uStand });
+  Object.assign(s.uniforms, { uStand, uJahr: jahrUniform });
   s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-    attribute vec4 aOrt; attribute vec4 aWuchs; attribute vec4 aTon; varying vec3 vTon; varying float vLaub;${KACHEL}
+    attribute vec4 aOrt; attribute vec4 aWuchs; attribute vec4 aTon; varying vec3 vTon; varying float vLaub; flat varying vec2 vBaum;${KACHEL}
     const vec4 KRONE[9] = vec4[9](vec4(1.943, 0.6, 6.15, 0.0), vec4(2.3, 2.074, 6.146, 0.0), vec4(1.977, 1.829, 6.332, 0.0), vec4(1.66, 1.115, 6.19, 0.0), vec4(2.3, 1.577, 6.077, 0.0), vec4(2.3, 1.823, 6.312, 0.0), vec4(1.174, 0.757, 6.189, 0.0), vec4(1.945, 1.692, 6.001, 0.0), vec4(2.016, 0.6, 6.15, 0.0));
     const vec4 BILD[9] = vec4[9](vec4(0.5412, 0.25, 0.7088, 0.4892), vec4(0.7759, 0.3135, 0.9741, 0.489), vec4(0.5398, 0.053, 0.7102, 0.2471), vec4(0.8035, 0.0222, 0.9465, 0.2409), vec4(0.7759, 0.5421, 0.9741, 0.7361), vec4(0.0259, 0.8027, 0.2241, 0.9962), vec4(0.3244, 0.7568, 0.4256, 0.9909), vec4(0.5412, 0.7971, 0.7088, 0.9828), vec4(0.7881, 0.75, 0.9619, 0.9892));`)
     .replace('#include <beginnormal_vertex>', /* glsl */ `
       int form = int(mod(aOrt.w, 16.0)); float feld = floor(aOrt.w / 16.0); vec2 mass = aWuchs.xy / 40.0; vec4 kr = KRONE[form], bi = BILD[form];
       vec3 fuss = vec3(modelMatrix[3].x, -${FERN_Y}.0, modelMatrix[3].z) + aOrt.xyz / ${FERN_E}.0, blick = cameraPosition - fuss; float flach = length(blick.xz); vec3 rechts = vec3(blick.z, 0.0, -blick.x) / max(flach, 0.01);
       vec3 auf = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(cross(blick, rechts)), smoothstep(0.25, 0.8, blick.y / max(length(blick), 0.01)))); if (auf.y < 0.0) auf = -auf;
-      vLaub = uv.x; vTon = aTon.rgb / 512.0; vec3 stelle;
+      vLaub = uv.x; vTon = aTon.rgb / 512.0; vBaum = vec2(fract(sin(dot(fuss.xz, vec2(12.9898, 78.233))) * 43758.5453), form == 0 || form == 8 ? 1.0 : 0.0); vec3 stelle;
       if (vLaub > 0.5) stelle = fuss + vec3(0.0, (kr.y + kr.z) * 0.5 * mass.y, 0.0) + rechts * position.x * kr.x * mass.x + auf * position.y * (kr.z - kr.y) * 0.5 * mass.y; else stelle = fuss + rechts * position.x * 0.11 * min(mass.x, 1.7) + vec3(0.0, (position.y * 0.5 + 0.5) * (kr.y + 0.6) * mass.y, 0.0);
       vec3 objectNormal = normalize(rechts * position.x * 0.8 + vec3(0.0, 0.45 + 0.32 * position.y, 0.0) + blick / max(length(blick), 0.01) * 0.35);`)
     .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = mat3(viewMatrix) * objectNormal;')
@@ -80,12 +81,12 @@ waldMat.onBeforeCompile = (s) => {
       vMapUv = mix(bi.xy, bi.zw, position.xy * 0.5 + 0.5); vec4 mvPosition = viewMatrix * vec4(stelle, 1.0); vec2 kachel = floor((modelMatrix[3].xz + 124.0) / ${CHUNK_SIZE}.0) + vec2(mod(feld, 4.0), floor(feld / 4.0));
       gl_Position = fernStand(kachel).r > 0.75 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * mvPosition;`);
   // Laub wie in `patchTreeMaterial`
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTon; varying float vLaub;')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTon; varying float vLaub; flat varying vec2 vBaum;' + LAUB_GLSL)
     .replace('#include <map_fragment>', /* glsl */ `
       if (vLaub > 0.5) {
         vec4 blatt = texture2D(map, vMapUv); blatt.rgb = pow(blatt.rgb / max(blatt.a, 0.02), vec3(2.2));
         vec2 lx = dFdx(vMapUv) * 2048.0, ly = dFdy(vMapUv) * 2048.0; diffuseColor.a = blatt.a * (1.0 + 0.28 * max(0.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1.0))));
-        diffuseColor.rgb = vTon * blatt.rgb * 2.37;
+        diffuseColor.rgb = jahrLaub(vTon, vBaum.x, vBaum.y > 0.5) * blatt.rgb * 2.37;
       } else diffuseColor.rgb = vec3(0.085, 0.066, 0.048);`)
     .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
 };

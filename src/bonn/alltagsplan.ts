@@ -5,11 +5,11 @@
  */
 type P2 = readonly [number, number];
 /** Ein aufgestelltes Modell. `von`/`bis`: Uhrzeit, zu der es aufgebaut und abgebaut wird (ohne = steht immer); `tisch`: Nummer der Tischgruppe, deren Gäste über leer oder gedeckt entscheiden; `gruppe`: steht nur, solange jemand aus dieser Gruppe da ist. */
-export interface Ding { m: string; x: number; z: number; ry: number; farbe?: number; von?: number; bis?: number; tisch?: number; gruppe?: number; /** Hindernisse: Versatz x, z (im Modell), Halbmesser, Höhe */ hart: readonly (readonly [number, number, number, number])[] }
+export interface Ding { m: string; x: number; z: number; ry: number; farbe?: number; von?: number; bis?: number; tisch?: number; gruppe?: number; /** Dreht sich um eine Achse in Höhe `hoch` (Riesenrad); mit `r` hängt das Teil aufrecht am Rand, `w` = Winkel. */ dreht?: { hoch: number; r: number; w: number }; /** Hindernisse: Versatz x, z (im Modell), Halbmesser, Höhe */ hart: readonly (readonly [number, number, number, number])[] }
 /** Ein Platz für einen Menschen. `u`: Er ist besetzt, wenn der Andrang größer ist. `weg`: Richtung, in die jemand den Platz verlässt. */
 export interface Platz { x: number; z: number; ry: number; art: 'bank' | 'boden' | 'steht'; u: number; gruppe: number; weg: P2; /** Schlendert zwischen diesen Stellen (Ständen) umher; `mitte` ist die Gasse. */ runde?: readonly { x: number; z: number; ry: number }[]; mitte?: number }
-export interface Stand { x: number; z: number; back: 1 | -1; /** Verkaufswagen: Händler steht drinnen */ drin?: { ab: number; hoch: number }; von: number; bis: number }
-export interface Ort { name: string; x: number; z: number; /** Halbmesser (m) */ r: number; dinge: Ding[]; plaetze: Platz[]; staende: Stand[]; /** Glühbirnen an der Lichterkette (x, Höhe, z) */ birnen: [number, number, number][]; /** Geöffnet von, bis (Stunden, über 24 = nach Mitternacht) */ von: number; bis: number; andrang(stunde: number, regen: number): number }
+export interface Stand { x: number; z: number; back: 1 | -1; /** Hütte auf dem Weihnachtsmarkt */ winter?: true; /** Verkaufswagen: Händler steht drinnen */ drin?: { ab: number; hoch: number }; von: number; bis: number }
+export interface Ort { name: string; x: number; z: number; /** Halbmesser (m) */ r: number; dinge: Ding[]; plaetze: Platz[]; staende: Stand[]; /** Glühbirnen an der Lichterkette (x, Höhe, z) */ birnen: [number, number, number][]; /** Lichtflecken am Boden (ohne: unter jeder vierten Birne) */ flecken?: [number, number][]; /** Birnen leuchten auch am Tag, solange geöffnet ist. */ immerhell?: true; /** Geöffnet von, bis (Stunden, über 24 = nach Mitternacht) */ von: number; bis: number; andrang(stunde: number, regen: number): number }
 /** Prüft beim Aufbau, ob an einer Stelle Platz ist (Halbmesser r). */
 export type Frei = (x: number, z: number, r: number) => boolean;
 

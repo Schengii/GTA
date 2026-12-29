@@ -27,6 +27,9 @@ export const MAX_OWNED = 5;
 export interface ShopItem { label: string; price: number }
 export interface ShopDef { name: string; clerk: string; items: ShopItem[] }
 
+/** Angebot am Marktstand; auf dem Weihnachtsmarkt bei gleicher Wirkung andere Waren (`footActions.ts` tauscht beim Öffnen). */
+export const WOCHENMARKT = { name: 'Marktstand', clerk: 'Händler', items: [{ label: 'Äpfel: +25 Gesundheit', price: 6 }, { label: 'Gemüsekorb: +60 Gesundheit', price: 18 }, { label: 'Frischer Saft: +100 Gesundheit', price: 30 }] };
+export const WINTERMARKT: typeof WOCHENMARKT = { name: 'Weihnachtsmarkt', clerk: 'Händler', items: [{ label: 'Gebrannte Mandeln: +25 Gesundheit', price: 6 }, { label: 'Reibekuchen mit Apfelmus: +60 Gesundheit', price: 18 }, { label: 'Heißer Punsch: +100 Gesundheit', price: 30 }] };
 export const SHOPS: Record<ShopKind, ShopDef> = {
   ...BONN_DEFS,
   food: {
@@ -94,10 +97,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { label: 'Schutzweste: volle Panzerung', price: 250 },
     ],
   },
-  market: {
-    name: 'Marktstand', clerk: 'Händler',
-    items: [{ label: 'Äpfel: +25 Gesundheit', price: 6 }, { label: 'Gemüsekorb: +60 Gesundheit', price: 18 }, { label: 'Frischer Saft: +100 Gesundheit', price: 30 }],
-  },
+  market: { ...WOCHENMARKT },
   bounty: { name: 'Kopfgeldbüro', clerk: 'Vermittler', items: [] },
   police: {
     name: 'Polizeiwache', clerk: 'Wachtmeister',

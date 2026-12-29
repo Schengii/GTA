@@ -4,6 +4,7 @@ import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/riv
 import { RAIL_J } from '../world/rail';
 import { shopNameTexture } from './shopNames';
 import { loadWares } from './wares';
+import { JAHR_GLSL, LAUB_GLSL, NADEL_AB, jahrUniform } from '../world/jahreszeit';
 import { bonnUniform, hourUniform, nightUniform, powerUniform } from './daynight';
 
 /** Nässe der Oberflächen 0..1 (von main.ts aus dem Regen gesetzt). */
@@ -105,11 +106,12 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
   mat.alphaTest = 0.42;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFocus = crownFocus;
+    shader.uniforms.uJahr = jahrUniform;
     shader.uniforms.uBonn = bonnUniform;
     // einfache Formen in groß: der Stamm wächst langsamer in die Breite als die Krone (die hohen Formen, Kennung 0,2, haben ihren eigenen Stamm)
-    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;', '\nvLeaf = aLeaf;\n#ifdef USE_INSTANCING\nif (aLeaf.y < 0.1) transformed.xz *= mix(min(1.0, 1.7 / length(instanceMatrix[0].xyz)), 1.0, smoothstep(1.0, 2.6, position.y));\n#endif');
+    addPlantWind(shader, '\nattribute vec2 aLeaf;\nvarying vec2 vLeaf;\nflat varying float vBaum;', '\nvLeaf = aLeaf; vBaum = 0.5;\n#ifdef USE_INSTANCING\nvBaum = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);\n#endif\n#ifdef USE_INSTANCING\nif (aLeaf.y < 0.1) transformed.xz *= mix(min(1.0, 1.7 / length(instanceMatrix[0].xyz)), 1.0, smoothstep(1.0, 2.6, position.y));\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nuniform vec3 uFocus;\nuniform float uBonn;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;\nvarying vec2 vLeaf;\nflat varying float vBaum;\nuniform vec3 uFocus;\nuniform float uBonn;' + LAUB_GLSL)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${seeThrough('vLeafPos', 4, 1.9)}`)
       .replace('#include <map_fragment>', `
@@ -121,7 +123,7 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
           diffuseColor.a = leafTex.a * (1.0 + 0.28 * max(0.0, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1.0))));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vLeaf.y > 0.5) diffuseColor.rgb *= leafTex.rgb * (0.35 + 2.3 * vLeaf.x);
+        if (vLeaf.y > 0.5) diffuseColor.rgb = jahrLaub(diffuseColor.rgb, vBaum, diffuseColor.b > diffuseColor.g * ${NADEL_AB} && diffuseColor.b < diffuseColor.g) * leafTex.rgb * (0.35 + 2.3 * vLeaf.x);
         else diffuseColor.rgb = mix(leafTex.rgb * 1.5 * vLeaf.x, vec3(0.05, 0.065, 0.03), 0.4 * smoothstep(0.6, 0.0, vLocal.y));`)
       // Zweigflächen sind von beiden Seiten gleich beleuchtet, die Normale zeigt immer aus der Krone heraus
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -132,7 +134,7 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
         if (vLeaf.y > 0.5) {
           vec3 sonne = directionalLights[0].direction;
           float durch = 0.16 * max(0.0, 0.35 - dot(normal, sonne)) + 0.4 * pow(max(0.0, -dot(normalize(vViewPosition), sonne)), 5.0);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, 1.3, 0.55) * directionalLights[0].color * durch * vLeaf.x * uBonn;
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, 1.3, 0.55) * directionalLights[0].color * durch * vLeaf.x * uBonn * (uJahr > 2.5 ? 0.15 : 1.0);
         }
         #endif`);
   };
@@ -143,14 +145,15 @@ export function patchTreeMaterial(mat: THREE.MeshLambertMaterial) {
 /** Sträucher: Blätter und Schatten in Weltmaßen, damit große und kleine Büsche gleich feines Laub haben, dazu ein ausgefranster Umriss. */
 export function patchBushMaterial(mat: THREE.MeshLambertMaterial) {
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uJahr = jahrUniform;
     addPlantWind(shader, '', '');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;' + NOISE3_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;\nvarying vec3 vLocal;' + JAHR_GLSL + NOISE3_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float far = smoothstep(25.0, 60.0, length(vLeafPos - cameraPosition));
           float n = tNoise3(vLeafPos * 5.0) * 0.55 + mix(tNoise3(vLeafPos * 15.0 + 7.0), 0.5, far) * 0.45;
-          diffuseColor.rgb *= (0.45 + 0.6 * smoothstep(0.0, 0.8, vLocal.y)) * (0.35 + 1.15 * n);
+          diffuseColor.rgb *= (0.45 + 0.6 * smoothstep(0.0, 0.8, vLocal.y)) * (0.35 + 1.15 * n); diffuseColor.rgb = jahrGruen(diffuseColor.rgb);
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
@@ -199,6 +202,7 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
         uniform float uPower;
         uniform float uWet;
         uniform float uTime;
+        ${JAHR_GLSL}
         vec3 gGlow = vec3(0.0);
         vec3 gWet = vec3(0.0); // Glanz nasser Flächen (auch am Tag, nicht mit uNight gewichtet)
         // Himmelsspiegelung nasser Böden: flacher Blick spiegelt mehr (Fresnel), Farbe vom Horizont (Nebelfarbe)
@@ -323,7 +327,7 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
     shader.uniforms.uHour = hourUniform;
     shader.uniforms.uNight = nightUniform;
     shader.uniforms.uPower = powerUniform;
-    shader.uniforms.uWet = wetUniform;
+    shader.uniforms.uJahr = jahrUniform; shader.uniforms.uWet = wetUniform;
     shader.uniforms.uTime = waterTime;
     bindSky(shader.uniforms);
   };
@@ -1280,6 +1284,7 @@ export function makeGrassMaterial(reach: number, blumen = false) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterTime;
     shader.uniforms.uWind = windUniform;
+    shader.uniforms.uJahr = jahrUniform;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uWind;\nvarying float vTip;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -1291,8 +1296,8 @@ export function makeGrassMaterial(reach: number, blumen = false) {
           transformed.x += (sin(uTime * 1.7 + ph) * 0.16 + sin(uTime * 4.3 + ph * 2.3) * 0.05) * position.y * position.y * (0.3 + uWind);
         }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTip;')
-      .replace('#include <color_fragment>', blumen ? '#include <color_fragment>\ndiffuseColor.rgb = vTip > 0.985 ? diffuseColor.rgb : vec3(0.12, 0.2, 0.05);' : '#include <color_fragment>\ndiffuseColor.rgb *= 0.8 + 0.6 * vTip;')
+      .replace('#include <common>', '#include <common>\nvarying float vTip;' + JAHR_GLSL)
+      .replace('#include <color_fragment>', blumen ? '#include <color_fragment>\nif (uJahr > 1.5) discard;\ndiffuseColor.rgb = vTip > 0.985 ? diffuseColor.rgb : jahrGruen(vec3(0.12, 0.2, 0.05));' : '#include <color_fragment>\ndiffuseColor.rgb = jahrGruen(diffuseColor.rgb) * (0.8 + 0.6 * vTip);')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); // Rückseiten nicht abdunkeln');
   };
   mat.customProgramCacheKey = () => (blumen ? 'gta-grass-flowers' : 'gta-grass-blades');
@@ -1303,6 +1308,7 @@ export function makeGrassMaterial(reach: number, blumen = false) {
 export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
   return patch(mat, 'gta-grass', /* glsl */ `
     {
+      diffuseColor.rgb = jahrGruen(diffuseColor.rgb);
       vec2 wp = vWPos.xz;
       float d = length(cameraPosition.xz - wp);
       float k = 1.0 - smoothstep(30.0, 100.0, d), kf = 1.0 - smoothstep(12.0, 34.0, d);
@@ -1332,6 +1338,7 @@ export function patchGrassMaterial(mat: THREE.MeshLambertMaterial) {
 /** Gelände: Landstraßen (alle 372 m, Linien des Stadtrasters) als Asphalt mit Randlinien und gestrichelter Mitte. aRoad.x = 0 blendet sie aus (Tunnel), -1 lässt nur die Autobahn; aRoad.y = Anteil der Äcker. */
 export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
   const base = patch(mat, 'gta-terrain', /* glsl */ `
+    diffuseColor.rgb = jahrGruen(diffuseColor.rgb);
     {
       // Bodenvariation ohne Dreiecke: große hellere/dunklere Flecken, trockene Stellen im Gras, nahe der Kamera Rippel im Sand
       vec2 p = vWPos.xz;
@@ -1625,7 +1632,7 @@ export const patchDoorMaterial = (mat: THREE.MeshLambertMaterial) => withPane(pa
 const LAWN = /* glsl */ `{
         vec2 gp = vWPos.xz; float gd = length(cameraPosition.xz - gp), gk = 1.0 - smoothstep(30.0, 100.0, gd), gf = 1.0 - smoothstep(10.0, 30.0, gd);
         float mid = vnoise(gp * 0.41 + 7.0), tuft = vnoise(gp * 2.3), blade = gf <= 0.0 ? 0.5 : vnoise(vec2(gp.x * 13.0 + gp.y * 4.0, gp.y * 31.0 - gp.x * 9.0)) * 0.6 + vnoise(gp * 47.0) * 0.4;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.1, 0.028), 0.75) * (0.78 + 0.4 * mid) * (1.0 + (tuft - 0.5) * 0.5 * gk + (blade - 0.5) * 0.9 * gf);
+        diffuseColor.rgb = jahrGruen(mix(diffuseColor.rgb, vec3(0.055, 0.1, 0.028), 0.75)) * (0.78 + 0.4 * mid) * (1.0 + (tuft - 0.5) * 0.5 * gk + (blade - 0.5) * 0.9 * gf);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.6, 1.15, 0.8), smoothstep(0.55, 0.85, vnoise(gp * 0.8 + 31.0)) * 0.5 * gk);
         vec2 fi = floor(gp / 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.58, 0.46), gf * step(0.94, hash21(fi + 11.0)) * step(length(fract(gp / 0.3) - 0.3 - 0.4 * hash21(fi)), 0.055));
       }`;
@@ -1717,7 +1724,7 @@ export function makeWaterMaterial() {
         diffuseColor = mix(diffuseColor, vec4(0.045, 0.105, 0.09, 0.95), river * 0.85);
         // Rhein bei Bonn: graugrün und trüb
         float rhein = 1.0 - step(-1650.0, vWP.x);
-        diffuseColor = mix(diffuseColor, vec4(0.062, 0.088, 0.066, 0.94), rhein * 0.9);
+        diffuseColor = mix(diffuseColor, mix(vec4(0.062, 0.088, 0.066, 0.94), vec4(0.115, 0.09, 0.052, 0.96), smoothstep(-1.2, 1.5, vWP.y)), rhein * 0.9); // Hochwasser: braun
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
         // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es
         vec2 gq = vWP.xz / 1.3 + vec2(sin(vWP.z * 0.31 + uTime * 0.4), sin(vWP.x * 0.27 - uTime * 0.3)) * 0.6, gc = floor(gq);

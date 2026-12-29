@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WINTER, jahreszeit } from '../world/jahreszeit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ownGeometry } from '../render/autoDispose';
 import { repeated } from '../binFile';
@@ -116,7 +117,8 @@ export function randomLook(): HumanOpts {
     ...base, hairStyle, female, old, seed: h(5), hair: hat ? choose(SHIRTS, h(6)) : old ? choose(GREYS, h(6)) : base.hair,
     scale: base.scale * (female ? 0.95 : 1), girth: (h(7) * 2 - 1) * 0.75 + (old ? 0.25 : 0), beard: !female && h(8) < 0.38, glasses: h(9) < (old ? 0.5 : 0.16),
   };
-  if (h(10) < (old ? 0.3 : 0.12)) { look.top = 7; look.shortSleeves = look.shorts = false; } // Mantel
+  const kalt = jahreszeit() === WINTER; if (kalt) look.shortSleeves = look.shorts = false;
+  if (h(10) < (kalt ? 0.62 : old ? 0.3 : 0.12)) { look.top = 7; look.shortSleeves = look.shorts = false; } // Mantel
   else if (female && h(11) < 0.28) { look.legs = 2; look.shorts = true; } // Rock
   look.extras = randomExtras(look, h);
   return look;

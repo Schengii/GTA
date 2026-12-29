@@ -38,6 +38,8 @@ export const FAEHREN: readonly Linie[] = [
 ];
 const WEIT = 900;
 export class Faehren {
+  /** Hochwasser: Fährbetrieb eingestellt. */
+  ruht = false;
   private stand = FAEHREN.map((l, i) => ({ l, /** 0 = Platz a, 1 = Platz b. */ t: 0, nach: 1 as 1 | 0, rest: 8 + i * 14, s: [`${l.model}-liegt`, l.model, `${l.model}-zurueck`].map((model): Special => ({ model, x: l.a.x, y: RHEIN_Y, z: l.a.z, ry: l.a.ry, color: 0xffffff, frei: true })), /** Welche Fassung gerade gilt. */ w: 0 }));
   private nah: Special[] = [];
   private schiffe: Pick<Rheinschiffe, 'kreuzt'>;
@@ -45,6 +47,7 @@ export class Faehren {
 
   /** Fähren weiterfahren; gibt zurück, was im Umkreis zu sehen ist. */
   update(dt: number, px: number, pz: number): readonly Special[] {
+    if (this.ruht) return (this.nah = []);
     for (const f of this.stand) {
       const { l } = f, T = Math.hypot(l.a.x - l.b.x, l.a.z - l.b.z) / l.v;
       if (f.rest > 0) { if ((f.rest -= dt) <= 0 && l.rhein && this.schiffe.kreuzt((l.a.x + l.b.x) / 2, (l.a.z + l.b.z) / 2, T)) f.rest = 4; } else { f.t = Math.max(0, Math.min(1, f.t + ((f.nach ? 1 : -1) * dt) / T)); if (f.t === f.nach) { f.rest = l.pause; f.nach = f.nach ? 0 : 1; } }

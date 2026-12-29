@@ -236,6 +236,8 @@ export class BonnTraffic {
   private sicht: ((x: number, z: number, far: number) => boolean) | null = null;
   /** Ein Zivilauto versperrt einem Einsatzwagen den Weg: Sieht es gerade niemand, verschwindet es. */
   raeume(v: Vehicle): boolean { const d = this.list.find((q) => q.vehicle === v); if (!d || this.sicht?.(v.x, v.z, 160) !== false) return false; this.remove(d); return true; }
+  /** Hochwasser: Straßen sperren oder freigeben; Wagen, deren Weg durchs Wasser führte, verschwinden. */
+  flut(zu: Uint8Array | null) { this.roads.sperre(zu); this.planT = 0; if (zu) for (const d of [...this.list]) if ((d as { linie?: { lanes: Lane[] } }).linie?.lanes.some((l) => zu[l >> 1]) || d.route.legs.some((l) => zu[l.lane >> 1])) this.remove(d); }
   private remove(d: BonnDriver) { d.ende(); this.scene.remove(d.vehicle.group); const i = this.vehicles.indexOf(d.vehicle); if (i >= 0) this.vehicles.splice(i, 1); this.list.splice(this.list.indexOf(d), 1); }
 
   /**

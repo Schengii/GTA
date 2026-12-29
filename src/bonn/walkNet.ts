@@ -82,7 +82,7 @@ export class WalkNet {
   /** Straßen an einem Knoten, im Uhrzeigersinn (von oben, Norden oben) sortiert; `u` zeigt vom Knoten weg. */
   private star(n: number): { edge: number; dir: 1 | -1; u: P2 }[] {
     const g = this.graph, out: { edge: number; dir: 1 | -1; u: P2 }[] = [];
-    for (const e of g.nodes[n].e) { const q = g.edges[e]; if (!strollWeight(this.way(e)) || q.len < 0.3) continue; if (q.a === n) out.push({ edge: e, dir: 1, u: tangent(q.pts, Math.min(3, q.len)) }); if (q.b === n) { const t = tangent(q.pts, Math.max(0, q.len - 3)); out.push({ edge: e, dir: -1, u: { x: -t.x, z: -t.z } }); } }
+    for (const e of g.nodes[n].e) { const q = g.edges[e]; if (!strollWeight(this.way(e)) || q.len < 0.3 || g.zu?.[e]) continue; if (q.a === n) out.push({ edge: e, dir: 1, u: tangent(q.pts, Math.min(3, q.len)) }); if (q.b === n) { const t = tangent(q.pts, Math.max(0, q.len - 3)); out.push({ edge: e, dir: -1, u: { x: -t.x, z: -t.z } }); } }
     return out.sort((a, b) => Math.atan2(a.u.x, -a.u.z) - Math.atan2(b.u.x, -b.u.z));
   }
   end(s: Stroll) { const e = this.graph.edges[s.edge]; return s.dir > 0 ? e.b : e.a; }
@@ -175,7 +175,7 @@ export class WalkNet {
   /** Zufällige Stelle in `r0` bis `r1` Metern, belebte Straßen häufiger. */
   spot(x: number, z: number, r0: number, r1: number, rnd: () => number, k: number): { stroll: Stroll; m: number } | null {
     const l: { e: number; w: number }[] = []; let sum = 0;
-    for (const e of this.graph.near(x, z, r1)) { const q = this.graph.edges[e], w = strollWeight(this.way(e)) * Math.min(q.len, 80); if (w && this.graph.project(e, x, z).d < r1) l.push({ e, w: (sum += w) }); }
+    for (const e of this.graph.near(x, z, r1)) { const q = this.graph.edges[e], w = this.graph.zu?.[e] ? 0 : strollWeight(this.way(e)) * Math.min(q.len, 80); if (w && this.graph.project(e, x, z).d < r1) l.push({ e, w: (sum += w) }); }
     for (let t = 0; t < 10 && sum; t++) {
       const r = rnd() * sum, e = l.find((q) => q.w >= r)!.e, s: Stroll = { edge: e, dir: rnd() < 0.5 ? 1 : -1, side: rnd() < 0.5 ? 1 : -1, off: strollOffset(this.way(e), k) }; if (this.shut(e, s.dir * s.side)) continue; const m = rnd() * this.graph.edges[e].len, p = this.at(s, m), d = Math.hypot(p.x - x, p.z - z); if (d > r0 && d < r1) return { stroll: s, m };
     }
