@@ -15,7 +15,7 @@ import { MALE } from './mal';
 import { FORMEN, TAGS } from './park';
 import { hausMuster, HausScene } from './hausScene';
 import { nightUniform } from '../render/daynight';
-import { Rheinschiffe } from './rhein';
+import { Rheinschiffe, rheinStrom } from './rhein';
 import { Faehren } from './faehren';
 import { Freileitungen, seilMat } from './strom';
 import type { Geo } from './mesh';
@@ -158,7 +158,7 @@ export class BonnScene {
     for (const m of d.park) { const [model, reach, , , ab] = FORMEN[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff, ...(m.drift && { drift: m.drift }) }, file: 'park', reach, far: [], viele: true, ab, tags: TAGS.has(m.form) }); }
     d.things.shops = d.tueren.map(ladentuer);
     setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false }); this.fassaden?.add(k, d.fassaden); this.haus.auffrischen();
-    const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
+    const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.wasser.length && { wasser: d.wasser }), ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }
   private drop(k: string) { const t = this.tiles.get(k); if (!t) return; this.group.remove(t.group); t.group.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); setBonnGround(t.cx, t.cz, null); this.tiles.delete(k); this.fassaden?.drop(k); this.haus.auffrischen(); }
   /** Vor dem Zeichnen: Fassadenteile im Blick der Kamera wählen; `scale` streckt die Sichtweiten mit der Grafikstufe. */
@@ -179,6 +179,8 @@ export class BonnScene {
   }
   hit(x: number, y: number, z: number, r: number) { return !bonnTown.unten?.innen(x, y, z) && this.around(x, z, r + 60).some((t) => solidHit(t.built.solids, x, y, z, r)); }
   ray(r: Ray, maxT: number): number | null { const u = bonnTown.unten?.strahl(r, maxT) ?? null; let best = u ?? maxT, any = u !== null; for (const t of this.tiles.values()) { const h = solidRay(t.built.solids, r, best); if (h !== null) { best = h; any = true; } } return any ? best : null; }
+  /** Strömung des Rheins an dieser Stelle. */
+  readonly stroemung = rheinStrom;
   /** Grundrisse einer geladenen Kachel (Karte). */
   solids(cx: number, cz: number) { return this.tiles.get(keyOf(cx, cz))?.built.solids ?? null; }
   get count() { return this.tiles.size; }

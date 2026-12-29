@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
 import { ChunkFeed } from './world/chunkFeed';
 import { createBonnGate } from './bonn/gate';
-import { BONN_EAST, bonnTown, inBonn } from './bonn/region';
+import { BONN_EAST, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -1147,6 +1147,8 @@ function rescueFromWater() {
     return;
   }
   let x = player.position.x, z = player.position.z;
+  const strom = x < BONN_EAST ? bonnGate.town?.stroemung(x, z) : null; // Rhein: ans nähere Ufer
+  if (strom) { const boden = () => groundHeight(x, z, SEA_LEVEL + 1); for (let k = 0; k < 90 && boden() < SEA_LEVEL + 0.5; k++) { x += strom.ufer[0] * 4; z += strom.ufer[1] * 4; } player.position.set(x, boden(), z); return; } // mit Höhe, sonst landet man auf einer Brücke
   const L = Math.hypot(x, z) || 1;
   for (let k = 0; k < 400 && groundHeight(x, z) < SEA_LEVEL + 0.5; k++) { x -= (x / L) * 8; z -= (z / L) * 8; }
   player.position.set(x, groundHeight(x, z), z);
@@ -1340,7 +1342,7 @@ const updateRange = createRangeRun({
 });
 
 const footWorld = createFootWorld({
-  city, player: () => player, vehicles, keys, seaLevel: SEA_LEVEL, isCityChunk, chunkSize: CHUNK_SIZE, groundHeight, isCrouched, rescueFromWater, banner,
+  city, player: () => player, vehicles, keys, seaLevel: SEA_LEVEL, pool: bonnWasser, current: (x, z) => (x < BONN_EAST ? bonnGate.town?.stroemung(x, z) ?? null : null), isCityChunk, chunkSize: CHUNK_SIZE, groundHeight, isCrouched, rescueFromWater, banner,
   cordons: () => [...rescue.incidents.map((n) => n.cordon?.build), ...police.investigations.list.map((n) => n.cordon)],
   vy: { get: () => vy, set: (v) => { vy = v; } }, swimming: { get: () => swimming, set: (v) => { swimming = v; } },
 }).update;
@@ -2446,7 +2448,7 @@ function updateWorldState(dt: number, px: number, pz: number) {
   // Fahrzeuge im Wasser werden gebremst und gehen nach wenigen Sekunden unter (Wrack)
   for (const v of vehicles) {
     if (v.wrecked || interior) continue;
-    if (v.spec.kind !== 'boat' && groundHeight(v.x, v.z, v.group.position.y) < SEA_LEVEL - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
+    if (v.spec.kind !== 'boat' && groundHeight(v.x, v.z, v.group.position.y) < (bonnWasser(v.x, v.z) ?? SEA_LEVEL) - 0.5) { v.vx *= 1 - Math.min(1, dt * 1.8); v.vz *= 1 - Math.min(1, dt * 1.8); if (v.damage(dt * 30) && v === driving) banner('FAHRZEUG VERSUNKEN'); }
   }
   { const fx = driving ? driving.x : px, fz = driving ? driving.z : pz; if (!Number.isNaN(lastPx)) { const dd = Math.hypot(fx - lastPx, fz - lastPz); if (dd < 20 && !riding) progress.distance += dd; } lastPx = fx; lastPz = fz; }
   for (const got of pickups.update(dt, driving ? driving.x : px, driving ? driving.z : pz, !interior)) {

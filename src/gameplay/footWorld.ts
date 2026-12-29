@@ -5,6 +5,8 @@ import type { Vehicle } from '../vehicles/vehicle';
 
 /** Tempo (m/s), mit dem eine fertige Absperrung den Spieler hinausschiebt. */
 const CORDON_PUSH = 2.5;
+/** Ab dieser Wassertiefe (m) schwimmt man, sonst watet man. */
+const TIEF = 0.55;
 
 export interface FootWorldEnv {
   city: ChunkManager;
@@ -14,6 +16,10 @@ export interface FootWorldEnv {
   cordons(): ({ done: boolean; pushOut(x: number, z: number, d: number): { x: number; z: number } | null } | undefined)[];
   keys: Set<string>;
   seaLevel: number;
+  /** Wasserspiegel eines Teichs oder Schwimmbeckens an dieser Stelle, sonst null */
+  pool?(x: number, z: number): number | null;
+  /** Strömung (m/s) im Fluss, sonst null */
+  current?(x: number, z: number): { x: number; z: number } | null;
   isCityChunk(cx: number, cz: number): boolean;
   chunkSize: number;
   groundHeight(x: number, z: number, hint?: number): number;
@@ -53,13 +59,15 @@ export function createFootWorld(env: FootWorldEnv) {
     // Im Sprung hebt einen draußen nur an, was fast unter den Füßen liegt (sonst spränge man von unten durch ein Brückendeck)
     const leap = env.vy.get() > -9 && pos.y > footFloor + 0.3 && !env.isCityChunk(Math.floor(pos.x / env.chunkSize), Math.floor(pos.z / env.chunkSize));
     const terrain = env.groundHeight(pos.x, pos.z, pos.y - (leap ? 0.9 : 0));
-    const swimming = terrain < env.seaLevel - 0.55;
+    const pool = env.pool?.(pos.x, pos.z) ?? null, level = pool !== null && pos.y < pool + 0.6 ? pool : env.seaLevel, swimming = terrain < level - TIEF && pos.y < level + 0.6; // vom Sprungturm fällt man erst, bis das Wasser trägt
     env.swimming.set(swimming);
     // Im Wasser schwimmt man an der Oberfläche (langsamer, kein Springen); wer lange schwimmt, wird ans Ufer gespült
-    const floor = swimming ? env.seaLevel - 0.7 : terrain;
+    const floor = swimming ? level - 0.7 : terrain;
     if (pos.y <= floor) { pos.y = footFloor = floor; env.vy.set(0); if (keys.has('Space') && !swimming && !env.isCrouched()) env.vy.set(8); }
-    swimT = swimming ? swimT + dt : 0;
-    if (swimT > 30) { swimT = 0; env.rescueFromWater(); env.banner('AN LAND GESPÜLT'); }
+    const strom = swimming && pool === null ? env.current?.(pos.x, pos.z) : null; if (strom) { pos.x += strom.x * dt; pos.z += strom.z * dt; }
+    swimT = swimming && pool === null ? swimT + dt : 0; // im Teich und im Freibad spült es niemanden an Land
+    if (swimT > (strom ? 150 : 30)) { // durch den Rhein schafft man es ans andere Ufer
+      swimT = 0; env.rescueFromWater(); env.banner('AN LAND GESPÜLT'); }
   }
   return { update };
 }
