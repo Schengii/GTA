@@ -1,6 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+- **Streifendienst:** Der Fluchtwagen startet näher am Spieler. Vorher konnte er so weit weg erscheinen, dass der Einsatz sofort als gescheitert galt.
+- **Schichten in Bonn:** Rettungsdienst, Feuerwehr, Streife, Abschleppdienst, Müllabfuhr und Buslinie (J im Dienstwagen) funktionieren jetzt auch dort, mit Bonner Krankenhäusern und dem Betriebshof als Ziel.
+- **Aufwachen in Bonn:** Wer in Bonn stirbt, wacht vor dem nächsten Bonner Krankenhaus auf. Nach einer Festnahme bringt dich die Polizei nach der Haft zurück zu einer Bonner Wache.
+- **Zufallsereignisse in Bonn:** Taschendiebe, Überfälle, Verfolgungen und Pannen gibt es jetzt auch dort.
+- **Reisen nach Bonn:** Die Stadtteile am Ziel bleiben beim Laden stehen und werden nicht mehr zwischendurch weggeräumt.
+- **Tanken in Bonn:** An allen 25 Tankstellen kannst du tanken (E) und zahlst mit Karte direkt an der Säule.
+- **Mehr Leben in den Stadtteilen:** Bad Godesberg, Beuel und Duisdorf sind in ihren Zentren so belebt wie die Bonner Innenstadt.
+- **Das Startmenü ist schneller da:** Der Stadtbau wird erst nach dem Start geladen, das Menü erscheint knapp eine Sekunde früher.
 - **Fußgänger in Bonn bleiben von der Straße:** Niemand geht mehr in schmalen Straßen und Zufahrten ohne Gehweg, auf Fahrbahnen unter Brücken oder zwischen den Zäunen der Bahnstrecken entlang.
 - **Zäune, Mauern und Hecken in Bonn:** Fast jedes Grundstück ist jetzt eingefriedet, auch Mietshäuser, Vorgärten und Gewerbe. Friedhöfe haben Mauer, Gitter oder Hecke mit Toren an den Wegen, und Spielplätze an Straßen sind eingezäunt.
 - **Haltestelle Rheinaue neu gebaut:** Glaskasten, Rampe, Rollsteig, Dächer und Oberlicht nach Fotos, dazu der Platz unter der Brücke. Vom Platz führen Stufen und Rampe auf den Bahnsteig der Autobahnbrücke.

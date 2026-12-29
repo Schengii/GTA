@@ -83,6 +83,13 @@ export class ParkedCars {
     }
   }
 
+  /** Räumt in Bonn den nächsten Stellplatz im Umkreis `r` für einen anderen Wagen (Panne am Straßenrand); dort steht danach kein abgestelltes Auto mehr. */
+  platzFrei(x: number, z: number, r: number, world: ChunkManager): { x: number; z: number; heading: number } | null {
+    let best: ReturnType<ChunkManager['parkingNear']>[number] | null = null, bd = r;
+    for (const sp of world.parkingNear(x, z, r)) { const d = Math.hypot(sp.x - x, sp.z - z), sl = this.slots.get(sp.id); if (d < bd && sp.id.startsWith('bonn:') && !sp.id.startsWith('bonn:garage') && !sp.spec && !sp.model && !this.taken.has(sp.id) && !this.vehicles.some((o) => o !== sl?.vehicle && Math.hypot(o.x - sp.x, o.z - sp.z) < 5)) { bd = d; best = sp; } }
+    if (!best) return null; const sl = this.slots.get(best.id); if (sl) this.drop(best.id, sl); this.taken.add(best.id); this.version++; return { x: best.x, z: best.z, heading: best.heading };
+  }
+
   /** Nimmt ein unberührtes Auto wieder weg. */
   private drop(id: string, sl: Slot) { this.scene.remove(sl.vehicle.group); const k = this.vehicles.indexOf(sl.vehicle); if (k >= 0) this.vehicles.splice(k, 1); this.slots.delete(id); this.version++; }
 

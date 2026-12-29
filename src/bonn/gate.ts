@@ -28,6 +28,8 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
   const load = () => (loadLife(), loading ??= Promise.all([retryLoad(() => import('./bonnScene')), bonnReady() ? null : loadBase()]).then(([m]) => {
     warm(m.sampleMeshes()); town = new m.BonnScene(scene, (cx, cz) => abs(`${cx}_${cz}`)); city.bonn = town;
   }).catch((e) => { loading = null; if (import.meta.env.DEV) console.warn('Bonn:', e); }));
+  /** Bis dahin (ms) gehören die Kacheln dem Reiseziel (`arrive`): Der Aufruf je Bild am alten Standort räumte sie sonst gleich wieder ab. */
+  let reise = 0, ziel: { x: number; z: number } | null = null; const HALTEN = 4000;
   let weit = 0; const abs = (name: string) => new URL(bonnUrl(name), document.baseURI).href;
   return {
     /** Fernsicht je Bild: 0 = Dunst wie überall, 1 = klar bis zum Siebengebirge. `trueb` = schlechte Sicht 0..1, `weite` = Faktor der Grafikstufe. */
@@ -38,9 +40,12 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
     /** Zeigt die Fernfassung diesen Chunk (`x,z`)? Dann lässt ihn die Fernstadt aus. */
     covers(key: string) { const [cx, cz] = key.split(',').map(Number); return !!town?.fern?.covers(cx, cz); },
     load, loadMap, get town() { return town; }, get traffic() { return traffic; }, get bahn() { return bahn; }, /** Einmal, sobald die Bahnen da sind (Ton anschließen). */ set onBahn(f: (b: BonnBahn) => void) { onBahn = f; },
-    update(x: number, z: number, builds = 1, dt = 0) { if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); },
+    update(x: number, z: number, builds = 1, dt = 0) { if (ziel) { if (performance.now() < reise && Math.hypot(x - ziel.x, z - ziel.z) > 200) return; ziel = null; } if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); },
     /** Wartet, bis die Umgebung einer Stelle steht (Schnellreise), höchstens `ms`. */
-    async arrive(x: number, z: number, ms = 15000) { await load(); const end = performance.now() + ms; while (town && !town.ready(x, z) && performance.now() < end) { town.update(x, z, 2); await new Promise((ok) => setTimeout(ok, 30)); } },
+    async arrive(x: number, z: number, ms = 15000) {
+      await load(); const end = performance.now() + ms, hier = { x, z }; ziel = hier; reise = end + HALTEN; while (town && !town.ready(x, z) && performance.now() < end) { town.update(x, z, 2); await new Promise((ok) => setTimeout(ok, 30)); }
+      if (ziel === hier) reise = performance.now() + HALTEN;
+    },
   };
 }
 export type BonnGate = ReturnType<typeof createBonnGate>;

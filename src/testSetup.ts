@@ -1,5 +1,6 @@
 // Wildnis-Chunks werden im Spiel nachgeladen; die Tests brauchen sie sofort.
 import './world/wild';
+import './world/cityBuild';
 import { setWeaponData } from './combat/weaponData';
 import { setTreeData } from './world/treeData';
 import { setCarData } from './vehicles/carData';

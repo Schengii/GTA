@@ -80,3 +80,34 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
     expect(res[name].tris, `Dreiecke ${name}`).toBeLessThanOrEqual(b.tris);
   }
 });
+
+/** Dasselbe für Bonn (Kacheln, eigene Shader, Bahn und Bus): Innenstadt am Markt, Haltestelle Rheinaue mit Blick auf Brücke und Autobahn, Bad Godesberg bei Nacht. */
+const BUDGET_BONN: Record<string, { calls: number; tris: number }> = {
+  // 2026-12-29 gemessen: 359 / 3,08 Mio., 339 (höchstens 356) / 2,57 Mio., 163 / 0,88 Mio., überall 60 Bilder je Sekunde; Grenzen rund 25 % darüber
+  'bonn-innenstadt': { calls: 450, tris: 3_850_000 },
+  'bonn-rheinaue': { calls: 440, tris: 3_200_000 },
+  'bonn-godesberg-nacht': { calls: 210, tris: 1_150_000 },
+};
+
+test('Messung: Renderlast in Bonn', async ({ page }) => {
+  test.setTimeout(480_000);
+  await page.goto('/?seed=1');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.evaluate(async () => { const g = (window as any).__game; g.ui.start(); g.step(0.05); await g.bonn.load(); });
+  const res: Record<string, { fps: number; calls: number; tris: number; callsMax: number }> = {};
+  for (const [name, x, z, time] of [['bonn-innenstadt', -9905, -404, 0.5], ['bonn-rheinaue', -7990, 1790, 0.5], ['bonn-godesberg-nacht', -6440, 5430, 0.95]] as const) {
+    res[name] = await page.evaluate(async ([x, z, time]) => {
+      const g = (window as any).__game, warte = (ms: number) => new Promise((r) => setTimeout(r, ms)), med = (a: number[]) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+      await g.bonn.arrive(x, z); g.setTime(time); g.tp(x, z); await g.bonn.arrive(x, z);
+      const seen: number[] = []; for (let t = 0; t < 15_000; t += 500) { await warte(500); seen.push(g.info().calls); const l = seen.slice(-4); if (t > 3000 && Math.max(...l) - Math.min(...l) <= 4) break; } // Kacheln und Fernsicht fertig
+      const calls: number[] = [], tris: number[] = []; let n = 0; const t0 = performance.now();
+      await new Promise<void>((r) => { const f = () => { n++; const i = g.info(); calls.push(i.calls); tris.push(i.tris); if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); });
+      return { fps: Math.round((n / (performance.now() - t0)) * 1000), calls: med(calls), tris: med(tris), callsMax: Math.max(...calls) };
+    }, [x, z, time] as const);
+  }
+  console.log('PERF BONN', JSON.stringify(res));
+  for (const [name, b] of Object.entries(BUDGET_BONN)) {
+    expect(res[name].calls, `Drawcalls ${name}`).toBeLessThanOrEqual(b.calls);
+    expect(res[name].tris, `Dreiecke ${name}`).toBeLessThanOrEqual(b.tris);
+  }
+});

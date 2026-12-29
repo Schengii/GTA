@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
 import { ChunkFeed } from './world/chunkFeed';
 import { createBonnGate } from './bonn/gate';
-import { BONN_EAST, inBonn } from './bonn/region';
+import { BONN_EAST, bonnTown, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -143,7 +143,8 @@ import { Particles } from './render/particles';
 import { Radio } from './audio/radio';
 import { rainCover } from './render/rainCover';
 import { Lightning, Rain, Weather } from './render/weather';
-import { crowdTargets } from './gameplay/crowd';
+import { crowdTargets, zentrumBonn } from './gameplay/crowd';
+import { KLINIKEN, naechsterOrt, WACHEN } from './bonn/aufwachen';
 import { createFleet, createFlight, flightSaveSpot } from './gameplay/flightWiring';
 import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
@@ -356,6 +357,8 @@ const grassReady = retryLoad(() => import('./world/grassField')).then((m) => { g
 let overpassScene: OverpassScene | null = null;
 /** Wildnis-Chunks (world/wild.ts) werden nachgeladen; bis dahin baut der ChunkManager nur Stadt-Chunks. */
 const wildReady = retryLoad(() => import('./world/wild')).catch(() => {});
+/** Stadt-Chunks (world/cityBuild.ts) ebenso: gleich nach dem Laden entsteht die Umgebung. */
+const cityBuilt = retryLoad(() => import('./world/cityBuild')).then(() => city.update(player.position.x, player.position.z, 9)).catch((e) => console.error('Stadtbau nicht geladen:', e));
 const overpassSceneReady = retryLoad(() => import('./world/overpassScene')).then((m) => { overpassScene = new m.OverpassScene(scene); }).catch(() => {});
 let stopDecor: StopDecor | null = null;
 /** Fahrgäste an den Straßenbahnhaltestellen (nachgeladen, sobald die Bahn da ist). */
@@ -1606,7 +1609,7 @@ const homeItemsNow = () => homeUi?.homeItems(homePage, homeCtx) ?? [];
 const fuel = createFuel({
   money: () => stats.money, pay: (n) => stats.earn(-n), stars: () => wanted.stars, banner,
   hint: (t) => { hintEl.textContent = t; },
-  pumpNear: (x, z, r) => city.pumpNear(x, z, r),
+  pumpNear: (x, z, r) => city.pumpNear(x, z, r), gratis: () => bizRun.owns('kiosk'),
   fraud: (x, z) => { wanted.offense(1.2, { x, z, r: 30, min: 3 }); }, // Tankstellen haben Kameras
   pumpSound: () => sfx.pump(),
 });
@@ -1844,7 +1847,15 @@ const jailer = createJail(lockupEnv, (scene) => {
 /** Entlassung: Zellentür, eigene Sachen, Gang durchs Tor (gameplay/custody.ts). */
 function releaseScene() {
   const s = testMode ? null : custody?.release();
-  if (s) startCine({ kind: 'release', scene: s, done: () => { yaw = 0; pitch = 0.3; } }); else { leaveShop(); dress('own'); }
+  if (s) startCine({ kind: 'release', scene: s, done: () => { yaw = 0; pitch = 0.3; heimBonn(); } }); else { leaveShop(); dress('own'); heimBonn(); }
+}
+/** Wer in Bonn festgenommen wurde, wird nach der Entlassung zur nächsten Bonner Wache gefahren. */
+function heimBonn() {
+  const o = haftBonn; haftBonn = null; if (!o) return; const von = { x: player.position.x, z: player.position.z }; banner('DIE POLIZEI BRINGT DICH ZURÜCK NACH BONN');
+  void bonnGate.arrive(o.x, o.z).then(() => { // wer inzwischen weggelaufen oder eingestiegen ist, bleibt hier
+    if (state !== 'playing' || interior || driving || riding || flying || wanted.stars || Math.hypot(player.position.x - von.x, player.position.z - von.z) > 25) return;
+    startCine({ kind: 'fade', done: () => { const s = sidewalkPoint(o.x, o.z); player.position.set(s.x, groundHeight(s.x, s.z) + 0.1, s.z); city.update(s.x, s.z, 20); vy = 0; banner('POLIZEIWACHE BONN'); } });
+  }).catch(() => {});
 }
 const startJail = (stars: number, scene = false) => jailer.start(stars, undefined, scene);
 /** Haft je Bild: Rundgang des Wärters, Säge in der Hand; nach einem Ausbruch bleibt die Anstaltskleidung an, bis die Fahndung vorbei ist. */
@@ -2054,21 +2065,26 @@ function previewLoss(busted: boolean, penalty: number) {
 /** Mindestreserve der Pistole nach dem Aufwachen (zwei Magazine). */
 const RESPAWN_PISTOL_RESERVE = 24;
 
-/** Aufwachpunkt nach dem Tod: vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
+/** Aufwachpunkt nach dem Tod: in Bonn auf dem Gehweg vor dem nächsten Krankenhaus, sonst vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist. */
 function wakeSpot() {
+  const o = driving ?? player.position; if (inBonn(o.x, o.z) && bonnTown.walk) { const k = naechsterOrt(KLINIKEN, o.x, o.z); return sidewalkPoint(k.x, k.z); }
   const d = propertyPos(home.respawn in PROPERTIES ? home.respawn : 'home').door;
   return { x: d.x + d.side * 1.8, z: d.z };
 }
 
+/** In Bonn festgenommen: Wache, zu der es nach der Entlassung zurückgeht. */
+let haftBonn: { x: number; z: number } | null = null;
 function respawnPlayer(text: string, penalty: number) {
   cancelCine();
   aftermath.reset(); burglary?.reset();
   bountyRun?.caught();
   bountySave = undefined;
   airOps?.abort();
+  const ort = driving ?? player.position, inB = inBonn(ort.x, ort.z), w = wakeSpot(); // vor `leaveShop`, das den Spieler versetzt
   leaveShop();
   const starsBefore = wanted.stars;
   const busted = text === 'FESTGENOMMEN';
+  haftBonn = busted && inB ? naechsterOrt(WACHEN, ort.x, ort.z) : null;
   const terms = lossTerms(busted, penalty);
   const loss = stats.penalty(terms.penalty, terms.cap, PENALTY_KEEP);
   progress.blessed = 0;
@@ -2088,8 +2104,7 @@ function respawnPlayer(text: string, penalty: number) {
   if (flying) { flying.reset(); flying = null; }
   riding = null;
   player.visible = true;
-  { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist
-    const w = wakeSpot();
+  { // Aufwachen vor der Tür der Immobilie, die als Respawn-Punkt gewählt ist, oder vor dem Krankenhaus
     player.position.set(w.x, groundHeight(w.x, w.z), w.z);
     player.rotation.y = -Math.PI / 2; yaw = Math.PI / 2; // zur Tür gedreht, Kamera auf der Straßenseite
   }
@@ -2325,7 +2340,7 @@ void retryLoad(() => import('./gameplay/airMissionWiring')).then((mod) => {
     clearance: (on) => { police.clearance = on; },
   }, airSave);
 });
-const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
+const inCityAt = (x: number, z: number) => isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)) || (inBonn(x, z) && !!bonnTown.walk);
 /** Zufallsereignisse auf der Straße (gameplay/streetEvents.ts): nachgeladen. */
 let streetRun = null as StreetEvents | null;
 void retryLoad(() => import('./gameplay/streetEvents')).then((mod) => {
@@ -2337,7 +2352,7 @@ void retryLoad(() => import('./gameplay/streetEvents')).then((mod) => {
       && inCityAt(driving ? driving.x : player.position.x, driving ? driving.z : player.position.z),
     inCity: inCityAt, groundHeight: (x, z) => groundHeight(x, z, 0), blocked: (x, z, r) => !!city.pushOutCircle(x, z, r),
     sidewalk: sidewalkPoint,
-    parking: (x, z) => freeParkingSpot(x, z, (sx, sz) => !vehicles.some((v) => Math.hypot(v.x - sx, v.z - sz) < 7), (bx, bz, r) => !!city.pushOutCircle(bx, bz, r)),
+    parking: (x, z) => inBonn(x, z) ? parkedCars.platzFrei(x, z, 45, city) : freeParkingSpot(x, z, (sx, sz) => !vehicles.some((v) => Math.hypot(v.x - sx, v.z - sz) < 7), (bx, bz, r) => !!city.pushOutCircle(bx, bz, r)),
     holdingUse: () => keys.has('KeyE'), banner, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
     alarm: (x, z) => pedestrians.alarm(x, z, 25, 5), rnd: () => Math.random(), targets: mapTargets,
     goalLine: (t) => { missionEl.textContent = t; },
@@ -2846,7 +2861,7 @@ function stepWeather(dt: number) {
   crowdT -= dt;
   if (crowdT <= 0) { // Stadtleben: Passanten und Verkehr nach Tageszeit, Regen und Stadtteil
     crowdT = 1;
-    const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? Math.hypot(hx + 9900, hz + 390) : Math.hypot(hx, hz)); // Zentrum in Bonn: der Markt
+    const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? zentrumBonn(hx, hz) : Math.hypot(hx, hz));
     pedestrians.target = c.peds; traffic.target = c.cars;
   }
   const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
@@ -3050,8 +3065,11 @@ const menus = new Menus({
     wanted.clear(); police.clear(); plates?.clear(); burglary?.reset(); aftermath.reset(); bountyRun?.caught(); bountySave = undefined; airOps?.abort(); // Einsatz vorbei, die Flugrekorde bleiben
     banner(`KAUTION BEZAHLT  -${money(price)}`);
   },
-  onRespawn: () => {
-    if (state !== 'dead' || !deathInfo) return;
+  onRespawn: async () => {
+    if (state !== 'dead' || !deathInfo || wacheAuf) return;
+    const w = wakeSpot(); if (inBonn(w.x, w.z) && deathInfo.text !== 'FESTGENOMMEN') { // erst die Kacheln am Krankenhaus laden, der Todesbildschirm bleibt so lange stehen
+      wacheAuf = true; await bonnGate.arrive(w.x, w.z).catch(() => {}); wacheAuf = false; if (state !== 'dead' || !deathInfo) return;
+    }
     const d = deathInfo; deathInfo = null;
     setState('respawn');
     respawnPlayer(d.text, d.penalty);
@@ -3093,6 +3111,8 @@ function beginPlay() {
 }
 
 let bailOffer: number | null = null;
+/** Das Aufwachen lädt gerade Kacheln. */
+let wacheAuf = false;
 let deathFallDone = false;
 function triggerDeath(text: string, penalty: number) {
   if (state !== 'playing') return;
@@ -3133,7 +3153,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, burglaryReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLifeReady, driveSkillReady, navReady, railSceneReady, carDetailReady, loosePartsReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, kitReady, platesReady, burglaryReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   bonn: bonnGate, get bounty() { return bountyRun; }, get plates() { return plates; }, get burglary() { return burglary; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3332,7 +3352,7 @@ function onHidden() {
 document.addEventListener('visibilitychange', onHidden);
 /** Shader vorab übersetzen (auch verborgene Effekte und Beläge fern vom Start), dann das erste Bild zeichnen. Danach ruckelt nichts mehr beim ersten Anblick. */
 async function firstFrame() {
-  const parts = [wildReady, postLoad, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, stopDecorReady, landmarksReady, umlandReady, trainsReady, ringTrainReady, tramLoad];
+  const parts = [cityBuilt, wildReady, postLoad, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, facadeReady, specialReady, nightSceneReady, stopDecorReady, landmarksReady, umlandReady, trainsReady, ringTrainReady, tramLoad];
   void warmShaders(scene); // das meiste steht schon: übersetzen, während der Rest lädt
   await settled(parts, 6000);
   await new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }); // die Startteile stellen ihre Meshes im nächsten Bild auf

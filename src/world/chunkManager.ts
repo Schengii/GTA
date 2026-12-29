@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { type Crown, crownOf } from '../render/cameraClip';
 import { rampPush } from './rampSolid';
 import type { ChunkFeed } from './chunkFeed';
-import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, adoptChunk, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
+import { type BeachPerson, BLOCK, CELL, CHUNK_SIZE, SHOP_ROW_Y, SIDEWALK_H, adoptChunk, cityReady, deckRampPush, generateChunk, wildReady, type Box, type ChunkData, type Collider, type Furniture, type PropShape, type Seat } from './city';
 import { MANSARD_IN, houseSeed, houseStyle } from './houseLook';
 import { streetGeometry, type StreetModel, NATURE, PROP_SHAPES, cylFarGeo, topGeo, isNature, natureGeometry, propGlassMat, ARM_HEAD, signalArmGeo, lampPostGeo, oldLampPostGeo, lampConeGeo, lampGlowGeo, LAMP_HEAD, LAMP_KITS, type LampKit, signalHeadGeo, signalLensGeo, signalMastGeo } from './propShapes';
 import type { StationKind } from './civic';
@@ -788,7 +788,7 @@ export class ChunkManager {
 
   /** Nächste Zapfsäule im Umkreis r (Standplatz daneben), oder null. */
   pumpNear(x: number, z: number, r: number) {
-    let best: { x: number; z: number } | null = null, bd = r;
+    let best: { x: number; z: number; karte?: true } | null = null, bd = r;
     for (const c of this.chunks.values()) for (const a of c.pumps) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; best = a; } }
     return best;
   }
@@ -796,7 +796,7 @@ export class ChunkManager {
   /** Zapfsäulen (Mitte der Säule) im Umkreis r. */
   pumpColumnsNear(x: number, z: number, r: number) {
     const out: { x: number; z: number }[] = [];
-    for (const c of this.chunks.values()) for (const a of c.pumps) if (a.col && Math.hypot(a.col.x - x, a.col.z - z) < r) out.push(a.col);
+    for (const c of this.chunks.values()) for (const a of c.pumps) if (a.col && Math.hypot(a.col.x - x, a.col.z - z) < r && !out.includes(a.col)) out.push(a.col); // zwei Standplätze teilen sich eine Säule
     return out;
   }
 
@@ -1197,7 +1197,7 @@ export class ChunkManager {
           wanted.add(key); const d = this.chunks.has(key) || (maxBuildsPerFrame === 1 && fromBonn) ? null : this.bonn?.take(ccx + dx, ccz + dz); if (d) { this.place(d); fromBonn = true; } continue;
         }
         wanted.add(key);
-        if (!this.chunks.has(key) && terrainKnown(ccx + dx, ccz + dz) && (wildReady() || isCityChunk(ccx + dx, ccz + dz))) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
+        if (!this.chunks.has(key) && terrainKnown(ccx + dx, ccz + dz) && (isCityChunk(ccx + dx, ccz + dz) ? cityReady() : wildReady())) todo.push([ccx + dx, ccz + dz]); // Wildnis erst, wenn `wild.ts` da ist
       }
     }
     for (const [key] of this.chunks) if (!wanted.has(key)) this.dropChunk(key);

@@ -13,6 +13,16 @@ function setup(over: Partial<FuelEnv> = {}) {
 }
 
 describe('Sprit und Tankstelle', () => {
+  it('Karte an der Säule: gleich bezahlt, nie mehr als das Geld hergibt, kein Tankbetrug', () => {
+    const karte = () => ({ x: 0, z: 0, karte: true as const }), t = setup({ pumpNear: karte }), car = { x: 0, z: 0, fuel: 50, speed: 0 };
+    t.fuel.update(car, car, false, false); expect(t.hint()).toContain('Karte'); expect(car.fuel).toBe(50);
+    t.fuel.update(car, car, false, true); expect([car.fuel, t.money(), t.fuel.debt]).toEqual([100, 470, 0]);
+    t.fuel.update({ x: FRAUD_DIST + 5, z: 0 }, null, false, false); expect(t.frauds).toHaveLength(0);
+    let geld = 6; const arm = setup({ pumpNear: karte, money: () => geld, pay: (n) => { geld -= n; } }), c = { x: 0, z: 0, fuel: 0, speed: 0 };
+    arm.fuel.update(c, c, false, true); expect(c.fuel).toBeCloseTo(10); expect(geld).toBe(0);
+    arm.fuel.update(c, c, false, true); expect(c.fuel).toBeCloseTo(10); expect(arm.hint()).toContain('ABGELEHNT');
+    const chef = setup({ pumpNear: karte, gratis: () => true }), d = { x: 0, z: 0, fuel: 0, speed: 0 }; chef.fuel.update(d, d, false, true); expect([d.fuel, chef.money()]).toEqual([100, 500]);
+  });
   it('leerer Tank nimmt das Gas weg, die Warnung kommt je Stufe nur einmal', () => {
     const { fuel, log } = setup();
     const car = { x: 50, z: 0, fuel: 15.01, speed: 20 };
