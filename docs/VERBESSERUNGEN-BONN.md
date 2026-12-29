@@ -18,7 +18,7 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 
 | Nr. | Punkt | Befund | Aufwand |
 | --- | --- | --- | --- |
-| 6 | Fahrgäste in Stationen, Bahnen und Taxis | Bahnsteige sind begehbar, aber leer | mittel |
+| 6 | Fahrgäste in Stationen, Bahnen und Taxis (**erledigt 2026-12-29**) | Bahnsteige sind begehbar, aber leer | mittel |
 | 7 | Läden der Innenstadt begehbar | Ladenfronten haben Türen und Auslagen, aber keine Räume. Anfangen mit Markt, Sternstraße, Remigiusstraße | groß |
 | 8 | Schwimmen | Wasser im Spiel hängt an der Meereshöhe, der Rhein liegt anders. Ein angefangener Entwurf ist vorhanden | mittel |
 
@@ -48,6 +48,7 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | 18 | Bildrate in Bonn überwachen (**erledigt 2026-12-29**) | `e2e/perf.e2e.ts` hat keinen einzigen Messort in Bonn, eine Verschlechterung fiele nicht auf. Vorschlag: Innenstadt, Rheinaue und Bad Godesberg bei Nacht | klein |
 | 19 | Fußgänger | Rest von unter 1 % der Strecke auf Fahrbahn oder Gleisen an den auffälligsten Stellen | klein |
 | 20 | Straßen | Buckel in der Gerhardstraße, Kanten von 20 bis 30 cm an kleinen Brücken | klein |
+| 22 | Bahnsteige | Tannenbusch Süd hat in der Karte keine Bahnsteige, Tannenbusch Mitte bei einer Richtung die falsche Seite. Niederflurbahnen (62, 65) halten in Oberkassel und am Bertha-von-Suttner-Platz an 1 m hohen Bahnsteigen, ihr Boden liegt rund 40 cm tiefer (prüfen, wie es vor Ort ist). Ohne Wartende: LVR-Klinik, zwei Kanten in Vilich, je ein Zuggleis in Hauptbahnhof und Duisdorf | mittel |
 | 21 | Kachelbau | Der Vollbau dauert rund 18 Minuten und legt bis zu 60 MB in Git ab | mittel |
 
 ## Empfohlene Reihenfolge

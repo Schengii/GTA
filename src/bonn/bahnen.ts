@@ -11,6 +11,7 @@ import { ZugBild, bereite, setzeNacht } from './bahnModell';
 import { grid, signalState } from '../traffic/signals';
 import { type Ampellinie, ampelnAn, BahnBetrieb, type BahnDaten, Gleis, type Hindernis, type Kurs, type Zug, freieStrecke, stelle } from './bahnNetz';
 
+import type { BonnPax, Halteplatz } from './bahnPax';
 import { bonnTown } from './region';
 import { Roehre } from './roehre';
 import { EINSTIEGE } from './ubahn';
@@ -26,7 +27,6 @@ const STEIG = 7, TREPPE = 11, STATION = 320;
 
 /** Umgebung je Bild. `foot`: Spieler zu Fuß (sonst null), `mit`: Wagen, in dem er sitzt. */
 export interface BahnUmfeld { vehicles: readonly Vehicle[]; peds: readonly { x: number; z: number }[]; foot: { x: number; y: number; z: number } | null; px: number; py: number; pz: number; cx: number; cz: number; night: number; mit: TramCar | null; /** Uhr der Ampeln (s) */ zeit?: number }
-interface Halteplatz { kurs: Kurs; h: number; x: number; z: number; /** Fahrtrichtung */ dx: number; dz: number; tief: boolean }
 /** Eine sichtbare Bahn; `Tram` ist die Sicht des übrigen Spiels darauf. */
 interface BonnTram extends Tram { bild: ZugBild | null; blockT: number }
 
@@ -34,6 +34,7 @@ export class BonnBahn implements TramSys {
   readonly betrieb: BahnBetrieb; readonly plaetze: Halteplatz[] = [];
   private roehre: Roehre; /** Fährt der Spieler gerade unter der Erde? */ unten = false; /** Ist der Spieler zu Fuß in einer U-Bahn-Station? */ imBahnhof = false; private fuss: number | null = null;
   private bilder: { tram: BonnTram; bild: ZugBild }[] = []; private takt = 0; private suche = 0;
+  /** Fahrgäste an den Haltestellen (setzt `bahnStart.ts`). */ pax: BonnPax | null = null; blockiert: ((x: number, z: number, r: number, y: number) => boolean) | null = null;
   /** Klingel (Straßen- und Stadtbahn) oder Hupe, Türsignal. */
   onHorn: ((x: number, z: number, zug: boolean) => void) | null = null; onDoors: ((open: boolean, x: number, z: number) => void) | null = null;
   /** Schranken und Lichtzeichen (setzt `bahnStart.ts`). */ uebergaenge: Uebergaenge | null = null;
@@ -62,10 +63,11 @@ export class BonnBahn implements TramSys {
     if ((this.suche -= dt) <= 0) { this.suche = 0.2; this.verteile(u); } else this.baue({ n: 1 });
     for (const { tram, bild } of this.bilder) { const z = bild.zug; if (!z) continue; if (!betrieb.da(z)) { bild.nimm(null); continue; } tram.s = z.s; tram.speed = z.v; tram.dwell = z.warte; tram.doors = z.tueren; tram.nextStop = z.halt; tram.hornCd = Math.max(0, tram.hornCd - dt); bild.stelle(dt, u.cx, u.cz, this.unten || this.imBahnhof || (!!u.mit && bild.cars.includes(u.mit))); }
     const mit = u.mit && this.bilder.find((b) => b.bild.cars.includes(u.mit!))?.bild; this.unten = this.roehre.update(mit?.zug?.kurs ?? null, mit?.zug ? mit.zug.s - mit.art.wagen[mit.cars.indexOf(u.mit!)].ab : 0, mit?.art.wagen[0].boden);
+    const st = this.stationen; this.pax?.update(dt, { zuege: betrieb.zuege, px: u.px, py: u.py, pz: u.pz, night: u.night, unten: this.unten, station: (this.imBahnhof ? st?.in : this.unten ? st?.liste.find((q) => Math.hypot(q.o[0] - u.px, q.o[1] - u.pz) < 70) : null) ?? null, blockiert: this.blockiert ?? (() => false), bild: (z) => this.bilder.find((b) => b.bild.zug === z)?.bild.cars ?? null });
   }
 
   /** Unter der Erde: nur Röhre und Bahnen zeichnen; null, wenn die Stadt zu sehen ist. Der Rückgabewert stellt alles wieder her. */
-  unterErde(szene: THREE.Object3D): (() => void) | null { return this.roehre.tief ? this.roehre.allein(szene, [...this.bilder.map((b) => b.bild.group), ...(this.stationen?.gruppen ?? [])]) : null; }
+  unterErde(szene: THREE.Object3D): (() => void) | null { return this.roehre.tief ? this.roehre.allein(szene, [...this.bilder.map((b) => b.bild.group), ...(this.stationen?.gruppen ?? []), ...(this.pax ? [this.pax.group] : [])]) : null; }
 
   /** Züge, die ein Bild brauchen, der nächste zuerst. */
   private bedarf: Zug[] = [];

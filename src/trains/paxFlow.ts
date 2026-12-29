@@ -20,7 +20,7 @@ export const stepIn = (lat: number) => { const k = Math.max(0, Math.min(1, (CAR_
 export class PaxFlow {
   readonly people: Walker[] = [];
   /** `at`: Ort zu (a, lat), Höhe des Bahnsteigs; `floor`: Höhe des Wagenbodens dort. */
-  constructor(private scene: THREE.Scene, private at: (a: number, lat: number) => Spot, private floor: (a: number) => number) {}
+  constructor(private scene: THREE.Object3D, private at: (a: number, lat: number) => Spot, private floor: (a: number) => number) {}
 
   private place(p: Walker) {
     const q = this.at(p.a, p.lat), k = stepIn(p.lat);
@@ -48,11 +48,11 @@ export class PaxFlow {
   /** Nachzügler: kommt vom Bahnsteigende und wartet. */
   comes(from: number, a: number, lat: number) { this.make(from, lat, [[a, lat]], 'leave', false); }
 
-  /** Der Zug steht: `doors` = Lage der Türen, `out` = Zahl der Aussteiger, `exit` = Weg vom Bahnsteig für jemanden, der bei `a` aussteigt. */
-  arrive(doors: readonly number[], out: number, exit: (a: number) => Point) {
+  /** Der Zug steht: `doors` = Lage der Türen, `out` = Zahl der Aussteiger, `exit` = Weg vom Bahnsteig für jemanden, der bei `a` aussteigt, `board`: Darf jemand einsteigen (nicht an der Endstation)? */
+  arrive(doors: readonly number[], out: number, exit: (a: number) => Point, board = true) {
     if (!doors.length) return;
     for (const p of this.people) {
-      if (p.state !== 'wait') continue;
+      if (p.state !== 'wait' || !board) continue;
       const door = doors.reduce((b, d) => (Math.abs(d - p.a) < Math.abs(b - p.a) ? d : b)), side = p.a < door ? -1 : 1, inside = Math.random() < 0.5 ? -1 : 1;
       p.state = 'board'; p.t = 0; p.door = door; p.drop = true;
       p.way = [[door + side * rnd(0.95, 1.5), QUEUE_LAT + rnd(0, 0.35)], [door, QUEUE_LAT - 0.25], [door, 0.2], [door + inside * rnd(1.2, 2), 0]];

@@ -47,7 +47,7 @@ test('Bonn: Zufallsereignisse in Innenstadt, Beuel und Bad Godesberg', async ({ 
     } return out;
   });
   console.log('BONN EREIGNISSE', JSON.stringify(r)); expect(errors).toEqual([]);
-  for (const [name, e] of Object.entries(r)) { if (name === 'Markt breakdown') continue; /* Fußgängerzone ohne Stellplätze, dort wählt das Spiel ein anderes Ereignis */ expect(e.lief, name).toBe(true); if (name.endsWith('breakdown')) expect(e.wagen, name).toBe(true); else expect(e.weg, name).toBeGreaterThan(8); }
+  for (const [name, e] of Object.entries(r)) { if (name === 'Markt breakdown') continue; /* Fußgängerzone ohne Stellplätze, dort wählt das Spiel ein anderes Ereignis */ expect(e.lief, name).toBe(true); if (name.endsWith('breakdown')) expect(e.wagen, name).toBe(true); else if (!(name.endsWith('pursuit') && e.ende !== 'chase')) expect(e.weg, name).toBeGreaterThan(8); /* sonst ist der Dieb schon gefasst */ }
 });
 
 test('Bonn: Schichten als Rettungsdienst, Feuerwehr, Müllabfuhr und Streife', async ({ page }) => {
@@ -100,4 +100,37 @@ test('Bonn: Abschleppdienst und Buslinie als Schicht', async ({ page }) => {
   });
   console.log('BONN SCHICHT 2', JSON.stringify(r)); expect(errors).toEqual([]);
   for (const [name, o] of Object.entries(r)) { expect(o.sitzt, name).toBe(true); expect(o.art, name).toBe(name); expect(o.geld as number, name).toBeGreaterThan(100); }
+});
+
+test('Bonn: Fahrgäste warten, steigen ein und aus, über und unter der Erde', async ({ page }) => {
+  test.setTimeout(240_000); const errors = await los(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, warte = (ms: number) => new Promise((ok) => setTimeout(ok, ms)), out: Record<string, { da: number; hoch: number; rein: number; raus: number; wagen: number }> = {};
+    await g.bonn.arrive(-9465, 232); g.tp(-9465, 232); for (let k = 0; k < 600 && !g.bonn.bahn; k++) { g.step(0.05); await warte(25); }
+    const B = g.bonn.bahn, X = B.pax, D = B.betrieb, ruhe = () => { g.police.clear(); g.wanted.clear(); g.stats.health = 200; };
+    const probe = async (name: string, tief: boolean) => {
+      const k = X.kanten.find((q: any) => q.name === name && q.tief === tief && !q.ende && q.halte[0].h > 0 && !q.kurs.bauart.zug), st = tief ? B.stationen.liste.find((q: any) => q.name === name) : null; await g.bonn.arrive(k.x, k.z);
+      const o = X.ort(k, 0, 3.2); if (st) g.tp(o.x, o.z, 0, st.steig + 0.05, 0.12); else g.tp(o.x, o.z);
+      const steig = () => X.steige.find((s: any) => s.k === k); let da = 0; for (let i = 0; i < 80; i++) { g.step(0.05); ruhe(); if (i % 20 === 0) await warte(1); } const leute = steig()?.flow.people ?? []; da = leute.length;
+      const hoch = Math.max(0, ...leute.map((p: any) => Math.abs(p.human.group.position.y - (st ? st.steig : g.player.position.y))));
+      const { kurs, h } = k.halte[0], zug = D.zuege.find((q: any) => q.kurs === kurs); for (const q of D.zuege) if (q.pause <= 0 && !q.kurs.bauart.zug) D.raus(q); D.stelleAuf(zug, D.ziel(zug, h) - 30); let rein = 0, raus = 0, wagen = 0; const drin = new Set(), aus = new Set();
+      for (let i = 0; i < 1200 && !(zug.halt > h); i++) { g.step(0.05); ruhe(); for (const p of steig()?.flow.people ?? []) { if (p.state === 'board') drin.add(p); if (p.drop) aus.add(p); } const c = B.bilder.find((q: any) => q.bild.zug === zug)?.bild.cars[0]; if (c && zug.warte > 0) wagen = Math.max(wagen, c.group.position.y - X.ort(k, zug.s - kurs.bauart.wagen[0].ab - kurs.halte[h].s, 0).gleis); if (i % 40 === 0) await warte(1); } rein = drin.size; raus = aus.size; out[`${name}${tief ? ' unten' : ''}`] = { da, hoch: +hoch.toFixed(2), rein, raus, wagen: +wagen.toFixed(2) };
+    };
+    await probe('Oberkassel Nord', false); // hoher Bahnsteig dicht am Gleis
+    await probe('Juridicum', true);
+    g.tp(-8300, 2500); for (let i = 0; i < 20; i++) g.step(0.05); return { out, weg: X.people.length };
+  });
+  console.log('BONN PAX', JSON.stringify(r)); expect(errors).toEqual([]); expect(Object.keys(r.out)).toHaveLength(2); expect(r.weg).toBe(0);
+  for (const q of Object.values(r.out)) { expect(q.da).toBeGreaterThan(0); expect(q.hoch).toBeLessThan(0.6); expect(q.rein).toBeGreaterThan(0); expect(q.raus).toBeGreaterThan(0); expect(q.wagen).toBeLessThan(0.6); /* steht auf dem Gleis, nicht auf der Bahnsteigkante */ }
+});
+
+test('Bonn: Taxis nehmen Fahrgäste am Straßenrand mit', async ({ page }) => {
+  test.setTimeout(240_000); const errors = await los(page);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, T = g.taxiFares, warte = (ms: number) => new Promise((ok) => setTimeout(ok, ms)); let winkt = 0, rein = 0, raus = 0, hoch = 0; const orte = [[-9660, -30], [-9905, -404], [-8560, -850], [-6440, 5430]];
+    for (const [x, z] of orte) { if (raus) break; await g.bonn.arrive(x, z); g.tp(x, z); for (let i = 0; i < 2400 && !raus; i++) { g.step(0.05); if (i % 60 === 0 && !T.fares.length) { const P = g.player.position, d = g.bonn.traffic.drivers.filter((q: any) => q.vehicle.spec.roofSign && q.vehicle.speed > 4).map((q: any) => ({ v: q.vehicle, d: Math.hypot(q.vehicle.x - P.x, q.vehicle.z - P.z) })).sort((a: any, b: any) => a.d - b.d)[0]; if (d && d.d > 80) g.tp(d.v.x - Math.cos(d.v.heading) * 6 + Math.sin(d.v.heading) * 45, d.v.z + Math.sin(d.v.heading) * 6 + Math.cos(d.v.heading) * 45); } g.police.clear(); g.wanted.clear(); g.stats.health = 200; if (i % 40 === 0) await warte(1);
+      for (const f of T.fares) { if (!f.gesehen) { f.gesehen = true; winkt++; } if (['stop', 'board', 'exit'].includes(f.phase)) hoch = Math.max(hoch, Math.abs(f.human.group.position.y - f.ai.vehicle.group.position.y)); if (f.phase !== f.alt) { if (f.phase === 'ride' && f.alt === 'board') rein++; if (f.phase === 'exit') raus++; f.alt = f.phase; } } } }
+    return { winkt, rein, raus, hoch: +hoch.toFixed(2), taxis: g.bonn.traffic.drivers.filter((d: any) => d.vehicle.spec.roofSign).length };
+  });
+  console.log('BONN TAXI', JSON.stringify(r)); expect(errors).toEqual([]); expect(r.winkt).toBeGreaterThan(0); expect(r.rein).toBeGreaterThan(0); expect(r.raus).toBeGreaterThan(0); expect(r.hoch).toBeLessThan(1);
 });

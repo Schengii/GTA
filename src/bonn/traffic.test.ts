@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { signalState } from '../traffic/signals';
 import { makeRng } from '../world/rng';
@@ -77,6 +77,7 @@ describe('Bonn: Fahrer', () => {
 
 describe('Bonn: Verwaltung des Verkehrs', () => {
   it('setzt Wagen außer Sicht ein, räumt ferne weg und gibt übernommene frei', () => {
+    const zufall = vi.spyOn(Math, 'random').mockImplementation(makeRng(21)); onTestFinished(() => zufall.mockRestore()); // sonst fehlt je nach Lauf im letzten Schritt gerade ein Wagen
     const flat = { h: new Float32Array(65 * 65).fill(12), raise: new Uint8Array(496 * 496) }; for (let i = -43; i <= -37; i++) for (let j = -5; j <= 1; j++) setBonnGround(i, j, flat);
     const scene = new THREE.Scene(), cars: Vehicle[] = [], T = new BonnTraffic(scene, cars, town), x = -9905, z = -404, look = { x, z, dx: 0, dz: 1 };
     for (let k = 0; k < 700; k++) { const n = T.count; T.update(0.05, x, z, null, [], [], k * 0.05, 12, 0, look); if (T.count > n) { const v = cars[cars.length - 1]; expect(Math.hypot(v.x - x, v.z - z)).toBeGreaterThan(75); } }

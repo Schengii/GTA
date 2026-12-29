@@ -66,7 +66,8 @@ export function bereite(b: Bauart, seed: number, budget: { n: number }): boolean
 /** Höhe der Schienenoberkante: wie `tracks` in `buildParts.ts` auf dem Boden der geladenen Kachel, im Tunnel und ohne Kachel aus den Bahndaten. */
 export function schiene(x: number, z: number, y: number, art: number, qx = 0, qz = 0): number {
   if (art & Gleis.tunnel) return y; const oben = art & Gleis.eben ? 0.014 : 0.2, r = art & Gleis.eben ? 0.8 : 1.3; let g = groundHeight(x, z, y + 1.2); if (Math.abs(g - y) > 2.2) return y + oben;
-  if (qx || qz) g = Math.max(g, groundHeight(x + qx * r, z + qz * r, y + 1.2), groundHeight(x - qx * r, z - qz * r, y + 1.2)); return (g - y > 2.2 ? y : g) + oben;
+  if (qx || qz) { const m = g; for (const f of [r, -r]) { const q = groundHeight(x + qx * f, z + qz * f, y + 1.2); if (q < m + 0.3) g = Math.max(g, q); } } // höher liegt nur die Kante eines Bahnsteigs
+  return (g - y > 2.2 ? y : g) + oben;
 }
 
 interface WagenBild { w: Wagen; car: TramCar; lack: THREE.Mesh; innen: THREE.Mesh; glas: THREE.Mesh; licht: THREE.Mesh; zu: THREE.Mesh; blatt: THREE.Mesh[]; schild: THREE.Mesh; satz: Satz; fern: boolean; /** geglättete Schienenhöhe an den Drehpunkten */ hoch: [number, number] }

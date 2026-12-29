@@ -2689,7 +2689,7 @@ function stepTraffic(dt: number) {
   busPassengers?.update(dt, player.position.x, player.position.z, [...city.busStopsNear(player.position.x, player.position.z, 110, true), ...ZOB_BAY_STOPS.filter((q) => Math.hypot(q.x - player.position.x, q.z - player.position.z) < 110)], [...traffic.buses, ...traffic.lineRunners.filter((a) => !traffic.buses.includes(a)), ...bonnBusse(), ...(playerBus ? [playerBus] : [])]);
   buildingFire?.update(dt, player.position.x, player.position.z);
   refuse?.update(dt, player.position.x, player.position.z, traffic.garbage, city);
-  taxiFares?.update(dt, player.position.x, player.position.z, traffic.taxis, timeOfDay * 600);
+  taxiFares?.update(dt, player.position.x, player.position.z, bonnGate.traffic && inBonn(player.position.x, player.position.z) ? bonnGate.traffic.drivers.filter((d) => d.vehicle.spec.roofSign) : traffic.taxis, timeOfDay * 600);
   countryTraffic?.update(dt, player.position.x, player.position.z, city, obstacles);
   if (bonnGate.traffic) { bonnGate.traffic.voll = settings.quality ? 1.8 : 1.2; bonnGate.traffic.leute ??= pedestrians.peds; bonnGate.traffic.nachLand ??= (v) => !!countryTraffic?.uebernehmen(v); const l = camera.getWorldDirection(lookDir), h = Math.hypot(l.x, l.z) || 1; bonnGate.traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles(), traffic.time, Math.round(traffic.target * 1.4), nightUniform.value, { x: camera.position.x, z: camera.position.z, dx: l.x / h, dz: l.z / h, y: player.position.y }); }
   parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
