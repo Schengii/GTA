@@ -64,7 +64,8 @@ test('Bonn: Schichten als Rettungsdienst, Feuerwehr, Müllabfuhr und Streife', a
       const o: Record<string, unknown> = out[art] = { sitzt: g.getDriving() === car, art: g.duty.kind, phase: g.duty.phase, weit: Math.round(Math.hypot(g.duty.target.x - p.x, g.duty.target.z - p.z)) }, geld = g.stats.money;
       const stell = async (n: number) => { const t = g.duty.target; g.bonn.town.ready(t.x, t.z) || await g.bonn.arrive(t.x, t.z); for (let i = 0; i < n; i++) { car.x = t.x; car.z = t.z; car.vx = car.vz = 0; g.step(0.05); ruhe(); } };
       if (art === 'police') {
-        const v = g.getDutySuspect(), a = { x: v.x, z: v.z }; let neben = 0, weg = 0, vor = a; for (let i = 0; i < 300; i++) { g.step(0.05); ruhe(); weg += Math.hypot(v.x - vor.x, v.z - vor.z); vor = { x: v.x, z: v.z }; const s = net.graph.snap(v.x, v.z, 60); if (!s || s.d > net.graph.ways[net.graph.edges[s.edge].way].w / 20 + 1.5) neben++; }
+        const v = g.getDutySuspect(), a = { x: v.x, z: v.z }; let neben = 0, weg = 0, vor = a; for (let i = 0; i < 800 && weg <= 60; i++) { // im Stau dauert es länger; bis 60 m bleibt er näher als 300 m und entkommt dem stehenden Streifenwagen nicht
+          g.step(0.05); ruhe(); weg += Math.hypot(v.x - vor.x, v.z - vor.z); vor = { x: v.x, z: v.z }; const s = net.graph.snap(v.x, v.z, 60); if (!s || s.d > net.graph.ways[net.graph.edges[s.edge].way].w / 20 + 1.5) neben++; }
         o.weg = Math.round(weg); o.neben = neben; v.hp = 40; for (let i = 0; i < 6; i++) g.step(0.05); o.geld = g.stats.money - geld;
       } else {
         const w = g.getDutyWreck(), s = net.graph.snap(g.duty.target.x, g.duty.target.z, 60); o.strasse = +s.d.toFixed(1); if (w) o.wrack = +net.graph.snap(w.x, w.z, 60).d.toFixed(1);
