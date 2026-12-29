@@ -6,9 +6,10 @@ import { BonnBahn } from './bahnen';
 import { bonnSurface, bonnTown, setBonnBase } from './region';
 import { Roehre, station } from './roehre';
 import { Stationen, baueStation } from './station';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`))), szene = new THREE.Group(); let S: Stationen, B: BonnBahn;
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n), szene = new THREE.Group(); let S: Stationen, B: BonnBahn;
 beforeAll(() => { for (const f of ['bahn', 'zuege']) setCarData(Uint8Array.from(fs.readFileSync(`src/bonn/${f}.bin`)).buffer as ArrayBuffer); setBonnBase(load('basis')); const d = readBahn(load('bahn')); S = bonnTown.unten = new Stationen(szene, d.kurse); B = new BonnBahn(szene, d, () => 0.5, S); return () => { bonnTown.unten = null; }; });
 
 describe('Bonn: Stationen im Spiel', () => {

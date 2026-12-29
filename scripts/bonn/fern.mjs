@@ -4,12 +4,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { GEBIET } from '../../src/bonn/gebiet.ts';
 import { Ground, HN, Style, ThingKind as T, readTile } from '../../src/bonn/format.ts';
 import { BLOCK, FN, Fern, writeFern } from '../../src/bonn/fernFormat.ts';
 import { dachfarbe, wandfarbe } from '../../src/bonn/hausfarben.ts';
 import * as F from './flaechen.mjs';
+import { lies, schreib } from './datei.mjs';
 
 const SIZE = 248, dir = path.join(import.meta.dirname, '../../public/bonn'), out = path.join(dir, 'fern'); fs.mkdirSync(out, { recursive: true });
 /** Mittlere Farbe je Belag (linear), abgelesen aus dem Bodenshader in `materials.ts`. */
@@ -82,16 +82,16 @@ const t0 = Date.now(), sum = { bloecke: 0, bytes: 0, haeuser: 0, fein: 0, baeume
 for (const [bx, bz] of bloecke) {
   const b = { kacheln: [], haeuser: [], fein: [], decks: [], baeume: [], lampen: [] }, baum = [];
   for (let j = 0; j < BLOCK; j++) for (let i = 0; i < BLOCK; i++) {
-    const cx = bx * BLOCK + i, cz = bz * BLOCK + j, f = path.join(dir, `${cx}_${cz}.bin`); if (!fs.existsSync(f)) continue; const t = readTile(zlib.gunzipSync(fs.readFileSync(f))), ox = i * SIZE, oz = j * SIZE;
+    const cx = bx * BLOCK + i, cz = bz * BLOCK + j, f = path.join(dir, `${cx}_${cz}.bin`); if (!fs.existsSync(f)) continue; const t = readTile(new Uint8Array(lies(f))), ox = i * SIZE, oz = j * SIZE;
     const h0 = b.haeuser.length, n0 = baum.length; b.kacheln.push(gelaende(t, cx, cz, j * BLOCK + i)); haeuser(t, ox, oz, b);
     for (const o of t.things) if (o.kind === T.laubbaum || o.kind === T.nadelbaum) baum.push([Math.round(o.x / 10) + ox * 10, Math.round(o.z / 10) + oz * 10, o.n * 2 + (o.kind === T.nadelbaum ? 1 : 0)]); else if (o.kind === T.laterne || (o.kind === T.lichtrand && o.n && Math.min(o.x, o.z) >= 0 && Math.max(o.x, o.z) < SIZE * 100)) b.lampen.push(Math.round(o.x / 10) + ox * 10, Math.round(o.z / 10) + oz * 10);
     mittel(b.kacheln.at(-1), b, h0, baum.slice(n0), i, j, cx, cz);
     for (const d of t.decks) { const art = d.kind & 15; let l = 0; for (let k = 3; k < d.pts.length; k += 3) l += Math.hypot(d.pts[k] - d.pts[k - 3], d.pts[k + 2] - d.pts[k - 1]); if (l < 1200 || d.w < 250 || (art !== 0 && art !== 2 && art !== 6 && l < 3000)) continue; b.decks.push({ w: Math.round(d.w / 10), pts: d.pts.map((v, k) => (k % 3 === 1 ? Math.round(v / 10) : Math.round(v / 10) + (k % 3 ? oz : ox) * 10)) }); }
   }
   if (!b.kacheln.length) continue; b.baeume = baum.sort((p, q) => (q[2] >> 1) - (p[2] >> 1) || p[0] - q[0]).flat();
-  const z = zlib.gzipSync(writeFern(b), { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(path.join(out, `${bx}_${bz}.bin`), z); da.add(`${bx}_${bz}.bin`);
+  const z = writeFern(b); schreib(path.join(out, `${bx}_${bz}.bin`), z); da.add(`${bx}_${bz}.bin`);
   sum.bloecke++; sum.bytes += z.length; sum.haeuser += b.haeuser.length; sum.fein += b.fein.length; sum.baeume += baum.length; sum.lampen += b.lampen.length / 2; sum.decks += b.decks.length;
 }
-{ const z = zlib.gzipSync(bunt, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(path.join(out, 'farben.bin'), z); da.add('farben.bin'); }
+{ schreib(path.join(out, 'farben.bin'), bunt); da.add('farben.bin'); }
 for (const f of fs.readdirSync(out)) if (!da.has(f)) fs.unlinkSync(path.join(out, f)); // Blöcke, die es nicht mehr gibt
 console.log(`${((Date.now() - t0) / 1000).toFixed(1)} s`, JSON.stringify(sum));

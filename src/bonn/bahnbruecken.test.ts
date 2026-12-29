@@ -3,9 +3,9 @@ import { CHUNK_SIZE } from '../world/dims';
 import { brueckenkoerper, deckAt } from './buildParts';
 import { FLAECHE, GARTENLINIE, LOW, LineKind, PFEILER_NULL, readTile } from './format';
 import { buildSolids, solidPush } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const kachel = (n: string) => readTile(new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`))));
+const kachel = (n: string) => readTile(bonnDatei(n));
 const deck = (kind: number, pts: number[], w = 8) => ({ kind, w: w * 100, pts: pts.map((v) => v * 100) }), leer = { lines: [], houses: [] } as never as { lines: never[]; houses: never[] };
 const koerper = (decks: ReturnType<typeof deck>[], boden = 0) => buildSolids({ ...leer } as never, 0, 0, brueckenkoerper({ decks, lines: [] }, () => boden));
 

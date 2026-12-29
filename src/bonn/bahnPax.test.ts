@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BonnBahn } from './bahnen';
 import { type BahnDaten, readBahn } from './bahnNetz';
 import { BonnPax, kanten, type PaxLage, tuerLage } from './bahnPax';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-let daten: BahnDaten, bahn: BonnBahn; beforeAll(() => { daten = readBahn(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/bahn.bin')))); bahn = new BonnBahn(new THREE.Scene(), daten, () => 0.5); });
+let daten: BahnDaten, bahn: BonnBahn; beforeAll(() => { daten = readBahn(bonnDatei('bahn')); bahn = new BonnBahn(new THREE.Scene(), daten, () => 0.5); });
 
 describe('Bonn: Fahrgäste', () => {
   it('Linien auf demselben Gleis teilen sich eine Bahnsteigkante', () => {

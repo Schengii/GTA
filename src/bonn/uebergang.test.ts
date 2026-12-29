@@ -12,9 +12,10 @@ import { BonnDriver } from './traffic';
 import { TrafficNet } from './trafficNet';
 import { EINSTIEGE } from './ubahn';
 import { BAUM, Schranke, Uebergaenge, baumlaenge, masse } from './uebergang';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 const zufall = (n: number) => () => ((n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
 let daten: BahnDaten, town: BonnTown, net: TrafficNet;
 beforeAll(() => {

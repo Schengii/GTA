@@ -10,9 +10,10 @@ import { bonnTown, setBonnBase } from './region';
 import { BonnTown } from './town';
 import type { BonnTraffic } from './traffic';
 import { TrafficNet } from './trafficNet';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 let net: TrafficNet, linien: BusLinie[];
 beforeAll(() => { setCarData(Uint8Array.from(fs.readFileSync('src/bonn/stadtbus.bin')).buffer as ArrayBuffer); setBonnBase(load('basis')); const town = new BonnTown(load('karte')); bonnTown.map = town; net = new TrafficNet(town.drive, town.crossings); linien = readBus(load('bus'), net); });
 

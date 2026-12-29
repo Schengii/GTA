@@ -6,13 +6,13 @@
  *   node --no-warnings scripts/bonn/wegluecken.mjs [pruefen]   (rund 15 s; `pruefen` zählt nur)
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { GEBIET } from '../../src/bonn/gebiet.ts';
 import { HN, LineKind, readTile, writeTile } from '../../src/bonn/format.ts';
 import { Way, WayFlag, readMap } from '../../src/bonn/mapFormat.ts';
+import { lies, schreib } from './datei.mjs';
 
 const SIZE = 248, X0 = GEBIET.cx0 * SIZE, Z0 = GEBIET.cz0 * SIZE, FELD = 31, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', zahl = { kacheln: 0, zaun: 0, mauer: 0, hecke: 0, stuetz: 0, treppe: 0 };
-const offen = (f) => { const b = fs.readFileSync(f); return new Uint8Array(b[0] === 0x1f ? zlib.gunzipSync(b) : b); };
+const offen = (f) => new Uint8Array(lies(f));
 /** Zäune der Bahn und Stützmauern aus `bahnbruecken.mjs` halten Übergänge schon frei. */
 const fremd = (l) => l.name === 'gs' || (l.kind === LineKind.zaun && l.a === 160 && l.b === 3 && l.name === 'g');
 
@@ -62,6 +62,6 @@ for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n
     };
     let von = 0; for (const [a, b] of weg) { stueck(von, a); von = Math.max(von, b); } stueck(von, s0); return out;
   });
-  if (!neu) continue; zahl.kacheln++; if (nur) continue; const z = zlib.gzipSync(Buffer.from(writeTile(t)), { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(ordner + f, z);
+  if (!neu) continue; zahl.kacheln++; if (nur) continue; schreib(ordner + f, writeTile(t));
 }
 console.log(`${nur ? 'Prüfung: ' : ''}${JSON.stringify(zahl)} (stuetz = Mauern am Hang, bleiben stehen)`);

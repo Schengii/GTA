@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ampelnAn, BahnBetrieb, Gleis, naechste, readBahn, stelle, type Zug } from './bahnNetz';
 import { BAUARTEN, plaetze } from './bahnWagen';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const daten = readBahn(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/bahn.bin'))));
+const daten = readBahn(bonnDatei('bahn'));
 /** Eigene Zufallsfolge, damit jeder Lauf gleich ist. */
 const zufall = (n: number) => () => ((n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
 

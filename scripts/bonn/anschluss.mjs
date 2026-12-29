@@ -9,12 +9,12 @@
  *   node --no-warnings scripts/bonn/anschluss.mjs [pruefen]   (rund 15 s; `pruefen` zählt nur und nennt die Stellen)
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { HN, LineKind, readTile, writeTile } from '../../src/bonn/format.ts';
+import { lies, schreib } from './datei.mjs';
 
 const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', LICHT = 4.5, zahl = { kacheln: 0, stoss: 0, anschluss: 0, offen: 0, licht: 0, eng: 0, quer: 0, trog: 0 }, orte = { trog: [], stoss: [], anschluss: [], offen: [], licht: [], eng: [] };
 const kacheln = new Map();
-for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) { const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = zlib.gunzipSync(fs.readFileSync(ordner + f)); kacheln.set(`${cx},${cz}`, { f, t: readTile(new Uint8Array(roh)), ox: cx * SIZE, oz: cz * SIZE, roh }); }
+for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) { const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = lies(ordner + f); kacheln.set(`${cx},${cz}`, { f, t: readTile(new Uint8Array(roh)), ox: cx * SIZE, oz: cz * SIZE, roh }); }
 const zelle = (x, z) => kacheln.get(`${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`);
 const boden = (x, z) => { const k = zelle(x, z); if (!k) return null; const u = ((x - k.ox) / SIZE) * 64 + 1, v = ((z - k.oz) / SIZE) * 64 + 1, i = Math.min(HN - 2, Math.floor(u)), j = Math.min(HN - 2, Math.floor(v)), h = k.t.heights, a = u - i, b = v - j, q = j * HN + i; return ((h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + HN] * (1 - a) + h[q + HN + 1] * a) * b) / 100; };
 const imEinschnitt = (x, z) => { const k = zelle(x, z); return !!k && k.t.cuts.some((c) => { const r = c.ring, X = (x - k.ox) * 100, Z = (z - k.oz) * 100; let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > Z !== r[j + 1] > Z && X < ((r[j] - r[i]) * (Z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; }); };
@@ -94,6 +94,6 @@ for (let runde = 0; runde < 5; runde++) for (const { p, ux, uz, halb } of strass
 }
 const cm = (k, p) => p.flatMap(([x, y, z]) => [Math.round((x - k.ox) * 100), Math.round(y * 100), Math.round((z - k.oz) * 100)]);
 for (const q of platten) if (q.neu) q.d.pts = cm(q.k, q.p); for (const d of dazu) d.k.t.decks.push({ kind: d.kind, w: d.w, pts: cm(d.k, d.p) });
-for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl.kacheln++; if (nur) continue; const z = zlib.gzipSync(b, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(ordner + k.f, z); }
+for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl.kacheln++; if (nur) continue; schreib(ordner + k.f, b); }
 if (nur) for (const [n, l] of Object.entries(orte)) console.log(n, l.sort((a, b) => Math.abs(b[2]) - Math.abs(a[2])).slice(0, 14).map((q) => q.map((v) => +v.toFixed(1)).join('/')).join('  '));
 console.log(`${nur ? 'Prüfung: ' : ''}${JSON.stringify(zahl)}`);

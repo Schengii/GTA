@@ -10,9 +10,9 @@ import { PARKHAUS } from './parkbauten';
 import { Ground, Side, Style, beckenZu, readTile } from './format';
 import { setBonnBase } from './region';
 import { KAHL } from './gebiet';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 let orte: Map<string, OrteKachel>; beforeAll(() => { setBonnBase(load('basis')); orte = readOrte(load('orte')); });
 const inRing = (r: readonly number[], x: number, z: number) => { let on = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) on = !on; return on; };
 /** Alle Kacheln mit Freibecken, siehe `scripts/bonn/baeder.mjs`. */

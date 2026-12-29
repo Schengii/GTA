@@ -8,9 +8,10 @@ import { inRing, LANDMARKS } from './landmarks';
 import { FORMEN, PARK, parkTeile } from './park';
 import { setBonnBase } from './region';
 import { solidPush } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 const built = new Map<string, BonnBuilt>(), tile = (x: number, z: number) => { const k = `${Math.floor(x / CHUNK_SIZE)}_${Math.floor(z / CHUNK_SIZE)}`; let b = built.get(k); if (!b) { b = buildTile(load(k), +k.split('_')[0], +k.split('_')[1]); built.set(k, b); } return b; };
 const boden = (x: number, z: number, y: number) => deckAt(tile(x, z).decks, x - Math.floor(x / CHUNK_SIZE) * CHUNK_SIZE, z - Math.floor(z / CHUNK_SIZE) * CHUNK_SIZE, y);
 beforeAll(() => { setBonnBase(load('basis')); });

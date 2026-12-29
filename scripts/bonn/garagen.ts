@@ -3,7 +3,8 @@
  * der Erde das größte aus einer Liste, das unter dem Gelände bleibt und weder Stationen, Tunnel, Unterführungen, Gewässer noch eine andere Garage trifft.
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+// @ts-ignore reines Werkzeug ohne Typen
+import { lies } from './datei.mjs';
 import { FREIZEIT, readOrte } from '../../src/bonn/freizeit';
 import { type BonnTile, readTile } from '../../src/bonn/format';
 import { readBahn } from '../../src/bonn/bahnNetz';
@@ -11,7 +12,7 @@ import { drin, planeStationen } from '../../src/bonn/stationsplan';
 import wege from '../../src/bonn/stationswege.json';
 import { type Anlage, TORHOEHE, plane, welt } from '../../src/bonn/garagenplan';
 
-const K = 248, datei = (f: string) => { const b = fs.readFileSync(`public/bonn/${f}.bin`); return new Uint8Array(b[0] === 0x1f ? zlib.gunzipSync(b) : b); };
+const K = 248, datei = (f: string) => new Uint8Array(lies(`public/bonn/${f}.bin`));
 const kacheln = new Map<string, BonnTile | null>(), kachel = (cx: number, cz: number) => { const k = `${cx}_${cz}`; if (!kacheln.has(k)) kacheln.set(k, fs.existsSync(`public/bonn/${k}.bin`) ? readTile(datei(k)) : null); return kacheln.get(k)!; };
 const boden = (x: number, z: number) => {
   const cx = Math.floor(x / K), cz = Math.floor(z / K), t = kachel(cx, cz); if (!t) return -99; const u = (x - cx * K) / 3.875 + 1, w = (z - cz * K) / 3.875 + 1, i = Math.floor(u), j = Math.floor(w), a = u - i, b = w - j, h = (p: number, r: number) => t.heights[r * 67 + p] / 100;

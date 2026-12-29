@@ -5,9 +5,10 @@ import { type BonnBuilt, buildTile } from './build';
 import { bonnCoarse, setBonnBase } from './region';
 import { RHEINUFER, RHEIN_LANG, RHEIN_Y, Rheinschiffe, rheinPunkt } from './rhein';
 import { solidPush } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 const built = new Map<string, BonnBuilt>(), tile = (x: number, z: number) => { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), k = `${cx}_${cz}`; let b = built.get(k); if (!b) built.set(k, b = buildTile(load(k), cx, cz)); return b; };
 beforeAll(() => { setBonnBase(load('basis')); });
 

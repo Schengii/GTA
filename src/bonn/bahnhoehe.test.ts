@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Gleis, readBahn } from './bahnNetz';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const { kurse } = readBahn(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/bahn.bin'))));
+const { kurse } = readBahn(bonnDatei('bahn'));
 
 describe('Bonner Bahnen: Höhe der Gleise', () => {
   it('Hin- und Rückrichtung einer Linie liegen nebeneinander auf gleicher Höhe, auch vor Brücken und über Unterführungen', () => {

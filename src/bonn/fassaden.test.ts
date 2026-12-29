@@ -9,9 +9,10 @@ import { GRABTEILE } from './friedhof';
 import { PARKTEILE } from './parkbauten';
 import { setBonnBase } from './region';
 import { solidHit } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 beforeAll(() => { setBonnBase(load('basis')); });
 /** Kacheln der Südstadt und Weststadt (Gründerzeit), dann Lievelingsweg, Lengsdorf, Friesdorf und Plittersdorf (Nachkrieg, Einfamilienhäuser), dann die Innenstadt mit ihren Läden, dann der Ortskern von Oberkassel mit Fachwerk, zuletzt Gärten in Duisdorf. */
 const ORTE = [[-40, 3], [-41, 2], [-42, 3], [-47, -6], [-53, 6], [-46, 15], [-23, 24], [-41, -2], [-41, -3], [-42, -2], [-42, -3], [-40, -3], [-36, -3], [-22, 9], [-57, 8], [-56, 7], [-56, 8]] as const, gebaut = new Map<string, ReturnType<typeof buildTile>>();

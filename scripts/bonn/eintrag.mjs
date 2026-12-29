@@ -3,12 +3,12 @@
  * Wand, die dem Punkt vor der Schauseite am nächsten liegt; die wird die Schauseite (Ursprung in ihrer Mitte). Liest nur `public/bonn/`.
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+import { lies } from './datei.mjs';
 import { readTile } from '../../src/bonn/format.ts';
 import { inRing } from '../../src/bonn/landmarks.ts';
 
 const SIZE = 248, root = new URL('../../public/bonn/', import.meta.url), r1 = (v) => Math.round(v * 100) / 100;
-const tile = (cx, cz) => { const f = new URL(`${cx}_${cz}.bin`, root); return fs.existsSync(f) ? readTile(zlib.gunzipSync(fs.readFileSync(f))) : null; };
+const tile = (cx, cz) => { const f = new URL(`${cx}_${cz}.bin`, root); return fs.existsSync(f) ? readTile(new Uint8Array(lies(f))) : null; };
 for (const arg of process.argv.slice(2)) {
   const [model, vorn, over, reach = '500'] = arg.split('|'), [vx, vz] = vorn.split(',').map(Number), pts = over.split(';').map((p) => p.split(',').map(Number)); let best = null, y = Infinity;
   for (const [x, z] of pts) { const cx0 = Math.floor(x / SIZE), cz0 = Math.floor(z / SIZE); let ok = false;

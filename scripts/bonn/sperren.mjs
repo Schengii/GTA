@@ -2,14 +2,14 @@
  * Prüft im Spiel jede Fahrspur des Bonner Verkehrs auf Hindernisse (Hauswand, Mauer, Mast) und schreibt die Straßenstücke, auf denen etwas im Weg steht,
  * nach `gesperrt.json`; `karte.mjs` nimmt sie in die Karte auf, der Verkehr meidet sie dann. Braucht einen laufenden Dev-Server, rund 4 Minuten.
  *   node --no-warnings scripts/bonn/sperren.mjs [Port 5173] [x0,z0,x1,z1;…]
- * Danach die Karte neu schreiben: `kacheln.mjs <Datenordner> karte`. Mit Ausschnitt wird nur gemeldet, nicht geschrieben.
+ * Danach die Karte neu schreiben: `kacheln.mjs <Datenordner> karte`. Mit Ausschnitt wird nur gemeldet; steht dahinter `schreiben`, ersetzt der Lauf die Sperren rings um den Ausschnitt.
  */
 import fs from 'node:fs';
 import { launchBrowser } from '../lib/browser.mjs';
 
 /** Radius (m) des Prüfkreises, Tiefe (m), ab der ein Wagen hängen bliebe, Feldgröße und Zahl der Seiten, die gleichzeitig prüfen. */
 const R = 0.98, TIEF = 0.25, FELD = 744, SEITEN = 4;
-const [port = '5173', ausschnitt] = process.argv.slice(2), boxen = (ausschnitt ?? '-99999,-99999,99999,99999').split(';').map((q) => q.split(',').map(Number)), b = await launchBrowser({ gpu: true });
+const [port = '5173', ausschnitt, schreiben] = process.argv.slice(2), RAND = 250, boxen = (ausschnitt ?? '-99999,-99999,99999,99999').split(';').map((q) => q.split(',').map(Number)), b = await launchBrowser({ gpu: true });
 const seite = async () => {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('pageerror', (e) => console.log('FEHLER', String(e).slice(0, 200))); await p.goto(`http://localhost:${port}/?seed=4&manual`); await p.waitForFunction(() => !!window.__game, null, { timeout: 90000 });
   await p.evaluate(async () => {
@@ -21,7 +21,9 @@ const seite = async () => {
   return p;
 };
 const seiten = await Promise.all(Array.from({ length: SEITEN }, seite));
-const felder = await seiten[0].evaluate(([boxen, F]) => { const { net } = window.__pr, s = new Set(); net.good.forEach((v, l) => { if (!v) return; const p = net.graph.edges[l >> 1].pts; for (let i = 0; i < p.length; i += 2) if (boxen.some((b) => p[i] > b[0] && p[i + 1] > b[1] && p[i] < b[2] && p[i + 1] < b[3])) s.add(`${Math.floor(p[i] / F)},${Math.floor(p[i + 1] / F)}`); }); return [...s]; }, [boxen, FELD]);
+/** Beim Schreiben ringsum ein Feld mehr prüfen: Ein Straßenstück zählt nur, wenn es ganz geprüft ist. */
+const weit = schreiben ? boxen.map(([a, c, e, g]) => [a - FELD, c - FELD, e + FELD, g + FELD]) : boxen;
+const felder = await seiten[0].evaluate(([boxen, F]) => { const { net } = window.__pr, s = new Set(); net.good.forEach((v, l) => { if (!v) return; const p = net.graph.edges[l >> 1].pts; for (let i = 0; i < p.length; i += 2) if (boxen.some((b) => p[i] > b[0] && p[i + 1] > b[1] && p[i] < b[2] && p[i + 1] < b[3])) s.add(`${Math.floor(p[i] / F)},${Math.floor(p[i + 1] / F)}`); }); return [...s]; }, [weit, FELD]);
 const funde = []; let n = 0; const t0 = Date.now();
 const offen = [...felder], versuch = new Map();
 await Promise.all(seiten.map(async (p) => {
@@ -58,4 +60,7 @@ for (const [l, e] of eng) if (e.spuren.size >= e.n) zu.set(l, e.m); // ist eine 
 for (const f of funde) { const o = stellen.find((q) => q.was === f.was && Math.hypot(q.x - f.x, q.z - f.z) < 14); if (o) { o.n++; if (f.tief > o.tief) Object.assign(o, f); } else stellen.push({ ...f, n: 1 }); }
 stellen.sort((p, q) => p.cls - q.cls || q.tief - p.tief); console.log(`${funde.length} Punkte an ${stellen.length} Stellen, ${zu.size} Stücke mit mehr als ${TIEF} m`);
 for (const q of stellen.filter((q) => q.tief >= TIEF || q.cls < 5)) console.log(`${zu.has(q.l) ? 'ZU ' : ''}${q.x},${q.z} n${q.n} Klasse ${q.cls}${q.flags & 6 ? (q.flags & 2 ? ' Brücke' : ' Tunnel') : ''} ${q.w / 10} m Spur ${q.spur + 1}/${q.spuren} tief ${q.tief} ${q.was} ${q.name}`);
-if (!ausschnitt) { const liste = [...zu.values()].map((m) => [Math.round(m.x), Math.round(m.z), Math.round((Math.atan2(m.tx, m.tz) / (Math.PI * 2)) * 256) & 255]).sort((p, q) => p[0] - q[0] || p[1] - q[1]); fs.writeFileSync(new URL('./gesperrt.json', import.meta.url), `[\n${liste.map((q) => JSON.stringify(q)).join(',\n')}\n]\n`); console.log('gesperrt.json geschrieben'); }
+if (!ausschnitt || schreiben) {
+  const datei = new URL('./gesperrt.json', import.meta.url), hier = ([x, z]) => boxen.some(([a, c, e, g]) => x > a - RAND && z > c - RAND && x < e + RAND && z < g + RAND), alt = ausschnitt ? JSON.parse(fs.readFileSync(datei, 'utf8')).filter((q) => !hier(q)) : [];
+  const liste = [...alt, ...[...zu.values()].map((m) => [Math.round(m.x), Math.round(m.z), Math.round((Math.atan2(m.tx, m.tz) / (Math.PI * 2)) * 256) & 255]).filter((q) => !ausschnitt || hier(q))].sort((p, q) => p[0] - q[0] || p[1] - q[1]); fs.writeFileSync(datei, `[\n${liste.map((q) => JSON.stringify(q)).join(',\n')}\n]\n`); console.log('gesperrt.json geschrieben');
+}

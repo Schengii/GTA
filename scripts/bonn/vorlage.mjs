@@ -3,7 +3,7 @@
  * Modells nach `scripts/blender/bonn/<Modell>.json`. Aufruf: `node scripts/bonn/vorlage.mjs [Modell …]` (liest nur `public/bonn/`).
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+import { lies } from './datei.mjs';
 import { readTile } from '../../src/bonn/format.ts';
 import { LANDMARKS, frame, landmarkOf, toLocal } from '../../src/bonn/landmarks.ts';
 
@@ -17,7 +17,7 @@ for (const l of LANDMARKS) {
     for (let cx = cx0 - 1; cx <= cx0 + 1; cx++) for (let cz = cz0 - 1; cz <= cz0 + 1; cz++) {
       const file = new URL(`public/bonn/${cx}_${cz}.bin`, root); if (seen.has(file.href) || !fs.existsSync(file)) continue; seen.add(file.href);
       const ox = cx * SIZE, oz = cz * SIZE, L = (x, z) => toLocal(f, ox + x / 100, oz + z / 100).map(r2), turn = (dx, dz) => [dx * f.c - dz * f.s, dx * f.s + dz * f.c].map((v) => Math.round(v * 1e5) / 1e5);
-      for (const h of readTile(zlib.gunzipSync(fs.readFileSync(file))).houses) {
+      for (const h of readTile(new Uint8Array(lies(file))).houses) {
         if (landmarkOf(h.solids, ox, oz) !== l) continue;
         houses.push({ name: h.name, adr: h.adr, base: r2(h.base / 100 - l.y), eave: r2(h.eave / 100 - l.y),
           solids: h.solids.map((s) => ({ top: r2(s.top / 100 - l.y), ring: Array.from({ length: s.ring.length / 2 }, (_, i) => L(s.ring[i * 2], s.ring[i * 2 + 1])) })),

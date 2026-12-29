@@ -5,8 +5,8 @@ import { BONN_BOX } from './region';
 import { RoadGraph } from './roadGraph';
 import { BonnTown } from './town';
 import { Gleisfeld, type Stroll, WalkNet, strollOffset } from './walkNet';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 const way = (pts: number[], more: Partial<MapWay> = {}): MapWay => ({ cls: Way.wohn, flags: 0, lanes: 2, speed: 50, w: 60, pl: 0, pr: 0, name: '', pts, ...more });
 /** Kreuzung bei (100, 100): vier Straßen zu 100 m, 6 m breit. */
 const kreuz = () => new WalkNet(new RoadGraph([way([0, 1000, 1000, 1000, 2000, 1000]), way([1000, 0, 1000, 1000, 1000, 2000])], 0, 0, true));
@@ -55,7 +55,7 @@ describe('Gebauter Gehweg', () => {
 });
 
 describe('Gehwege in Bonn', () => {
-  let net: WalkNet; beforeAll(() => { const t = new BonnTown(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/karte.bin')))); net = new WalkNet(t.foot); expect(BONN_BOX.x0).toBeLessThan(0); });
+  let net: WalkNet; beforeAll(() => { const t = new BonnTown(bonnDatei('karte')); net = new WalkNet(t.foot); expect(BONN_BOX.x0).toBeLessThan(0); });
   it('Passanten entstehen im Umkreis, laufen lange Wege ohne Sprünge und bleiben neben der Fahrbahn', () => {
     const rnd = makeRng(11); let punkte = 0, drauf = 0, umkehr = 0, gaenge = 0, quer = 0, mitten = 0; const aufStrasse = (p: { x: number; z: number }) => net.graph.near(p.x, p.z, 9).some((e) => { const w = net.way(e); return w.cls <= Way.wohn && !(w.flags & 6) && net.graph.project(e, p.x, p.z).d < w.w / 20 - 0.3; });
     for (const [x, z] of [[-9900, -400], [-10150, 150], [-9400, 300], [-6500, 5000], [-8500, -900]]) for (let i = 0; i < 12; i++) {

@@ -10,9 +10,9 @@ import { bonnTown, setBonnBase } from './region';
 import { BonnTown } from './town';
 import { WalkNet } from './walkNet';
 import { BonnWalk } from './walkers';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 /** Welt ohne Hindernisse, alle Chunks geladen. */
 const city = { has: () => true, pushOutCircle: () => null, seatNear: () => null, resolveCollisions: () => {} } as unknown as ChunkManager;
 let town: BonnTown, walk: BonnWalk;

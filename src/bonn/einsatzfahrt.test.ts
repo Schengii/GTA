@@ -8,9 +8,9 @@ import { bonnTown, setBonnBase } from './region';
 import { BonnTown, bonnDrive, bonnSpawn } from './town';
 import { BonnDriver, type BonnTraffic } from './traffic';
 import { TrafficNet } from './trafficNet';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 const ORTE: [string, number, number][] = [['Innenstadt', -9900, -390], ['Südstadt', -9700, 700], ['Beuel', -8650, -700], ['Plittersdorf', -6700, 3600], ['Godesberg', -6750, 4900], ['Endenich', -11500, 100], ['Tannenbusch', -12000, -2300], ['Kessenich', -9500, 1900]];
 let town: BonnTown, net: TrafficNet; const wagen: Vehicle[] = [];
 beforeAll(() => {

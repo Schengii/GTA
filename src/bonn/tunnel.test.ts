@@ -8,9 +8,9 @@ import { solidPush } from './solids';
 import { BonnTown } from './town';
 import { TrafficNet, laneOffsets } from './trafficNet';
 import { gleichmaessig } from './tunnel';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 let net: TrafficNet; const kacheln = new Map<string, BonnBuilt>();
 const kachel = (x: number, z: number) => { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), k = `${cx}_${cz}`; let b = kacheln.get(k); if (!b) { b = buildTile(load(k), cx, cz); kacheln.set(k, b); setBonnGround(cx, cz, { h: b.h, raise: b.raise, cuts: b.cuts }); } return b; };
 beforeAll(() => { setBonnBase(load('basis')); const town = new BonnTown(load('karte')); bonnTown.map = town; net = new TrafficNet(town.drive, town.crossings); });
