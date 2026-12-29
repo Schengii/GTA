@@ -12,7 +12,7 @@ export const BODEN = 0.5, MITTE = 4.65, CHORWAND = 5.1, SEITE = 11.65, CHOR = 3,
 /** Nordportal: Mitte, halbe Breite, Außenkante der Wand, Lage und Höhe der Türflügel. */
 export const TUER = { x: -19.7, b: 1.42, aussen: -13.1, blatt: -11.6, h: 4.3 };
 /** Vieleck eines Querarms innen (z nach außen, für beide Seiten gespiegelt). */
-export const QUERARM: readonly P2[] = [[-0.9, SEITE], [-0.5, 12], [0.75, 14.95], [3.65, 16.95], [6.75, 16.95], [9.65, 14.95], [10.6, 12.2], [10.6, CHORWAND]];
+export const QUERARM: readonly P2[] = [[-0.9, SEITE], [-0.3, SEITE], [-0.3, 12], [0.85, 14.87], [3.67, 16.9], [6.73, 16.9], [9.57, 14.82], [10.5, 12], [10.5, CHORWAND]];
 export const TREPPE = { x0: 10.6, x1: 14.6, block: 2, stufen: 16 }, APSIS = { x: 32.9, r: 5.1 }, STUFE_ALTAR = { x0: 25, x1: 25.9 }, INSEL = { x0: 2.9, x1: 7.3, z: 2.3, h: 0.3 };
 
 const kasten = (x0: number, x1: number, z0: number, z1: number, y1: number, y0 = 0): Kasten => ({ x0, x1, z0, z1, y0, y1 });

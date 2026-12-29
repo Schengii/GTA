@@ -243,7 +243,7 @@ export class BonnTraffic {
    * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
    */
   update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number; /** Höhe des Spielers */ y?: number }) {
-    this.spieler = { x: px, y: look.y ?? 0, z: pz }; this.garagen?.update(dt, px, look.y ?? 0, pz); this.muenster?.update(dt, px, look.y ?? 0, pz, look.x, look.z);
+    this.spieler = { x: px, y: look.y ?? 0, z: pz }; this.garagen?.update(dt, px, look.y ?? 0, pz); this.muenster?.update(dt, px, look.y ?? 0, pz);
     const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; }; this.sicht = seen;
     for (const d of [...this.list]) {
       const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);

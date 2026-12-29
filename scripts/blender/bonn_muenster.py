@@ -693,6 +693,16 @@ def chor(b):
     v.poly(NACHT, [(1.1, 2.4), (1.7, 2.4), (1.7, 3.6), (1.4, 3.95), (1.1, 3.6)], 0.02)
 
 
+def innenraum():
+    """Räume der begehbaren Kirche (Maße: src/bonn/muensterplan.ts und muenster.ts), damit kein Mauerwerk der Außenseite hineinragt."""
+    kasten = lambda x0, x1, z, y0, y1: ([(x0, -z), (x1, -z), (x1, z), (x0, z)], y0, y1)
+    quer = [(-0.31, 4.5), (-0.31, 12), (0.85, 14.88), (3.67, 16.92), (6.73, 16.92), (9.57, 14.84), (10.51, 12), (10.51, 4.5)]
+    schiff = lambda x0, x1, z: ([(x0, z), (x1, z), (x1, 11.76), (x0, 11.76)], 0.4, 9.42)
+    halb = lambda r: [(32.8 + r * math.sin(k / 12 * math.pi), -r * math.cos(k / 12 * math.pi)) for k in range(13)]
+    return [schiff(-32.36, -21.4, -11.76), schiff(-21.4, -18, -11.56), schiff(-18, -0.3, -11.76), kasten(-32.38, -0.9, 5.62, 10.2, 13.2), kasten(-38.5, 10.6, 4.68, 9.4, 18.6), kasten(-38.5, -32.38, 5.1, 0.7, 18.6), kasten(-0.9, 10.6, 4.7, 0.4, 15),
+            (quer, 0.4, 13.7), ([(x, -z) for x, z in quer], 0.4, 13.7), kasten(10.6, 28.4, 5.12, 0.4, 15.9), kasten(28.4, 32.8, 5.12, 0.4, 9.4), *[kasten(28.4, 32.8, math.sqrt(5.14 ** 2 - (k / 4) ** 2), 9.4 + k / 4, 9.65 + k / 4) for k in range(20)], (halb(5.1), 3.3, 10.2), (halb(4.6), 10.2, 12), (halb(3.6), 12, 13)]
+
+
 def muenster():
     b = Bau()
     langhaus(b)
@@ -702,4 +712,4 @@ def muenster():
     vierungsturm(b, 5.15, 0.0)
     ost = Bau()
     chor(ost)
-    return W.vereint(b.t.skins, ost.t.skins)
+    return W.aushoehlen(W.vereint(b.t.skins, ost.t.skins), innenraum())

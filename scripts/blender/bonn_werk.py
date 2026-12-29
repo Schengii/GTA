@@ -425,6 +425,71 @@ def huelle(b, haus, putz, geschosse, rahmen=WHITE, fasche=None, nur=lambda w: Tr
                         v.bar(mat, 0, v.L, y, y + h, 0, o)
 
 
+def aushoehlen(skins, raeume):
+    """Schneidet begehbare Räume aus: raeume = [(Umriss [(x, z), …] konvex, y0, y1)]. Flächen darin fallen weg, angeschnittene behalten ihren Rest."""
+    from mathutils import Vector
+    from mathutils.geometry import tessellate_polygon
+    def teile(p, n, d):  # Teil mit n·p > d (draußen), Teil mit n·p <= d
+        aus, ein = [], []
+        for i, a in enumerate(p):
+            b = p[(i + 1) % len(p)]
+            da, db = n.dot(a) - d, n.dot(b) - d
+            if da > -1e-5:  # Ecken auf der Ebene gehören zu beiden Teilen
+                aus.append(a)
+            if da < 1e-5:
+                ein.append(a)
+            if (da > 1e-5 and db < -1e-5) or (da < -1e-5 and db > 1e-5):
+                m = a.lerp(b, da / (da - db))
+                aus.append(m)
+                ein.append(m)
+        return aus, ein
+    def flaeche(p):
+        s = Vector((0, 0, 0))
+        for i in range(1, len(p) - 1):
+            s += (p[i] - p[0]).cross(p[i + 1] - p[0])
+        return s.length / 2
+    koerper = []
+    for ring, y0, y1 in raeume:
+        cx, cz = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+        ebenen = [(Vector((0, 1, 0)), y1), (Vector((0, -1, 0)), -y0)]
+        for i, (ax, az) in enumerate(ring):
+            bx, bz = ring[(i + 1) % len(ring)]
+            n = Vector((bz - az, 0, ax - bx)).normalized()
+            if n.dot(Vector((cx - ax, 0, cz - az))) > 0:
+                n.negate()
+            ebenen.append((n, n.dot(Vector((ax, 0, az)))))
+        koerper.append(ebenen)
+    for s in skins.values():
+        neu, alt = [], s.faces
+        s.faces = []
+        for f in alt:
+            p = [Vector(s.verts[i]) for i in f]
+            stuecke = [p]
+            for ebenen in koerper:
+                if any(all(n.dot(q) >= d - 1e-6 for q in p) for n, d in ebenen):
+                    continue
+                weiter = []
+                for t in stuecke:
+                    for k in ([t] if len(t) < 5 else [[t[i] for i in d] for d in tessellate_polygon([t])]):
+                        rest, aussen = k, []
+                        for n, d in ebenen:
+                            aus, rest = teile(rest, n, d)
+                            if len(aus) > 2 and flaeche(aus) > 1e-5:
+                                aussen.append(aus)
+                            if len(rest) < 3:
+                                break
+                        weiter += [k] if len(rest) < 3 or flaeche(rest) < 1e-5 else aussen
+                stuecke = weiter
+            if stuecke == [p]:
+                s.faces.append(f)
+            else:
+                g = (p[1] - p[0]).cross(p[2] - p[0]) if len(p) != 4 else (p[2] - p[0]).cross(p[3] - p[1])
+                neu += [(t, g) for t in stuecke]
+        for t, g in neu:
+            s.face([tuple(q) for q in t], tuple(g))
+    return skins
+
+
 def vereint(*teile):
     """Führt Baugruppen zusammen. Gleiche Farben bekommen eine Stufe Abstand, weil ein Teil der Datei höchstens 65 535 Punkte haben darf."""
     out = {}
@@ -454,6 +519,8 @@ def geviertelt(skins, grenze=60000):
     out = {}
     for mat, s in skins.items():
         if sum(len(f) for f in s.faces) <= grenze:
+            while mat in out:  # ein Teil eines großen Baustoffs kann schon so heißen
+                mat = mat + 1 if isinstance(mat, int) else mat + 'x' if '@' in mat else mat + '@x'
             out[mat] = s
             continue
         teil, ecken, k = [], 0, 0
