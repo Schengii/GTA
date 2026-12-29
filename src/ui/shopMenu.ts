@@ -6,6 +6,8 @@ import { TUNES, TUNE_KEYS, TUNE_MAX, tuneCost, type Tune } from '../gameplay/tun
 /** Was das Laden-Menü anzeigen muss; main.ts liefert den Zustand, hier entsteht nur das HTML (ohne DOM, testbar). */
 export interface ShopMenuView {
   kind: ShopKind;
+  /** Name auf dem Schild über der Tür (Bonn), sonst der allgemeine. */
+  name?: string;
   /** Level-Rabatt auf die Preise. */
   priceFactor: number;
   /** Tuning-Stufen des zuletzt gefahrenen eigenen Wagens (nur Werkstatt). */
@@ -48,7 +50,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
     lines.push(item(4, 'Patient mitnehmen: Pfleger bestechen', money(v.patient.bribe)), item(5, `Patient mitnehmen: Gegenleistung (${v.patient.ammo} Schuss Pistolenmunition)`));
     maxKey = 5;
   }
-  return `<div class="sh-title">${esc(def.clerk ? def.name + ' · ' + def.clerk : def.name)}</div>` + (lines.length > 12 ? `<div class="sh-long">${lines.join('')}</div>` : lines.join('')) + // lange Listen enger, damit sie bei 720 Zeilen ganz zu sehen sind
+  return `<div class="sh-title">${esc(def.clerk ? (v.name ?? def.name) + ' · ' + def.clerk : v.name ?? def.name)}</div>` + (lines.length > 12 ? `<div class="sh-long">${lines.join('')}</div>` : lines.join('')) + // lange Listen enger, damit sie bei 720 Zeilen ganz zu sehen sind
     `<div class="sh-msg">${esc(v.msg)}</div><div class="sh-hint">${esc(maxKey > 10 ? 'Taste 1-0 (ab 11: Umschalt + Ziffer)' : `Taste 1-${maxKey}`)}: wählen · E/Esc: schließen</div>`;
 }
 
@@ -59,10 +61,11 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { barber: 'E: Friseurin (Frisur, Bart, Haarfarbe)', airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', station: 'E: Reisezentrum (Imbiss, Reiseproviant)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)', fbi: 'E: Agent (Lagebesprechung)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { doctor: 'E: Ärztin (Behandlung)', tavern: 'E: Beim Wirt bestellen', clothes: 'E: Verkäuferin (Kleidung)', barber: 'E: Friseurin (Frisur, Bart, Haarfarbe)', airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', station: 'E: Reisezentrum (Imbiss, Reiseproviant)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)', fbi: 'E: Agent (Lagebesprechung)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {
+  bakery: 'Laden', clothes: 'Laden', shoes: 'Laden', optician: 'Laden', pharmacy: 'Apotheke', newsstand: 'Büdchen', grocery: 'Laden', books: 'Laden', flowers: 'Laden', bikes: 'Laden', tech: 'Laden', gifts: 'Laden', doctor: 'Praxis', tavern: 'Gaststätte',
   bounty: 'Büro', fire: 'Feuerwache', rescue: 'Rettungswache', station: 'Bahnhof', fbi: 'FBI-Hauptquartier',
   kiosk: 'Laden', barber: 'Salon', food: 'Laden', gun: 'Laden', jewelry: 'Laden', market: 'Laden', realtor: 'Büro', dealer: 'Autohaus', garage: 'Werkstatt',
   bank: 'Bank', hospital: 'Krankenhaus', infirmary: 'Sanitätsstation', police: 'Wache', prison: 'Gefängnis', home: 'Wohnung', house: 'Wohnung',

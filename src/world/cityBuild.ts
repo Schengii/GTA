@@ -2,6 +2,7 @@
  * Baut die Stadtteile: Häuser, Sondergrundstücke, Straßenmöbel und Schilder eines Chunks. Wird nachgeladen (`main.ts`) und trägt sich per `setCityFill` in
  * `city.ts` ein, damit das Startmenü früher erscheint. Maße, Lagen und Bodenhöhe stehen in `city.ts`; dort nie statisch hierher verweisen.
  */
+import { isBonnKind } from '../gameplay/bonnShops';
 import { special, dropClearedSpecials } from './specials';
 import { markLot, turnLot } from './turnLot';
 import { addCrown } from './crowns';
@@ -259,7 +260,7 @@ const SHOP_LOOK = {
 function decorateShops(data: ChunkData) {
   const H = SIDEWALK_H;
   for (const s of data.shops) {
-    if (s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym' || s.kind === 'fire' || s.kind === 'rescue' || s.kind === 'station' || s.kind === 'fbi') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
+    if (isBonnKind(s.kind) || s.kind === 'kiosk' || s.kind === 'bank' || s.kind === 'home' || s.kind === 'hospital' || s.kind === 'prison' || s.kind === 'police' || s.kind === 'military' || s.kind === 'airport' || s.kind === 'realtor' || s.kind === 'tower' || s.kind === 'hangar' || s.kind === 'barracks' || s.kind === 'armory' || s.kind === 'infirmary' || s.kind === 'hotel' || s.kind === 'jewelry' || s.kind === 'house' || s.kind === 'office' || s.kind === 'school' || s.kind === 'kinder' || s.kind === 'church' || s.kind === 'library' || s.kind === 'cafe' || s.kind === 'gym' || s.kind === 'fire' || s.kind === 'rescue' || s.kind === 'station' || s.kind === 'fbi') continue; // Immobilien und Einrichtungen haben ihr eigenes Aussehen
     const look = SHOP_LOOK[s.kind];
     const wall = data.buildings.find((b) => Math.abs(s.x - s.nx * 1.0 - b.x) < b.w / 2 + 0.1 && Math.abs(s.z - s.nz * 1.0 - b.z) < b.d / 2 + 0.1), wide = wall ? (s.nx ? wall.d : wall.w) : 0;
     const tight = [-4, 0, 4].some((a) => rampPush(s.x + s.nx * 2 - s.nz * a, s.z + s.nz * 2 + s.nx * a, H, 0.3)); // Rampe dicht vor dem Laden: auf dem schmalen Gang steht nichts

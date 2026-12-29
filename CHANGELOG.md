@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Läden in Bonn sind begehbar:** In fast jeden Laden der Bonner Innenstadt kommst du jetzt mit E hinein, vom Markt über die Stern- und Remigiusstraße bis in die Altstadt und nach Beuel. Neu sind Bäckerei, Modehaus, Schuhhaus, Optiker, Apotheke, Büdchen, Supermarkt, Buchhandlung, Blumenladen, Fahrradladen, Elektronikladen, Arztpraxis, Geschenkeladen und Gaststätte, jeweils eigen eingerichtet, mit eigenen Waren und dem Namen vom Schild.
 - **Fahrgäste an Bonner Haltestellen:** An Straßenbahn, Stadtbahn, U-Bahn und Zug warten Leute auf dem Bahnsteig, lassen erst aussteigen und steigen dann ein. Unter der Erde sitzen einige auf den Bänken. Nachts ist weniger los.
 - **Taxis in Bonn:** Leute winken Taxis am Gehweg heran, steigen ein und später wieder aus.
 - **Straßenbahnen bleiben auf dem Gleis:** An einigen hohen Bahnsteigen hob sich die Bahn beim Einfahren um einen Meter, zum Beispiel in Oberkassel und am Bertha-von-Suttner-Platz.

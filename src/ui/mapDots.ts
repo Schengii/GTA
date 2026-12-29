@@ -67,10 +67,12 @@ export function railCarDots(src: Pick<MapSource, 'railCars'>, px: number, pz: nu
   return (src.railCars ?? []).filter((c) => Math.abs(c.x - px) < range && Math.abs(c.z - pz) < range).map((c) => ({ x: c.x, z: c.z, color: '#ffffff', r: 3.4, ring: c.color, kind: 'rail' }));
 }
 
+/** In der Bonner Innenstadt liegt Laden an Laden: Minikarte nur die nächsten (m), große Karte erst nah herangeholt. */
+export const BONN_SHOP_DOTS = 45, BONN_SHOP_RANGE = 260;
 /** Punkte der runden Minikarte um (px, pz). */
 export function minimapDots(src: MapSource, px: number, pz: number): MapDot[] {
   const { city, police, onMission, flash } = src;
-  const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).filter((sh) => sh.kind !== 'fbi').map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
+  const dots: MapDot[] = onMission ? [] : city.shopsNear(px, pz, 200).filter((sh) => sh.kind !== 'fbi' && (sh.y === undefined || Math.hypot(sh.x - px, sh.z - pz) < BONN_SHOP_DOTS)).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: sh.kind === 'home' ? 7 : 4, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
   if (!onMission) for (const l of SCRAP_LOTS) { const c = lotCenter(l); if (Math.hypot(c.x - px, c.z - pz) < 260) dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, glyph: SCRAP_SYMBOL.glyph }); }
   if (!onMission) for (const d of decksNear(px, pz, 220)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, glyph: PARKHAUS_SYMBOL.glyph });
   if (!onMission) for (const a of city.atmsNear(px, pz, 120)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, glyph: ATM_SYMBOL.glyph });
@@ -108,7 +110,7 @@ export function landmarkDots(): MapDot[] {
 /** Punkte der großen Karte (M) im Umkreis `range` (mit Filterart `kind`). */
 export function bigMapDots(src: MapSource, px: number, pz: number, range: number): MapDot[] {
   const { city, police, onMission, flash } = src, R = range * 1.3;
-  const dots: MapDot[] = (onMission ? [] : city.shopsNear(px, pz, R).filter((sh) => sh.kind !== 'fbi')).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
+  const dots: MapDot[] = (onMission ? [] : city.shopsNear(px, pz, R).filter((sh) => sh.kind !== 'fbi' && (sh.y === undefined || range < BONN_SHOP_RANGE))).map((sh) => ({ x: sh.x, z: sh.z, color: SHOP_COLORS[sh.kind], r: 4, kind: sh.kind, icon: sh.kind === 'home' ? 'home' as const : undefined, glyph: SHOP_SYMBOLS[sh.kind]?.glyph }));
   if (!onMission) for (const a of city.atmsNear(px, pz, R)) dots.push({ x: a.x, z: a.z, color: ATM_SYMBOL.color, r: 4, kind: 'bank', glyph: ATM_SYMBOL.glyph });
   if (!onMission) for (const l of SCRAP_LOTS) { const c = lotCenter(l); dots.push({ x: c.x, z: c.z, color: SCRAP_SYMBOL.color, r: 5, kind: 'scrap', glyph: SCRAP_SYMBOL.glyph }); }
   if (!onMission) for (const d of decksNear(px, pz, R)) dots.push({ x: d.cx, z: d.cz, color: PARKHAUS_SYMBOL.color, r: 5, kind: 'parking', glyph: PARKHAUS_SYMBOL.glyph });

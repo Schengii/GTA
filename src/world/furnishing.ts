@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { loadModels } from '../vehicles/carData';
+import { carModel, loadModels } from '../vehicles/carData';
 import { modelKit } from './modelKit';
 import url from './furnishing.bin?url';
 import { loadGear } from '../traffic/gearModels';
 import shopUrl from './shopfit.bin?url';
+import bonnUrl from './bonnshops.bin?url';
 import dutyUrl from './duty.bin?url';
 import roomsUrl from './rooms.bin?url';
 import prisonUrl from './prison.bin?url';
@@ -37,9 +38,16 @@ export type ShellFitting = 'Fussleiste' | 'Fussleiste-hoch' | 'Stuck' | 'Zahnstu
   | 'Luftrohr' | 'Luftauslass' | 'Luftgitter' | 'Rauchmelder' | 'Rasterleuchte' | 'Lichtband' | 'Hallenstrahler' | 'Kugelleuchte' | 'Schirmleuchte' | 'Radleuchter' | 'Strahlerschiene' | 'Innenfenster' | 'Gardinen'
   | 'Jalousie' | 'Heizkoerper' | 'Kirchenfenster' | 'Ladentuer' | 'Holztuer' | 'Stahltuer' | 'Wandschild' | 'Fluchtweg' | 'Lichtschalter' | 'Steckdose';
 
+/** Bonner Läden (`scripts/blender/bonn_raeume.py` → `bonnshops.bin`), Grundrisse in `bonnShopLayout.ts`. */
+export type BonnFitting = import('./bonnShopLayout').LadenMoebel | 'Sehtafel';
 let loading: Promise<void> | null = null;
 /** Modelle laden, bevor der erste Innenraum gebaut wird (nach einem Fehler erneut). */
 export const loadFurnishing = () => loading ??= Promise.all([loadModels(url), loadModels(shopUrl), loadModels(dutyUrl), loadModels(roomsUrl), loadModels(prisonUrl), loadModels(shellUrl), loadGear()]).then(() => {}).catch((e: unknown) => { loading = null; throw e; });
+
+let bonnLaden: Promise<void> | null = null;
+/** Einrichtung der Bonner Läden (`scripts/blender/bonn_raeume.py`), geladen erst in Bonn. */
+export const loadBonnShops = () => bonnLaden ??= loadModels(bonnUrl).catch((e: unknown) => { bonnLaden = null; throw e; });
+export const bonnShopsReady = () => !!carModel('Brotwand');
 
 /** Oberkante des Bodens in den Innenräumen. */
 const FLOOR = 0.1;
@@ -59,7 +67,7 @@ export function furnish() {
   const kit = modelKit();
   const api = {
     /** Stellt ein Möbel auf: Lage im Raum, Drehung, Farbe des Bezugs (`stoff`), Maßstab, Höhe über dem Boden. */
-    put(model: Furnishing | ShopFitting | DutyFitting | RoomFitting | PrisonFitting | ShellFitting, x: number, z: number, ry = 0, tint?: number, s?: number | [number, number, number], y = 0) { kit.put(model, x, FLOOR + y, z, ry, tint, s); return api; },
+    put(model: Furnishing | ShopFitting | DutyFitting | RoomFitting | PrisonFitting | ShellFitting | BonnFitting, x: number, z: number, ry = 0, tint?: number, s?: number | [number, number, number], y = 0) { kit.put(model, x, FLOOR + y, z, ry, tint, s); return api; },
     /** Hängt die fertigen Meshes in die Gruppe. */
     into(group: THREE.Object3D) {
       for (const [g, mat] of [[kit.solid(), solidMat], [kit.glow(), glowMat]] as const) {

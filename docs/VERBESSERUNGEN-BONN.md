@@ -19,7 +19,7 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | Nr. | Punkt | Befund | Aufwand |
 | --- | --- | --- | --- |
 | 6 | Fahrgäste in Stationen, Bahnen und Taxis (**erledigt 2026-12-29**) | Bahnsteige sind begehbar, aber leer | mittel |
-| 7 | Läden der Innenstadt begehbar | Ladenfronten haben Türen und Auslagen, aber keine Räume. Anfangen mit Markt, Sternstraße, Remigiusstraße | groß |
+| 7 | Läden der Innenstadt begehbar (**erledigt 2026-12-29**) | Ladenfronten haben Türen und Auslagen, aber keine Räume. Anfangen mit Markt, Sternstraße, Remigiusstraße | groß |
 | 8 | Schwimmen | Wasser im Spiel hängt an der Meereshöhe, der Rhein liegt anders. Ein angefangener Entwurf ist vorhanden | mittel |
 
 ## 3. Spielinhalte für Bonn

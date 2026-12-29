@@ -66,7 +66,7 @@ export interface FootActionsEnv {
   setFlying(a: Aircraft): void;
   boardVehicle(v: Vehicle): void;
   startCine(c: Cine): void;
-  enterShop(kind: ShopKind, x: number, z: number, prop?: string): void;
+  enterShop(kind: ShopKind, x: number, z: number, prop?: string, name?: string): void;
   doorFor(kind: ShopKind, prop?: string): string;
   /** Nachts verschlossene Tür: Schloss knacken oder eintreten (`burglaryWiring.ts`). */
   burglary(): { door(d: { kind: ShopKind; x: number; z: number; prop?: string }): void } | null;
@@ -95,9 +95,9 @@ export function createFootActions(env: FootActionsEnv) {
     const findCar = env.findTrainCar();
     const trainCar = !bus ? findCar?.(env.trainList, p.x, p.z) ?? null : null;
     const tramCar = !bus && !trainCar ? env.trams()?.boardable(p.x, p.z) ?? null : null;
-    const door = city.shopNear(p.x, p.z, 1.6);
+    const door = city.shopNear(p.x, p.z, 1.6, p.y);
     const forSale = door && door.kind === 'home' && door.prop && !env.home().properties.includes(door.prop) ? PROPERTIES[door.prop] : null;
-    hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${env.trainList[trainCar.track].service.code} → ${serviceDest(env.trainList[trainCar.track].service, env.trainList[trainCar.track].dir)}` : tramCar ? `B: mit ${tramCar.tram.label ? `der ${tramCar.tram.label}` : 'der Straßenbahn'} fahren (${money(tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE)})` : '';
+    hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${door.name ?? SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${env.trainList[trainCar.track].service.code} → ${serviceDest(env.trainList[trainCar.track].service, env.trainList[trainCar.track].dir)}` : tramCar ? `B: mit ${tramCar.tram.label ? `der ${tramCar.tram.label}` : 'der Straßenbahn'} fahren (${money(tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE)})` : '';
     const ringStop = !door && !near && !bus && !trainCar && !tramCar ? env.ringPrompt(p.x, p.z) : null;
     if (ringStop) hintEl.textContent = ringStop.hint;
     if (env.farHint().t > 0 && !near && !door) hintEl.textContent = env.farHint().text;
@@ -147,8 +147,8 @@ export function createFootActions(env: FootActionsEnv) {
     const p = env.player().position;
     if (door && pressed.has('KeyE')) {
       if (forSale) { const r = buyProperty(env.home(), stats, door.prop!); env.banner(r.msg.toUpperCase()); env.saveGame(); }
-      else if (env.doorFor(door.kind, door.prop) !== 'open' && env.doorFor(door.kind, door.prop) !== 'hide') env.enterShop(door.kind, door.x, door.z, door.prop); // verschlossen: nur Hinweis
-      else env.startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - p.x, door.z - p.z), done: () => env.enterShop(door.kind, door.x, door.z, door.prop) });
+      else if (env.doorFor(door.kind, door.prop) !== 'open' && env.doorFor(door.kind, door.prop) !== 'hide') env.enterShop(door.kind, door.x, door.z, door.prop, door.name); // verschlossen: nur Hinweis
+      else env.startCine({ kind: 'door', tx: door.x, tz: door.z, face: Math.atan2(door.x - p.x, door.z - p.z), done: () => env.enterShop(door.kind, door.x, door.z, door.prop, door.name) });
     }
     const cop = !door && !env.driving() ? police.cuffable(p.x, p.z) : null; // Niedergeschlagenen Polizisten oder Soldaten fesseln und ausnehmen
     if (cop) {

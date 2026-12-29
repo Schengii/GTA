@@ -150,6 +150,7 @@ import type { HomeCtx, HomePage } from './ui/homeMenu';
 import { XP, addXp, levelInfo, levelOf, levelReward, maxHealthFor, ownedCapFor, perkText, priceFactor, xpForReward } from './gameplay/level';
 import { decodeVehicle, encodeVehicle, isTuned } from './gameplay/tuning';
 import { createRobberyAftermath } from './gameplay/robberyAftermath';
+import { isBonnKind } from './gameplay/bonnShops';
 import { SHOPS, type OwnedVehicle, type ShopKind, carSellValue, robberyLoot } from './gameplay/shops';
 import { INTERIOR_Y, ROOM, CLERK_Z, backLimit, clampToRoom, pushOutOfBoxes, roomOf, type Interior, type RoomView } from './world/interiorLayout';
 import { CELL_VIEW } from './world/prisonLayout';
@@ -764,7 +765,7 @@ function loadHeist() {
       busy: () => questBusy || missions.phase === 'active',
       findBank: (x, z, kind = 'bank') => {
         let best: { x: number; z: number } | null = null, bd = Infinity;
-        for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === kind && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
+        for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === kind && sh.y === undefined && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
         return best;
       },
       choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
@@ -794,7 +795,7 @@ function loadInterior() {
   return interiorLoad ??= Promise.all([import('./world/interior'), import('./ui/homeMenu'), import('./world/furnishing').then((f) => f.loadFurnishing()), import('./gameplay/custody'), import('./world/prisonYard')]).then(([m, h, , c, y]) => { homeUi = h; prisonYard ??= new y.PrisonYard(scene, PRISON_GATE.x, PRISON_GATE.z - 21, (o) => sfx.door(o)); custody ??= c.createCustody(custodyEnv); return (interiorMod = m); }).catch((e: unknown) => { interiorLoad = null; throw e; });
 }
 void loadInterior().catch(() => {});
-let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string; /** Kameragrenzen in der Zelle. */ view?: RoomView } | null = null;
+let interior: { kind: ShopKind; data: Interior; cx: number; cz: number; prop?: string; /** Name des Bonner Ladens */ name?: string; /** Kameragrenzen in der Zelle. */ view?: RoomView } | null = null;
 /** Immobilien, Lager und Garage des Spielers (siehe gameplay/home.ts). */
 let home = emptyHome();
 let homePage: HomePage = 'main';
@@ -1534,15 +1535,16 @@ function wear() {
 let decor: THREE.Group | null = null, decorLevel = -1;
 /** Türregel bei Fahndung (gameplay/doorAccess.ts); Versteck: Garage und eigene Immobilie bis vier Sterne. */
 const doorFor = (kind: ShopKind, prop?: string) => doorAccess(kind, wanted.stars, !!prop && home.properties.includes(prop), nightClosed(timeOfDay) && !questBusy);
-function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
+function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string, name?: string) {
   const access = burglary?.entering ? 'open' : doorFor(kind, prop);
   if (access === 'closed') { banner('NACHTS GESCHLOSSEN'); return; }
   if (access === 'guarded') { banner('DIE WACHEN SPERREN DIE TÜR'); return; }
   if (access === 'locked') { banner('TÜR VERSCHLOSSEN'); return; }
   if (!interiorMod) { // noch nicht geladen (sehr früh nach dem Start): betreten, sobald das Modul da ist
-    loadInterior().then(() => enterShop(kind, dx, dz, prop), () => banner('TÜR KLEMMT – SPÄTER NOCH EINMAL'));
+    loadInterior().then(() => enterShop(kind, dx, dz, prop, name), () => banner('TÜR KLEMMT – SPÄTER NOCH EINMAL'));
     return;
   }
+  if (isBonnKind(kind) && !interiorMod.bonnShopsReady()) { interiorMod.loadBonnShops().then(() => enterShop(kind, dx, dz, prop, name), () => banner('TÜR KLEMMT – SPÄTER NOCH EINMAL')); return; }
   let data = interiors.get(kind);
   if (!data) { data = interiorMod.buildInterior(kind); interiors.set(kind, data); }
   if (kind === 'home') { // Einrichtungsstufe der Immobilie als Schmuck im Wohnraum
@@ -1551,9 +1553,10 @@ function enterShop(kind: ShopKind, dx: number, dz: number, prop?: string) {
     data.group.add(decor);
   }
   data.group.position.set(dx, INTERIOR_Y, dz);
+  data.rename(name ?? SHOPS[kind].name); // Bonner Läden tragen den Namen von der Straße
   data.guard?.fall(0); // Wachmann steht wieder
   scene.add(data.group);
-  interior = { kind, data, cx: dx, cz: dz, prop };
+  interior = { kind, data, cx: dx, cz: dz, prop, name };
   policeAlarmed = false;
   burglary?.entered(data, dx, dz);
   if (kind === 'police' && wanted.stars > 0) banner('DER WACHTMEISTER MUSTERT DICH · E: ZUM STELLEN');
@@ -1625,7 +1628,7 @@ function stepGear(dt: number) {
   const live = state === 'playing' && !cineCtl.current && !phoneKit?.menu.open;
   const px = driving ? driving.x : player.position.x, pz = driving ? driving.z : player.position.z;
   if (live && pressed.has('KeyN')) {
-    if (!gear.toggleNvg()) banner('KEIN NACHTSICHTGERÄT (Kommando der Militärbasis)'); else banner(gear.nvgOn ? 'NACHTSICHT AN' : 'NACHTSICHT AUS');
+    if (!gear.toggleNvg()) banner('KEIN NACHTSICHTGERÄT (Militärbasis oder Elektronikladen in Bonn)'); else banner(gear.nvgOn ? 'NACHTSICHT AN' : 'NACHTSICHT AUS');
   }
   const wantNvg = gear.nvgOn && state === 'playing';
   if (wantNvg !== nvgShown) {
@@ -1774,7 +1777,7 @@ function renderShopMenu(msg = '') {
     const info = shopMenu === 'bank' ? `Bargeld ${money(stats.money)} · Konto ${money(stats.bank)}` : `Du hast ${money(stats.money)}`;
     const sm = shopMenu;
     shopEl.innerHTML = kit.shopMenuHtml({
-      kind: sm, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, hair: home.hair, msg: msg || info,
+      kind: sm, name: interior?.name, priceFactor: priceFactor(levelOf(progress.xp)), tune: cur?.v.tune, fuelDebt: fuel.debt, stars: wanted.stars, patient, hair: home.hair, msg: msg || info,
       free: (i) => perkFree(bizRun.owns, sm, i), tuneFactor: bizRun.owns('garage') ? TUNE_DISCOUNT : 1, extra: bizItemsNow().map((it) => it.label),
     });
   }
@@ -1829,7 +1832,7 @@ const shopHoldupEnv: Parameters<typeof createShopHoldup>[0] = {
     const loot = robberyLoot(h.kind, Math.random());
     stats.earn(loot); progress.holdups++; gainXp(XP.holdup);
     robbedShops.set(h.key, progress.playSeconds);
-    if (interior) aftermath.robbed({ x: interior.cx, z: interior.cz, label: SHOPS[h.kind]?.name ?? 'Laden', loot, bank: h.kind === 'bank', alarmed: !!shopHoldup?.alarmed });
+    if (interior) aftermath.robbed({ x: interior.cx, z: interior.cz, label: interior.name ?? SHOPS[h.kind]?.name ?? 'Laden', loot, bank: h.kind === 'bank', alarmed: !!shopHoldup?.alarmed });
     return loot;
   },
 };
@@ -1932,7 +1935,7 @@ const shopCtx = (m: typeof import('./playKit')) => m.createShopCtx({
   xp: () => progress.xp, progress: () => progress, lastDriven: () => lastDriven, flying: () => flying, interior: () => interior,
   bankAction: (i) => bankAction(i), payFuelDebt: () => (bizRun.owns('kiosk') ? fuel.forgive() : fuel.payDebt()),
   free: (k, i) => perkFree(bizRun.owns, k, i), tuneFactor: () => (bizRun.owns('garage') ? TUNE_DISCOUNT : 1),
-  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(), restyle,
+  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(), restyle, dress: (i) => { setOutfit(i); newLookT = NEW_LOOK_TIME; },
   addCanister: () => fuel.addCanister(),
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => fleetMgr.add(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },

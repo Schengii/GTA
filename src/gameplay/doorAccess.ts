@@ -5,13 +5,13 @@ import type { ShopKind } from './shops';
  * - `guarded`: Polizeiwache ab 4 Sternen, die Wachen sperren die Tür.
  * - `locked`: Läden und Wohnungen schließen bei Fahndung ab.
  * - `hide`: Garage und eigene Immobilie nehmen Flüchtige bis 4 Sterne auf (die Fahndung klingt dort ab).
- * - `closed`: nachts (22 bis 6 Uhr) sind Wohnhaus, Büro, Juwelier, Makler und Autohaus zu; hinein geht es nur als Einbrecher (`burglary.ts`).
+ * - `closed`: nachts (22 bis 6 Uhr) sind Wohnhaus, Büro, Juwelier, Makler, Autohaus und die Bonner Läden außer Büdchen und Gaststätte zu; hinein geht es nur als Einbrecher (`burglary.ts`).
  * - `open`: ohne Fahndung überall; bei Fahndung Gefängnis (Kaution), Wache (sich stellen, bis 3 Sterne),
  *   Kommando, Kaserne, Waffenkammer und Sanitätsstation (Sperrgebiet mit Wachen) und Kopfgeldbüro.
  */
 export type DoorAccess = 'open' | 'hide' | 'locked' | 'guarded' | 'closed';
 
-const NIGHT_CLOSED: readonly ShopKind[] = ['house', 'office', 'jewelry', 'realtor', 'dealer'];
+const NIGHT_CLOSED: readonly ShopKind[] = ['house', 'office', 'jewelry', 'realtor', 'dealer', 'bakery', 'clothes', 'shoes', 'optician', 'pharmacy', 'grocery', 'books', 'flowers', 'bikes', 'tech', 'doctor', 'gifts'];
 /** Nachts geschlossen? `t` = Tageszeit 0..1 (0,5 = Mittag). */
 export const nightClosed = (t: number) => t >= 22 / 24 || t < 6 / 24;
 

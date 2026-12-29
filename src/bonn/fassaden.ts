@@ -80,7 +80,10 @@ export function stuckfarbe(st: number, wand: readonly number[]): [number, number
 /** Ergebnis je Kachel: Wände (`WAND` Zahlen: Mitte, Umkreis, Außenrichtung, Stuckfarbe, erstes Teil, Anzahl, Winkel) und Teile (`TEIL`: Modell, Lage, Streckung, eigene Farbe oder 0 = Farbe der Wand). */
 export interface FassadenDaten { waende: Float32Array; teile: Float32Array }
 export const WAND = 12, TEIL = 8;
+/** Ladentür: Standpunkt davor (Weltmeter), Außenrichtung, Bodenhöhe, Ladenart (`SHOPS`, ab 1) und Spielart. */
+export interface Tuer { x: number; z: number; nx: number; nz: number; y: number; art: number; va: number }
 export class Sammler {
+  readonly tueren: Tuer[] = [];
   private w: number[] = []; private t: number[] = []; /** Eigene Farbe (0xRRGGBB) der folgenden Teile, 0 = Stuckfarbe der Wand */ farbe = 0;
   /** Beginnt eine Wand; alle folgenden Teile gehören dazu. Außenrichtung 0, 0 = von überall zu sehen (Dach), dann gilt `winkel`. */
   wand(x: number, y: number, z: number, r: number, nx: number, nz: number, c: readonly number[], winkel = 0) { this.zu(); this.w.push(x, y, z, r, nx, nz, c[0], c[1], c[2], this.t.length / TEIL, 0, winkel); }

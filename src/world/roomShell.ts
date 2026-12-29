@@ -55,6 +55,21 @@ const NOBLE = { ceiling: ['kassetten', 0xf3ecdd], crown: ['Zahnstuck', 0xf3ecdd]
 /** Raumlicht der Art, siehe `buildInterior`. */
 export const lightOf = (kind: ShopKind) => STYLE[kind].light ?? 0xffeed4;
 export const STYLE: Record<ShopKind, RoomStyle> = {
+  // Bonner Läden
+  bakery: { wall: ['putz', 0xf3e6cc], back: ['kacheln', 0xefe6d2], dado: ['bretter', 0xb98d58], floor: ['fliesen', 0xa88a68], gloss: 0.6, ceiling: ['glatt', 0xf6f0e2], crown: ['Stuck', WHITE], skirt: ['Fussleiste', 0x7a5636], door: ['Ladentuer', 0x6a4426], lamps: ['Schirmleuchte', 0xb9702c, grid([-5.4, 0, 5.4], [0.4, 3.0])], sign: [0x7a4320, '#ffe9bf'], light: 0xffeccb },
+  clothes: { wall: ['putz', 0xeee8de], floor: ['dielen', 0xb8936a], gloss: 0.45, ceiling: ['glatt', 0xf5f2ec], crown: ['Stuck', WHITE], skirt: ['Fussleiste-hoch', WHITE], door: ['Ladentuer', 0x26282b], lamps: ['Strahlerschiene', 0x26282b, [[-5.4, -3.4], [5.4, -3.4], [-4.6, 1.2], [4.6, 1.2]]], sign: [0x2a2a2e, '#f3ece0'], light: 0xfff3e2 },
+  shoes: { ...SHOP, wall: ['putz', 0xefe6d6], floor: ['fischgraet', 0xa2784c], gloss: 0.5, ceiling: ['glatt', 0xf4f0e6], skirt: ['Fussleiste-hoch', 0x6a4830], lamps: ['Strahlerschiene', 0x26282b, [[-4.6, -3.6], [4.6, -3.6], [-4.8, 1.0], [4.8, 1.0]]], sign: [0x7a2f22, '#ffe7cf'] },
+  optician: { ...SHOP, wall: ['putz', 0xe6ecec], floor: ['teppich', 0x6f8088], ceiling: ['glatt', 0xf4f5f3], lamps: ['Strahlerschiene', 0xc8ced0, [[-4.4, -3.6], [4.4, -3.6], [-4.8, 1.0], [4.8, 1.0]]], sign: [0x1f4654, '#e6f2f4'], light: 0xf6f6f0 },
+  pharmacy: { ...SHOP, wall: ['putz', 0xf0f1ea], floor: ['fliesen', 0xc4c8c4], gloss: 0.9, skirt: ['Fussleiste', 0xa0241e], door: ['Ladentuer', 0xb8bcbc], sign: [0xb0161c, '#ffffff'], light: 0xf8f8f2 },
+  newsstand: { ...SHOP, wall: ['putz', 0xf2e4be], dado: ['kacheln', 0xe9e4d4, 1.2, 0xb8861c], floor: ['karo', 0xd8d2c2, 0x5a5a56], gloss: 0.5, sign: [0xb07a10, '#fff6d8'] },
+  grocery: { ...SHOP, wall: ['putz', 0xeef0e6], floor: ['fliesen', 0xc2c0b6], gloss: 0.8, lamps: ['Lichtband', 0xe4e6e4, grid([-4.6, 0, 4.6], [-1.8, 1.8])], sign: [0x23663a, '#ffffff'], light: 0xf8f8f0 },
+  books: { wall: ['putz', 0xe9dcc2], floor: ['dielen', 0x8a6038], gloss: 0.4, ceiling: ['glatt', 0xf3ecdc], crown: ['Stuck', WHITE], skirt: ['Fussleiste-hoch', WALNUT], door: ['Ladentuer', WALNUT], lamps: ['Kugelleuchte', 0, THREE_ROWS], sign: [0x2f3f30, '#ecd9a8'] },
+  flowers: { wall: ['ziegel', 0xd8d2c4], floor: ['stein', 0x9a968a], gloss: 0.2, ceiling: ['bohlen', 0xd4cab4], beams: ['Holzbalken', 0x7a5a3c, 2.8], skirt: ['Fussleiste', 0x5a4632], door: ['Ladentuer', 0x4f6f52], lamps: ['Schirmleuchte', 0x4f6f52, grid([-4.4, 4.4], [-1.6, 2.4])], sign: [0x355a3a, '#f2ead0'] },
+  bikes: { wall: ['putz', 0xdfe2e2], back: ['ziegel', 0xa8583c], floor: ['beton', 0x8d8f8e], gloss: 0.35, ceiling: ['trapez', 0xb4b8ba], beams: ['Stahltraeger', 0x4c545c, 2.8], light: 0xf6f4ec, door: ['Ladentuer', 0x2a2f36], lamps: ['Hallenstrahler', 0x2a5f8a, SHOP_LAMPS], sign: [0x1f4f78, '#ffffff'] },
+  tech: { ...SHOP, wall: ['putz', 0xe2e6ea], back: ['putz', 0x46505c], floor: ['fliesen', 0x8d949a], gloss: 1, ceiling: ['glatt', 0xeef0f0], lamps: ['Lichtband', 0xd8dcde, grid([-3.9, 3.9], [-1.4, 2.0])], sign: [0x20303f, '#8fd0ff'], light: 0xf2f5f8 },
+  doctor: { ...DUTY, wall: ['putz', 0xecf1ee], dado: ['lack', 0xa9cccb, 1.1, WHITE], floor: ['linoleum', 0xb4c2bd], gloss: 0.7, door: ['Holztuer', 0xd6dcd8], sign: [0x2f6a74, '#ffffff'], windows: { left: [-1.6], right: [], frame: WHITE, dress: ['Jalousie', 0xdfe3e6], heat: true } },
+  gifts: { ...SHOP, wall: ['tapete', 0xe9e2d0], floor: ['dielen', 0xb89468], gloss: 0.4, ceiling: ['glatt', 0xf6f2e8], crown: ['Stuck', WHITE], skirt: ['Fussleiste-hoch', WHITE], lamps: ['Schirmleuchte', 0x8a4a5a, grid([-4.1, 4.1], [0.2, 3.0])], sign: [0x6a3444, '#f6e4d2'] },
+  tavern: { wall: ['putz', 0xe6d3a8], dado: ['kassette', 0x5a3822], floor: ['dielen', 0x6f4a2c], gloss: 0.35, ceiling: ['bohlen', 0xb89a6c], beams: ['Holzbalken', 0x4a2e1c, 2.24], skirt: ['Fussleiste-hoch', 0x4a2e1c], door: ['Holztuer', 0x4a2e1c], lamps: ['Radleuchter', 0, [[-5.3, 1.8], [5.3, 1.8]]], sign: [0x3a1f14, '#f0cf8a'], light: 0xffe2b4, windows: { left: [-1.7, 1.8], right: [-1.7, 1.8], frame: 0x4a2e1c, dress: ['Gardinen', 0xe9e0c8] } },
   hotel: { ...NOBLE, wall: ['ornament', 0xe4d3b4], dado: ['kassette', WALNUT], floor: ['marmor', 0xd8cbb6], gloss: 0.9, pillars: ['Wandpfeiler', 0xe9dcc4, [-7.3, 7.3], []], lamps: ['Kugelleuchte', 0, [[-5.6, -2.8], [5.6, -2.8], [-5.6, 2.8], [5.6, 2.8]]], sign: [0x4a1f3d, '#f0d9a0'] },
   house: { wall: ['tapete', 0xe6dcc6], floor: ['dielen', 0xb0844f], gloss: 0.35, ceiling: ['glatt', 0xf4f1ea], crown: ['Stuck', WHITE], skirt: ['Fussleiste-hoch', WHITE], door: ['Holztuer', 0xeae4d6], lamps: ['Schirmleuchte', 0xe8dcc0, [[-4.5, -1.6], [5.0, -1.8], [4.6, 2.8], [-4.4, 3.0]]], windows: { left: [-1.2], right: [-1.0, 2.2], frame: WHITE, dress: ['Gardinen', 0x7f9a8c], heat: true } },
   home: { wall: ['putz', 0xdcd3c2], floor: ['dielen', 0x8d6440], gloss: 0.35, ceiling: ['glatt', 0xf2eee6], crown: ['Stuck', WHITE], skirt: ['Fussleiste-hoch', WHITE], door: ['Holztuer', WALNUT], lamps: ['Schirmleuchte', 0xd8c8a4, [[-4.4, -1.4], [4.4, -1.4], [-3.4, 3.2]]], windows: { left: [-1.2], right: [-0.6], frame: WHITE, dress: ['Gardinen', 0x8a5a4a], heat: true } },
@@ -166,7 +181,7 @@ function quad(p: readonly (readonly [number, number, number])[], uv: readonly [n
 
 // ---- Zusammenbau ---------------------------------------------------------------------------------------------------------------
 
-export interface RoomShell { /** Tageslicht und Deckenlicht nachführen; `lit` = Helligkeit der Raumlichter gegenüber normal. */ update(lit: number): void }
+export interface RoomShell { /** Ladenschild neu beschriften. */ rename(name: string): void; /** Tageslicht und Deckenlicht nachführen; `lit` = Helligkeit der Raumlichter gegenüber normal. */ update(lit: number): void }
 
 /** Baut die Hülle in `group`; das erste Kind ist immer die Wand (Test). `name` steht auf dem Ladenschild. */
 export function buildShell(group: THREE.Group, kind: ShopKind, name: string): RoomShell {
@@ -252,20 +267,24 @@ export function buildShell(group: THREE.Group, kind: ShopKind, name: string): Ro
   if (beams.length) { beamMat.map ??= beamTexture('#ffe2b4'); group.add(new THREE.Mesh(merge(beams), beamMat)); }
 
   // Ladenschild
+  let rename = (_name: string) => {};
   if (s.sign) {
     const y = s.signY ?? (coffered ? 2.82 : 2.95), noble = coffered;
     f.put('Wandschild', 0, -hz, 0, s.sign[0], 1, y - 0.1);
-    const text = new THREE.Mesh(new THREE.PlaneGeometry(4.42, 0.84), new THREE.MeshBasicMaterial({ map: painted(1024, 194, (g) => {
+    let shown = name; const draw = (name: string) => painted(1024, 194, (g) => {
       const c = new THREE.Color(s.sign![0]), css = (k: number) => `#${c.clone().multiplyScalar(k).getHexString()}`, bg = g.createLinearGradient(0, 0, 0, 194);
       bg.addColorStop(0, css(1.25)); bg.addColorStop(1, css(0.8)); g.fillStyle = bg; g.fillRect(0, 0, 1024, 194);
       g.strokeStyle = s.sign![1]; g.globalAlpha = 0.55; g.lineWidth = 3; g.strokeRect(14, 14, 996, 166); g.globalAlpha = 1;
       g.font = noble ? '600 104px Georgia, "Times New Roman", serif' : '800 100px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillText(name, 516, 104, 940); g.fillStyle = s.sign![1]; g.fillText(name, 512, 99, 940);
-    }) }));
+    });
+    const mat = new THREE.MeshBasicMaterial({ map: draw(name) }), text = new THREE.Mesh(new THREE.PlaneGeometry(4.42, 0.84), mat);
+    rename = (n) => { if (n === shown) return; shown = n; mat.map!.dispose(); mat.map = draw(n); };
     text.position.set(0, y, -hz + 0.092); group.add(text);
   }
   f.into(group);
   return {
+    rename,
     update(lit) { dayGlass(); glowLevel(0.16 + 0.84 * lit); ceil.emissiveIntensity = 0.42 * lit; },
   };
 }

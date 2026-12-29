@@ -20,6 +20,12 @@ import { Faehren } from './faehren';
 import { Freileitungen, seilMat } from './strom';
 import type { Geo } from './mesh';
 import { BonnFassaden, loadFassaden } from './fassadenScene';
+import type { Tuer } from './fassaden';
+import { SHOPS } from './format';
+import { gestalt } from './laden';
+import { SHOP_SIGNS } from './names';
+import { BONN_ROOM } from '../gameplay/bonnShops';
+import { loadBonnShops } from '../world/furnishing';
 import { loadStrasse } from './strassenteile';
 import { bonnBase, bonnDist, bonnTown, isBonnChunk, setBonnGround } from './region';
 import { solidHit, solidPush, solidRay } from './solids';
@@ -84,6 +90,8 @@ export function sampleMeshes(): THREE.Group {
   for (const m of [...bonnMaterials, klarMat]) { const q = new THREE.Mesh(m === klarMat ? b : kachel, m); q.receiveShadow = true; if (m === partMat) { q.castShadow = true; q.customDepthMaterial = partDepth; } g.add(q); } g.add(hausMuster(b), ...fernMuster(), new THREE.LineSegments(b, seilMat)); return g;
 }
 
+/** Ladentür einer Kachel als Eingang des Spiels, mit dem Namen auf ihrem Schild. */
+const ladentuer = ({ x, z, nx, nz, y, art, va }: Tuer): ChunkData['shops'][number] => { const a = SHOPS[art - 1]; return { x, z, nx, nz, y, kind: BONN_ROOM[a], name: SHOP_SIGNS[a][gestalt(art, va).name] }; };
 export class BonnScene {
   readonly group = new THREE.Group();
   private tiles = new Map<string, Tile>();
@@ -109,6 +117,7 @@ export class BonnScene {
   constructor(private scene: THREE.Object3D, private url: (cx: number, cz: number) => string, make: () => TileWorker = () => new Worker(new URL('./bonn.worker.ts', import.meta.url), { type: 'module' }) as unknown as TileWorker) {
     scene.add(this.group); this.worker = make();
     void loadStrasse().then(() => { this.bereit = true; });
+    void loadBonnShops().catch(() => { /* beim Betreten noch einmal */ });
     loadFassaden().then(() => { this.fassaden = new BonnFassaden(this.group); for (const [k, t] of this.tiles) this.fassaden.add(k, t.built.fassaden); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Fassadenteile:', e); });
     this.worker.onmessage = (e: MessageEvent<[number, number, BonnBuilt | null, string?]>) => {
       const [cx, cz, d, err] = e.data, k = keyOf(cx, cz); this.asked.delete(k);
@@ -147,6 +156,7 @@ export class BonnScene {
     const sights = d.far.map((q): Sight => { const l = LANDMARKS.find((o) => o.model === q.model)!, f = frame(l); return { s: { model: l.model, x: f.x, y: f.y, z: f.z, ry: f.ry, color: 0xffffff }, file: l.file ?? 'markt', reach: l.reach, far: [add(q.walls, wallMat, true), add(q.roofs, roofMat, true)].filter((m) => m !== null) }; });
     for (const m of d.male) { const [model, , , reach] = MALE[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff }, file: 'mal', reach, far: [], viele: true }); }
     for (const m of d.park) { const [model, reach, , , ab] = FORMEN[m.form]; sights.push({ s: { model, x: m.x, y: m.y, z: m.z, ry: m.ry, sx: m.s, sy: m.s, sz: m.s, color: 0xffffff, ...(m.drift && { drift: m.drift }) }, file: 'park', reach, far: [], viele: true, ab, tags: TAGS.has(m.form) }); }
+    d.things.shops = d.tueren.map(ladentuer);
     setLight(d.cx, d.cz, d.light); this.group.add(group); this.tiles.set(k, { cx: d.cx, cz: d.cz, sights, group, built: d, given: false }); this.fassaden?.add(k, d.fassaden); this.haus.auffrischen();
     const ox = d.cx * CHUNK_SIZE, oz = d.cz * CHUNK_SIZE; setBonnGround(d.cx, d.cz, { h: d.h, raise: d.raise, ...(d.cuts.length && { cuts: d.cuts }), ...(d.decks.length && { deck: (x: number, z: number, y: number) => deckAt(d.decks, x - ox, z - oz, y) }) });
   }

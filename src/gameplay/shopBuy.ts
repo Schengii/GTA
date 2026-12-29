@@ -1,4 +1,5 @@
 /** Kauflogik der Läden (nachgeladen: nur im Laden gebraucht). Daten und Typen stehen in `shops.ts`. */
+import { buyBonn, isBonnKind } from './bonnShops';
 import { TUNE_KEYS } from './tuning';
 import { FLEET_KINDS, MIL_FLEET } from './fleet';
 import { restyled } from './barber';
@@ -18,6 +19,7 @@ export function buy(kind: ShopKind, index: number, ctx: ShopCtx): BuyResult {
   if (kind === 'garage' && index >= 2) return ctx.tune ? ctx.tune(TUNE_KEYS[index - 2]) : { ok: false, msg: 'Die Werkstatt ist geschlossen.' };
   const price = ctx.free?.(kind, index) ? 0 : Math.round(item.price * (ctx.priceFactor ?? 1));
   if (kind === 'gym' || kind === 'library' || kind === 'church') return ctx.visit ? ctx.visit(kind, price) : { ok: false, msg: 'Gerade geschlossen.' };
+  if (isBonnKind(kind)) return buyBonn(kind, index, price, ctx);
   if (stats.money < price) return { ok: false, msg: 'Nicht genug Geld.' };
   const pay = () => { stats.money -= price; };
 
