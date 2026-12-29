@@ -285,4 +285,4 @@ parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl
 friedhoefe({ zaeune, D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
 
 const bytes = writeOrte(aus); schreib('public/bonn/orte.bin', bytes);
-console.log(Object.entries(zahl).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')); console.log(`orte.bin: ${aus.size} Kacheln (${geladen} gelesen), ${bytes.length} → ${gz.length} Bytes`);
+console.log(Object.entries(zahl).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')); console.log(`orte.bin: ${aus.size} Kacheln (${geladen} gelesen), ${bytes.length} Bytes`);

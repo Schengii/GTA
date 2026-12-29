@@ -29,7 +29,12 @@ const git = ausGit(), alle = () => fs.readdirSync(ORT, { recursive: true }).map(
 const anders = () => alle().filter((f) => { const g = git.get(f); return !g || !entpackt(g).equals(lies(f)); });
 
 await lauf('kacheln', dir, ...(ausschnitt ? [ausschnitt] : []));
-for (const n of ['fahrbahnglatt', 'wegluecken', 'anschluss', 'bahnbruecken', 'anschluss']) await lauf(n);
+// Die Nacharbeiten wirken aufeinander (geglättete Fahrbahn, neuer Rand, neues Geländer): wiederholen, bis kaum noch eine Kachel dazukommt
+const seit = (t) => fs.readdirSync(ORT).filter((n) => n.endsWith('.bin') && fs.statSync(ORT + n).mtimeMs > t).length;
+for (let runde = 0; runde < 3; runde++) {
+  let t = 0; for (const n of ['fahrbahnglatt', 'wegluecken', 'anschluss', 'bahnbruecken', 'anschluss']) { t ||= Date.now(); await lauf(n); }
+  const n = seit(t); console.log(`-- Runde ${runde + 1}: ${n} Kacheln geändert`); if (n < 5) break;
+}
 await lauf('orte', dir); await lauf('garagen');
 // Spuren mit Hindernissen: nur rings um geänderte Kacheln; die Karte entsteht nur neu, wenn sich dabei etwas ergibt
 const kacheln = anders().map((f) => /\/(-?\d+)_(-?\d+)\.bin$/.exec(f)).filter((m) => m && !m.input.includes('/fern/')).map((m) => [+m[1], +m[2]]), vor = fs.readFileSync(SPERREN, 'utf8');

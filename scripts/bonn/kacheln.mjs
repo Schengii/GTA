@@ -7,12 +7,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import v8 from 'node:v8';
+import vm from 'node:vm';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { Ground, HN, LineKind as L, ThingKind as T, Writer, writeTile } from '../../src/bonn/format.ts';
 import { H0, UMLAND, toUtm } from './geo.mjs';
 import { dgmFeld, dgmReader } from './quellen.mjs';
-import { kronen, kronenSuchen } from './baeume.mjs';
+import { kronenSuchen } from './baeume.mjs';
 import { BIT, Raster } from './raster.mjs';
 import * as F from './flaechen.mjs';
 import { gaenge } from './unterwege.mjs';
@@ -45,7 +46,7 @@ import { gaerten, gartenfeld } from './gaerten.mjs';
 import { flurBand, flurstuecke } from './flur.mjs';
 import { gruenLeser } from './gruen.mjs';
 import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
-import {  } from './datei.mjs';
+import { schreib } from './datei.mjs';
 
 /** Umfang des Höhenrasters `basis.bin` (31 m): die Stadt und `UMLAND` m ringsum. */
 const BASIS = { x0: GEBIET.cx0 * SIZE - UMLAND, z0: GEBIET.cz0 * SIZE - UMLAND, nx: (GEBIET.cx1 - GEBIET.cx0 + 1 + (2 * UMLAND) / SIZE) * 8 + 1, nz: (GEBIET.cz1 - GEBIET.cz0 + 1 + (2 * UMLAND) / SIZE) * 8 + 1 };
@@ -58,6 +59,21 @@ class Index {
   constructor(list, box) { this.g = new Map(); this.s = 124; list.forEach((o, i) => { const [x0, z0, x1, z1] = box(o); const e = { o, i, x0, z0, x1, z1 }; for (let x = Math.floor(x0 / this.s); x <= Math.floor(x1 / this.s); x++) for (let z = Math.floor(z0 / this.s); z <= Math.floor(z1 / this.s); z++) { const k = x * 100003 + z; if (!this.g.has(k)) this.g.set(k, []); this.g.get(k).push(e); } }); }
   near(x0, z0, x1, z1) { const s = new Set(); for (let x = Math.floor(x0 / this.s); x <= Math.floor(x1 / this.s); x++) for (let z = Math.floor(z0 / this.s); z <= Math.floor(z1 / this.s); z++) for (const e of this.g.get(x * 100003 + z) ?? []) if (e.x1 >= x0 && e.x0 <= x1 && e.z1 >= z0 && e.z0 <= z1) s.add(e); return [...s].sort((a, b) => a.i - b.i).map((e) => e.o); }
 }
+/** Baumkronen [x, z, Höhe] in geteiltem Speicher: 870 000 Einträge als Objekte brauchten in jedem Rechenprozess rund 250 MB. Felder wie bei `Index`, Reihenfolge der Liste. */
+class Kronen {
+  constructor(d) { this.d = d; this.v = new Float64Array(d.v); this.ab = new Int32Array(d.ab); this.nr = new Int32Array(d.nr); this.g = { size: this.nr.length }; }
+  static ablegen(l) {
+    const S = 124; let x0 = 0, z0 = 0, x1 = 0, z1 = 0; for (const [x, z] of l) { x0 = Math.min(x0, Math.floor(x / S)); z0 = Math.min(z0, Math.floor(z / S)); x1 = Math.max(x1, Math.floor(x / S)); z1 = Math.max(z1, Math.floor(z / S)); }
+    const w = x1 - x0 + 1, h = z1 - z0 + 1, d = { x0, z0, w, h, v: new SharedArrayBuffer(l.length * 24), ab: new SharedArrayBuffer((w * h + 1) * 4), nr: new SharedArrayBuffer(l.length * 4) }, v = new Float64Array(d.v), ab = new Int32Array(d.ab), nr = new Int32Array(d.nr), feld = (k) => (Math.floor(k[1] / S) - z0) * w + Math.floor(k[0] / S) - x0;
+    l.forEach((k, i) => { v.set(k, i * 3); ab[feld(k) + 1]++; }); for (let i = 0; i < w * h; i++) ab[i + 1] += ab[i]; const frei = ab.slice(); l.forEach((k, i) => { nr[frei[feld(k)]++] = i; }); return d;
+  }
+  near(a, b, c, e) {
+    const { x0, z0, w, h } = this.d, out = [], F = (q) => Math.floor(q / 124); for (let j = Math.max(0, F(b) - z0); j <= Math.min(h - 1, F(e) - z0); j++) for (let i = Math.max(0, F(a) - x0); i <= Math.min(w - 1, F(c) - x0); i++) for (let q = this.ab[j * w + i]; q < this.ab[j * w + i + 1]; q++) { const k = this.nr[q], x = this.v[k * 3], z = this.v[k * 3 + 1]; if (x >= a && x <= c && z >= b && z <= e) out.push(k); }
+    return out.sort((p, q) => p - q).map((k) => [this.v[k * 3], this.v[k * 3 + 1], this.v[k * 3 + 2]]);
+  }
+}
+/** Speicher wirklich freigeben, bevor die Rechenprozesse ihren brauchen. */
+const aufraeumen = () => { v8.setFlagsFromString('--expose-gc'); vm.runInNewContext('gc')(); };
 const boxOf = (pts, r = 0) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of pts) { if (x < a) a = x; if (x > c) c = x; if (z < b) b = z; if (z > d) d = z; } return [a - r, b - r, c + r, d + r]; };
 /** Anschluss der Autobahn des Spiels (kommt bei z = 241 von Osten) an die Ungartenstraße bei Hoholz: gerade bis `x1`, dann schmaler bis zur Kreuzung `x0`, `z0`; die Trasse ist quer eben. */
 const ANSCHLUSS = { x0: -3296, z0: 250, x1: -3060, z: 241 };
@@ -185,7 +201,7 @@ if (isMainThread) {
     for (const p of h.l) if (!/1610|Überdachung/.test(p.fn + (p.art ?? ''))) waende.push(...p.umriss);
     haeuser.push(h); const y = /(\d{4})/.exec(h.t.start_date ?? '')?.[1]; if (y || h.t.heritage) bekannt.push([h.x, h.z, y ? (+y < 1919 ? 1 : 0) : 1]);
   }
-  log('Raster'); if (!/^(karte|zeichen|planum)$/.test(only ?? '')) log(`${(await kronenSuchen(dir, R)).length} Baumkronen`);
+  let baeume; log('Raster'); if (!/^(karte|zeichen|planum)$/.test(only ?? '')) { const l = await kronenSuchen(dir, R); baeume = Kronen.ablegen(l); log(`${l.length} Baumkronen`); }
   const g = dgmFeld(dir, KM); log('Gelände'); const V = prepare(D, R, heightFn(g, R), JSON.parse(fs.readFileSync(path.join(dir, 'verkehr.json'), 'utf8')), waende); if (only === 'zeichen') { fs.writeFileSync(path.join(dir, 'zeichen.json'), JSON.stringify([V.zeichen, V.boden, V.weiser])); log(`${V.zeichen.length} Verkehrszeichen, ${V.boden.length} Fahrbahnzeichen, ${V.rot.filter((q) => q.bahn).length} rote Furten, ${V.rot.filter((q) => !q.bahn).length} rote Radwegstücke, ${V.inseln.length / 2} Inseln, ${V.weiser.length} Wegweiser`); process.exit(0); } log(`Straßen, ${V.zeichen.length} Verkehrszeichen, ${V.platz.length} Stellplätze, ${V.masten.length} Fahrleitungsmasten`); const speicher = path.join(dir, 'deck.v8'), FELDER = ['d', 'w', 'art', 'halb', 'frei', 'fuell', 'neben'], alt = only && fs.existsSync(speicher) ? v8.deserialize(fs.readFileSync(speicher)) : null; // Ausschnitte nehmen die Brückenhöhen des letzten vollen Laufs
   if (alt?.length === V.deckWege.length && alt.every((q, i) => q.id === V.deckWege[i].id)) { V.deckWege.forEach((w, i) => { for (const k of FELDER) if (alt[i][k] !== undefined) w[k] = alt[i][k]; }); log('Brückenhöhen aus dem Zwischenspeicher (deck.v8)'); }
   else {
@@ -200,12 +216,12 @@ if (isMainThread) {
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
   const jahre = only === 'karte' ? null : baujahre(dir, haeuser, log); haeuser.length = 0;
   const karte = () => { const q = buildMap(D, V.strassen, V.wege, V.halte, dir); log(`karte.bin ${save(path.join(out, 'karte.bin'), q.map)} Bytes: ${q.info}`); const l = bahnlinien(dir, D, boden, V.deckWege, V.strassen, V.wege, [...einschnitte.filter((e) => !e.unterBruecke), ...V.unter.cuts]); log(`bahn.bin ${save(path.join(out, 'bahn.bin'), l.bytes)} Bytes: ${l.info}`); }; if (only === 'karte') { karte(); process.exit(0); }
-  flurstuecke(dir, log);
+  flurstuecke(dir, log); koerper.length = waende.length = 0; aufraeumen();
   const jobs = (only ? only.split(';').map((q) => q.split(',').map(Number)) : [[GEBIET.cx0, GEBIET.cz0, GEBIET.cx1, GEBIET.cz1]]).flatMap(([a, z0, b, z1]) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, z0, z1])); // Spalten: [cx, cz von, bis]
   if (!only) for (const f of fs.readdirSync(out)) if (/^-?\d+_-?\d+\.bin$/.test(f)) fs.rmSync(path.join(out, f));
-  const total = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, zaun: 0, tGarten: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }, zaehler = new SharedArrayBuffer(4), n = Math.min(6, jobs.length, Math.max(2, Math.floor(os.freemem() / 1.4e9))); // jeder Prozess lädt die Kartendaten selbst
+  const total = { n: 0, bytes: 0, areas: 0, houses: 0, things: 0, facades: 0, zaun: 0, tGarten: 0, tBoden: 0, tHoehe: 0, tHaus: 0, tDinge: 0 }, zaehler = new SharedArrayBuffer(4), n = Math.min(+process.env.BONN_PROZESSE || 9, jobs.length, Math.max(2, Math.floor(os.freemem() / 0.85e9))); log(`${n} Prozesse, ${(os.freemem() / 1e9).toFixed(1)} GB frei`); // jeder Prozess lädt die Kartendaten selbst
   const fertig = Promise.all(Array.from({ length: n }, () => new Promise((ok, bad) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { dir, out, shared: R.shared, gelaende: g.shared, box: D.box, V, bekannt, jahre, jobs, zaehler }, resourceLimits: { maxOldGenerationSizeMb: 3000 } }); // jeder holt sich die nächste Spalte selbst: Solange die Karte entsteht, antwortet dieser Prozess nicht
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { dir, out, shared: R.shared, gelaende: g.shared, box: D.box, V, bekannt, jahre, jobs, zaehler, baeume }, resourceLimits: { maxOldGenerationSizeMb: 3000 } }); // jeder holt sich die nächste Spalte selbst: Solange die Karte entsteht, antwortet dieser Prozess nicht
     w.on('message', (m) => { for (const k in total) total[k] += m[k] ?? 0; }); w.on('error', bad); w.on('exit', ok);
   }))); if (!only) karte(); await fertig;
   log(JSON.stringify(total));
@@ -216,14 +232,14 @@ if (isMainThread) {
     save(path.join(out, 'basis.bin'), w.done()); log(`basis.bin ${umland(dir, path.join(out, 'basis.bin')).bytes} Bytes`);
   }
 } else {
-  const { dir, out, shared, gelaende, box, V, bekannt, jahre } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmFeld(dir, KM, gelaende);
+  const { dir, out, shared, gelaende, box, V, bekannt, jahre, baeume } = workerData, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), R = new Raster(box, shared), g = dgmFeld(dir, KM, gelaende);
   const c = { R, dom: dgmReader(path.join(dir, 'dom'), 9), dgm: g, gruen: gruenLeser(dir, 12), jahre, hoehe: heightFn(g, R), boden: bodenFn(heightFn(g, R), V.unter, V.planum), unter: V.unter, planum: V.planum, steige: V.steige, mastI: new Index(V.masten, (m) => [m[0], m[1], m[0], m[1]]) }, spalten = new Map();
   const flaechen = [...D.wege.filter((w) => (w.zu || w.t.area === 'yes') && w.p.length > 3 && !isTunnel(w.t)).map((w) => ({ id: w.id, t: w.t, r: [w.p] })), ...D.flaechen.map((f) => ({ id: f.id, t: f.t.highway ? { ...f.t, area: 'yes' } : f.t, r: [...f.aussen, ...f.innen] })), ...korrektur, ...V.inseln];
   c.becken = becken(D, c.hoehe); hoehen.push(...c.becken.hoehen); flaechen.push(...c.becken.flaechen, ...stadionBoden(D));
   c.nutzI = new Index(D.nutz, (n) => boxOf(n.p.flat(2))); c.flaecheI = new Index(flaechen, (f) => boxOf(f.r.flat())); c.tramUnten = D.wege.filter((w) => w.t.railway === 'tram' && isTunnel(w.t)); c.linieI = new Index(D.wege.filter((w) => w.t.barrier || w.t.railway || w.t.natural === 'tree_row'), (w) => boxOf(w.p));
   const kasten = (t) => [t.x0, t.z0, t.x1, t.z1], offen = D.teile.filter((t) => OFFEN[t.art]).map((t) => { const [x0, z0, x1, z1] = boxOf(t.p.flat(2)); return { ...t, x0, z0, x1, z1 }; }), offenI = new Index(offen, kasten);
   c.platzI = new Index(V.platz, (p) => [p[0], p[1], p[0], p[1]]);
-  c.kroneI = new Index(kronen(dir), (k) => [k[0], k[1], k[0], k[1]]);
+  c.kroneI = new Kronen(baeume);
   c.punktI = new Index(D.punkte, (p) => [p.x, p.z, p.x, p.z]); c.strasseI = new Index(V.strassen, (w) => boxOf(w.p, w.w / 2)); c.wegI = new Index(V.wege, (w) => boxOf(w.p, 3));
   c.rotI = new Index(V.rot, (q) => boxOf(q.p, q.b)); c.markI = new Index(V.mark, (m) => boxOf(m.p, 1)); c.querI = new Index(V.quer, (p) => [p.x, p.z, p.x, p.z]); c.schildI = new Index(V.schilder, (p) => [p.x, p.z, p.x, p.z]); c.ampelI = new Index(V.ampeln, (p) => [p.x, p.z, p.x, p.z]); c.zeichenI = new Index(V.zeichen, (p) => [p.x, p.z, p.x, p.z]); c.bodenI = new Index(V.boden, (p) => [p.x, p.z, p.x, p.z]); c.weiserI = new Index(V.weiser, (p) => [p.x, p.z, p.x, p.z]); c.halteI = new Index(V.linien, (p) => [p.x, p.z, p.x, p.z]); c.deckI = new Index(V.deckWege, (w) => boxOf(w.d.map((q) => [q[0], q[2]]), 8));
   const alt = new Index(bekannt, (b) => [b[0], b[1], b[0], b[1]]);
