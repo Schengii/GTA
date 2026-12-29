@@ -2,8 +2,8 @@ import { CHUNK_SIZE } from '../world/dims';
 import { TUNNEL_HALF, TUNNEL_X, TUNNEL_Z } from '../world/terrain';
 import { generateChunk } from '../world/city';
 import { describe, expect, it } from 'vitest';
-import { areaRoute, isWild, nearestWildRoad, wildRoute, wildSolid, wildSpawnSpot } from './wildAccess';
-import { BASE, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
+import { areaRoute, hwAbfahrt, isWild, nearestWildRoad, wildRoute, wildSolid, wildSpawnSpot } from './wildAccess';
+import { BASE, HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING } from '../world/terrain';
 
 const free = () => true;
 let n = 0;
@@ -18,6 +18,21 @@ describe('Einsatzfahrten im Umland', () => {
     const d = Math.hypot(s.x - x, s.z - z);
     expect(d).toBeGreaterThan(60);
     expect(d).toBeLessThanOrEqual(101);
+  });
+  it('startet auf der Autobahn auf der Fahrbahn des Unfalls, zwischen Schutzwand und Leitplanke', () => {
+    wildSolid.hit = (_x, z, r) => Math.abs(z - HW_Z) < 0.5 + r || Math.abs(Math.abs(z - HW_Z) - 10.8) < 0.4 + r; // Schutzwand in der Mitte, Leitplanken am Rand
+    try {
+      for (const seite of [-1, 1]) for (let i = 0; i < 20; i++) {
+        const s = wildSpawnSpot(1600, HW_Z + seite * 4, [70, 100], free, rnd)!, d = (s.z - HW_Z) * seite;
+        expect(d).toBeGreaterThan(4); expect(d).toBeLessThan(7); expect((1600 - s.x) * seite).toBeGreaterThan(60); // von hinten, in Fahrtrichtung
+      }
+    } finally { wildSolid.hit = null; }
+  });
+  it('rückt auf der Autobahn in Fahrtrichtung ab, statt zu wenden', () => {
+    const v = { x: 1590, z: HW_Z - 5 }, w = { x: 1600, z: HW_Z - 4 };
+    for (const origin of [{ x: 1690, z: HW_Z - 5.65 }, { x: 1620, z: HW_Z + 37 }]) { const z = hwAbfahrt(w, v, origin)!; expect(z.x).toBeLessThan(v.x - 100); expect(HW_Z - z.z).toBeCloseTo(5.65); }
+    expect(hwAbfahrt(w, v, { x: 1500, z: HW_Z - 5.65 })).toBeNull(); // Startpunkt liegt schon voraus
+    expect(hwAbfahrt({ x: 1600, z: HW_Z + 40 }, { x: 1600, z: HW_Z + 30 }, { x: 1650, z: HW_Z + 60 })).toBeNull(); // Einsatz neben der Autobahn
   });
   it('bleibt auf der Basis innerhalb der Mauer', () => {
     for (let i = 0; i < 20; i++) {

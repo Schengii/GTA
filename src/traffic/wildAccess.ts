@@ -4,7 +4,7 @@
  */
 import { CHUNK_SIZE } from '../world/dims';
 import { bonnTown, inBonn } from '../bonn/region';
-import { BASE, FIELD, HW_Z, hwRest, ROAD_OFFSET, SEA_LEVEL, TUNNEL_COVER_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
+import { BASE, FIELD, HW_HALF, HW_Z, hwRest, ROAD_OFFSET, SEA_LEVEL, TUNNEL_COVER_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 
 type Pt = { x: number; z: number };
 
@@ -81,6 +81,20 @@ export function nearestWildRoad(x: number, z: number): { x: number; z: number; a
   return best;
 }
 
+/** Mitte einer Richtungsfahrbahn der Autobahn, von der Mittellinie aus (m). Auf der Mittellinie selbst steht die Schutzwand, am Rand die Leitplanke. */
+const HW_BAHN = 5.65;
+/** Richtungsfahrbahn am Punkt: 1 nach Osten (Seite +z), -1 nach Westen, 0 nicht auf der Autobahn. */
+const hwSeite = (x: number, z: number) => (hwRest(x) > 0 && Math.abs(z - HW_Z) < HW_HALF && !inBonn(x, z) ? (z < HW_Z ? -1 : 1) : 0);
+/**
+ * Ziel eines Einsatzwagens, der vom Unfallort `from` auf der Autobahn abrückt: in Fahrtrichtung weiter. Wenden kann er dort nicht, und ein
+ * Startpunkt im Gelände liegt hinter der Leitplanke. Sonst null (zurück zum Startpunkt).
+ */
+export function hwAbfahrt(from: Pt, v: Pt, origin: Pt): Pt | null {
+  const s = hwSeite(v.x, v.z); if (!s || s !== hwSeite(from.x, from.z)) return null;
+  if (hwSeite(origin.x, origin.z) === s && (origin.x - v.x) * s > 60) return null; // liegt schon voraus
+  return { x: Math.max(from.x * s, v.x * s) * s + s * 130, z: HW_Z + s * HW_BAHN };
+}
+
 /**
  * Startpunkt eines Einsatzwagens für den Ort (ax, az) in `range` m Abstand: auf der Landstraße, sonst im Gelände Richtung Straße.
  * `free(x, z)` lehnt belegte Stellen ab, `rnd` ist der Zufall.
@@ -94,15 +108,15 @@ export function wildSpawnSpot(ax: number, az: number, range: [number, number], f
     }
     return null;
   }
-  const area = areaOf(ax, az), road = nearestWildRoad(ax, az);
+  const area = areaOf(ax, az), road = nearestWildRoad(ax, az), seite = road.alongX && road.z === HW_Z ? hwSeite(ax, az) : 0;
   const clear = (x: number, z: number) => area < 0 || (x > WALLED[area].x0 + 8 && x < WALLED[area].x1 - 8 && z > WALLED[area].z0 + 8 && z < WALLED[area].z1 - 8); // nicht in der Mauer
   const ok = (x: number, z: number) => areaOf(x, z) === area && clear(x, z) && onLand(x, z) && !overTunnel(x, z, 6) && !wildSolid.hit?.(x, z, START_CLEAR) && free(x, z);
   for (let tries = 0; tries < 60; tries++) {
     const r = range[0] + rnd() * (range[1] - range[0]) * (tries < 12 ? 1 : 0.5);
     let x: number, z: number;
     if (tries < 8 && road.d < r) { // auf der Straße, von einer der beiden Seiten
-      const s = Math.sqrt(r * r - road.d * road.d) * (tries % 2 ? 1 : -1);
-      x = road.x + (road.alongX ? s : 0); z = road.z + (road.alongX ? 0 : s);
+      const s = Math.sqrt(r * r - road.d * road.d) * (seite ? (tries < 5 ? -seite : seite) : tries % 2 ? 1 : -1); // Autobahn: auf der Fahrbahn des Unfalls, möglichst in Fahrtrichtung
+      x = road.x + (road.alongX ? s : 0); z = road.z + (road.alongX ? seite * HW_BAHN : s);
     } else { // im Gelände, möglichst von der Straßenseite her
       const toRoad = road.d > 1 ? Math.atan2(road.x - ax, road.z - az) : rnd() * Math.PI * 2;
       const a = toRoad + (tries < 12 ? (rnd() - 0.5) * 1.2 : rnd() * Math.PI * 2);
