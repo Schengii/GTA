@@ -482,16 +482,7 @@ def portal(b):
     for q in range(26):  # Wiese
         w.poly((0x5d7040, 0x74683c)[q % 2], oval(m - 1.3 + q * 0.104, Y + 0.12, 0.07, 0.06 + 0.03 * (q % 3)), -1.03)
     w.bar(HELL, m - 1.45, m + 1.45, Y - 0.22, Y + 0.05, -1.1, -0.95)
-    w.q(NACHT, m - 1.6, m + 1.6, FUSS, Y, -1.1)
-    for s in (-1, 1):
-        a, e = sorted((m, m + s * 1.42))
-        w.q(0x2c2620, a + 0.02, e, 0.1, Y - 0.2, -1.06)
-        for i in range(3):
-            for j in range(6):
-                u = lerp(a + 0.08, e - 0.06, i / 3)
-                y = 0.25 + j * 0.69
-                w.bar(0x3d342a, u + 0.03, u + 0.38, y, y + 0.58, -1.06, -1.02)
-        w.on(GOLDEN).tube([w.P(m + s * 0.12, 1.1, -0.98), w.P(m + s * 0.12, 1.5, -0.98)], 0.025, seg=5)
+    # Die Türflügel stellt das Spiel (src/bonn/muenster.ts): Die Kirche ist begehbar.
     b.quader(0x8f8a80, x0 + 2.0, x1 - 2.0, FUSS, 0.12, -Z2 - 1.0, -Z2 + 0.8)
     for s in (-1, 1):  # Laternen am Portal
         x = (x0 + x1) / 2 + s * 3.4

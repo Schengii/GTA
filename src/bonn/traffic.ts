@@ -215,7 +215,7 @@ export class BonnTraffic {
   /** Alle Passanten (von `main.ts` gesetzt) und der Spieler des letzten Bilds: Daran liest `einsatzfahrt.ts` ab, wie hoch ein Einsatzort liegt. */
   leute: readonly (Pt & { state: string; human: { group: THREE.Object3D } })[] | null = null; spieler: { x: number; y: number; z: number } | null = null;
   /** Befahrbare Garagen, sobald geladen. */
-  garagen: import('./garage').Garagen | null = null;
+  garagen: import('./garage').Garagen | null = null; muenster: import('./muenster').Muenster | null = null;
   /** Linienbusse, sobald geladen. */
   busse: BonnBusse | null = null;
   /** Mitte des rechten Fahrstreifens (m rechts der Straßenmitte). */
@@ -243,7 +243,7 @@ export class BonnTraffic {
    * @param look Kamera und Blickrichtung: Autos tauchen nie im Bild auf
    */
   update(dt: number, px: number, pz: number, world: ChunkManager | null, peds: Pt[], emergency: readonly Vehicle[], time: number, target: number, night: number, look: { x: number; z: number; dx: number; dz: number; /** Höhe des Spielers */ y?: number }) {
-    this.spieler = { x: px, y: look.y ?? 0, z: pz }; this.garagen?.update(dt, px, look.y ?? 0, pz);
+    this.spieler = { x: px, y: look.y ?? 0, z: pz }; this.garagen?.update(dt, px, look.y ?? 0, pz); this.muenster?.update(dt, px, look.y ?? 0, pz, look.x, look.z);
     const seen = (x: number, z: number, far: number) => { const dx = x - look.x, dz = z - look.z, d = Math.hypot(dx, dz); return d < far && (dx * look.dx + dz * look.dz) / (d || 1) > 0.55; }; this.sicht = seen;
     for (const d of [...this.list]) {
       const v = d.vehicle; if (v.wrecked) { this.release(v); continue; } const away = Math.hypot(v.x - px, v.z - pz);
