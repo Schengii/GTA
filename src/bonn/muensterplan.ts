@@ -2,8 +2,7 @@
  * Grundriss des Bonner Münsters innen, rein: Boden, Wände und Hindernisse im Maß des Modells `Muenster` (`landmarks.ts`; x nach Osten, z nach Süden, y = 0 auf dem Platz).
  * Außenmaße und Joche stehen in `scripts/blender/bonn_muenster.py` und müssen zu ihnen passen. Höhen aus Fotos geschätzt (`docs/BONN-VORLAGEN.md`).
  */
-export type P2 = readonly [number, number];
-export interface Kasten { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }
+import { type Kasten, type P2, drin, kasten, rampe, raumplan } from './raumplan';
 
 /** Joche des Langhauses (Mitte der Pfeiler) und Pfeiler dazwischen. */
 export const JOCHE: readonly P2[] = [[-32.4, -24], [-24, -15.2], [-15.2, -8.3], [-8.3, -0.9]];
@@ -15,7 +14,6 @@ export const TUER = { x: -19.7, b: 1.42, aussen: -13.1, blatt: -11.6, h: 4.3 };
 export const QUERARM: readonly P2[] = [[-0.9, SEITE], [-0.3, SEITE], [-0.3, 12], [0.85, 14.87], [3.67, 16.9], [6.73, 16.9], [9.57, 14.82], [10.5, 12], [10.5, CHORWAND]];
 export const TREPPE = { x0: 10.6, x1: 14.6, block: 2, stufen: 16 }, APSIS = { x: 32.9, r: 5.1 }, STUFE_ALTAR = { x0: 25, x1: 25.9 }, INSEL = { x0: 2.9, x1: 7.3, z: 2.3, h: 0.3 };
 
-const kasten = (x0: number, x1: number, z0: number, z1: number, y1: number, y0 = 0): Kasten => ({ x0, x1, z0, z1, y0, y1 });
 /** Bankreihen: x der Lehne, je zwei Blöcke rechts und links vom Mittelgang. */
 export const BAENKE: readonly number[] = Array.from({ length: 17 }, (_, i) => -29.5 + i * 1.36), BANK = { z0: 1, z1: 3.75, tief: 0.5 };
 export const PFEILER: readonly { x: number; b: number; z0: number; z1: number }[] = [-32.4, -24, -15.2, -8.3, -0.9].map((x, i) => ({ x, b: i === 0 || i === 4 ? 1 : 0.92, z0: i === 4 ? 4.1 : 4.35, z1: 5.95 }));
@@ -42,9 +40,6 @@ const nord: P2[] = QUERARM.map(([x, z]): P2 => [x, -z]), t = TUER;
 /** Innenkante aller Außenwände, vom Portal nach Osten ringsum zurück zum Portal. */
 export const UMRISS: readonly P2[] = [[t.x + t.b, t.aussen], [t.x + t.b, -SEITE], ...nord, ...apsis, ...[...QUERARM].reverse(), [-32.4, SEITE], [-32.4, CHORWAND], [-38.55, CHORWAND], [-38.55, -CHORWAND], [-32.4, -CHORWAND], [-32.4, -SEITE], [t.x - t.b, -SEITE], [t.x - t.b, t.aussen]];
 
-function drin(ring: readonly P2[], x: number, z: number) { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i][1] > z !== ring[j][1] > z && x < ((ring[j][0] - ring[i][0]) * (z - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) on = !on; return on; }
-const rampe = (v: number, a: number, b: number, ya: number, yb: number) => ya + (yb - ya) * Math.max(0, Math.min(1, (v - a) / (b - a)));
-
 /** Höhe des Fußbodens; null außerhalb der Kirche. */
 export function boden(x: number, z: number): number | null {
   if (!drin(UMRISS, x, z)) return null;
@@ -57,30 +52,5 @@ export function boden(x: number, z: number): number | null {
   return BODEN + (x > INSEL.x0 && x < INSEL.x1 && Math.abs(z) < INSEL.z ? INSEL.h : 0);
 }
 
-/** Schiebt einen Kreis aus Wänden und Möbeln; null = steht frei, undefined = nicht in der Kirche. */
-export function stoss(x: number, z: number, r: number, y: number): { x: number; z: number } | null | undefined {
-  if (!drin(UMRISS, x, z)) return undefined; let nx = x, nz = z, weg = false;
-  for (let lauf = 0; lauf < 3; lauf++) {
-    let neu = false;
-    for (const k of HINDERNISSE) { if (y > k.y1 - 0.5 || y < k.y0 - 1.6) continue;
-      const qx = Math.max(k.x0, Math.min(k.x1, nx)), qz = Math.max(k.z0, Math.min(k.z1, nz)), dx = nx - qx, dz = nz - qz, d = Math.hypot(dx, dz); if (d >= r) continue; neu = weg = true;
-      if (d > 1e-6) { nx = qx + (dx / d) * r; nz = qz + (dz / d) * r; continue; }
-      const l = nx - k.x0, re = k.x1 - nx, o = nz - k.z0, u = k.z1 - nz, m = Math.min(l, re, o, u); if (m === l) nx = k.x0 - r; else if (m === re) nx = k.x1 + r; else if (m === o) nz = k.z0 - r; else nz = k.z1 + r;
-    }
-    for (let i = 0; i < UMRISS.length - 1; i++) { // das letzte Stück ist die offene Tür
-      const [ax, az] = UMRISS[i], [bx, bz] = UMRISS[i + 1], ux = bx - ax, uz = bz - az, l2 = ux * ux + uz * uz || 1, s = Math.max(0, Math.min(1, ((nx - ax) * ux + (nz - az) * uz) / l2)), dx = nx - ax - ux * s, dz = nz - az - uz * s, d = Math.hypot(dx, dz);
-      if (d < r && d > 1e-6) { nx += (dx / d) * (r - d); nz += (dz / d) * (r - d); neu = weg = true; }
-    }
-    if (!neu) break;
-  }
-  return weg ? { x: nx, z: nz } : null;
-}
-
-/** Erster Treffer eines Strahls (Kamera, Kugeln) an Wand, Möbel oder Boden; null = keiner bis `max` oder Start außerhalb. */
-export function strahl(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number | null {
-  if (!drin(UMRISS, ox, oz)) return null; let best = max, da = false; const nimm = (s: number) => { if (s >= 0 && s < best) { best = s; da = true; } };
-  for (let i = 0; i < UMRISS.length - 1; i++) { const [ax, az] = UMRISS[i], [bx, bz] = UMRISS[i + 1], ux = bx - ax, uz = bz - az, n = dx * uz - dz * ux; if (Math.abs(n) < 1e-9) continue; const s = ((ax - ox) * uz - (az - oz) * ux) / n, v = ((ax - ox) * dz - (az - oz) * dx) / n; if (v >= 0 && v <= 1) nimm(s); }
-  for (const k of HINDERNISSE) { let a = 0, b = best; for (const [o, d, lo, hi] of [[ox, dx, k.x0, k.x1], [oy, dy, k.y0, k.y1], [oz, dz, k.z0, k.z1]]) { if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { a = 1; b = 0; } continue; } const p = (lo - o) / d, q = (hi - o) / d; a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q)); } if (a <= b && a > 0) nimm(a); }
-  if (dy < -1e-6) for (let s = 0.4; s < best; s += 0.4) { const h = boden(ox + dx * s, oz + dz * s); if (h !== null && oy + dy * s < h) { nimm(s); break; } }
-  return da ? best : null;
-}
+/** Wände, Möbel und Kamera; das letzte Stück des Umrisses ist die offene Tür. */
+export const { stoss, strahl } = raumplan(UMRISS, (i) => i === UMRISS.length - 1, HINDERNISSE, boden);

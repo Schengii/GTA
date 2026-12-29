@@ -140,6 +140,11 @@ export class BonnBahn implements TramSys {
     for (const p of l) { if (p.h >= p.kurs.halte.length - 1) continue; let t0 = Infinity; for (const b of this.betrieb.zuege) if (b.kurs === p.kurs) t0 = Math.min(t0, this.wartezeit(b, p.h)); if (t0 < Infinity) an.push({ text: `${p.kurs.linie} nach ${p.kurs.nach} ${t0 < 8 ? 'fährt ein' : `in etwa ${t0 < 90 ? `${Math.max(10, Math.round(t0 / 10) * 10)} s` : `${Math.round(t0 / 60)} min`}`}`, t: t0 }); }
     an.sort((a, b) => a.t - b.t); return { hint: `${l[0].kurs.halte[l[0].h].name}${an.length ? ` · ${an.slice(0, 2).map((q) => q.text).join(' · ')}` : ' · zurzeit keine Bahn'}${l[0].tief && !this.imBahnhof && this.stationen?.zu(l[0].kurs.halte[l[0].h].name) ? ' · Einstieg unten am Bahnsteig' : ''}`, car: null };
   }
+  /** Nächste Züge ab einem oberirdischen Bahnhof, die früheste Abfahrt zuerst (Tafel in `bahnhofshalle.ts`); wer dort endet, fehlt. */
+  abfahrten(name: string): { linie: string; nach: string; ueber: string; x: number; z: number; t: number }[] {
+    const out: { linie: string; nach: string; ueber: string; x: number; z: number; t: number }[] = []; for (const p of this.plaetze) { const k = p.kurs; if (p.tief || !k.bauart.zug || k.halte[p.h].name !== name || /^(Bonn|Hbf|Bonn Hbf)$/.test(k.nach)) continue; for (const b of this.betrieb.zuege) { if (b.kurs !== k) continue; const t = this.wartezeit(b, p.h); if (t < Infinity) out.push({ linie: k.linie, nach: k.nach, ueber: k.halte.slice(p.h + 1, p.h + 4).map((h) => h.name).join(' – '), x: p.x, z: p.z, t }); } }
+    return out.sort((a, b) => a.t - b.t);
+  }
   /** Geschätzte Sekunden bis zum Halt `h`; ist der Zug schon vorbei, zählt seine nächste Runde. */
   private wartezeit(z: Zug, h: number): number {
     const k = z.kurs, da = this.betrieb.da(z), auf = k.bauart.halt + 9;
