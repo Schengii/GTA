@@ -27,7 +27,7 @@ const SOFT_ALWAYS_LENGTH = 6.5;
 export const SOFT_MIN_SPEED = 2, SOFT_DRAG = 0.94;
 import type { ChunkManager } from '../world/chunkManager';
 import type { Collider } from '../world/city';
-import { bonnNah } from '../bonn/region';
+import { bonnFlutAt, bonnNah } from '../bonn/region';
 import { BONN_TAG } from './kennzeichen';
 import { carModel } from './carData';
 import { blenderCar, carGeometries, carShape, hasCap, profiledCar, wheelGeometry, type CarGeometries, type WheelKind, type WheelLook } from './carBody';
@@ -1339,7 +1339,7 @@ export class Vehicle {
   }
 
   /** Ist an (x, z) offenes Wasser (kein Land, kein Steg)? */
-  static waterAt(x: number, z: number) { return terrainHeight(x, z) < SEA_LEVEL - 0.25 && pierDeckAt(x, z) === null; }
+  static waterAt(x: number, z: number) { return terrainHeight(x, z) < (bonnFlutAt(x, z) ?? SEA_LEVEL) - 0.25 && pierDeckAt(x, z) === null; }
 
   /** Motorboot: Schub und Wasserwiderstand, seitliches Rutschen, Lenken nur mit Fahrt; Ufer und Steg sind Hindernisse. */
   private updateBoat(dt: number, input: DriveInput) {
@@ -1413,7 +1413,7 @@ export class Vehicle {
     if (this.spec.kind === 'boat') { // auf der Wasserfläche schaukeln, vorn hoch bei Fahrt, in Kurven zur Seite geneigt
       const f = this.forwardSpeed, r = Math.min(1, Math.abs(f) / this.spec.maxSpeed);
       this.group.rotation.order = 'YXZ';
-      this.group.position.set(this.x, SEA_LEVEL + 0.15 + Math.sin(this.bobT * 1.7) * 0.06, this.z);
+      this.group.position.set(this.x, (bonnFlutAt(this.x, this.z) ?? SEA_LEVEL) + 0.15 + Math.sin(this.bobT * 1.7) * 0.06, this.z);
       this.group.rotation.y = this.heading;
       this.group.rotation.x += (-(0.16 * Math.sin(r * Math.PI * 0.75)) + Math.sin(this.bobT * 1.3) * 0.015 - this.group.rotation.x) * k;
       this.group.rotation.z += (-this.steer * r * 0.2 + Math.sin(this.bobT * 1.9) * 0.02 - this.group.rotation.z) * k;

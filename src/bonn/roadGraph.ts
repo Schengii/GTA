@@ -70,6 +70,8 @@ export class RoadGraph {
     const more = this.near(p.x, p.z, first.d + 60).filter((e) => e !== first.edge && test(this.ways[this.edges[e].way])).map((e) => this.project(e, p.x, p.z)).sort((a, b) => a.d - b.d).slice(0, n - 1);
     return [first, ...more];
   }
+  /** Stücke, auf denen gerade niemand fährt oder geht (Hochwasser). */
+  zu: Uint8Array | null = null;
   private parts: Int32Array | null = null;
   /** Nummer des zusammenhängenden Teils je Straßenstück (ohne Fahrtrichtungen); `parts[Länge]` ist die Nummer des größten. */
   private part(): Int32Array {

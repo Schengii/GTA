@@ -134,7 +134,7 @@ export class BonnBusse {
   update(dt: number, px: number, pz: number, nacht: number, seen: (x: number, z: number, far: number) => boolean) {
     this.folgen(dt); this.uhr += dt; this.nacht = nacht; if ((this.timer -= dt) > 0) return; this.timer = 0.5;
     const da = this.fahrer, aktiv = new Set(da.map((d) => d.fahrt)), hier = new Set<string>(); for (const d of da) this.vorbei.add(d.fahrt); let frei = HOECHSTENS - da.length;
-    for (const l of this.linien) for (const f of unterwegs(l, this.uhr, nacht)) {
+    const zu = this.traffic.roads.graph.zu; for (const l of this.linien) if (!zu || !l.lanes.some((q) => zu[q >> 1])) for (const f of unterwegs(l, this.uhr, nacht)) {
       const { i, s } = streifen(l, f.at), p = this.traffic.roads.at(l.lanes[i], s), d = Math.hypot(p.x - px, p.z - pz); if (d > BIS + 60) continue; const id = `${l.nr}/${f.fahrt}`; hier.add(id);
       if (frei <= 0 || aktiv.has(id) || this.vorbei.has(id) || d < AB || d > BIS || f.at > l.halte[l.halte.length - 1].at - 40 || seen(p.x, p.z, 230)) continue;
       const w = wagenDer(l.linie), b = this.traffic.einsetzen(w.vorn, l.lanes[i], s, (v) => new BusFahrer(v, this.traffic, l, id, i, s)); if (!b) continue; frei--;

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { loadGear } from './traffic/gearModels';
 import { ChunkFeed } from './world/chunkFeed';
 import { createBonnGate } from './bonn/gate';
-import { BONN_EAST, bonnTown, bonnWasser, inBonn } from './bonn/region';
+import { BONN_EAST, bonnFlutAt, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { WINTER, jahrUniform } from './world/jahreszeit';
@@ -897,6 +897,7 @@ function syncPostFx() {
 }
 function applySettings() {
   jahrUniform.value = settings.season; setKahl(settings.season === WINTER);
+  bonnGate.flut(settings.flood, water.material as THREE.Material, () => { for (const p of [...pedestrians.peds]) if (bonnFlutAt(p.x, p.z) !== null) pedestrians.removePed(p); });
   radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
   // Grafikstufe: Pixeldichte, Schattenkarte, Sichtweite (Nebel wird pro Bild in updateSky mit viewScale gesetzt)
@@ -1158,7 +1159,7 @@ function rescueFromWater() {
   }
   let x = player.position.x, z = player.position.z;
   const strom = x < BONN_EAST ? bonnGate.town?.stroemung(x, z) : null; // Rhein: ans nähere Ufer
-  if (strom) { const boden = () => groundHeight(x, z, SEA_LEVEL + 1); for (let k = 0; k < 90 && boden() < SEA_LEVEL + 0.5; k++) { x += strom.ufer[0] * 4; z += strom.ufer[1] * 4; } player.position.set(x, boden(), z); return; } // mit Höhe, sonst landet man auf einer Brücke
+  if (strom) { const hoch = bonnFlutAt(x, z), nass = hoch ?? SEA_LEVEL, boden = () => groundHeight(x, z, nass + 1); for (let k = 0; k < 90 && boden() < nass + (hoch === null ? 0.5 : 0); k++) { x += strom.ufer[0] * 4; z += strom.ufer[1] * 4; } player.position.set(x, boden(), z); return; } // mit Höhe, sonst landet man auf einer Brücke
   const L = Math.hypot(x, z) || 1;
   for (let k = 0; k < 400 && groundHeight(x, z) < SEA_LEVEL + 0.5; k++) { x -= (x / L) * 8; z -= (z / L) * 8; }
   player.position.set(x, groundHeight(x, z), z);

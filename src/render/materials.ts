@@ -1724,7 +1724,7 @@ export function makeWaterMaterial() {
         diffuseColor = mix(diffuseColor, vec4(0.045, 0.105, 0.09, 0.95), river * 0.85);
         // Rhein bei Bonn: graugrün und trüb
         float rhein = 1.0 - step(-1650.0, vWP.x);
-        diffuseColor = mix(diffuseColor, vec4(0.062, 0.088, 0.066, 0.94), rhein * 0.9);
+        diffuseColor = mix(diffuseColor, mix(vec4(0.062, 0.088, 0.066, 0.94), vec4(0.115, 0.09, 0.052, 0.96), smoothstep(-1.2, 1.5, vWP.y)), rhein * 0.9); // Hochwasser: braun
         // Lichtglitzern auf kleinen Wellenkämmen (tagsüber) und feine Schaumlinien auf den Kämmen
         // je Feld ein Funke mit zufälliger Lage, Größe und Takt (Sinusraster sah wie ein Punktgitter aus); fern ausgeblendet, sonst flimmert es
         vec2 gq = vWP.xz / 1.3 + vec2(sin(vWP.z * 0.31 + uTime * 0.4), sin(vWP.x * 0.27 - uTime * 0.3)) * 0.6, gc = floor(gq);

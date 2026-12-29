@@ -71,6 +71,8 @@ const KM = (() => { let best = 0, bd = 1e9; for (let s = 0; s < RHEIN_LANG; s +=
 const TAFELN = [[651, -196, 2.3], [651, 187, 3.4], [652, -193, 2.2], [652, 212, 1.9]] as const;
 
 export class Rheinschiffe {
+  /** Hochwasser: Die Schifffahrt ruht, Tonnen und Anleger sind überspült. */
+  ruht = false;
   private fahren = [...AB.map((model, i) => ({ s: ((i + 0.35) / AB.length) * RHEIN_LANG, v: TAL, t: teil(model, 0, 0, 0) })), ...AUF.map((model, i) => ({ s: ((i + 0.1) / AUF.length) * RHEIN_LANG, v: -BERG, t: teil(model, 0, 0, 0) }))];
   private fest: Special[] = [];
   private nah: Special[] = [];
@@ -81,12 +83,12 @@ export class Rheinschiffe {
     for (let s = 260, i = 0; s < RHEIN_LANG - 200; s += 430, i++) { const p = rheinPunkt(s, i % 2 ? -88 : 88); this.fest.push(teil(i % 2 ? 'Rhein-Tonne-gruen' : 'Rhein-Tonne-rot', p.x, p.z, 0)); } // rot = rechts der Fahrrinne, flussab gesehen
   }
   /** Kommt in den nächsten `dauer` Sekunden ein Schiff an der Stelle (x, z) vorbei? */
-  kreuzt(x: number, z: number, dauer: number): boolean { const s = this.stelle(x, z); return this.fahren.some((f) => { const t = (s - f.s) / f.v, l = 150 / Math.abs(f.v); return t > -l && t < dauer + l; }); }
+  kreuzt(x: number, z: number, dauer: number): boolean { if (this.ruht) return false; const s = this.stelle(x, z); return this.fahren.some((f) => { const t = (s - f.s) / f.v, l = 150 / Math.abs(f.v); return t > -l && t < dauer + l; }); }
   private stelle(x: number, z: number) { let best = 0, bd = 1e9; for (let s = 0; s < RHEIN_LANG; s += 20) { const [a, b] = punkt(s), d = Math.hypot(a - x, b - z); if (d < bd) { bd = d; best = s; } } return best; }
   /** Schiffe weiterfahren; gibt zurück, was im Umkreis zu sehen ist. */
   update(dt: number, px: number, pz: number): readonly Special[] {
     for (const f of this.fahren) { f.s = (f.s + f.v * dt + RHEIN_LANG) % RHEIN_LANG; const p = rheinPunkt(f.s, f.v > 0 ? SPUR : -SPUR), k = Math.sign(f.v); f.t.x = p.x; f.t.z = p.z; f.t.ry = Math.atan2(p.dx * k, p.dz * k); }
-    return this.nah = [...this.fahren.map((f) => f.t), ...this.fest].filter((t) => Math.hypot(t.x - px, t.z - pz) < (MASS[t.model] ? WEIT : KLEIN));
+    return this.nah = (this.ruht ? this.fest.filter((t) => t.model.startsWith('Rheinkilometer')) : [...this.fahren.map((f) => f.t), ...this.fest]).filter((t) => Math.hypot(t.x - px, t.z - pz) < (MASS[t.model] ? WEIT : KLEIN));
   }
   /** Schiebt einen Kreis aus den Rümpfen in der Nähe. */
   push(x: number, z: number, r: number, y = 0): { x: number; z: number } | null {

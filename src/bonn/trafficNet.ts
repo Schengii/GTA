@@ -42,6 +42,12 @@ export class TrafficNet {
     if (from >= 0) { const rein = [from], raus = [from]; for (let l = 0; l < n; l++) if (use[l]) { if (this.open(this.start(l))) rein.push(l); if (this.open(this.end(l))) raus.push(l); } const a = reach(rein, true), b = reach(raus, false); for (let i = 0; i < n; i++) a[i] &= b[i]; core = a; } // dazu die Straßen aus der Stadt heraus und in sie hinein
     this.good = core;
   }
+  private alle: Uint8Array | null = null;
+  /** Sperrt Straßenstücke (Hochwasser); Straßen, die nur noch dorthin führen, fallen mit weg. `null` gibt alles frei. */
+  sperre(zu: Uint8Array | null) {
+    if (this.alle) { this.good.set(this.alle); this.alle = null; } if (!zu) return; this.alle = this.good.slice(); for (let l = 0; l < this.good.length; l++) if (zu[l >> 1]) this.good[l] = 0;
+    for (let weg = 1; weg; ) { weg = 0; for (let l = 0; l < this.good.length; l++) if (this.good[l] && !this.open(this.end(l)) && !this.next(l).length) { this.good[l] = 0; weg++; } }
+  }
   /** Darf ein Linienbus dort fahren? Auch über Busstraßen, in Gegenrichtung freigegebene Einbahnstraßen, Betriebswege und Straßen, die für Gegenverkehr zu eng sind. */
   bus(l: Lane): boolean { const e = this.graph.edges[l >> 1], w = this.way(l); return e.len > 0.3 && e.a !== e.b && (w.cls <= Way.zufahrt || !!(w.flags & WayFlag.bus)) && (!(l & 1) || !(w.flags & WayFlag.einbahn) || !!(w.flags & WayFlag.busgegen)) && w.w - w.pl - w.pr >= 28; }
   /** Knoten am Stadtrand: Hier kommt der Verkehr an und verschwindet wieder. */
