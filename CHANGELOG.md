@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Geräusche in Bonn:** Kirchen schlagen von 7 bis 21 Uhr die Stunde und läuten um 12 und 18 Uhr. Am Rheinufer hörst du Wellen, im Grünen Vögel und nachts im Wald einen Kauz. Markt und Biergärten klingen nach Stimmen, Schulen nach Pause und Gong, U-Bahn-Stationen nach Lüftung.
 - **Wochenmarkt in Bonn:** Vor dem Alten Rathaus stehen von 8 bis 18 Uhr Marktstände und Verkaufswagen mit Händlern und Kundschaft. Einkaufen kannst du dort wie an jedem Marktstand (E). Morgens wird aufgebaut, abends ist der Platz wieder leer.
 - **Biergärten in Bonn:** An 13 Orten vom Alten Zoll bis zum Kottenforst stehen Bänke, Schirme und ein Ausschank, in der Rheinaue kommen Gäste an die vorhandenen Tische. Abends ist es voll und die Lichterketten brennen, bei Regen gehen fast alle.
 - **Hofgarten und Schulen:** Auf der Hofgartenwiese sitzen Leute auf Picknickdecken. Vor Schulen und Kitas warten morgens, mittags und nachmittags Erwachsene.

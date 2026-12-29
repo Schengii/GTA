@@ -14,6 +14,7 @@ import { CHUNK_SIZE } from '../world/dims';
 import type { StallInfo } from '../gameplay/holdupWiring';
 import { type Ding, type Frei, GAERTEN, type Ort, type Platz, aueGarten, biergarten, hofgarten, markt, schultor } from './alltagsplan';
 import { lackMat } from './bahnModell';
+import type { BonnOrtsklang } from './klang';
 import { bonnBelag } from './region';
 
 /** Aufbau und Abbau eines Ortes (m bis zu seinem Rand); Menschen ab `LEUTE_NAH`, höchstens `LEUTE` auf einmal. */
@@ -46,6 +47,10 @@ export class Alltag {
     this.quellen = [{ x: -9956, z: -437, r: 34, bau: markt }, { x: -9775, z: -120, r: 105, bau: hofgarten }, { x: -7254, z: 2432, r: 20, bau: () => aueGarten(aue) },
       ...GAERTEN.map((g) => ({ ...mitte(g.ring), r: 25, bau: (f: Frei) => biergarten(g, f) })), ...schulen.map((s) => ({ x: s.x, z: s.z, r: 7, bau: (f: Frei) => schultor(s.x, s.z, s.ry, s.kita, f) }))];
   }
+  /** Geräusche je Ort (setzt `alltagStart.ts`). */
+  klang: BonnOrtsklang | null = null;
+  /** Menschen im Umkreis: Gäste, dazu Händler und Kundschaft an den Ständen. */
+  nah(x: number, z: number, r: number): number { let n = 0; for (const a of this.da) { if (Math.hypot(a.ort.x - x, a.ort.z - z) > a.ort.r + r) continue; for (const g of a.gaeste.values()) if (Math.hypot(g.human.group.position.x - x, g.human.group.position.z - z) < r) n++; for (const s of a.stand) if (s.s.k >= 1 && Math.hypot(s.x - x, s.z - z) < r) n += 1.5; } return n; }
   get orte(): readonly Aufbau[] { return this.da; }
   get leute(): number { let n = 0; for (const a of this.da) n += a.gaeste.size; return n; }
 
