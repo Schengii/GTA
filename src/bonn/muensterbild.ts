@@ -1,7 +1,7 @@
 /** Gemalte Flächen im Bonner Münster (Buntglas, Fresken, Goldmosaik, Brokat, Altarbilder) auf einem Blatt, frei nachempfunden nach Fotos (`docs/BONN-VORLAGEN.md`). */
 import * as THREE from 'three';
+import type { UV } from './innenbau';
 
-export type UV = readonly [number, number, number, number];
 const B = 2048, H = 1024;
 const uv = (x: number, y: number, w: number, h: number): UV => [(x + 1) / B, 1 - (y + h - 1) / H, (x + w - 1) / B, 1 - (y + 1) / H];
 export const BILD = {
@@ -10,8 +10,6 @@ export const BILD = {
   mosaik: uv(0, 400, 1024, 400), fresko: uv(1030, 400, 900, 300), gruen: uv(1260, 0, 256, 256), rot: uv(1030, 710, 256, 256), fries: uv(1530, 0, 400, 60),
   altar: [uv(1530, 80, 160, 220), uv(1700, 80, 160, 220), uv(1870, 80, 160, 220)], kreuz: uv(1960, 0, 64, 64), gold: uv(1300, 710, 256, 256),
 } as const;
-/** Ausschnitt eines Bildes, a und b von 0 bis 1. */
-export const teil = (q: UV, a0: number, b0: number, a1: number, b1: number): UV => [q[0] + (q[2] - q[0]) * a0, q[1] + (q[3] - q[1]) * b0, q[0] + (q[2] - q[0]) * a1, q[1] + (q[3] - q[1]) * b1];
 
 const zufall = (s: number) => () => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x7fffffff; };
 type G = CanvasRenderingContext2D;

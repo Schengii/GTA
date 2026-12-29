@@ -280,7 +280,7 @@ def portalbau(b):
     on(0x5b5d60).face([(-9.2, 13.5, 0.1), (9.2, 13.5, 0.1), (9.2, 13.5, -1.9), (-9.2, 13.5, -1.9)], (0, 1, 0))
     r = Wand(on, (8.52, -18.6), (-8.52, -18.6))
     hoch = [Loch(r.L * q, 8.2, 2.2, 3.4, cols=3, rows=(0.33, 0.66), bogen=True, rahmen=RAHMEN, fasche=(SAND, 0.25, 0.08)) for q in (0.2, 0.5, 0.8)]
-    r.flaeche(KLINKER, 0.0, 12.4, hoch + [Loch(r.L * q, 0.0, 2.0, 3.0, 'tuer', rahmen=RAHMEN, fasche=(SAND, 0.2, 0.08)) for q in (0.2, 0.5, 0.8)], t=0.3, laibung=SAND)
+    r.flaeche(KLINKER, 0.0, 12.4, hoch + [Loch(r.L * q, 1.86, 2.0, 2.48, 'tuer', rahmen=RAHMEN, fasche=(SAND, 0.2, 0.08)) for q in (0.2, 0.5, 0.8)], t=0.3, laibung=SAND)
     r.prof(SAND2, [(0.5, 13.0), (0.5, 12.86), (0.36, 12.72), (0.16, 12.6), (0.1, 12.36), (0, 12.3)], 0, r.L)
     b.walmdach(17.04, 17.0, 13.0, 3.1, SCHIEFER, 0.5, 0.0, -10.1, SAND2)
     return w
@@ -401,10 +401,22 @@ def kopfbau(b):
     on(SCHIEFER).face([v.P(-0.2, 9.55, 0.85), v.P(v.L + 0.2, 9.55, 0.85), v.P(v.L + 0.2, 10.4, -4.5), v.P(-0.2, 10.4, -4.5)], (-0.2, 1, 0))
 
 
+def begehbar(t):
+    """Schneidet Halle, Eingangsflügel und Türen zum Bahnsteig frei (Maße: src/bonn/hallenplan.ts); die Schiebeflügel stellt das Spiel."""
+    kasten = lambda x0, x1, z0, z1, y0, y1: ([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], y0, y1)
+    raeume = [kasten(-8.25, 8.25, -18.38, -1.88, 0.91, 12.05)]
+    raeume += [kasten(x - 0.6, x + 0.6, -1.8, -1.3, 0.92, 3.3) for x in (-3.187, 0.0, 3.187)]
+    raeume += [kasten(x - 0.95, x + 0.95, -19.2, -18.2, 1.84, 4.3) for x in (-5.112, 0.0, 5.112)]
+    t.skins = W.aushoehlen(t.skins, raeume)
+    return t
+
+
 def hauptbahnhof():
     b = Bau()
     on = b.on
     portalbau(b)
+    b.t = begehbar(b.t)
+    on = b.on
     for x0, x1 in ((-33.0, -9.16), (9.16, 33.0)):
         fluegel(b, x0, x1, -1.8)
         fluegel(b, x0, x1, -18.6, -1)

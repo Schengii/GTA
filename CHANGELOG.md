@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonner Hauptbahnhof von innen:** Du gehst über die Freitreppe durch die Schiebetüren in die Empfangshalle und weiter über die Stufen zu Gleis 1. Die große Anzeigetafel zeigt die nächsten Züge mit Gleis und Wartezeit, und zwar die, die im Spiel wirklich fahren. Drinnen sind Reisende unterwegs, es gibt Auskunft, Fahrkartenautomaten, Schließfächer und Bänke, über den Eingängen leuchtet das blaue Rundfenster.
 - **Bonner Münster von innen:** Das Nordportal am Münsterplatz öffnet sich, wenn du davorstehst. Drinnen kannst du durch Langhaus, Seitenschiffe und Querarme gehen und über die Treppen in den Hochchor steigen, bis vor den Hochaltar unter dem Goldmosaik. Orgel, Kanzel, Altäre und Buntglasfenster sind nach Fotos nachempfunden, nachts sind die Fenster dunkel.
 - **Einsatz auf der Autobahn:** Polizei, Rettungsdienst und Abschleppwagen starten jetzt auf der Fahrbahn des Unfalls statt hinter der Leitplanke im Gelände. Nach dem Einsatz fahren sie in Fahrtrichtung weiter. Vorher kreisten abrückende Streifenwagen manchmal so lange zwischen den Wracks, bis sie selbst kaputt waren.
 - **Parkhäuser in Bonn nutzen:** Steigst du in einem Parkhaus oder einer Tiefgarage auf einem Stellplatz aus, ziehst du einen Parkschein. Der Wagen bleibt dort stehen, auch nach dem Neuladen und auch, wenn er dir nicht gehört. Bezahlt wird beim Hinausfahren, je Stunde $3 und höchstens $24 am Tag. Bis zu sechs Wagen kannst du so abstellen, die Karte zeigt sie blau.

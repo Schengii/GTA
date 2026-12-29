@@ -39,7 +39,7 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | 14 | Wochenmarkt am Alten Rathaus, volle Biergärten am Abend, Studierende am Hofgarten, Betrieb an Schulen (**erledigt 2026-12-29**) | mittel |
 | 15 | Geräusche je Ort: Rhein, Stadtbahn in der Station, Kirchenglocken, Schulhof, Vögel im Kottenforst (**erledigt 2026-12-29**) | mittel |
 | 16 | Jahreszeiten: Kirschblüte in der Altstadt, Weihnachtsmarkt, Hochwasser am Rhein | groß |
-| 17 | Wahrzeichen von innen: Münster (**erledigt 2026-12-29**), Hauptbahnhof, Haus der Geschichte | groß |
+| 17 | Wahrzeichen von innen: Münster und Hauptbahnhof (**erledigt 2026-12-29**), Haus der Geschichte | groß |
 
 ## 5. Technik und Restmängel
 
