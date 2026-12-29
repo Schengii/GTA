@@ -2699,6 +2699,7 @@ function stepTraffic(dt: number) {
   if (bonnGate.traffic) { bonnGate.traffic.voll = settings.quality ? 1.8 : 1.2; bonnGate.traffic.leute ??= pedestrians.peds; bonnGate.traffic.nachLand ??= (v) => !!countryTraffic?.uebernehmen(v); const l = camera.getWorldDirection(lookDir), h = Math.hypot(l.x, l.z) || 1; bonnGate.traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles(), traffic.time, Math.round(traffic.target * 1.4), nightUniform.value, { x: camera.position.x, z: camera.position.z, dx: l.x / h, dz: l.z / h, y: player.position.y }); }
   parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
   album.update(dt);
+  if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => bonnGate.alltag!.schreck(x, z, r); bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
@@ -2815,6 +2816,7 @@ function stepRail(dt: number) {
   lotScene?.update(city.lots, camera.position.x, camera.position.y, camera.position.z);
   riverScene?.update(player.position.x, player.position.z, waterTime.value);
   stationFx?.update(dt, player.position.x, () => trainList.map((t) => ({ x: t.x, dir: t.dir, speed: t.speed, target: t.target, stopAt: t.atStation ? STATIONS.indexOf(t.atStation) : -1, dwell: t.dwell })), timeOfDay, () => { const r = ringTrain; if (!r) return null; const hub = r.stations.length - 1, at = r.waitingAt(hub); return { atHub: !!at, ready: !!at && r.dwell < 4, sec: at ? r.dwell : r.eta(hub) }; }, signalBox?.aspects);
+  bonnGate.alltag?.klang?.update(dt, sfx.envOut, { x: player.position.x, z: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, dumpf: !!interior || !!driving || !!riding, unten: !!bonnGate.bahn?.unten || !!bonnGate.bahn?.imBahnhof, leute: interior ? 0 : bonnGate.alltag.nah(player.position.x, player.position.z, 45) });
   railSound()?.tick(dt, player.position.x, player.position.z, { trains: bonnGate.bahn ? [...trainList, ...bonnGate.bahn.sichtbar(true)] : trainList, trams: [...(trams?.trams ?? []), ...(bonnGate.bahn?.sichtbar(false) ?? [])], rings: railRiders(), bells: bonnGate.bahn?.uebergaenge?.glocken }, !!riding && (isTrainCar(riding) || isTramCar(riding) || isRingCar(riding)));
   trainPassengers.forEach((p, i) => p.update(dt, player.position.x, player.position.z, trainList[i]));
   if (platformPax && ringTrain?.twin) platformPax.update(dt, player.position.x, player.position.z, [ringTrain.twin]); // der reine Ring; der Abstecherzug hält an denselben Bahnsteigen
