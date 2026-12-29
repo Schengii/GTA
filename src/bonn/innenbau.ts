@@ -94,12 +94,12 @@ export class Innenraum implements Unten {
   }
   get tuer() { return this.tueren[0]; }
   get auf() { return Math.max(...this.offen); }
-  private lokal(x: number, z: number) { return Math.abs(x - this.f.x) + Math.abs(z - this.f.z) < 80 ? toLocal(this.f, x, z) : null; }
+  private lokal(x: number, z: number) { return Math.abs(x - this.f.x) + Math.abs(z - this.f.z) < 130 ? toLocal(this.f, x, z) : null; }
   /** Im Raum, nicht auf dem Dach darüber. */
   private hier(x: number, y: number, z: number): [number, number] | null { const p = this.lokal(x, z), h = y - this.l.y; if (!p || h < -2.5 || h > this.raum.decke(p[0], p[1])) return null; return this.raum.boden(p[0], p[1], h) === null ? null : p; }
   update(dt: number, x: number, y: number, z: number) {
     const ab = this.tueren.map((t) => Math.hypot(x - t[0], z - t[1])), d = Math.min(...ab); this.in = !!this.hier(x, y, z); this.gruppe.visible = d < SICHT; if (!this.netz && (d < BAU || this.in)) this.baue(); else if (this.netz && d > AB && !this.in) this.weg();
-    this.raum.tueren.forEach((t, k) => { const ziel = ab[k] < AUF && Math.abs(y - this.l.y) < 4 ? 1 : 0, a = (this.offen[k] += Math.max(-dt * 0.8, Math.min(dt * 1.2, ziel - this.offen[k]))); this.fl[k].forEach((m, i) => t.bewege(m, i, a)); });
+    this.raum.tueren.forEach((t, k) => { const ziel = ab[k] < AUF && Math.abs(y - this.l.y - t.fluegel[0].y) < 4 ? 1 : 0, a = (this.offen[k] += Math.max(-dt * 0.8, Math.min(dt * 1.2, ziel - this.offen[k]))); this.fl[k].forEach((m, i) => t.bewege(m, i, a)); });
     if (this.netz) { this.netz.visible = this.in || (this.auf > 0 && d < 60); this.gemalt!.glas.color.setScalar(1 - 0.86 * nightUniform.value); this.lebe(dt, d); }
   }
   /** Bewegtes im Raum (Tafeln, Leute), solange er gebaut ist. */
@@ -111,5 +111,11 @@ export class Innenraum implements Unten {
   stoss(x: number, z: number, r: number, y: number) { const p = this.hier(x, y, z), s = p ? this.raum.stoss(p[0], p[1], r, y - this.l.y) : undefined; if (s === undefined) return this.sonst?.stoss(x, z, r, y); if (!s) return null; const [a, b] = toWorld(this.f, s.x, s.z); return { x: a - x, z: b - z }; }
   strahl(r: Ray, maxT: number) { const p = this.hier(r.ox, r.oy, r.oz); if (!p) return this.sonst?.strahl(r, maxT) ?? null; const [a, b] = toLocal(this.f, r.ox + r.dx, r.oz + r.dz); return this.raum.strahl(p[0], r.oy - this.l.y, p[1], a - p[0], r.dy, b - p[1], maxT); }
 }
+const RAHMEN = 0x2b2d31;
+/** Schiebeflügel: außen dunkles Glas, innen hell, Rahmen ringsum. Ursprung unten in der Mitte. */
+export function fluegel(b: number, h: number, hell: boolean): THREE.BufferGeometry {
+  const n = new Netz([0, 0]), r = 0.045; for (const s of [-1, 1]) n.kiste([s * (b - r), 0, 0], [1, 0], r, 0.03, h, RAHMEN, 1); for (const y of [0, h * 0.42, h - 0.09]) n.kiste([0, y, 0], [1, 0], b, 0.03, 0.09, RAHMEN, 1); n.viereck([[-b, 0, 0.008], [b, 0, 0.008], [b, h, 0.008], [-b, h, 0.008]], hell ? 0x8fa3ad : 0x31404a); n.viereck([[b, 0, -0.008], [-b, 0, -0.008], [-b, h, -0.008], [b, h, -0.008]], hell ? 0x31404a : 0x8fa3ad); const g = n.geo(); g.computeVertexNormals(); return g;
+}
+export const schiebe = (xm: number, z: number, y: number, weg: number, geo: THREE.BufferGeometry, b: number) => ({ x: xm, z, fluegel: [-1, 1].map((s) => ({ geo, x: xm + s * b, y, z })), bewege: (m: THREE.Object3D, i: number, auf: number) => { m.position.x = xm + (i ? 1 : -1) * (b + auf * weg); } });
 /** Türflügel aller Bauten zum Vorbereiten der Shader. */
 export const muster = (r: Raum) => { const g = new THREE.Group(); for (const t of r.tueren) for (const q of t.fluegel) g.add(new THREE.Mesh(q.geo, q.mat ?? tuerMat)); return g; };

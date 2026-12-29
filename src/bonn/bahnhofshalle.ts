@@ -7,7 +7,7 @@ import type { BonnBahn } from './bahnen';
 import { inHalle } from './bahnsteig';
 import { BILD, Tafel, type Zeile, bodenbild, malen } from './hallenbild';
 import { AUSGANG, AUSKUNFT, AUTOMATEN, BAENKE, BANK, BODEN, BOGEN, BREIT, DECKE, EINGANG, FAECHER, HINTEN, MITTE, SOCKEL, STEIG, STUFEN, VORHALLE, VORN, WAND, boden, decke, stoss, strahl } from './hallenplan';
-import { Bau, type Ebene, type Feld, Innenraum, KERZE, type Loch, type P3, type Raum, type UV, bildAuf, bilder, muster, rechteckwand } from './innenbau';
+import { Bau, type Ebene, type Feld, Innenraum, KERZE, type Loch, type P3, type Raum, type UV, bildAuf, bilder, fluegel, muster, rechteckwand, schiebe } from './innenbau';
 import { Raumleute, type Platz } from './raumleute';
 import type { P2 } from './raumplan';
 import type { Unten } from './region';
@@ -74,11 +74,6 @@ export function baueHalle(): Bau {
   return b;
 }
 
-/** Schiebeflügel: außen dunkles Glas, innen hell, Rahmen ringsum. Ursprung unten in der Mitte. */
-function fluegel(b: number, h: number, hell: boolean): THREE.BufferGeometry {
-  const n = new Netz([0, 0]), r = 0.045; for (const s of [-1, 1]) n.kiste([s * (b - r), 0, 0], [1, 0], r, 0.03, h, DUNKEL, 1); for (const y of [0, h * 0.42, h - 0.09]) n.kiste([0, y, 0], [1, 0], b, 0.03, 0.09, DUNKEL, 1); n.viereck([[-b, 0, 0.008], [b, 0, 0.008], [b, h, 0.008], [-b, h, 0.008]], hell ? 0x8fa3ad : 0x31404a); n.viereck([[b, 0, -0.008], [-b, 0, -0.008], [-b, h, -0.008], [b, h, -0.008]], hell ? 0x31404a : 0x8fa3ad); const g = n.geo(); g.computeVertexNormals(); return g;
-}
-const schiebe = (xm: number, z: number, y: number, weg: number, geo: THREE.BufferGeometry, b: number) => ({ x: xm, z, fluegel: [-1, 1].map((s) => ({ geo, x: xm + s * b, y, z })), bewege: (m: THREE.Object3D, i: number, auf: number) => { m.position.x = xm + (i ? 1 : -1) * (b + auf * weg); } });
 const einGeo = fluegel(EINGANG.auf / 2, EINGANG.h - BODEN + 0.05, false), ausGeo = fluegel(AUSGANG.b / 2, AUSGANG.h - STEIG + 0.05, true);
 const raum: Raum = { model: 'Bonn-Hauptbahnhof', name: 'bonn-bahnhofshalle', boden, stoss, strahl, decke, baue: baueHalle, bilder: () => bilder(malen(), bodenbild()), tueren: [...EINGANG.x.map((x) => schiebe(x, EINGANG.z, BODEN, EINGANG.auf, einGeo, EINGANG.auf / 2)), ...AUSGANG.x.map((x) => schiebe(x, AUSGANG.z, STEIG, AUSGANG.b * 0.96, ausGeo, AUSGANG.b / 2))] };
 

@@ -226,14 +226,14 @@ def eingang(b):
     schrift(on, 0x6b6b6b, 'EINTRITT FREI', lambda u, y: vorn.P(U((o0 + o1) / 2) + u, 7.25 + y, -0.21), (0, 0, 1), 0.34, 0.18)
     # Glastüren im Durchgang
     xl, xr = o0 - 0.5, o1 + 0.6  # gläserner Windfang hinter der Wand
-    for (g, _, _), n in zip(B.kette(on, [(xl, -11.0), (xl, z - 1.6), (xr, z - 1.6), (xr, -11.0)]), (4, 6, 4)):
+    for (g, _, _), n in zip(B.kette(on, [(xl, -14.3), (xl, z - 1.6), (xr, z - 1.6), (xr, -14.0)]), (7, 6, 7)):
         g.q('halle', 0, g.L, STRASSE - 0.6, 6.7)
         for k in range(n + 1):
             u = g.L * k / n
             g.bar(RAHMEN, max(0, u - 0.05), min(g.L, u + 0.05), STRASSE - 0.6, 6.7, 0, 0.1, top=False, bottom=False)
         for y in (STRASSE + 0.05, 6.0, 6.65):
             g.bar(RAHMEN, 0, g.L, y - 0.05, y + 0.05, 0, 0.09, ends=False)
-    b.quader(BLECH, xl - 0.15, xr + 0.15, 6.7, 6.95, -11.2, z - 0.75, True)
+    b.quader(BLECH, xl - 0.15, xr + 0.15, 6.7, 6.95, -14.3, z - 0.75, True)
     # Steinpfeiler zwischen Eckbau und Eingang, dahinter die Glaswand bis unter das Dach
     for w, _, _ in B.kette(on, [(-62.3, -13.9), (-62.3, -9.0), (-60.0, -9.0), (-60.0, -12.0)]):
         platten(w, 2.4, 12.3)
@@ -283,6 +283,20 @@ def seitenbau(b):
     verglasung(v, 2, 10, STRASSE, 9.4, 6, (6.3, 7.2))
 
 
+def innenraum():
+    """Begehbare Räume (`src/bonn/hdgplan.ts`): Foyer, Anbau, Ausstellung, Raum unter der Glastonne, Windfang, Tür."""
+    f = lambda x, s: -17.2 + 0.098 * x + s
+    return [
+        ([(-52.05, -13.1), (-13.95, -13.1), (-13.95, -0.75), (-52.05, -0.75)], 4.1, 15.0),
+        ([(-63.5, -30.6), (-13.95, -30.6), (-13.95, -14.4), (-63.5, -14.4)], 4.1, 18.06),
+        ([(-52.05, -14.45), (-13.95, -14.45), (-13.95, -9.2), (-52.05, -12.95)], 4.1, 18.06),
+        ([(-14.0, -30.6), (13.1, -30.6), (13.1, -9.1), (-14.0, -9.1)], 10.9, 18.06),
+        ([(-52.05, f(-52.05, -9.35)), (13.1, f(13.1, -9.35)), (13.1, f(13.1, 9.35)), (-52.05, f(-52.05, 9.35))], 18.0, 19.4),
+        ([(-64.45, -14.5), (-58.75, -14.5), (-58.75, -4.55), (-64.45, -4.55)], 4.1, 6.62),
+        ([(-62.95, -4.6), (-60.45, -4.6), (-60.45, -4.2), (-62.95, -4.2)], 4.1, 6.56),
+    ]
+
+
 def hdg():
     b, d = Bau(), Bau()
     hochbauten(b)
@@ -290,4 +304,4 @@ def hdg():
     allee(d)
     fluegeldach(d)
     eingang(d)
-    return W.vereint(b.t.skins, d.t.skins)
+    return W.aushoehlen(W.vereint(b.t.skins, d.t.skins), innenraum())

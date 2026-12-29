@@ -39,7 +39,7 @@ export function raumplan(umriss: readonly P2[], offen: (i: number) => boolean, h
     for (const k of hindernisse) { let a = 0, b = best; for (const [o, d, lo, hi] of [[ox, dx, k.x0, k.x1], [oy, dy, k.y0, k.y1], [oz, dz, k.z0, k.z1]]) { if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { a = 1; b = 0; } continue; } const p = (lo - o) / d, q = (hi - o) / d; a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q)); } if (a <= b && a > 0) nimm(a); }
     if (ebenen) {
       for (const q of ebenen.strecken) { if (q.frei) continue; const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], n = dx * uz - dz * ux; if (Math.abs(n) < 1e-9) continue; const s = ((q.a[0] - ox) * uz - (q.a[1] - oz) * ux) / n, v = ((q.a[0] - ox) * dz - (q.a[1] - oz) * dx) / n, h = oy + dy * s; if (v >= 0 && v <= 1 && h > q.y0 && h < q.y1) nimm(s); }
-      for (let s = 0.3; s < best; s += 0.3) { const h = oy + dy * s, vor = h - dy * 0.3; if (ebenen.hoehen(ox + dx * s, oz + dz * s).some((e) => (vor - e) * (h - e) < 0)) { nimm(s); break; } }
+      for (let s = 0.3; s < best; s += 0.3) { const h = oy + dy * s, vor = h - dy * 0.3; if (ebenen.hoehen(ox + dx * s, oz + dz * s).some((e) => (vor > e && h <= e) || (vor < e && h >= e))) { nimm(s); break; } }
     } else if (dy < -1e-6) for (let s = 0.4; s < best; s += 0.4) { const h = boden(ox + dx * s, oz + dz * s); if (h !== null && oy + dy * s < h) { nimm(s); break; } }
     return da ? best : null;
   }

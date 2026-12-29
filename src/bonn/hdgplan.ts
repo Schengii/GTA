@@ -20,7 +20,7 @@ export const STUETZEN: readonly P2[] = [[-44, -15], [-34, -12], [-34, -22], [-25
 export const INFO = { x: -50.5, z: -22.5, r: 2.3 }, GARDEROBE = { x0: -61, x1: -51, z: -28.6 }, TISCHE: readonly P2[] = [[-60.5, -19], [-57, -19], [-53.5, -19], [-60.5, -23], [-57, -23], [-52, -23.5]];
 /** Stücke der Ausstellung: Mitte, halbe Maße, Höhe. */
 export const STUECKE = {
-  gelaende: { x: -6.4, z: -26.4, a: 1.75, b: 0.85, h: 1.7 }, ruine: { x: -6.5, z: -29.4, a: 3, b: 0.35, h: 2.8 }, pult: { x: 4.5, z: -29.3, a: 1.5, b: 0.5, h: 2 }, kugel: { x: 0.5, z: -17.6, a: 1.2, b: 1.2, h: 4.4 }, kino: { x: 11.8, z: -18.5, a: 0.9, b: 2.4, h: 2.9 },
+  gelaende: { x: -6.4, z: -26.4, a: 1.75, b: 0.85, h: 1.7 }, ruine: { x: -6.5, z: -29.4, a: 3, b: 0.35, h: 2.8 }, pult: { x: 4.5, z: -29.3, a: 1.5, b: 0.5, h: 2 }, kugel: { x: 0.5, z: -17.6, a: 1.2, b: 1.2, h: 4.4 }, kino: { x: 12.15, z: -18.5, a: 1.25, b: 2.4, h: 2.9 },
   kaefer: { x: 9.2, z: -12.2, a: 2.05, b: 0.8, h: 1.5 }, bus: { x: 2.2, z: -11.8, a: 2.2, b: 0.9, h: 2.1 }, trabant: { x: -5.2, z: -14.2, a: 1.75, b: 0.75, h: 1.45 }, boot: { x: -10.6, z: -11.2, a: 2.1, b: 0.8, h: 1.2 },
 } as const;
 /** Betonteile der Mauer (x, z), Säulen des gläsernen Tors, Tischreihen des Plenarsaals (Mitte), Vitrinen. */
@@ -42,7 +42,7 @@ const zug = (p: readonly P2[], y: number): Strecke[] => p.slice(1).map((b, i) =>
 const kl = Math.sqrt(KLEIN.r ** 2 - (RAMPE1.x0 - KLEIN.x) ** 2), gr = Math.sqrt(GROSS.r ** 2 - (STEG.x - GROSS.x) ** 2);
 /** Geländer mit ihrer Bodenhöhe an beiden Enden (auch fürs Bild). */
 export const GELAENDER: readonly { p: readonly P2[]; y: (x: number) => number }[] = [
-  { p: [[RAMPE1.x1, RAMPE1.z], [RAMPE1.x0, RAMPE1.z]], y: rampe1 }, { p: [[RAMPE1.x0, RAMPE1.z], [RAMPE1.x0, KLEIN.z + kl]], y: () => E1 }, { p: bogen(KLEIN, RAMPE1.x0, 1), y: () => E1 }, { p: [[RAMPE1.x0, KLEIN.z - kl], [RAMPE1.x0, CAFE.z], [CAFE.x, CAFE.z], [CAFE.x, RAMPE2.z]], y: () => E1 }, { p: [[ECKE.x, CAFE.z], [WEST, CAFE.z]], y: () => E1 },
+  { p: [[RAMPE1.x1, RAMPE1.z], [RAMPE1.x0, RAMPE1.z]], y: rampe1 }, { p: [[RAMPE1.x0, RAMPE1.z], [RAMPE1.x0, KLEIN.z + kl]], y: () => E1 }, { p: bogen(KLEIN, RAMPE1.x0, 1), y: () => E1 }, { p: [[RAMPE1.x0, KLEIN.z - kl], [RAMPE1.x0, CAFE.z], [CAFE.x, CAFE.z], [CAFE.x, RAMPE2.z]], y: () => E1 }, { p: [[ECKE.x, ECKE.z], [ECKE.x, CAFE.z], [WEST, CAFE.z]], y: () => E1 },
   { p: [[RAMPE2.x0, RAMPE2.z], [RAMPE2.x1, RAMPE2.z]], y: rampe2 }, { p: [[STEG.x, RAMPE2.z], [STEG.x, GROSS.z - gr]], y: () => E2 }, { p: bogen(GROSS, STEG.x, -1, 20), y: () => E2 }, { p: [[STEG.x, STEG.z], [MITTE, STEG.z]], y: () => E2 },
 ];
 const schraeg = (x0: number, x1: number, z: number, y: (x: number) => number, unten?: number): Strecke[] => Array.from({ length: 10 }, (_, i) => { const a = x0 + ((x1 - x0) * i) / 10, b = x0 + ((x1 - x0) * (i + 1)) / 10, h = y((a + b) / 2); return { a: [a, z], b: [b, z], y0: unten ?? h, y1: h + 1.05, frei: true }; });
@@ -61,5 +61,8 @@ export function hoehen(x: number, z: number): number[] {
 }
 /** Höchster Boden, auf den man von `y` aus treten kann, sonst der unterste; null außerhalb. */
 export function boden(x: number, z: number, y = E0): number | null { const h = hoehen(x, z); if (!h.length) return null; let best = h[0]; for (const q of h) if (q <= y + 0.7 && q > best) best = q; return best; }
-export const decke = (x: number, z: number) => (z > ECKE.z && x < ECKE.x ? WINDFANG.h - 0.2 : z > -11.2 && x < MITTE ? VORDACH - 0.2 : DACH + 3);
+/** Glastonne: Achse schräg im Raum, halbe Breite, Unterkante des Bogens über einer Stelle (außerhalb der Tonne das flache Dach). */
+export const TONNE = { h: 9.3, x0: ECKE.x, r: 17.65, y: 4.45 }, achse = (x: number) => -17.2 + 0.098 * x;
+export const oben = (x: number, z: number) => { const s = Math.abs(z - achse(x)); return x < TONNE.x0 || s >= TONNE.h ? DACH : TONNE.y + Math.sqrt(TONNE.r ** 2 - s * s); };
+export const decke = (x: number, z: number) => (z > ECKE.z && x < ECKE.x ? WINDFANG.h : x < MITTE && z > achse(x) + TONNE.h ? VORDACH : DACH) - 0.2;
 export const { stoss, strahl } = raumplan(UMRISS, (i) => i === 0, HINDERNISSE, boden, { strecken: STRECKEN, hoehen });
