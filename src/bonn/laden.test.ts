@@ -48,3 +48,14 @@ describe('Bonn: Läden in der Innenstadt', () => {
     expect(teilflaechen([splitter, gross])).toEqual([[gross]]); expect(teilflaechen([gross, loch, weit])).toEqual([[gross, loch], [weit]]);
   });
 });
+
+describe('Bonn: begehbare Läden', () => {
+  it('fast jede Ladenfront der Innenstadt hat eine Tür, vor der man auf dem Boden steht', () => {
+    for (const [cx, cz] of MITTE) {
+      const b = buildTile(load(`${cx}_${cz}`), cx, cz), { teile } = b.fassaden, tuer = ['Ladennische', 'Ladentuer-Holz', 'Ladentuer-Metall'].map((m) => NAMEN.indexOf(m as Teil)); let n = 0; for (let i = 0; i < teile.length; i += TEIL) if (tuer.includes(teile[i])) n++;
+      expect(b.tueren.length).toBeGreaterThan(20); expect(b.tueren.length).toBeLessThanOrEqual(n); expect(b.tueren.length / n).toBeGreaterThan(0.8);
+      for (const t of b.tueren) { expect(Math.hypot(t.nx, t.nz)).toBeCloseTo(1, 1); expect(t.art).toBeGreaterThan(0); expect(t.art).toBeLessThanOrEqual(SHOPS.length); expect(t.y).toBeGreaterThan(0); }
+      expect(new Set(b.tueren.map((t) => t.art)).size).toBeGreaterThan(5);
+    }
+  });
+});

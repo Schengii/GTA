@@ -60,7 +60,7 @@ export function streetCam(i: number, j: number): SecCam | null {
   return null;
 }
 
-interface ShopLike { x: number; z: number; nx: number; nz: number; kind: string }
+interface ShopLike { /** Bonner Laden: ohne Kamera */ y?: number; x: number; z: number; nx: number; nz: number; kind: string }
 
 /** Kamera über der Ladentür oder null. */
 export function shopCam(s: ShopLike): SecCam | null {
@@ -80,7 +80,7 @@ export function camsNear(x: number, z: number, r: number, shops: readonly ShopLi
     const c = streetCam(i, j);
     if (c && Math.hypot(c.x - x, c.z - z) < r) out.push(c);
   }
-  for (const s of shops) { const c = shopCam(s); if (c && Math.hypot(c.x - x, c.z - z) < r) out.push(c); }
+  for (const s of shops) { if (s.y !== undefined) continue; const c = shopCam(s); if (c && Math.hypot(c.x - x, c.z - z) < r) out.push(c); }
   return out;
 }
 

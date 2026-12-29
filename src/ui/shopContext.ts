@@ -46,6 +46,8 @@ export interface ShopEnv {
   free?: (kind: ShopKind, index: number) => boolean;
   tuneFactor?: () => number;
   setTimeOfDay: (t: number) => void;
+  /** Modehaus: Kleidung wechseln. */
+  dress: (outfit: number) => void;
   /** Friseur: neue Wahl übernehmen. */
   restyle: (next: HairChoice) => void;
   save: () => void;
@@ -69,6 +71,7 @@ export function createShopCtx(env: ShopEnv): ShopCtx {
     free: env.free,
     ownedCap: ownedCapFor(level()),
     hair: env.home.hair, capped: OUTFITS[env.home.outfit]?.hairStyle === 3, restyle: env.restyle,
+    dress: (i) => { if (env.home.outfit === i) return false; env.dress(i); return true; },
     repair: () => { const v = env.lastDriven(); return !v ? 'none' : v.wrecked ? 'wrecked' : v.hp >= 100 && !v.scarred ? 'full' : (v.repair(), 'ok'); },
     loadout: env.loadout,
     gear: env.gear,

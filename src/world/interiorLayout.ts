@@ -6,6 +6,8 @@ import type * as THREE from 'three';
 import type { Human } from '../npc/human';
 import type { ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS } from '../vehicles/vehicle';
+import { BONN_GUESTS, bonnBoxes } from './bonnShopLayout';
+import { isBonnKind } from '../gameplay/bonnShops';
 import { prisonBoxes, WING_EDGE } from './prisonLayout';
 import type { PrisonRig } from './prisonRoom';
 
@@ -33,6 +35,8 @@ export interface Interior {
   clerk: Human;
   /** Wachmann (nur Bank): schießt bei einem Überfall. */
   guard?: Human;
+  /** Schrift des Ladenschilds ändern (Bonn: Name von der Ladenfront). */
+  rename(name: string): void;
   /** Kundschaft (`GUESTS`): hebt bei Überfall und Alarm die Hände. */
   guests: Human[];
   /** Leben im Raum, je Bild: Kundschaft atmet, schaut sich um und trinkt; `scared` = Hände hoch, `clerkBusy` = Verkäufer wird von Überfall oder Haft gesteuert. */
@@ -49,6 +53,7 @@ const R = Math.PI / 2;
 /** Friseur: Frisierplätze an der linken Wand (z), Stühle davor (x), Waschplätze rechts (z). */
 export const SALON = { places: [-2.4, -0.2, 2.0, 4.2], chair: -6.25, wash: [-1.9, -0.45, 1.0] } as const;
 export const GUESTS: Partial<Record<ShopKind, readonly Guest[]>> = {
+  ...BONN_GUESTS,
   food: [{ x: -6.75, z: 0.4, ry: R, seat: 0.65 }, { x: -4.85, z: 3.0, ry: -R, seat: 0.65 }, { x: 6.75, z: 3.0, ry: -R, seat: 0.65 }, { x: -1.8, z: -0.4, ry: Math.PI, seat: 0.82 }],
   barber: [{ x: SALON.chair, z: 2.0, ry: -R, seat: 0.65 }, { x: SALON.chair + 0.62, z: 1.98, ry: -R }, { x: 6.86, z: 3.35, ry: -R, seat: 0.55 }, { x: 4.0, z: 4.95, ry: Math.PI, seat: 0.5 }], // unter dem Umhang, dahinter die Friseurin, unter der Trockenhaube, wartend
   cafe: [{ x: -5.25, z: 0.2, ry: R, seat: 0.48 }, { x: -3.75, z: 0.2, ry: -R, seat: 0.48 }, { x: 2.25, z: 3.2, ry: -R, seat: 0.48 }, { x: 3.75, z: 0.2, ry: R, seat: 0.48 }],
@@ -82,7 +87,8 @@ export interface InteriorBox { x: number; z: number; hx: number; hz: number }
 export function interiorBoxes(kind: ShopKind): InteriorBox[] {
   const b = (x: number, z: number, hx: number, hz: number): InteriorBox => ({ x, z, hx, hz });
   const out: InteriorBox[] = [];
-  if (kind === 'food') {
+  if (isBonnKind(kind)) out.push(...bonnBoxes(kind));
+  else if (kind === 'food') {
     for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) out.push(b(sx * 5.8, z, 1.25, 0.65)); // Sitzecken
     for (const x of [-1.8, -0.6, 0.6, 1.8]) out.push(b(x, -0.4, 0.25, 0.25)); // Hocker
     out.push(b(-3.4, -0.6, 0.3, 0.25), b(3.4, -0.6, 0.3, 0.25), b(-ROOM.hx + 0.42, 4.7, 0.4, 0.45), b(ROOM.hx - 0.36, 4.95, 0.35, 0.45)); // Bestellterminals, Müllstation, Jukebox

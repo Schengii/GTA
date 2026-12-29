@@ -11,7 +11,7 @@ import { wohnhaus } from './wohnhaus';
 import { type Laden, laeden } from './laden';
 import { ladenfront, zonenLaeden } from './ladenfront';
 import { gartenBauen } from './gartenbau';
-import { type FassadenDaten, Sammler, Umgebung, type Vorgaerten, type Wand, gaubenBauen, istKlinker, schmuecken, vorgarten } from './fassaden';
+import { type FassadenDaten, Sammler, type Tuer, Umgebung, type Vorgaerten, type Wand, gaubenBauen, istKlinker, schmuecken, vorgarten } from './fassaden';
 
 export { Roofing };
 
@@ -19,7 +19,7 @@ const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) 
 
 /** Einfache Fassung eines Wahrzeichens (`landmarks.ts`): eigene Netze, weil in der Nähe das Modell an ihre Stelle tritt. */
 export interface FarHouse { model: string; walls: Geo; roofs: Geo }
-export interface HousesOut { walls: Geo; roofs: Geo; far: FarHouse[]; /** Pfosten offener Dächer: x, y0, z, Höhe */ posts: number[]; /** Bauteile an den Fassaden (`fassaden.ts`) */ fassaden: FassadenDaten; garten: Vorgaerten }
+export interface HousesOut { walls: Geo; roofs: Geo; far: FarHouse[]; /** Pfosten offener Dächer: x, y0, z, Höhe */ posts: number[]; /** Bauteile an den Fassaden (`fassaden.ts`) */ fassaden: FassadenDaten; /** Türen der Läden */ tueren: Tuer[]; garten: Vorgaerten }
 
 /** `boden(x, z)`: Geländehöhe (m) in Kachelmetern; `mehr` stellt weitere Modelle auf. */
 export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: number, z: number) => number, mehr?: (teile: Sammler) => void): HousesOut {
@@ -35,7 +35,7 @@ export function buildHouses(t: BonnTile, ox: number, oz: number, boden: (x: numb
   }
   gartenBauen(t, teile, boden, ox, oz); mehr?.(teile);
   for (const l of freeSights(ox, oz, CHUNK_SIZE)) far.set(l.model, nets());
-  return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts, fassaden: teile.done(), garten };
+  return { walls: all.w.done(), roofs: all.r.done(), far: [...far].map(([model, n]) => ({ model, walls: n.w.done(), roofs: n.r.done() })), posts, fassaden: teile.done(), tueren: teile.tueren, garten };
 }
 const ZUFAHRT: ReadonlySet<number> = new Set([Ground.hofgrau, Ground.hofrot, Ground.terrasse, Ground.kleinpflaster, Ground.klinker, Ground.asphalt, Ground.gehasphalt, Ground.platten, Ground.pflaster, Ground.kopfstein, Ground.fahrpflaster, Ground.parkplatz, Ground.beton, Ground.schotter, Ground.kies]);
 /** Haustür an der längsten Wand zur Straße, sonst zum Hof. Garagentore nur, wo eine Zufahrt davorliegt: an der schmalen Seite, bei Garagenreihen an der langen. */

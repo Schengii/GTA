@@ -8,6 +8,8 @@ import { LADEN, type Laden, RAHMEN, eingangSeite, gestalt, kennfarbe, ladenzeile
 
 /** Nennmaße der Teile (m): Scheibe (Breite, Höhe), Pfeiler, Schildkasten, Tafel, Vordach und Markise. */
 export const NENN_LADEN = { scheibe: [1.7, 2.6], pfeiler: [0.44, 2.75], schild: 6, tafel: 4.6, dach: 3 } as const;
+/** So weit (m) vor der Ladentür steht man beim Eintreten. */
+const TUER_VOR = 0.95;
 type Art = (typeof SHOPS)[number];
 /** Zeichen über der Straße je Ladenart; ohne Eintrag Leuchtkasten, runde Tafel oder Banner. */
 const ZEICHEN: Partial<Record<Art, Teil>> = { baeckerei: 'Ausleger-Brezel', friseur: 'Ausleger-Schere', optiker: 'Ausleger-Brille', buch: 'Ausleger-Buch', cafe: 'Ausleger-Tasse', gaststaette: 'Ausleger-Krug', apotheke: 'Ausleger-Kreuz', juwelier: 'Ausleger-Uhr', blumen: 'Ausleger-Blume', fahrrad: 'Ausleger-Rad' };
@@ -71,6 +73,8 @@ export function ladenfront(aus: Sammler, um: Umgebung, h: House, s: Stelle, v: W
     farbig(rahmen, () => {
       for (let c = 0; c < m.n; c++) { const u = uPane(c); if (!frei(u, 0.3, hoch, m.w / 2 - 0.06)) continue; put(c === m.tuer ? (g.nische ? 'Ladennische' : g.rahmen === 2 ? 'Ladentuer-Holz' : 'Ladentuer-Metall') : g.rahmen === 2 ? 'Ladenfenster-Holz' : g.rahmen === 3 ? 'Ladenfenster-Stein' : 'Ladenfenster-Metall', u, 0, sx, sy); }
     });
+    // Begehbar, wo man eben vom Gehweg hineinkommt
+    { const u = uPane(m.tuer), y = grund(u, TUER_VOR); if (frei(u, 0.3, hoch, m.w / 2 - 0.06) && geh(u, TUER_VOR) && Math.abs(y) < 0.6 && luft(u, TUER_VOR, 0.6 + Math.max(0, y), 0.35)) aus.tueren.push({ x: px(u, TUER_VOR), z: pz(u, TUER_VOR), nx: s.nx, nz: s.nz, y: base + y, art: q.art, va: q.va }); }
     // Schild und seine Beleuchtung
     if (ganz) {
       if (g.schild === 0 || g.schild === 3) put('Schildkasten', mitte, band, (uw - 0.04) / NENN_LADEN.schild); else if (g.schild === 2) farbig(hex(kf, 0.05), () => put('Schildtafel', mitte, band, (Math.min(uw - 0.7, LADEN.schrift) + 0.4) / NENN_LADEN.tafel));

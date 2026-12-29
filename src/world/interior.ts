@@ -1,5 +1,6 @@
 /** Innenräume der Läden und Wohnungen bauen (wird nachgeladen; Maße und Kollision in `interiorLayout.ts`). */
 import * as THREE from 'three';
+export { bonnShopsReady, loadBonnShops } from './furnishing';
 import { createHuman, type Human, type HumanOpts, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
@@ -7,6 +8,8 @@ import { CLERK_Z, ROOM, SALON, type Interior, GUESTS, guestSip, roomOf } from '.
 import { armsRack } from './armsRack';
 import { furnish } from './furnishing';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
+import { isBonnKind } from '../gameplay/bonnShops';
+import { addBonnRoom } from './bonnRooms';
 import { detailGeometry } from './interiorDetails';
 import { box, canvasPlane, glassBox, glowBox, rug } from './interiorKit';
 import { buildShell, floorShadow, lightOf } from './roomShell';
@@ -15,6 +18,7 @@ export * from './interiorLayout';
 
 /** Akzentfarbe je Art: Tresen, Kleidung des Verkäufers. */
 const ACCENT: Record<ShopKind, number> = {
+  bakery: 0xf2efe6, clothes: 0x2a2a2e, shoes: 0x8a3a2c, optician: 0x2f5a6a, pharmacy: 0xf0f0ec, newsstand: 0xd8a020, grocery: 0x2f7a44, books: 0x4a5a42, flowers: 0x4f7a52, bikes: 0x2a5f8a, tech: 0x2f7ac8, doctor: 0xeef2f2, gifts: 0x8a4a5a, tavern: 0xe9e4d8,
   hotel: 0xb57edc,
   house: 0xc9473a,
   office: 0x6f8fb0,
@@ -1011,6 +1015,7 @@ export function buildInterior(kind: ShopKind): Interior {
   let prison: PrisonRig | undefined;
   // Einrichtung je Geschäftsart (Zuhause: Wohnraum mit Bett, Schrank, Tresor und Garagenplatz)
   if (kind === 'house' || kind === 'office' || kind === 'school' || kind === 'kinder' || kind === 'church' || kind === 'library' || kind === 'cafe' || kind === 'gym') addPrivateRoom(group, kind);
+  else if (isBonnKind(kind)) addBonnRoom(group, kind);
   else if (kind === 'home') addHomeRoom(group);
   else if (kind === 'food') addFoodRoom(group);
   else if (kind === 'gun') addGunRoom(group);
@@ -1080,7 +1085,7 @@ export function buildInterior(kind: ShopKind): Interior {
     g.group.rotation.y = p.ry;
     g.sit(p.seat === undefined ? 0 : 1);
     g.animate(0, 0);
-    if (p.seat !== undefined && (kind === 'food' || kind === 'cafe')) {
+    if (p.seat !== undefined && (kind === 'food' || kind === 'cafe' || kind === 'bakery' || kind === 'tavern')) {
       g.hold(new THREE.Mesh(cupGeo, cupMat));
       drinkers.push({ i, arm: g.group.getObjectByName('armR')!, elbow: g.group.getObjectByName('elbowR')! });
     }
@@ -1104,5 +1109,5 @@ export function buildInterior(kind: ShopKind): Interior {
     }
     if (!scared && !clerkBusy) clerk.animate(0, dt);
   };
-  return { kind, group, clerk, guard, guests, update, prison, lamps: [l1, l2] };
+  return { kind, group, clerk, guard, guests, update, rename: shell.rename, prison, lamps: [l1, l2] };
 }

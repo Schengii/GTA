@@ -106,7 +106,7 @@ const signMat = new THREE.MeshBasicMaterial();
 const doorMatMat = patchDoormat(new THREE.MeshLambertMaterial());
 const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0xc8cdd2 });
 const doorLeafMat = patchDoorMaterial(new THREE.MeshLambertMaterial({ color: 0x4f7088 }));
-export const SHOP_COLORS = { barber: 0xa8324a, hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a, fire: 0xff5a2a, rescue: 0xe8453c, station: 0x8a96a8, fbi: 0xd4ad35 } as const;
+export const SHOP_COLORS: Record<import('../gameplay/shops').ShopKind, number> = { bakery: 0xd9a35a, clothes: 0xc46a86, shoes: 0xa8683c, optician: 0x5a9ab0, pharmacy: 0xe04a4a, newsstand: 0xe0b030, grocery: 0x4fa860, books: 0xa07a52, flowers: 0x7fb86a, bikes: 0x4a86c0, tech: 0x6f8fd0, doctor: 0x58b0b4, gifts: 0xb57a9a, tavern: 0xb8743a, barber: 0xa8324a, hotel: 0xb57edc, jewelry: 0xc9a227, house: 0xd9b99a, office: 0x6f8fb0, school: 0xb5523a, kinder: 0xf2c14e, church: 0xc9c3d6, library: 0xa07a52, cafe: 0xc98a5a, gym: 0x4aa0b8, kiosk: 0xe07b1a, bank: 0x2e9e5b, food: 0xf0a020, gun: 0xd03a2a, garage: 0x2f80e0, dealer: 0x20b2aa, home: 0x3ddc84, market: 0x3fa34d, hospital: 0xd0202a, police: 0x2a6bff, prison: 0xe0a21f, military: 0x6b8e3a, airport: 0x2f80e0, realtor: 0xe8c64a, tower: 0x2f80e0, hangar: 0x2f80e0, barracks: 0x6b8e3a, armory: 0x6b8e3a, infirmary: 0x6b8e3a, bounty: 0xffcf4a, fire: 0xff5a2a, rescue: 0xe8453c, station: 0x8a96a8, fbi: 0xd4ad35 } as const;
 const housingMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const lensMat = new THREE.MeshBasicMaterial();
 
@@ -386,7 +386,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   if (walled.length) add(owned(wm, walled.map((o) => o.g)));
 
   // Laden: Leuchtschild über der Tür und Fußmatte in der Farbe des Ladens davor
-  const doors = data.shops.filter((s) => !s.open);
+  const doors = data.shops.filter((s) => !s.open && !data.bonn); // Bonner Läden haben ihre eigene Front (`bonn/ladenfront.ts`)
   const ss = instanced(unitBox, signMat, doors.length);
   const sm2 = instanced(unitBox, doorMatMat, doors.length);
   doors.forEach((s, i) => {
@@ -892,10 +892,11 @@ export class ChunkManager {
     return out;
   }
 
-  shopNear(x: number, z: number, r: number) {
+  shopNear(x: number, z: number, r: number, y?: number) {
     let best: ChunkData['shops'][number] | null = null, bd = r;
     for (const c of this.chunks.values()) {
       for (const s of c.shops) {
+        if (y !== undefined && s.y !== undefined && Math.abs(s.y - y) > 2) continue; // Bonn: Tür über einer Station oder Tiefgarage
         const d = Math.hypot(s.x - x, s.z - z);
         if (d < bd) { bd = d; best = s; }
       }
