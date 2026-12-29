@@ -27,7 +27,7 @@ export interface OrtsLage { x: number; z: number; stunde: number; regen: number;
 
 export class BonnKlang {
   private rausch: AudioBuffer; private sammel: GainNode; private daempfer: BiquadFilterNode; private welle: GainNode; private luft: GainNode; private stimmen: { g: GainNode; soll: number; hoch: boolean }[] = [];
-  private uhr = 0; private vor = -1; private reihe: { t: number; f: () => void }[] = []; private vogelT = 2; private kauzT = 12; private silbe = 0;
+  private uhr = 0; private vor = -1; private reihe: { t: number; f: () => void }[] = []; private vogelT = 2; private kauzT = 12; private silbe = 0; private hier = { x: 0, z: 0 };
   constructor(private ctx: AudioContext, out: AudioNode, private kirchen: readonly Kirche[], private rnd: () => number = Math.random) {
     const n = ctx.sampleRate * 3, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0); let a = 0; for (let i = 0; i < n; i++) { a = 0.92 * a + 0.08 * (rnd() * 2 - 1); d[i] = a * 2.6; } this.rausch = buf;
     this.daempfer = ctx.createBiquadFilter(); this.daempfer.type = 'lowpass'; this.daempfer.frequency.value = 9000; this.sammel = ctx.createGain(); this.sammel.gain.value = 1; this.daempfer.connect(this.sammel).connect(out);
@@ -42,15 +42,15 @@ export class BonnKlang {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(laut, t + an); g.gain.exponentialRampToValueAtTime(0.0004, t + dauer); o.connect(g).connect(this.daempfer); o.start(t); o.stop(t + dauer + 0.03);
   }
   /** Kirchenglocke: Unterton, Grundton, Mollterz, Quinte, Oktave. */
-  glocke(ton: number, laut: number) { for (const [k, l, d] of [[0.5, 0.5, 4.2], [1, 1, 3], [1.19, 0.6, 2.2], [1.5, 0.35, 1.6], [2, 0.7, 1.8], [2.67, 0.25, 0.8]] as const) this.ton(ton * k, 0.13 * laut * l, d, 0, ton * k, 0.006); }
+  glocke(ton: number, laut: number) { for (const [k, l, d] of [[0.5, 0.5, 4.2], [1, 1, 3], [1.19, 0.6, 2.2], [1.5, 0.35, 1.6], [2, 0.7, 1.8], [2.67, 0.25, 0.8]] as const) this.ton(ton * k, 0.09 * laut * l, d, 0, ton * k, 0.006); }
   private vogel(laut: number) { const f = 2600 + this.rnd() * 2600, n = 2 + Math.floor(this.rnd() * 5), art = this.rnd(); for (let i = 0; i < n; i++) { const g = f * (1 + (this.rnd() - 0.5) * 0.25); this.ton(g, laut * (0.5 + 0.5 * this.rnd()), 0.07 + 0.09 * this.rnd(), i * (0.11 + 0.07 * art), g * (art < 0.4 ? 1.35 : art < 0.75 ? 0.72 : 1.08)); } }
   private kauz(laut: number) { this.ton(720, laut, 0.55, 0, 690, 0.08); this.ton(700, laut * 0.6, 0.18, 1.3, 690, 0.03); this.ton(740, laut, 1.1, 1.6, 640, 0.1); }
 
   tick(dt: number, u: OrtsLage) {
-    this.uhr += dt; const oben = u.unten ? 0 : 1, zu = (g: GainNode, v: number, s = 0.4) => g.gain.setTargetAtTime(v, this.ctx.currentTime, s); this.daempfer.frequency.setTargetAtTime(u.dumpf ? 700 : 9000, this.ctx.currentTime, 0.2); zu(this.sammel, u.dumpf ? 0.45 : 1);
+    this.uhr += dt; this.hier = u; const oben = u.unten ? 0 : 1, zu = (g: GainNode, v: number, s = 0.4) => g.gain.setTargetAtTime(v, this.ctx.currentTime, s); this.daempfer.frequency.setTargetAtTime(u.dumpf ? 700 : 9000, this.ctx.currentTime, 0.2); zu(this.sammel, u.dumpf ? 0.45 : 1);
     if (this.vor >= 0 && oben) {
       const s = schlag(this.vor, u.stunde); if (s) this.kirchen.map((k) => ({ k, d: Math.hypot(k.x - u.x, k.z - u.z) })).filter((q) => q.d < GLOCKE_WEIT).sort((a, b) => a.d - b.d).slice(0, 2).forEach(({ k, d }, i) => {
-        const laut = glockeLaut(d), ab = d / 340 + i * 0.7; for (let j = 0; j < s.n; j++) this.reihe.push({ t: this.uhr + ab + j * (s.art === 'stunde' ? 1.35 : 0.72), f: () => this.glocke(k.ton * (s.art === 'gelaeut' ? [1, 1.19, 1.5][j % 3] : 1), laut) });
+        const laut = () => glockeLaut(Math.hypot(k.x - this.hier.x, k.z - this.hier.z)), ab = d / 340 + i * 0.7; for (let j = 0; j < s.n; j++) this.reihe.push({ t: this.uhr + ab + j * (s.art === 'stunde' ? 1.35 : 0.72), f: () => this.glocke(k.ton * (s.art === 'gelaeut' ? [1, 1.19, 1.5][j % 3] : 1), laut()) });
       });
       if (gong(this.vor, u.stunde) && u.schule < SCHULE_WEIT) { const l = 0.05 * (1 - u.schule / SCHULE_WEIT); [523, 415, 466, 311].forEach((f, i) => this.ton(f, l, 1.3, i * 0.55)); }
     }

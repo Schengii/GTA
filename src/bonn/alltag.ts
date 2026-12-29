@@ -15,7 +15,7 @@ import type { StallInfo } from '../gameplay/holdupWiring';
 import { type Ding, type Frei, GAERTEN, type Ort, type Platz, aueGarten, biergarten, hofgarten, markt, schultor } from './alltagsplan';
 import { lackMat } from './bahnModell';
 import type { BonnOrtsklang } from './klang';
-import { bonnBelag } from './region';
+import { bonnBelag, bonnTown } from './region';
 
 /** Aufbau und Abbau eines Ortes (m bis zu seinem Rand); Menschen ab `LEUTE_NAH`, höchstens `LEUTE` auf einmal. */
 const NAH = 210, WEG = 260, LEUTE_NAH = 110, LEUTE_WEIT = 130, LEUTE = 40;
@@ -62,7 +62,7 @@ export class Alltag {
   schreck(x: number, z: number, r = 45) { for (const a of this.da) { if (Math.hypot(a.ort.x - x, a.ort.z - z) > a.ort.r + r) continue; a.leer = this.uhr + FLUCHT; for (const g of a.gaeste.values()) if (Math.hypot(g.human.group.position.x - x, g.human.group.position.z - z) < r) this.flieh(g, x, z); } }
 
   private frei: Frei = (x, z, r) => {
-    if (this.city.pushOutCircle(x, z, r)) return false; const y = groundHeight(x, z), d = r * 0.8;
+    if (this.city.pushOutCircle(x, z, r)) return false; if (r > 1) { const w = bonnTown.map?.foot.snap(x, z, 9); if (w && Math.hypot(w.x - x, w.z - z) < 1.35) return false; } const y = groundHeight(x, z), d = r * 0.8;
     for (const [a, b] of [[0, 0], [d, d], [-d, d], [d, -d], [-d, -d]]) if (bonnBelag(x + a, z + b) <= 0 || Math.abs(groundHeight(x + a, z + b) - y) > 0.1 + r * 0.12) return false; return true;
   };
   private geladen(q: Quelle) { for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (!this.city.has(`${Math.floor((q.x + a * q.r) / CHUNK_SIZE)},${Math.floor((q.z + b * q.r) / CHUNK_SIZE)}`)) return false; return true; }

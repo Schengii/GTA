@@ -118,8 +118,9 @@ export function hofgarten(frei: Frei): Ort {
 /** Wer sein Kind bringt oder abholt, wartet am Schild: morgens, mittags und am Nachmittag. Kinder zeigt das Spiel nicht. */
 export function schultor(x: number, z: number, ry: number, kita: boolean, frei: Frei): Ort {
   const plaetze: Platz[] = [], paare = kita ? 2 : 3; let g = 0;
-  for (let k = 0; k < 24 && g < paare; k++) {
-    const w = ry + (h01(x, z, k) - 0.5) * 3.6, d = 1.6 + h01(z, x, k) * 4.4, a = x + Math.sin(w) * d, b = z + Math.cos(w) * d; if (!frei(a, b, 0.75) || plaetze.some((p) => Math.hypot(p.x - a, p.z - b) < 1.9)) continue;
+  for (let k = 0; k < 90 && g < paare; k++) {
+    const w = ry + (h01(x, z, k) - 0.5) * (k < 30 ? 3.6 : 6.28), d = 1.6 + h01(z, x, k) * (k < 30 ? 4.4 : 11), // vor dem Schild, sonst ringsum am Gehweg
+      a = x + Math.sin(w) * d, b = z + Math.cos(w) * d; if (!frei(a, b, 0.75) || plaetze.some((p) => Math.hypot(p.x - a, p.z - b) < 1.9)) continue;
     const t = h01(a, b) * 6.28, c = 0.42 * Math.sin(t), s = 0.42 * Math.cos(t); for (const e of [1, -1]) plaetze.push({ x: a + c * e, z: b + s * e, ry: t + (e > 0 ? Math.PI : 0), art: 'steht', u: 0.1 + g * 0.28, gruppe: g, weg: [c * e * 2.3, s * e * 2.3] }); g++;
   }
   return { name: kita ? 'Kita' : 'Schule', x, z, r: 7, dinge: [], plaetze, staende: [], birnen: [], von: 7, bis: 17, andrang: (h) => kurve([[6.9, 0], [7.4, 1], [8.2, 1], [8.8, 0], [11.9, 0], [12.4, 0.9], [13.6, 0.9], [14.2, 0], [15.3, 0], [15.8, 1], [16.6, 1], [17.2, 0]], h) };
