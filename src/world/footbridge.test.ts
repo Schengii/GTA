@@ -4,7 +4,7 @@ import { buildSite } from './siteDetail';
 import { describe, expect, it } from 'vitest';
 import { FB, FB_DECK, FB_REACH, SPECIAL_BLOCKS, fbProfile, footbridgeAt, footbridgeHeight, gapZ, stegX } from './footbridge';
 import { CELL, CHUNK_CELLS, groundHeight, generateChunk, HOSPITAL_BLOCK, PRISON_BLOCK, MAIN_STATION, REALTOR_LOT } from './city';
-import { PROPERTIES } from '../gameplay/home';
+import { CITY_PROPERTIES, PROPERTIES } from '../gameplay/home';
 
 function all() {
   const out: { i: number; j: number }[] = [];
@@ -61,7 +61,7 @@ describe('Fußgängerbrücken', () => {
   });
   it('keine Brücke an Sonderblöcken, Bahn, Fluss und neben Überführungen; Liste stimmt mit city.ts überein', () => {
     const sp = new Set(SPECIAL_BLOCKS.map(([a, b]) => `${a},${b}`));
-    for (const b of [[HOSPITAL_BLOCK.i, HOSPITAL_BLOCK.j], [PRISON_BLOCK.i, PRISON_BLOCK.j], [MAIN_STATION.i, MAIN_STATION.j], [REALTOR_LOT.i, REALTOR_LOT.j], ...Object.values(PROPERTIES).map((p) => [p.i, p.j])]) expect(sp.has(b.join(',')), b.join(',')).toBe(true);
+    for (const b of [[HOSPITAL_BLOCK.i, HOSPITAL_BLOCK.j], [PRISON_BLOCK.i, PRISON_BLOCK.j], [MAIN_STATION.i, MAIN_STATION.j], [REALTOR_LOT.i, REALTOR_LOT.j], ...CITY_PROPERTIES.map((id) => [PROPERTIES[id].i, PROPERTIES[id].j])]) expect(sp.has(b.join(',')), b.join(',')).toBe(true);
     for (const { i, j } of all()) { expect(Math.abs(j - 4)).toBeGreaterThan(1); expect(sp.has(`${i},${j}`) || sp.has(`${i},${j + 1}`)).toBe(false); }
     expect(footbridgeHeight(0, 0)).toBe(-1);
   });
