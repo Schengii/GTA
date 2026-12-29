@@ -18,7 +18,7 @@ import type { BonnOrtsklang } from './klang';
 import { bonnBelag } from './region';
 
 /** Aufbau und Abbau eines Ortes (m bis zu seinem Rand); Menschen ab `LEUTE_NAH`, höchstens `LEUTE` auf einmal. */
-const NAH = 210, WEG = 260, LEUTE_NAH = 75, LEUTE_WEIT = 95, LEUTE = 30;
+const NAH = 210, WEG = 260, LEUTE_NAH = 110, LEUTE_WEIT = 130, LEUTE = 40;
 /** So lange (s) klappt ein Marktstand auf; so weit (m) muss der Spieler dabei weg sein, damit er nicht darin steckt. */
 const AUFBAU = 1.6, PLATZ = 3.4;
 const GEHT = 1.25, RENNT = 4.4, FLUCHT = 45;
@@ -27,7 +27,7 @@ const bauteile = new Map<string, Geo>();
 const einzeln = (name: string): Geo => { let g = bauteile.get(name); if (!g) bauteile.set(name, (g = merge(carModel(name)!.parts.map(({ g: q, mat }) => paint(q.clone(), typeof mat === 'number' ? mat : 0x8f969c))))); return g; };
 const birneMat = new THREE.MeshBasicMaterial({ color: 0xffdc96 }), birneGeo = new THREE.SphereGeometry(0.045, 6, 5), drahtMat = new THREE.LineBasicMaterial({ color: 0x2a2a28 });
 /** Lichtfleck unter der Lichterkette: innen warm, nach außen schwarz (addiert). */
-const scheinGeo = (() => { const g = new THREE.CircleGeometry(3.4, 18).rotateX(-Math.PI / 2), n = g.getAttribute('position').count, c = new Float32Array(n * 3); c.set([0.34, 0.24, 0.11]); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; })();
+const scheinGeo = (() => { const g = new THREE.CircleGeometry(3.4, 18).rotateX(-Math.PI / 2), n = g.getAttribute('position').count, c = new Float32Array(n * 3); c.set([0.2, 0.14, 0.065]); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; })();
 const scheinMat = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 interface Stueck { d: Ding; y: number; /** 0 = weg, 1 = steht */ k: number; cols: Collider[]; mesh: THREE.InstancedMesh; i: number }
@@ -127,7 +127,7 @@ export class Alltag {
       for (const p of a.ort.plaetze) { if (p.u >= w || a.gaeste.has(p)) continue; const d = Math.hypot(p.x - u.px, p.z - u.pz); if (d < LEUTE_NAH && d > 1.5 && (!best || d < best.d)) best = { a, p, d }; }
     }
     if (!best) return; if (this.leute >= LEUTE) { if (!fern || fd < best.d + 18) return; this.entferne(fern); }
-    this.komm(best.a, best.p, best.d); this.takt = best.d > 30 ? 0.06 : 0.3;
+    this.komm(best.a, best.p, best.d); this.takt = this.uhr - (best.a.group.userData.lang as number) < 6 ? 0 : best.d > 30 ? 0.06 : 0.3; // ein neuer Ort füllt sich gleich, eine Figur je Bild
   }
   private komm(a: Aufbau, p: Platz, d: number) {
     const human = createHuman({ ...strollLook(), bag: 0 }), start = a.group.userData.lang as number | undefined, laeuft = start !== undefined && this.uhr - start > 6 && d < 45; a.group.userData.lang ??= this.uhr;

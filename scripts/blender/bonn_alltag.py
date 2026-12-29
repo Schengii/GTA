@@ -166,6 +166,16 @@ def marktwagen(streif, ware):
         on(WEISS).rbox((W + 0.06, 0.08, D + 0.06), (0, 2.66, 0), 0.03)
         on(WEISS).rbox((W, 0.55, 0.05), (0, 0.85, D / 2 - 0.03), 0.01)  # Front unter der Theke
         on(streif).rbox((W - 0.3, 0.1, 0.012), (0, 0.98, D / 2 + 0.002), 0)
+        # Streifen rundum, hinten Tür mit Griff und Lüftungsgitter
+        for y, h in ((0.92, 0.16), (1.12, 0.05)):
+            on(streif).rbox((W + 0.01, h, 0.012), (0, y, -D / 2 - 0.004), 0)
+            for e in (-1, 1):
+                on(streif).rbox((0.012, h, D - 0.1), (e * (W / 2 + 0.004), y, 0), 0)
+        for x, y, w, h in ((1.35, 2.5, 0.8, 0.03), (0.95, 1.55, 0.03, 1.9), (1.75, 1.55, 0.03, 1.9)):
+            on(0xb4b9ba).rbox((w, h, 0.014), (x, y, -D / 2 - 0.006), 0)
+        on(DUNKEL).rbox((0.12, 0.03, 0.04), (1.06, 1.5, -D / 2 - 0.02), 0.006)
+        for k in range(5):
+            on(0x9aa0a2).rbox((0.5, 0.03, 0.014), (-1.7, 2.1 + k * 0.06, -D / 2 - 0.006), 0)
         # Klappe als Vordach mit Gasdruckfedern
         K = [(-W / 2 + 0.05, 2.62, D / 2), (W / 2 - 0.05, 2.62, D / 2), (W / 2 - 0.05, 2.86, D / 2 + 1.25), (-W / 2 + 0.05, 2.86, D / 2 + 1.25)]
         on(WEISS).face(K, (0, 1, -0.2))
