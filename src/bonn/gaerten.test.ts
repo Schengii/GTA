@@ -5,9 +5,9 @@ import { GARTENDINGE, dingLesen, dingZahl } from './gartendinge';
 import { type BonnTile, GARTENLINIE, Ground, LineKind, ThingKind, readTile } from './format';
 import { setBonnBase } from './region';
 import { solidHit } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 /** Duisdorf: Einfamilienhäuser mit langen Gärten. */
 const ORT = [-56, 7] as const; let t: BonnTile; beforeAll(() => { setBonnBase(load('basis')); t = readTile(load(ORT.join('_'))); });
 const FAHRBAHN = new Set<number>([Ground.asphalt, Ground.radrot]);

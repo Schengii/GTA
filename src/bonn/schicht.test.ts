@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { setBonnBase } from './region';
 import { hofNah, klinikNah, randstelle, versetzt } from './schicht';
 import { BonnTown, bonnSpot } from './town';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 let town: BonnTown; beforeAll(() => { setBonnBase(load('basis')); town = new BonnTown(load('karte')); });
 
 describe('Bonn: Einsatzorte der Schichten', () => {

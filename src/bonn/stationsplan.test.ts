@@ -4,9 +4,10 @@ import { type Kurs, readBahn, stelle } from './bahnNetz';
 import { bonnCoarse, setBonnBase } from './region';
 import { type Station, type Wege, drin, hoehe, planeStationen, stationsBoden, stationsStoss, stationsStrahl } from './stationsplan';
 import { readTile } from './format';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 let kurse: Kurs[], vorher: Float32Array[], alle: Station[];
 beforeAll(() => { setBonnBase(load('basis')); kurse = readBahn(load('bahn')).kurse; vorher = kurse.map((k) => k.y.slice()); alle = planeStationen(kurse); }, 90_000);
 const lauf = (p: readonly (readonly [number, number])[], tu: (x: number, z: number, i: number) => void) => { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.25)); for (let k = i > 1 ? 1 : 0; k <= n; k++) tu(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, i); } };

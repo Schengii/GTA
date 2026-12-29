@@ -3,9 +3,9 @@ import { carModel } from '../vehicles/carData';
 import { FAEHREN, FAEHRANLEGER, Faehren } from './faehren';
 import { bonnCoarse, setBonnBase } from './region';
 import { RHEIN_Y, Rheinschiffe } from './rhein';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-beforeAll(() => { setBonnBase(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/basis.bin')))); });
+beforeAll(() => { setBonnBase(bonnDatei('basis')); });
 
 describe('Fähren in Bonn', () => {
   it('jede Fassung und jeder Anleger hat ein Modell', () => {

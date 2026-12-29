@@ -7,7 +7,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
-import zlib from 'node:zlib';
 import { Ground, LOW, LineKind, SHOPS, Style, ThingKind, readTile } from '../../src/bonn/format.ts';
 import { beckenListe } from './baeder.mjs';
 import { FREIZEIT, leer, ort, person, writeOrte } from '../../src/bonn/freizeit.ts';
@@ -16,6 +15,7 @@ import { isRoad, RANK } from './strassen.mjs';
 import { parken } from './parkbauten.mjs';
 import { friedhoefe } from './friedhof.mjs';
 import { einfriedung } from './einfriedung.mjs';
+import { lies, schreib } from './datei.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
 const SIZE = 248, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), aus = new Map(), zahl = {}, G = Ground;
@@ -43,7 +43,7 @@ const platz = (o) => (o.kind === ThingKind.garten ? 1.6 : o.kind === ThingKind.c
 /** Kachel in Weltmetern mit Raster (8 m) für Häuser, Linien und Dinge. */
 function kachel(cx, cz) {
   const k = `${cx}_${cz}`; if (kacheln.has(k)) return kacheln.get(k); const f = `public/bonn/${k}.bin`; if (!fs.existsSync(f)) { kacheln.set(k, null); return null; }
-  let b = fs.readFileSync(f); if (b[0] === 0x1f) b = zlib.gunzipSync(b); const t = readTile(new Uint8Array(b)), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox)); geladen++;
+  const t = readTile(new Uint8Array(lies(f))), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox)); geladen++;
   const areas = t.areas.map((a) => { const rings = a.rings.map(W); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < rings[0].length; i += 2) { x0 = Math.min(x0, rings[0][i]); x1 = Math.max(x1, rings[0][i]); z0 = Math.min(z0, rings[0][i + 1]); z1 = Math.max(z1, rings[0][i + 1]); } return { kind: a.kind, rings, x0, x1, z0, z1 }; });
   const haus = [], dach = []; for (const h of t.houses) for (const s of h.solids) { const p = { ring: W(s.ring), top: s.top / 100, base: h.base / 100, h }; if (h.style === Style.dach) dach.push(p); else if (s.unten === undefined || s.unten - h.base < 250) haus.push(p); }
   const kanten = []; const kante = (p, w, art) => { for (let i = 2; i < p.length; i += 2) kanten.push([p[i - 2], p[i - 1], p[i], p[i + 1], w, art]); };
@@ -284,5 +284,5 @@ for (const w of anlagen) {
 parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin, strecke });
 friedhoefe({ zaeune, D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
 
-const bytes = writeOrte(aus), gz = zlib.gzipSync(bytes, { level: 9 }); fs.writeFileSync('public/bonn/orte.bin', gz);
+const bytes = writeOrte(aus); schreib('public/bonn/orte.bin', bytes);
 console.log(Object.entries(zahl).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')); console.log(`orte.bin: ${aus.size} Kacheln (${geladen} gelesen), ${bytes.length} → ${gz.length} Bytes`);

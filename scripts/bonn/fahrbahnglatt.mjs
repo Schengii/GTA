@@ -5,13 +5,13 @@
  *   node --no-warnings scripts/bonn/fahrbahnglatt.mjs [pruefen]   (rund 15 s; `pruefen` zählt nur und nennt die Stellen)
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { GEBIET } from '../../src/bonn/gebiet.ts';
 import { HN, readTile, writeTile } from '../../src/bonn/format.ts';
 import { Way, WayFlag, readMap } from '../../src/bonn/mapFormat.ts';
+import { lies, schreib } from './datei.mjs';
 
 const SIZE = 248, ZELLE = SIZE / 64, KNICK = 0.2, WEIT = 9, HOCH = 4, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', X0 = GEBIET.cx0 * SIZE, Z0 = GEBIET.cz0 * SIZE, stellen = [];
-const kacheln = new Map(), offen = (f) => { const b = fs.readFileSync(f); return b[0] === 0x1f ? zlib.gunzipSync(b) : b; };
+const kacheln = new Map(), offen = (f) => lies(f);
 for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) { const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = offen(ordner + f); kacheln.set(`${cx},${cz}`, { f, cx, cz, t: readTile(new Uint8Array(roh)), roh }); }
 const zelle = (x, z) => kacheln.get(`${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`);
 const boden = (x, z) => { const k = zelle(x, z); if (!k) return null; const u = (x - k.cx * SIZE) / ZELLE + 1, v = (z - k.cz * SIZE) / ZELLE + 1, i = Math.min(HN - 2, Math.floor(u)), j = Math.min(HN - 2, Math.floor(v)), h = k.t.heights, a = u - i, b = v - j, q = j * HN + i; return ((h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + HN] * (1 - a) + h[q + HN + 1] * a) * b) / 100; };
@@ -62,6 +62,6 @@ for (let runde = 0; runde < 8 && bewegt; runde++) { bewegt = 0; stellen.length =
     }
   }
 } }
-let zahl = 0; for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl++; if (nur) continue; const z = zlib.gzipSync(b, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(ordner + k.f, z); }
+let zahl = 0; for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl++; if (nur) continue; schreib(ordner + k.f, b); }
 if (nur) for (const q of stellen.sort((a, b) => b[2] - a[2]).slice(0, 25)) console.log(q[2].toFixed(2), `${q[0].toFixed(1)},${q[1].toFixed(1)}`, q[3]);
 console.log(bewegt, `${nur ? 'Prüfung: ' : ''}${stellen.length} Stellen, ${zahl} Kacheln`);

@@ -5,9 +5,10 @@ import { type BonnTile, LOW, LineKind, ThingKind as T, ZONE, readTile } from './
 import { layAngles } from './buildGround';
 import { LEUCHTEN, leuchte } from './leuchten';
 import { tafelMass, tafeln } from './zeichen';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const lade = (n: string) => readTile(new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`))));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const lade = (n: string) => readTile(bonnDatei(n));
 
 describe('Bonn: Straßenleuchten', () => {
   const bytes = Uint8Array.from(fs.readFileSync('src/bonn/strasse.bin')), kopf = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + new DataView(bytes.buffer).getUint32(0, true)))) as Record<string, unknown>;

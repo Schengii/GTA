@@ -6,10 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
-import zlib from 'node:zlib';
 import { runnerImport } from 'vite';
 import { lonLatToUtm, toGame } from './geo.mjs';
 import { readPbf } from './osm.mjs';
+import { lies, schreib } from './datei.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
 const zeig = process.argv.includes('--zeig');
@@ -39,5 +39,5 @@ function routen() {
 }
 
 const { module: M } = await runnerImport('/scripts/bonn/busnetz.ts', { configFile: false, logLevel: 'error' });
-const lade = (n) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`))), aus = M.linien(routen(), lade('basis'), lade('karte'), zeig);
-console.log(aus.info); if (aus.bytes) { const z = zlib.gzipSync(aus.bytes, { level: 9 }); fs.writeFileSync('public/bonn/bus.bin', z); console.log(`bus.bin ${aus.bytes.length} → ${z.length} Bytes`); }
+const lade = (n) => new Uint8Array(lies(`public/bonn/${n}.bin`)), aus = M.linien(routen(), lade('basis'), lade('karte'), zeig);
+console.log(aus.info); if (aus.bytes) { console.log(`bus.bin ${schreib('public/bonn/bus.bin', aus.bytes)} Bytes`); }

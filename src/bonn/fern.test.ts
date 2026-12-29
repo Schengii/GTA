@@ -9,9 +9,10 @@ import { BLOCK, readFern, writeFern } from './fernFormat';
 import { standData } from './fernMat';
 import { readTile } from './format';
 import { Land, bonnFade, bonnLandTeil, bonnNah, isBonnChunk, setBonnBase } from './region';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array; readdirSync(p: string): string[] }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array; readdirSync(p: string): string[] };
+const load = (n: string) => bonnDatei(n);
 beforeAll(() => { setBonnBase(load('basis')); });
 const wild: Wild = { hoehe: () => 20, farbe: () => [0.1, 0.2, 0.05], baeume: () => [{ x: 5, z: 5, s: 2, kind: 1 }] };
 /** Ecken eines Dreiecks in Metern ab der Blockecke. */

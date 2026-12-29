@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LineKind } from './format';
 import { FREIZEIT, type OrteKachel, readOrte } from './freizeit';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
 type Kante = [number, number, number, number]; let orte: Map<string, OrteKachel>; const kanten: Kante[] = [];
 const ART: readonly number[] = [LineKind.zaun, LineKind.mauer, LineKind.hecke];
 const abstand = ([a, b, c, d]: Kante, x: number, z: number) => { const l = (c - a) ** 2 + (d - b) ** 2, t = l ? Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)) : 0; return Math.hypot(a + (c - a) * t - x, b + (d - b) * t - z); };
@@ -10,7 +10,7 @@ const alle = (name: string) => [...orte].flatMap(([key, k]) => { const [cx, cz] 
 
 describe('Bonn: Einfriedungen um Friedhöfe und Spielplätze', () => {
   beforeAll(() => {
-    orte = readOrte(new Uint8Array(zlib.gunzipSync(fs.readFileSync('public/bonn/orte.bin'))));
+    orte = readOrte(bonnDatei('orte'));
     for (const [key, k] of orte) { const [cx, cz] = key.split('_').map(Number); for (const l of k.lines) if (ART.includes(l.kind)) for (let i = 2; i < l.pts.length; i += 2) kanten.push([cx * 248 + l.pts[i - 2] / 100, cz * 248 + l.pts[i - 1] / 100, cx * 248 + l.pts[i] / 100, cz * 248 + l.pts[i + 1] / 100]); }
   });
   it('große Friedhöfe haben eine Einfriedung', () => {

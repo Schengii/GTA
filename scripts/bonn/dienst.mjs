@@ -7,12 +7,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
-import zlib from 'node:zlib';
 import { runnerImport } from 'vite';
 import { Ground as G, LOW, LineKind, Style, ThingKind as T, readTile } from '../../src/bonn/format.ts';
 import { FREIZEIT, readOrte } from '../../src/bonn/freizeit.ts';
 import { LANDMARKS, frame, toWorld } from '../../src/bonn/landmarks.ts';
 import { isRoad } from './strassen.mjs';
+import { lies } from './datei.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
 const SIZE = 248, D = v8.deserialize(fs.readFileSync(path.join(dir, 'daten.v8'))), kacheln = new Map(), HOF = new Set([...LOW, G.beton, G.hofgrau, G.pflaster, G.gehasphalt, G.schotter]);
@@ -31,10 +31,10 @@ const mitte = (r) => [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p
 
 const beulen = []; for (const l of LANDMARKS) { const f = frame(l); for (const q of l.solids ?? []) { const r = []; for (let i = 0; i < q.ring.length; i += 2) r.push(...toWorld(f, q.ring[i], q.ring[i + 1])); beulen.push(r); } }
 /** Platz vor Garagen- und Parkhauseinfahrten bleibt frei: Kreise je Kachel. */
-const zufahrt = new Map([...readOrte(new Uint8Array(((b) => (b[0] === 0x1f ? zlib.gunzipSync(b) : b))(fs.readFileSync('public/bonn/orte.bin'))))].map(([k, o]) => { const [cx, cz] = k.split('_').map(Number); return [k, o.orte.filter((q) => /^(Parkhauseinfahrt|Tiefgaragen(einfahrt|tor|gitter|rampe.*))$/.test(FREIZEIT[q.n].name)).map((q) => { const a = (q.ry / 128) * Math.PI; return [cx * SIZE + q.x / 100 + Math.sin(a) * 3.5, cz * SIZE + q.z / 100 + Math.cos(a) * 3.5, 3]; })]; }));
+const zufahrt = new Map([...readOrte(new Uint8Array(lies('public/bonn/orte.bin')))].map(([k, o]) => { const [cx, cz] = k.split('_').map(Number); return [k, o.orte.filter((q) => /^(Parkhauseinfahrt|Tiefgaragen(einfahrt|tor|gitter|rampe.*))$/.test(FREIZEIT[q.n].name)).map((q) => { const a = (q.ry / 128) * Math.PI; return [cx * SIZE + q.x / 100 + Math.sin(a) * 3.5, cz * SIZE + q.z / 100 + Math.cos(a) * 3.5, 3]; })]; }));
 function kachel(cx, cz) {
   const k = `${cx}_${cz}`; if (kacheln.has(k)) return kacheln.get(k); const f = `public/bonn/${k}.bin`; if (!fs.existsSync(f)) { kacheln.set(k, null); return null; }
-  let b = fs.readFileSync(f); if (b[0] === 0x1f) b = zlib.gunzipSync(b); const t = readTile(new Uint8Array(b)), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox)), kanten = [], ringe = [];
+  const t = readTile(new Uint8Array(lies(f))), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox)), kanten = [], ringe = [];
   const kante = (p, w) => { for (let i = 2; i < p.length; i += 2) kanten.push([p[i - 2], p[i - 1], p[i], p[i + 1], w]); };
   for (const h of t.houses) if (h.style !== Style.dach) for (const s of h.solids) if (s.unten === undefined || s.unten - h.base < 380) { const r = W(s.ring); ringe.push(r); kante([...r, r[0], r[1]], 0.1); }
   for (const l of t.lines) if ([LineKind.zaun, LineKind.mauer, LineKind.treppe, LineKind.gelaender].includes(l.kind)) kante(W(l.pts), 0.1); else if (l.kind === LineKind.hecke) kante(W(l.pts), l.b / 200); else if (l.kind === LineKind.gleis) kante(W(l.pts), 1.8);
@@ -48,7 +48,7 @@ const belag = (x, z) => um(x, z, 0)[0]?.areas.find((a) => drinFlach(a.r, x, z))?
 const fahrbahn = D.wege.filter((w) => isRoad(w.t) && !w.t.tunnel && w.t.highway !== 'service'), netz = new Map();
 for (const w of fahrbahn) for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]]; for (let x = Math.floor(Math.min(a[0], b[0]) / 100); x <= Math.floor(Math.max(a[0], b[0]) / 100); x++) for (let z = Math.floor(Math.min(a[1], b[1]) / 100); z <= Math.floor(Math.max(a[1], b[1]) / 100); z++) { const k = `${x}_${z}`; netz.set(k, [...(netz.get(k) ?? []), [a, b, w]]); } }
 const strassen = (x, z) => { const l = [], cx = Math.floor(x / 100), cz = Math.floor(z / 100); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) l.push(...(netz.get(`${cx + i}_${cz + j}`) ?? [])); return l; };
-const offen = (f) => { const b = fs.readFileSync(`public/bonn/${f}`); return new Uint8Array(b[0] === 0x1f ? zlib.gunzipSync(b) : b); };
+const offen = (f) => new Uint8Array(lies(`public/bonn/${f}`));
 /** Kein Dienstwagen darf in einen Fahrstreifen ragen, sonst stauen sich Busse und Autos dahinter. */
 const spurFrei = (await runnerImport('/scripts/bonn/stellfrei.ts', { configFile: false, logLevel: 'error' })).module.spurFrei(offen('karte.bin'), offen('basis.bin'), offen('bus.bin'));
 const orte = [];

@@ -12,9 +12,9 @@ import { Route, TrafficNet, cruiseOf, laneOffsets } from './trafficNet';
 import type { ChunkManager } from '../world/chunkManager';
 import type { ParkedCars } from '../vehicles/parkedCars';
 import { ParkedFar } from './parkedFar';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 let town: BonnTown, net: TrafficNet;
 beforeAll(() => { setBonnBase(load('basis')); town = new BonnTown(load('karte')); bonnTown.map = town; net = new TrafficNet(town.drive, town.crossings); });
 const lanesAt = (x: number, z: number, r: number, len = 25) => { const g = net.graph, out: number[] = []; net.good.forEach((v, l) => { const n = g.nodes[net.start(l)]; if (v && g.edges[l >> 1].len > len && Math.hypot(n.x - x, n.z - z) < r) out.push(l); }); return out; };

@@ -11,8 +11,8 @@
  *   node --no-warnings scripts/bonn/bahnbruecken.mjs [pruefen]   (rund 20 s; `pruefen` zählt nur)
  */
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { GARTENLINIE, Ground, HN, LOW, LineKind, PFEILER_NULL, readTile, writeTile } from '../../src/bonn/format.ts';
+import { lies, schreib } from './datei.mjs';
 
 const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/';
 /** Name der hier gesetzten Bahnzäune: wie Gartenlinien ein fester Grundriss, am Anhang wiederzuerkennen. */
@@ -35,7 +35,7 @@ const lot = (s, x, z) => { const dx = s.bx - s.ax, dz = s.bz - s.az, k = Math.ma
 
 const kacheln = new Map(), low = new Feld(), hart = new Feld(), haus = new Feld(), wasser = new Feld(), decks = new Feld(), gleise = new Feld(), zaeune = new Feld(), wege = new Feld(), steige = new Feld(), spuren = [], stuecke = [];
 for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) {
-  const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = zlib.gunzipSync(fs.readFileSync(ordner + f)), t = readTile(new Uint8Array(roh)), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox));
+  const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = lies(ordner + f), t = readTile(new Uint8Array(roh)), ox = cx * SIZE, oz = cz * SIZE, W = (r) => r.map((v, i) => v / 100 + (i % 2 ? oz : ox));
   t.lines = t.lines.filter((l) => l.kind !== LineKind.pfeiler && !(l.kind === LineKind.zaun && l.name === GARTENLINIE && l.a === BAHNZAUN.a && l.b === BAHNZAUN.b) && l.name !== STUETZ); kacheln.set(`${cx},${cz}`, { f, t, ox, oz, roh });
   const kasten = (feld, rings, v) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const r = rings[0]; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } feld.add(x0, z0, x1, z1, v); };
   const flaeche = (a, y) => { if (!HART.has(a.kind)) return; const q = { rings: a.rings.map(W), y }; if (LOW.has(a.kind)) kasten(low, q.rings, q); kasten(hart, q.rings, q); };
@@ -143,5 +143,5 @@ for (const k of kacheln.values()) for (const a of k.t.areas) if (a.kind === Grou
   }
 }
 
-for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl.kacheln++; if (nur) continue; const z = zlib.gzipSync(b, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(ordner + k.f, z); }
+for (const k of kacheln.values()) { const b = Buffer.from(writeTile(k.t)); if (b.equals(k.roh)) continue; zahl.kacheln++; if (nur) continue; schreib(ordner + k.f, b); }
 console.log(`${nur ? 'Prüfung: ' : ''}${JSON.stringify(zahl)} (offen = Deckabschnitte zu 3 m ohne Geländer, zaun = Stücke zu 3 m, stuetz = Mauerstücke zu 2 m)`);

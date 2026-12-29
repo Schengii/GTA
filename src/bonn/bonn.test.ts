@@ -19,9 +19,10 @@ import { solidHit, solidPush, solidRay } from './solids';
 import { generateMission } from '../gameplay/missions';
 import { makeRng } from '../world/rng';
 import { BonnTown, bonnDrive, bonnSpawn, bonnSpot } from './town';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array; readdirSync(p: string): string[] }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array; readdirSync(p: string): string[] };
+const load = (n: string) => bonnDatei(n);
 const built = new Map<string, BonnBuilt>(), tile = (cx: number, cz: number) => { const k = `${cx}_${cz}`; let b = built.get(k); if (!b) { b = buildTile(load(k), cx, cz); built.set(k, b); } return b; };
 const bekannt = new Set(fs.readdirSync('public/bonn').map((f) => f.replace('.bin', '')));
 beforeAll(() => { setBonnBase(load('basis')); });

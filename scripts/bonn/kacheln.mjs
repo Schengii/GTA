@@ -7,7 +7,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import v8 from 'node:v8';
-import zlib from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { Ground, HN, LineKind as L, ThingKind as T, Writer, writeTile } from '../../src/bonn/format.ts';
@@ -46,6 +45,7 @@ import { gaerten, gartenfeld } from './gaerten.mjs';
 import { flurBand, flurstuecke } from './flur.mjs';
 import { gruenLeser } from './gruen.mjs';
 import { GEBIET, istKachel } from '../../src/bonn/gebiet.ts';
+import {  } from './datei.mjs';
 
 /** Umfang des Höhenrasters `basis.bin` (31 m): die Stadt und `UMLAND` m ringsum. */
 const BASIS = { x0: GEBIET.cx0 * SIZE - UMLAND, z0: GEBIET.cz0 * SIZE - UMLAND, nx: (GEBIET.cx1 - GEBIET.cx0 + 1 + (2 * UMLAND) / SIZE) * 8 + 1, nz: (GEBIET.cz1 - GEBIET.cz0 + 1 + (2 * UMLAND) / SIZE) * 8 + 1 };
@@ -71,7 +71,7 @@ function roteStreifen(R) {
 }
 const ebenesGleis = (w) => (/^(rail|light_rail|tram)$/.test(w.t.railway ?? '') || isZahn(w.t)) && !isTunnel(w.t) && !isBridge(w.t);
 const pk = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
-const save = (file, bytes) => { const z = zlib.gzipSync(bytes, { level: 9 }); z.fill(0, 4, 8); fs.writeFileSync(file, z); return z.length; };
+const save = schreib;
 
 /** Kleine Datenmengen, die alle Rechenprozesse brauchen: Straßen mit Breite, Kreuzungen, Brücken, Markierungen, Ampeln. */
 function prepare(D, R, H, verkehr, waende) {

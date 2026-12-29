@@ -5,9 +5,9 @@ import { bonnFlut, bonnFlutAt, bonnWasser, setBonnBase } from './region';
 import { BonnTown } from './town';
 import { TrafficNet } from './trafficNet';
 import { WalkNet } from './walkNet';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const load = (n: string) => bonnDatei(n);
 let t: BonnTown; beforeAll(() => { setBonnBase(load('basis')); t = new BonnTown(load('karte')); flutRaster(); bonnFlut.hoehe = flutHoehe; }, 60000);
 afterAll(() => { bonnFlut.hoehe = null; });
 

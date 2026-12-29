@@ -7,9 +7,10 @@ import { type BonnTile, SHOPS, Side, readTile } from './format';
 import { AUSLAGE, BRUESTUNG, KENNFARBE, LADEN, OBERLICHT, RAHMEN, eingangSeite, feldHinten, feldVorn, gestalt, laeden, ladenzeile, scheiben } from './laden';
 import { NENN_LADEN, zonenLaeden } from './ladenfront';
 import { setBonnBase } from './region';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 /** Innenstadt: Markt, Münsterplatz und Remigiusstraße. */
 const MITTE = [[-41, -2], [-41, -3]] as const;
 

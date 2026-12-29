@@ -11,9 +11,10 @@ import { buildTile } from './build';
 import { type OrteKachel, readOrte } from './freizeit';
 import { setBonnBase, setBonnGround } from './region';
 import { type SolidData, solidPush } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 let orte: Map<string, OrteKachel>; const kacheln = new Map<string, SolidData>();
 beforeAll(() => { for (const f of ['src/bonn/alltag', 'src/world/market']) setCarData(Uint8Array.from(fs.readFileSync(`${f}.bin`)).buffer as ArrayBuffer); setBonnBase(load('basis')); orte = readOrte(load('orte')); });
 /** Lädt die echten Kacheln um eine Stelle: Boden und Hindernisse wie im Spiel. */

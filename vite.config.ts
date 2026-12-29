@@ -1,6 +1,8 @@
 /// <reference types="vitest/config" />
 // @ts-expect-error Node-Typen sind im Projekt nicht installiert
 import { gzipSync } from 'node:zlib';
+// @ts-expect-error Node-Typen sind im Projekt nicht installiert
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -39,12 +41,18 @@ const glsl = (): Plugin => ({
   transform: (code, id) => (/\/src\/.*\.ts$/.test(id) && /#include <|\/\* glsl \*\//.test(code) ? { code: shrinkGlsl(code), map: null } : null),
 });
 
-/** Modelldateien gepackt ablegen (13 statt 34 MB); `src/binFile.ts` packt sie im Browser aus. */
+/**
+ * Modelldateien gepackt ablegen (13 statt 34 MB); `src/binFile.ts` packt sie im Browser aus. Die Bonner Kacheln liegen im Repo teils ungepackt
+ * (`scripts/bonn/datei.mjs`) und werden erst hier gepackt.
+ */
 const packedModels = (): Plugin => ({
   name: 'modelle-packen',
   apply: 'build',
   generateBundle(_, bundle) {
     for (const f of Object.values(bundle)) if (f.type === 'asset' && f.fileName.endsWith('.bin')) f.source = gzipSync(f.source, { level: 9 });
+  },
+  writeBundle({ dir }) {
+    for (const q of readdirSync(`${dir}/bonn`, { recursive: true }) as string[]) if (q.endsWith('.bin')) { const f = `${dir}/bonn/${q}`, b = readFileSync(f); if (b[0] !== 0x1f || b[1] !== 0x8b) writeFileSync(f, gzipSync(b, { level: 9 })); }
   },
 });
 

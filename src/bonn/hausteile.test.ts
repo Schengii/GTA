@@ -8,9 +8,10 @@ import { frame, inRing, LANDMARKS, landmarkOf, toWorld } from './landmarks';
 import { setBonnBase } from './region';
 import { bonnSpots, SIGHTS } from './sights';
 import { solidPush } from './solids';
+import { bonnDatei } from './testdaten';
 
-const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array }, zlib = node.getBuiltinModule('node:zlib') as { gunzipSync(b: Uint8Array): Uint8Array };
-const load = (n: string) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(`public/bonn/${n}.bin`)));
+const node = (globalThis as unknown as { process: { getBuiltinModule(n: string): never } }).process, fs = node.getBuiltinModule('node:fs') as { readFileSync(p: string): Uint8Array };
+const load = (n: string) => bonnDatei(n);
 const kopf = (n: string) => { const b = Uint8Array.from(fs.readFileSync(`src/bonn/${n}.bin`)); return JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + new DataView(b.buffer).getUint32(0, true)))) as Record<string, unknown>; };
 const built = new Map<string, BonnBuilt>(), tile = (x: number, z: number) => { const k = `${Math.floor(x / CHUNK_SIZE)}_${Math.floor(z / CHUNK_SIZE)}`; let b = built.get(k); if (!b) { b = buildTile(load(k), +k.split('_')[0], +k.split('_')[1]); built.set(k, b); } return b; };
 /** Wohngebiete in Friesdorf. */
