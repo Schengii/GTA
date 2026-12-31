@@ -53,7 +53,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Fortschritt** – `gameplay/completion.ts`, `main.ts`
 - **Gameplay** – `progress.ts`, `health.ts`
 - **Bankraub** – `gameplay/bankHeist.ts`, `main.ts`
-- **Story-Engine** – `main.ts`, `gameplay/storyExec.ts`
+- **Story-Engine** – `gameplay/quests.ts`, `gameplay/storyActors.ts`
 - **Läden/Interiors** – `gameplay/shops.ts`, `world/parking.ts`
 - **Große Karte** – `ui/bigMap.ts`, `gameplay/shopBuy.ts`
 - **UI** – `src/ui/minimap.ts`
@@ -127,7 +127,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Müllabfuhr** – `traffic/refuse.ts`, `gameplay/dutyWiring.ts`
 - **Zerbrechliches Straßenmöbel** – `gameplay/debris.ts`, `world/propFilter.ts`
 - **Autoklau und -verkauf** – `gameplay/ejected.ts`, `gameplay/carSale.ts`
-- **Begehbare Gebäude** – `gameplay/shops.ts`, `world/interior.ts`
+- **Begehbare Gebäude** – `gameplay/shops.ts`, `gameplay/floors.ts`
 - **Navi** – `ui/navRoute.ts`, `ui/minimap.ts`
 - **Eisenbahn** – `trains/train.ts`, `main.ts`
 - **Tatortarbeit, Erste Hilfe und Sperren-Deko** – `npc/investigation.ts`, `npc/firstAid.ts`
@@ -187,7 +187,7 @@ Notruf-Details: Einsatzwagen kommen überall an Land hin (`dispatchableAt`; im U
 - **Einsatzfahrten** – `traffic/netRoute.ts`, `world/network.ts`
 - **Dev-Schalter für Tests** – `src/devFlags.ts`
 - **E2E-Dateien** – `playwright.config.ts`
-- **Story-Durchlauf** – `e2e/story.e2e.ts`
+- **Story-Durchlauf** – `e2e/story.e2e.ts`, `e2e/missionen.e2e.ts`
 - **E2E für neue Funktionen** – `e2e/ueberfaelle.e2e.ts`
 - **Bautrupp** – `traffic/repairCrew.ts`
 - **Militär bei 5 Sternen** – `gameplay/flightWiring.ts`
