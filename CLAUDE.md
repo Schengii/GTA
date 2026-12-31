@@ -60,6 +60,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Läden/Interiors** – `gameplay/shops.ts`, `world/parking.ts`
 - **Große Karte** – `ui/bigMap.ts`, `gameplay/shopBuy.ts`
 - **UI** – `src/ui/minimap.ts`
+- **Radio** – `audio/radio.ts`, `audio/sendung.ts`, `audio/musik.ts`, `audio/klang.ts` (im Worker), `audio/redaktion.ts` (Meldungen), `audio/radioLage.ts`, `audio/stimme.ts` (nur lokale Stimmen)
 - **Audio/Effekte**
 - **Dachabschlüsse** – `world/crowns.ts`
 - **Brücken** – `world/overpassScene.ts`, `world/civic.ts`, `scripts/blender/bruecken.py`

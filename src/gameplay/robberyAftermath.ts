@@ -36,6 +36,7 @@ export interface AftermathEnv {
   holdHeat: (heat: number) => void;
   /** Rauchwolke (Farbbeutel-Explosion und Spur). */
   smoke: (x: number, z: number, y: number, color: number) => void;
+  /** Dieselbe Meldung im laufenden Radioprogramm. */ radio?: (text: string) => void;
   /** Ortsname für die Radiomeldung (z. B. Straßenname). */
   placeName: (x: number, z: number) => string;
 }
@@ -93,7 +94,7 @@ export function createRobberyAftermath(env: AftermathEnv) {
         if (trailT <= 0 && outside) { trailT = DYE_TRAIL_STEP; env.smoke(px, pz, 1.0, DYE_COLOR); }
         if (mark === 0) env.banner('DIE FARBE IST AB');
       }
-      if (news) { news.t -= dt; if (news.t <= 0) { env.banner(news.text); news = null; } }
+      if (news) { news.t -= dt; if (news.t <= 0) { env.banner(news.text); env.radio?.(news.text.replace(/^RADIO: ÜBERFALL – /, 'Überfall: ')); news = null; } }
     },
     /** Neustart, Tod, Festnahme: alles verwerfen. */
     reset() { pending = null; mark = 0; news = null; },

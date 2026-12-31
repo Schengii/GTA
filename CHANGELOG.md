@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Radio: sechs Sender mit richtigem Programm.** Drachenfels FM (Pop), Neon FM (Synthwave), Dusty Beats (Lo-Fi), Rock 99, Ludwig Klassik (Beethoven und Bach) und Info 24 spielen ganze Stücke mit Vers und Refrain, dazwischen Moderation, Nachrichten, Wetter, Blitzer und Werbung. Bisher waren es drei Tonschleifen.
+- **Radio: Meldungen aus dem Spiel.** Staus mit Straße und Länge, Unfälle, Brände, Sperrungen und Ölspuren in Bonn, Eilmeldungen über deine eigene Verfolgung (mit Wagen, Ort, verlorenem Sichtkontakt und Ausgang), Falschfahrerwarnung, wenn du gegen die Fahrtrichtung auf die Autobahn fährst, dazu Gewitter, Nebel und Hochwasser.
+- **Radio: Sprecher** über die deutsche Stimme des Rechners (läuft nur lokal), der Text steht mit im Bild. In den Einstellungen abschaltbar („Radiosprecher“).
 - **Ego-Ansicht: jeder Wagen hat seinen eigenen Fahrerplatz.** 21 Cockpits statt eines einzigen: vom Kleinwagen mit Kurbelfenstern und Lackleiste über Sportwagen mit Carbon und fünf Uhren, Muscle Car mit Holzlenkrad und Cabrio in braunem Leder bis zu Taxi mit Taxameter, Streifenwagen mit Funkhörer und Bedienteil, Rettungswagen, Feuerwehr, Müllwagen, Lkw, Bus und Militärfahrzeug.
 - **Ego-Ansicht: Instrumente leben.** Tacho, Drehzahl, Tank, Gang, Blinker, Uhrzeit und Kilometerstand zeigen echte Werte, der Bildschirm in der Mitte zeigt Karte, Straße und Radiosender. Nachts leuchten Anzeigen und Tasten.
 - **Ego-Ansicht: Hände und Arme** in der Kleidung der Spielfigur liegen am Lenkrad und lenken mit. Säulen und Dachhimmel sind verkleidet statt in Wagenfarbe, Transporter, Lkw und Busse haben jetzt ein richtiges Führerhaus.

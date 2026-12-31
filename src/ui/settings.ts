@@ -2,7 +2,7 @@ import { DIFFICULTIES, type Difficulty } from '../gameplay/difficulty';
 import { JAHRESZEITEN, SOMMER, type Jahreszeit } from '../world/jahreszeit';
 
 /** Einstellungen aus dem Pausenmenü (Lautstärke, Schatten, Grafikstufe). Rein, speichert in einem eigenen Schlüssel. */
-export interface Settings { /** Schwierigkeitsgrad (gameplay/difficulty.ts) */ difficulty: Difficulty; radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean; /** Zufällige Unfälle zwischen KI-Autos (gameplay/ambientCrash.ts) */ crashes: boolean; /** Zufällige Stromausfälle mit dunklen Ampeln (gameplay/blackout.ts) */ blackouts: boolean; /** Nachbearbeitung: Leuchten heller Lichter, Farbkorrektur, Vignette (render/post.ts) */ effects: boolean; /** Ego-Ansicht (Ich-Perspektive) statt Verfolgerkamera, auch mit Taste I */ ego: boolean; /** Jahreszeit (world/jahreszeit.ts) */ season: Jahreszeit; /** Hochwasser am Rhein (`bonn/hochwasser.ts`) */ flood: boolean; /** Fahrverhalten: 0 klassisch (griffig), 1 realistisch (Reifen, Untergrund, Überschlag; vehicles/realDrive.ts) */ handling: 0 | 1; /** Vibration des Controllers */ rumble: boolean; /** Funk der Einsatzkräfte in Bonn mithören */ funk: boolean }
+export interface Settings { /** Radiosprecher über die Sprachausgabe des Rechners (audio/stimme.ts) */ sprecher: boolean; /** Schwierigkeitsgrad (gameplay/difficulty.ts) */ difficulty: Difficulty; radio: number; sfx: number; /** Motor, Sirenen und Umgebung (Schüsse, Aufprall, Zughorn) einzeln, 0..1 */ motor: number; sirens: number; ambient: number; shadows: boolean; /** Grafikstufe: 0 niedrig, 1 mittel, 2 hoch */ quality: Quality; /** Mausempfindlichkeit (Faktor 0,25 bis 3) */ mouse: number; /** Maus hoch = Kamera hoch (umgekehrte Y-Achse) */ invertY: boolean; /** Zufällige Unfälle zwischen KI-Autos (gameplay/ambientCrash.ts) */ crashes: boolean; /** Zufällige Stromausfälle mit dunklen Ampeln (gameplay/blackout.ts) */ blackouts: boolean; /** Nachbearbeitung: Leuchten heller Lichter, Farbkorrektur, Vignette (render/post.ts) */ effects: boolean; /** Ego-Ansicht (Ich-Perspektive) statt Verfolgerkamera, auch mit Taste I */ ego: boolean; /** Jahreszeit (world/jahreszeit.ts) */ season: Jahreszeit; /** Hochwasser am Rhein (`bonn/hochwasser.ts`) */ flood: boolean; /** Fahrverhalten: 0 klassisch (griffig), 1 realistisch (Reifen, Untergrund, Überschlag; vehicles/realDrive.ts) */ handling: 0 | 1; /** Vibration des Controllers */ rumble: boolean; /** Funk der Einsatzkräfte in Bonn mithören */ funk: boolean }
 
 export type Quality = 0 | 1 | 2;
 export const QUALITY_NAMES = ['niedrig', 'mittel', 'hoch'] as const;
@@ -17,7 +17,7 @@ export const QUALITY: Record<Quality, QualityProfile> = {
 export const pixelRatioFor = (q: Quality, devicePixelRatio: number) => Math.min(devicePixelRatio, QUALITY[q].pixelRatioCap) * QUALITY[q].renderScale;
 
 export const SETTINGS_KEY = 'gta-settings-v1';
-export const DEFAULT_SETTINGS: Settings = { difficulty: 1, radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true, ego: false, season: SOMMER, flood: false, handling: 0, rumble: true, funk: true };
+export const DEFAULT_SETTINGS: Settings = { difficulty: 1, radio: 1, sfx: 1, motor: 1, sirens: 1, ambient: 1, shadows: true, quality: 2, mouse: 1, invertY: false, crashes: true, blackouts: true, effects: true, ego: false, season: SOMMER, flood: false, handling: 0, rumble: true, funk: true, sprecher: true };
 export const MOUSE_STEP = 0.25;
 const clampMouse = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(0.25, Math.round(v * 4) / 4)) : d);
 export const VOLUME_STEP = 0.1;
@@ -27,7 +27,7 @@ const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFi
 export function parseSettings(raw: string | null): Settings {
   try {
     const o = raw ? JSON.parse(raw) as Partial<Settings> : {};
-    return { difficulty: o.difficulty === 0 || o.difficulty === 2 ? o.difficulty : 1, radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true, crashes: o.crashes !== false, blackouts: o.blackouts !== false, effects: o.effects !== false, handling: o.handling === 1 ? 1 : 0, rumble: o.rumble !== false, funk: o.funk !== false, ego: o.ego === true, flood: o.flood === true, season: o.season === 0 || o.season === 2 || o.season === 3 ? o.season : SOMMER };
+    return { difficulty: o.difficulty === 0 || o.difficulty === 2 ? o.difficulty : 1, radio: clamp01(o.radio, DEFAULT_SETTINGS.radio), sfx: clamp01(o.sfx, DEFAULT_SETTINGS.sfx), motor: clamp01(o.motor, DEFAULT_SETTINGS.motor), sirens: clamp01(o.sirens, DEFAULT_SETTINGS.sirens), ambient: clamp01(o.ambient, DEFAULT_SETTINGS.ambient), shadows: typeof o.shadows === 'boolean' ? o.shadows : DEFAULT_SETTINGS.shadows, quality: o.quality === 0 || o.quality === 1 || o.quality === 2 ? o.quality : DEFAULT_SETTINGS.quality, mouse: clampMouse(o.mouse, DEFAULT_SETTINGS.mouse), invertY: o.invertY === true, crashes: o.crashes !== false, blackouts: o.blackouts !== false, effects: o.effects !== false, handling: o.handling === 1 ? 1 : 0, rumble: o.rumble !== false, funk: o.funk !== false, sprecher: o.sprecher !== false, ego: o.ego === true, flood: o.flood === true, season: o.season === 0 || o.season === 2 || o.season === 3 ? o.season : SOMMER };
   } catch { return { ...DEFAULT_SETTINGS }; }
 }
 
@@ -45,6 +45,7 @@ export function changeSetting(s: Settings, key: keyof Settings, dir: number): Se
   if (key === 'handling') return { ...s, handling: s.handling ? 0 : 1 };
   if (key === 'rumble') return { ...s, rumble: !s.rumble };
   if (key === 'funk') return { ...s, funk: !s.funk };
+  if (key === 'sprecher') return { ...s, sprecher: !s.sprecher };
   if (key === 'mouse') return { ...s, mouse: clampMouse(s.mouse + Math.sign(dir) * MOUSE_STEP, s.mouse) };
   if (key === 'quality') return { ...s, quality: Math.min(2, Math.max(0, s.quality + Math.sign(dir))) as Quality };
   const k = key as 'radio' | 'sfx' | 'motor' | 'sirens' | 'ambient';
@@ -54,6 +55,7 @@ export function changeSetting(s: Settings, key: keyof Settings, dir: number): Se
 export const settingRows = (s: Settings): { key: keyof Settings; label: string; value: string }[] => [
   { key: 'difficulty', label: 'Schwierigkeit (Schaden, Fahndung, Geldverlust)', value: DIFFICULTIES[s.difficulty].name },
   { key: 'radio', label: 'Radio-Lautstärke', value: `${Math.round(s.radio * 100)} %` },
+  { key: 'sprecher', label: 'Radiosprecher (Stimme des Rechners)', value: s.sprecher ? 'an' : 'nur Text' },
   { key: 'sfx', label: 'Effekte-Lautstärke (gesamt)', value: `${Math.round(s.sfx * 100)} %` },
   { key: 'motor', label: 'Motor', value: `${Math.round(s.motor * 100)} %` },
   { key: 'sirens', label: 'Sirenen und Hubschrauber', value: `${Math.round(s.sirens * 100)} %` },
