@@ -32,7 +32,7 @@ await lauf('kacheln', dir, ...(ausschnitt ? [ausschnitt] : []));
 // Die Nacharbeiten wirken aufeinander (geglättete Fahrbahn, neuer Rand, neues Geländer): wiederholen, bis kaum noch eine Kachel dazukommt
 const seit = (t) => fs.readdirSync(ORT).filter((n) => n.endsWith('.bin') && fs.statSync(ORT + n).mtimeMs > t).length;
 for (let runde = 0; runde < 3; runde++) {
-  let t = 0; for (const n of ['fahrbahnglatt', 'wegluecken', 'anschluss', 'bahnbruecken', 'anschluss']) { t ||= Date.now(); await lauf(n); }
+  let t = 0; for (const n of ['fahrbahnglatt', 'durchlass', 'wegluecken', 'anschluss', 'bahnbruecken', 'anschluss']) { t ||= Date.now(); await lauf(n); }
   const n = seit(t); console.log(`-- Runde ${runde + 1}: ${n} Kacheln geändert`); if (n < 5) break;
 }
 await lauf('orte', dir); await lauf('garagen');

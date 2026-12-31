@@ -206,7 +206,7 @@ if (isMainThread) {
   if (alt?.length === V.deckWege.length && alt.every((q, i) => q.id === V.deckWege[i].id)) { V.deckWege.forEach((w, i) => { for (const k of FELDER) if (alt[i][k] !== undefined) w[k] = alt[i][k]; }); log('Brückenhöhen aus dem Zwischenspeicher (deck.v8)'); }
   else {
   const b = deckhoehen(V.deckWege, [...V.strassen, ...V.wege, ...D.wege.filter((w) => w.t.railway)], koerper, g, dgmReader(path.join(dir, 'dom'), 40), R); verbinden(V.deckWege);
-  log(`Brückenhöhen: ${b.amtlich} amtlich, ${b.luft} aus dem Oberflächenmodell, ${b.geschaetzt} geschätzt; Enden ohne Anschluss: ${b.haengend.join('; ')}`);
+  log(`Brückenhöhen: ${b.amtlich} amtlich, ${b.luft} aus dem Oberflächenmodell, ${b.verlauf} mit freiem Verlauf, ${b.geschaetzt} geschätzt; Enden ohne Anschluss: ${b.haengend.join('; ')}`);
   fs.writeFileSync(speicher, v8.serialize(V.deckWege.map((w) => Object.fromEntries([['id', w.id], ...FELDER.map((k) => [k, w[k]])]))));
   }
   // Straßen und Gleise ebnen, erst danach enden die Tröge der Unterführungen und stehen die Bahnsteige auf der endgültigen Höhe

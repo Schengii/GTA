@@ -11,6 +11,8 @@ import { isPath, isRoad, isTunnel, isZahn, pathWidth } from './strassen.mjs';
 
 /** Brücken aus dem Gebäudemodell: keine Häuser. */
 export const istBruecke = (teil) => /^53001/.test(teil.fn);
+/** Höhe eines überdachten Stegs (Dach über dem Boden). */
+const DACH = 3.1;
 const pk = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 const drin = (r, x, z) => { let on = false; for (let i = 0, j = r.length - 3; i < r.length; j = i, i += 3) if (r[i + 2] > z !== r[j + 2] > z && x < ((r[j] - r[i]) * (z - r[i + 2])) / (r[j + 2] - r[i + 2]) + r[i]) on = !on; return on; };
 /** Höhe der Ebene eines Vielecks (x, y, z, …) an einer Stelle. */
@@ -32,6 +34,28 @@ function parabel(q, y0, y1) {
     let s = 0; for (const o of q) { const d = Math.abs(f(o.t) - o.y); s += d < 0.3 ? 1 - d : 0; } if (!best || s > best.s) best = { s, f };
   }
   return best && best.s > n * 0.42 ? best.f : null;
+}
+
+/**
+ * Durchgehende Linie durch die Messpunkte einer Brücke, deren Verlauf keine Parabel ist (Knicke, Rampen, Kronen darüber): `q` sind Punkte
+ * { t, l gemessene Oberfläche oder null, b Gelände }, `steil` die größte Neigung. Gesucht ist der Verlauf mit den wenigsten Widersprüchen: Über dem Deck
+ * dürfen Bäume stehen, unter ihm darf nichts zu sehen sein. Wo die Befliegung nur den Boden zeigt, ist nichts gemessen (die Brücke ist neuer).
+ */
+function verlauf(q, steil) {
+  const n = q.length, S = 0.1, unten = Math.min(...q.map((o) => o.b)) - 0.5, hoch = Math.min(260, Math.ceil((Math.max(...q.map((o) => o.b)) + 14 - unten) / S)), frei = (o) => o.l !== null && o.l - o.b > 1;
+  let k = new Float64Array(hoch); const her = [];
+  for (let i = 0; i < n; i++) {
+    const o = q[i], neu = new Float64Array(hoch).fill(1e9), von = new Int16Array(hoch), w = i ? Math.max(1, Math.round((steil * (o.t - q[i - 1].t)) / S)) : 0;
+    for (let j = 0; j < hoch; j++) {
+      const y = unten + j * S; let c = y < o.b - 0.3 ? 5 : 0; if (o.l === null) c += 0.5; else if (!frei(o)) c += i > 1 && i < n - 2 && Math.abs(y - o.l) < 1.5 ? 0.8 : 0.6; else c += y > o.l + 0.25 ? 2.5 : y < o.l - 0.25 ? 1 : Math.abs(y - o.l) * 0.6;
+      if (!i || i === n - 1) c += (o.haus ? 0.02 : 0.3) * Math.abs(y - o.b); if (!i) { neu[j] = c; continue; }
+      for (let d = -w; d <= w; d++) { const v = k[j + d]; if (v === undefined) continue; const e = v + c + Math.abs(d) * S * 0.4; if (e < neu[j]) { neu[j] = e; von[j] = j + d; } }
+    }
+    her.push(von); k = neu;
+  }
+  let j = 0; for (let i = 1; i < hoch; i++) if (k[i] < k[j]) j = i; const y = []; for (let i = n - 1; i >= 0; i--) { y[i] = unten + j * S; j = her[i][j]; }
+  const passt = q.map((o, i) => frei(o) && Math.abs(o.l - y[i]) < 0.3); const anteil = passt.filter(Boolean).length / n; if (anteil < 0.4 || (n < 9 && anteil < 0.75)) return null; // sonst sind es nur Baumkronen
+  return { y: y.map((v, i) => (passt[i] ? q[i].l : v)), anteil };
 }
 
 const achsmass = (q, [x, z]) => { const a = x - q.um[0], b = z - q.um[1]; return [a * q.achse[0] + b * q.achse[1], -a * q.achse[1] + b * q.achse[0]]; };
@@ -58,23 +82,29 @@ export const getragen = (x, z) => QUERSCHNITT.some((q) => { const [s, v] = achsm
 /** Trägt in jedes Brückenstück `w.d` ein: Punkte `[x, y, z]` des Decks samt Auslauf auf das Gelände. */
 export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
   const boden = (x, z) => { const q = handhoehe(x, z); if (q !== null) return q; const h = g.at(...toUtm(x, z)); return (h === h ? h : 55) - H0; }, flaechen = koerper.flatMap((p) => p.f.filter((f) => f.t === 'R').map((f) => ({ r: f.r[0], x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1 })));
-  const amt = (x, z, y) => { let b = null; for (const f of flaechen) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && drin(f.r, x, z)) { const h = ebene(f.r, x, z); if (b === null || Math.abs(h - y) < Math.abs(b - y)) b = h; } return b; };
+  const amt = (x, z, y, oben) => { let b = null; for (const f of flaechen) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && drin(f.r, x, z)) { const h = ebene(f.r, x, z); if (b === null || (oben ? h > b : Math.abs(h - y) < Math.abs(b - y))) b = h; } return b; };
   const luft = (x, z) => { const q = handhoehe(x, z); if (q !== null) return q; const [e, n] = toUtm(x, z), h = dom.cell(Math.floor(e), Math.floor(n)); return h === h ? h - H0 : null; };
-  const grob = netz(deckWege, boden), knoten = new Map(), log = { amtlich: 0, luft: 0, geschaetzt: 0, rampen: 0, haengend: [] };
+  const amHaus = (p) => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => R.at(p[0] + 3 * Math.sin(i * 0.785), p[1] + 3 * Math.cos(i * 0.785)) & BIT.haus);
+  const grob = netz(deckWege, boden), knoten = new Map(), log = { amtlich: 0, luft: 0, verlauf: 0, geschaetzt: 0, rampen: 0, haengend: [] };
   for (const w of deckWege) {
     const s = schritte(w.p, 3); let t = 0; s.forEach((o, i) => { if (i) t += Math.hypot(o.p[0] - s[i - 1].p[0], o.p[1] - s[i - 1].p[1]); o.t = t; });
     const l = t || 1, y0 = grob.get(pk(w.p[0])).y, y1 = grob.get(pk(w.p.at(-1))).y, gerade = (o) => y0 + ((y1 - y0) * o.t) / l; let n = 0;
-    for (const o of s) { o.y = amt(o.p[0], o.p[1], gerade(o) + 2); if (o.y !== null) n++; }
+    for (const o of s) { o.y = amt(o.p[0], o.p[1], gerade(o) + 2, +w.t.layer > 1); /* über einer anderen Brücke zählt die obere Fläche */ if (o.y !== null) n++; }
     const vor = BRUECKENHOEHE[w.id];
     w.guete = vor || n >= Math.max(2, s.length * 0.3) ? 2 : 0;
-    if (vor) for (const o of s) o.y = vor[0].length ? vor.reduce((y, [t, h], i) => (i && o.t > vor[i - 1][0] ? vor[i - 1][1] + ((h - vor[i - 1][1]) * Math.min(1, (o.t - vor[i - 1][0]) / (t - vor[i - 1][0]))) : y), vor[0][1]) : vor[0] + ((vor[1] - vor[0]) * o.t) / l;
-    else if (n >= Math.max(2, s.length * 0.3)) { // Lücken zwischen den Bauwerksteilen überbrücken; außerhalb gilt an den Enden das Gelände
+    // Das Gebäudemodell hat manche Brückenflächen aus Baumkronen abgeleitet: Widerspricht die Befliegung fast überall, gilt der Verlauf, der zu ihr passt
+    const dach = w.t.covered === 'yes' ? DACH : 0, frei = () => (l > 9 && !w.t.railway ? verlauf(s.map((o) => { const h = !dach && R.at(...o.p) & BIT.haus ? null : luft(...o.p); return { t: o.t, l: h === null ? null : h - dach, b: boden(...o.p), haus: amHaus(o.p) }; }), w.t.highway === 'steps' ? 0.8 : isRoad(w.t) ? 0.1 : 0.2) : null);
+    const amtlich = !vor && n >= Math.max(2, s.length * 0.3), stimmt = amtlich ? s.filter((o) => o.y !== null && Math.abs(o.y - (luft(...o.p) ?? 1e3)) < 0.5).length / s.length : 1, ueber = s.filter((o) => o.y !== null).map((o) => [(luft(...o.p) ?? 1e3) - o.y, o.y - boden(...o.p)]), mitte = (k) => ueber.map((q) => q[k]).sort((a, b) => a - b)[ueber.length >> 1], ueberdacht = amtlich && mitte(0) > 2.6 && mitte(0) < 4.2 && mitte(1) > 4, fest = getragen(...w.p[w.p.length >> 1]) || w.t.highway === 'steps' || (isPath(w.t) && amtlich && ueber.map((q) => Math.abs(q[0])).sort((a, b) => a - b)[Math.floor(ueber.length * 0.75)] < 1.1), statt = stimmt < 0.6 && !ueberdacht && !fest ? frei() : null; // ein gleichmäßig höheres Dach ist kein Widerspruch; Wege neben einer Fahrbahn bleiben auf deren Höhe
+    if (statt && statt.anteil > stimmt + 0.25) { log.verlauf++; w.guete = 1; w.sicher = true; s.forEach((o, i) => { o.y = statt.y[i]; }); }
+    else if (vor) for (const o of s) o.y = vor[0].length ? vor.reduce((y, [t, h], i) => (i && o.t > vor[i - 1][0] ? vor[i - 1][1] + ((h - vor[i - 1][1]) * Math.min(1, (o.t - vor[i - 1][0]) / (t - vor[i - 1][0]))) : y), vor[0][1]) : vor[0] + ((vor[1] - vor[0]) * o.t) / l;
+    else if (amtlich) { // Lücken zwischen den Bauwerksteilen überbrücken; außerhalb gilt an den Enden das Gelände
       log.amtlich++; const fest = s.filter((o) => o.y !== null);
       for (const o of s) if (o.y === null) { const v = fest.filter((q) => q.t < o.t).at(-1), h = fest.find((q) => q.t > o.t); if (v && h) o.y = v.y + ((h.y - v.y) * (o.t - v.t)) / (h.t - v.t); else { const q = v ?? h, end = v ? s.at(-1) : s[0], e = boden(...end.p), k = Math.min(1, Math.abs(o.t - q.t) / Math.max(0.1, Math.abs(end.t - q.t))); o.y = Math.abs(e - q.y) < 2.5 ? q.y + (e - q.y) * k : q.y; } }
     } else {
       const q = s.map((o) => ({ t: o.t, y: R.at(...o.p) & BIT.haus ? null : luft(...o.p) })).filter((o) => o.y !== null), f = q.length > Math.max(3, s.length * 0.5) && l > 9 ? parabel(q, y0, y1) : null;
-      if (f) { log.luft++; w.guete = 1; for (const o of s) o.y = f(o.t); } else { log.geschaetzt++; for (const o of s) o.y = o.i >= 0 ? grob.get(pk(w.p[o.i])).y : gerade(o); }
-      if (!f) for (let i = 1, v = 0; i < s.length; i++) if (s[i].i >= 0) { for (let k = v + 1; k < i; k++) s[k].y = s[v].y + ((s[i].y - s[v].y) * (s[k].t - s[v].t)) / (s[i].t - s[v].t); v = i; }
+      const v = !f || dach ? frei() : null;
+      if (v) { log.verlauf++; w.guete = 1; w.sicher = true; s.forEach((o, i) => { o.y = v.y[i]; }); } else if (f) { log.luft++; w.guete = 1; for (const o of s) o.y = f(o.t); } else { log.geschaetzt++; for (const o of s) o.y = o.i >= 0 ? grob.get(pk(w.p[o.i])).y : gerade(o); }
+      if (!f && !v) for (let i = 1, v = 0; i < s.length; i++) if (s[i].i >= 0) { for (let k = v + 1; k < i; k++) s[k].y = s[v].y + ((s[i].y - s[v].y) * (s[k].t - s[v].t)) / (s[i].t - s[v].t); v = i; }
     }
     w.s = s; for (const o of s) if (o.i >= 0) { const k = pk(o.p); if (!knoten.has(k)) knoten.set(k, []); knoten.get(k).push({ w, o }); }
   }
@@ -120,21 +150,21 @@ export function deckhoehen(deckWege, alleWege, koerper, g, dom, R) {
   for (const { w, vorn, e, h, nahe, mehr } of offeneEnden) { // endet das Stück neben einem anderen Deck in gleicher Höhe, ist es angeschlossen
     const i = [e, ...mehr].findIndex((q) => deckWege.some((v) => v !== w && [...(v.vor ?? []), ...v.s, ...(v.nach ?? [])].some((o) => Math.abs(o.y - q.y) < 0.8 && Math.hypot(o.p[0] - q.p[0], o.p[1] - q.p[1]) < 8)));
     if (i >= 0) { if (i) { const l = mehr.slice(0, i); if (vorn) w.vor = l.reverse(); else w.nach = l; } continue; }
-    const haus = [0, 1, 2, 3, 4, 5, 6, 7].some((i) => R.at(e.p[0] + 3 * Math.sin(i * 0.785), e.p[1] + 3 * Math.cos(i * 0.785)) & BIT.haus), l = w.s.at(-1).t || 1, allein = [w.p[0], w.p.at(-1)].every((p) => knoten.get(pk(p)).length === 1);
+    const haus = amHaus(e.p), l = w.s.at(-1).t || 1, allein = [w.p[0], w.p.at(-1)].every((p) => knoten.get(pk(p)).length === 1);
     if (haus && h < 8) { if (h > 2) log.haengend.push(name(w, e, h)); continue; } // führt auf ein Stockwerk oder Dach
-    if (l < 60 && allein && (h > 5 || (h > 2 && w.guete === 1))) { w.grob = true; continue; } // kurze Brücke, gemessen wurden die Bäume darüber
-    if (h > 0 && nahe.length > 2 && isRoad(w.t)) { // Straße läuft weiter, der Damm ist abgetragen: Rampe bis zum Gelände, so flach wie möglich
-      let t = 0; const r = schritte(nahe, 4).map((o, i, a) => ({ p: o.p, t: (t += i ? Math.hypot(o.p[0] - a[i - 1].p[0], o.p[1] - a[i - 1].p[1]) : 0) })).slice(1), z = [0.045, 0.07, 0.1].map((s) => r.findIndex((o) => boden(...o.p) > e.y - s * o.t)).find((v) => v > 0);
+    if (l < 60 && allein && !w.sicher && (h > 5 || (h > 2 && w.guete === 1))) { w.grob = true; continue; } // kurze Brücke, gemessen wurden die Bäume darüber
+    if (h > 0 && ((nahe.length > 2 && isRoad(w.t)) || (w.sicher && h > 1))) { // Straße läuft weiter, der Damm ist abgetragen: Rampe bis zum Gelände, so flach wie möglich
+      let t = 0; const r = schritte(nahe, isRoad(w.t) ? 4 : 1.5).map((o, i, a) => ({ p: o.p, t: (t += i ? Math.hypot(o.p[0] - a[i - 1].p[0], o.p[1] - a[i - 1].p[1]) : 0) })).slice(1), z = (isRoad(w.t) ? [0.045, 0.07, 0.1] : [0.12, 0.3, 0.6]).map((s) => r.findIndex((o) => boden(...o.p) > e.y - s * o.t)).find((v) => v > 0);
       if (z) { const q = r[z], b = boden(...q.p); log.rampen++; const m = r.slice(0, z + 1).map((o) => ({ ...o, y: e.y + ((b - e.y) * o.t) / q.t })); if (vorn) w.vor = m.reverse(); else w.nach = m; continue; }
     }
-    if (h > 5 && l > 60) log.haengend.push(name(w, e, h)); else for (const o of w.s) o.y -= h * Math.max(0, 1 - Math.abs(o.t - e.t) / Math.min(l, Math.max(12, h / 0.1))); // Rampe oder Treppe fehlt in der Karte: das Ende sanft auf den Boden führen
+    if (h > 5 && (l > 60 || w.sicher)) log.haengend.push(name(w, e, h)); else for (const o of w.s) o.y -= h * Math.max(0, 1 - Math.abs(o.t - e.t) / Math.min(l, Math.max(12, h / 0.1))); // Rampe oder Treppe fehlt in der Karte: das Ende sanft auf den Boden führen
   }
   for (const w of deckWege) for (const l of [w.vor && [...w.vor, w.s[0]], w.nach && [w.s.at(-1), ...w.nach]]) if (l && !w.grob) for (let n = 0; n < 4; n++) { const y = l.map((o) => o.y); for (let i = 1; i < l.length - 1; i++) l[i].y = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4; } // Messrauschen glätten
   for (const w of deckWege) if (w.grob) { delete w.vor; delete w.nach; log.luft--; log.geschaetzt++; const a = grob.get(pk(w.p[0])).y, b = grob.get(pk(w.p.at(-1))).y, l = w.s.at(-1).t || 1; for (const o of w.s) o.y = a + ((b - a) * o.t) / l; }
   for (const w of deckWege) { // Punkte auf einer Geraden weglassen
     const a = [...(w.vor ?? []), ...w.s, ...(w.nach ?? [])].map((o) => [o.p[0], o.y, o.p[1]]), out = [a[0]]; let v = 0;
     for (let i = 2; i < a.length; i++) { const p = a[v], q = a[i], n = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1; let weit = n > 60; for (let k = v + 1; k < i && !weit; k++) { const f = Math.hypot(a[k][0] - p[0], a[k][2] - p[2]) / n; weit = Math.abs((a[k][0] - p[0]) * (q[2] - p[2]) - (a[k][2] - p[2]) * (q[0] - p[0])) / n > 0.03 || Math.abs(p[1] + (q[1] - p[1]) * f - a[k][1]) > 0.04; } if (weit) { out.push(a[i - 1]); v = i - 1; } }
-    out.push(a.at(-1)); w.d = out; delete w.s; delete w.vor; delete w.nach; delete w.zug; delete w.guete; delete w.grob; delete w.fertig;
+    out.push(a.at(-1)); w.d = out; delete w.s; delete w.vor; delete w.nach; delete w.zug; delete w.guete; delete w.grob; delete w.fertig; delete w.sicher;
   }
   return log;
 }
