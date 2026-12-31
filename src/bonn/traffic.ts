@@ -33,6 +33,8 @@ const S = VEHICLE_SPECS;
 const PRIVAT: VehicleSpec[] = [S.sedan, S.sedan, S.hatch, S.hatch, S.hatch, S.wagon, S.wagon, S.wagon, S.suv, S.suv, S.van, S.van, S.cabrio, S.sport, S.truck, S.camper], SPECS: VehicleSpec[] = [...PRIVAT, S.bike, ...ALLTAG];
 /** Vorausschau der Fahrlinie (Abtastpunkte) und des Wegs (m). */
 const SAMPLES = 64, AHEAD = 170;
+/** Anteil der Fahrer, die deutlich zu schnell unterwegs sind (sie werden geblitzt); alle anderen bleiben unter der Messtoleranz. */
+const RASER = 0.04, eigenesTempo = (z: number) => (z < RASER ? 1.22 + (z / RASER) * 0.2 : 0.87 + ((z - RASER) / (1 - RASER)) * 0.16);
 /** Einsetzen und Wegräumen: Abstände vom Spieler (m). */
 const NEAR = 95, FAR = 270, GONE = 320;
 /** Wagen je Kilometer Fahrstreifen am Tag nach Straßenklasse (`Way`): auf den großen Straßen dicht, in Wohnstraßen einzelne. */
@@ -51,7 +53,7 @@ export class BonnDriver extends PathDriver {
   /** Der Wagen verschwindet: eigene Texturen freigeben. */
   ende() {}
   /** Persönliches Tempo im Verhältnis zum erlaubten. */
-  private readonly pace = 0.88 + Math.random() * 0.18;
+  private readonly pace = eigenesTempo(Math.random());
   /** Wegmeter der roten Ampel, vor der er hält. */
   redAt = Infinity;
   /** Zuletzt bei Grün überfahrene Ampelkreuzung und wo. */
@@ -86,7 +88,7 @@ export class BonnDriver extends PathDriver {
     if (this.backT > 0) { this.reverse(dt, world, others, peds, fs); return; }
     let hold = false, desired = Infinity; this.why = '';
     const limit: Limit = (speed, why = '', halt = false) => { if (speed < desired) { desired = speed; if (why) this.why = why; } if (halt) hold = true; };
-    const wet = 0.72 + 0.28 * roadConditions.grip, legs = this.route.legs; limit(this.leg.v * this.pace * wet); if (this.arbeit) limit(this.arbeit.tempo);
+    const wet = 0.72 + 0.28 * roadConditions.grip, legs = this.route.legs; limit(this.leg.v * this.pace * wet); if (this.arbeit) limit(this.arbeit.tempo); const bucht = this.bucht(limit);
     for (let i = 1; i < legs.length && legs[i].s0 < this.s + 120; i++) limit(brakeTo(legs[i].s0 - this.s - front, legs[i].v * this.pace * wet));
     this.curves(limit); this.curves(limit, 12, 0.05); // enge und weite Bögen
 
@@ -99,7 +101,7 @@ export class BonnDriver extends PathDriver {
     const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn && !zweiSpur(way)) lim.soft = -Infinity;
     if (inside) { lim.max = Math.min(lim.max, 0.9); lim.min = Math.max(lim.min, -1.2); }
     lim.max = Math.max(0, lim.max); lim.min = Math.min(0, lim.min);
-    this.avoid(dt, world, others, peds, lim, !inside && (this.yieldT > 0 || this.gasseT > 0 || (this.stockt > 1.5 && gasseImmer(way, back === 1))) ? gassenSeite(way, back === 1, off, v.spec.width, lim.max) : (this.ran || this.arbeit) && !inside ? clamp(lim.max, 0, this.ran || this.arbeit!.rechts) : 0, off, half, fs);
+    this.avoid(dt, world, others, peds, lim, !inside && (this.yieldT > 0 || this.gasseT > 0 || (this.stockt > 1.5 && gasseImmer(way, back === 1))) ? gassenSeite(way, back === 1, off, v.spec.width, lim.max) : bucht !== null ? clamp(bucht - off, 0, lim.max) : (this.ran || this.arbeit) && !inside ? clamp(lim.max, 0, this.ran || this.arbeit!.rechts) : 0, off, half, fs);
     this.passing(dt, fs, limit);
 
     { // Blinker: vor dem Abbiegen und im Bogen, beim Aus- und Einscheren
@@ -133,6 +135,12 @@ export class BonnDriver extends PathDriver {
   }
   /** Arbeitsfahrt (Kehrmaschine): Tempo (m/s) und wie weit (m) er dabei rechts fährt; andere überholen ihn. */
   arbeit: { readonly tempo: number; readonly rechts: number } | null = null;
+  /** Verkehrskontrolle: Halteplatz auf dieser Spur (`s` Meter ab Kantenanfang, `r` rechts der Straßenmitte), bis die Beamten ihn weiterwinken. */
+  winkHalt: { readonly lane: Lane; readonly s: number; readonly r: number } | null = null; /** Steht er dort? */ gehalten = false;
+  private bucht(limit: Limit): number | null {
+    const stand = this.gehalten; this.gehalten = false; const h = this.winkHalt, l = h && this.route.legs.find((q) => q.lane === h.lane); if (!h || !l) return null; const weg = l.s0 + h.s - this.s; if (weg < -4) { this.winkHalt = null; return null; }
+    limit(stand || weg < 0.5 ? 0 : Math.min(7, brakeTo(weg)), 'queue', weg < 1.5); this.gehalten = stand || (weg < 1.5 && this.vehicle.speed < 0.3); return h.r;
+  }
   protected override passable(o: Vehicle) { const d = drivers.get(o); return (d instanceof BonnDriver && !!d.arbeit && o.speed < 4) || super.passable(o); }
   /** Wie weit (m) er vor einer Haltestelle nach rechts rückt. */
   protected ran = 0;
