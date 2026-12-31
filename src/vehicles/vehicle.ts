@@ -280,6 +280,8 @@ export class Vehicle {
   private rider: THREE.Object3D[] = [];
   private bumpT = 0;
   private lifted = 0;
+  /** Wrack hüpft oder setzt noch auf: muss weiter bewegt werden, auch wenn es nicht mehr rollt. */
+  get settling() { return this.wrecked && this.wreckT < WRECK_SETTLE && this.spec.kind !== 'boat'; }
   private downLean = 0;
   private downY = 0;
   /** Tankinhalt in Prozent (0 = Motor aus). */
@@ -1476,7 +1478,7 @@ export class Vehicle {
     }
     if (this.tireHit.length) { this.updateTires(dt); if (!this.wrecked) { wy += this.tireSag.y; pitch += this.tireSag.pitch; roll += this.tireSag.roll; } }
     this.group.position.set(this.x, y + lift + wy, this.z);
-    this.lifted = lift;
+    this.lifted = lift + wy; // ganz abziehen, sonst schaukelt sich der Versatz von Bild zu Bild auf
     this.group.rotation.y = this.heading;
     this.group.rotation.x += (pitch - this.group.rotation.x) * k;
     this.group.rotation.z += (roll - this.group.rotation.z) * k;
