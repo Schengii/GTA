@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Brückenhöhen berichtigt.** Der Fußgängersteg an der Rheinaue führt wieder über die A 562 statt auf ihre Fahrbahn. Dieselbe Prüfung an allen 656 Brücken berichtigte über 20 weitere, darunter die Stege in Dransdorf, über den Konrad-Adenauer-Damm, die Kurfürstenallee und die Elsa-Brändström-Straße und die B 42 in Königswinter.
+- **Bonn: Unterführungen frei.** Straßen, Wege und Gleise, die unter einer Brücke auf den Damm hinaufführten, liegen jetzt tief genug zum Durchfahren (etwa Im Meisengrund unter der A 59).
 - **Bonn: Staus.** Ab und zu stockt der Verkehr auf einer großen Straße oder Autobahn für ein paar Minuten und löst sich wieder auf.
 - **Bonn: Rettungsgasse.** Die linke Spur weicht nach links aus, alle anderen nach rechts; auf der Autobahn schon, sobald es stockt. Einsatzwagen fahren in der Mitte hindurch.
 - **Bonn: Einsatzwagen hängen nicht mehr fest.** Wer nicht näher herankommt, weil die Straße endet oder Kollegen davor stehen, steigt dort aus. Geparkte Autos, die in enge Straßen ragen, werden langsam beiseitegeschoben, sonst sucht der Wagen einen anderen Weg.
