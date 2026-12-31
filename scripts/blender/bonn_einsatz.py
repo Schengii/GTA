@@ -482,6 +482,42 @@ def kehrmaschine():
     return m, p.skins, 'garbage'
 
 
+def bereitschaft():
+    """Kastenwagen der städtischen Bereitschaft (Ölspur, Splitter): ganz orange, rot-weiße Warnstreifen, gelbe Warnleuchten, Leiter auf dem Dach."""
+    L, W, t, R, u = 5.9, 2.04, 1.1, 2.32, 0.8
+
+    def ton(seg, y, z):
+        if y < 0.5 and seg != 'S':
+            return TRIM
+        return WHITE if u < y < u + 0.05 else 'paint'
+    b = van(L, W, t, R, plain=False, press=False, flap=-L / 2 + 0.62, tone=ton, rows=(u, u + 0.05))
+    r, h = b.r, haube(b)
+    for sx in (-1, 1):
+        s = b.s(sx)
+        fenster(b, ((b.zd + 0.12, b.z1 - 0.06),), sx)
+        b.text(WHITE, s, 'BEREITSCHAFT', (b.zR + b.zd) / 2, t + 0.16, 0.22, 0.008, -sx, 1.05)
+        b.text(WHITE, s, 'Stadt Bonn', (b.zR + b.zd) / 2, t - 0.06, 0.13, 0.008, -sx)
+        stripes(b, lambda d, y, off, s=s: s(d, y, off + 0.004), b.axles[1] + b.arch + 0.08, b.axles[0] - b.arch - 0.08, 0.5, 0.62, (RED, WHITE), 14, 0.06)
+        b.panel('dark', r, sx * 0.42, (b.belt + b.wT) / 2 + 0.02, 0.62, b.wT - b.belt - 0.04, 0.07, 0.012, RUBBER)
+        # Rundumleuchten vorn und hinten
+        for z in (L / 2 - 1.95, b.zR + 0.35):
+            b.on(TRIM).tube([(sx * 0.62, R + 0.01, z), (sx * 0.62, R + 0.06, z)], 0.085, seg=10)
+            b.on('amber').ellipsoid((sx * 0.62, R + 0.13, z), (0.075, 0.09, 0.075), 12, 7)
+    chevrons(b, 0.03, W / 2 - 0.26, 0.6, t + 0.02, WHITE, RED)
+    b.text(WHITE, h, 'STADT BONN', 0, -0.25, 0.17, 0.01, 1, 1.2)
+    # Leiter und Rohr auf dem Dachträger
+    for z in (-0.2, -1.9):
+        b.on(TRIM).rbox((1.5, 0.04, 0.05), (0, R + 0.1, z), 0.012)
+        for sx in (-1, 1):
+            b.on(TRIM).rbox((0.04, 0.1, 0.05), (sx * 0.7, R + 0.05, z), 0.01)
+    for x in (-0.36, 0.0):
+        b.on(ALU).tube([(x, R + 0.15, 0.3), (x, R + 0.15, -2.4)], 0.028, seg=6)
+    for k in range(9):
+        b.on(ALU).tube([(-0.36, R + 0.15, 0.15 - 0.3 * k), (0, R + 0.15, 0.15 - 0.3 * k)], 0.016, seg=5)
+    b.on(0xd9a21a).tube([(0.45, R + 0.17, 0.2), (0.45, R + 0.17, -2.3)], 0.06, seg=10)
+    return {**meta(b, (0.44, b.zR - 0.12)), 'raeder': raeder(b)}, b.skins, 'garbage'
+
+
 WAGEN = {
     'Funkstreifenwagen': lambda: polizei(5.05, 2.0, 1.06, 1.95, True),
     'Streifenkombi': streifenkombi,
@@ -496,8 +532,9 @@ WAGEN = {
     'Großraumtaxi': grosstaxi,
     'Müllsammelfahrzeug': muellwagen,
     'Kehrmaschine': kehrmaschine,
+    'Bereitschaftswagen': bereitschaft,
 }
-LACK = {'Funkstreifenwagen': SILBER, 'Streifenkombi': SILBER, 'Polizei-Gruppenwagen': SILBER, 'Taxikombi': ELFENBEIN, 'Großraumtaxi': ELFENBEIN, 'Müllsammelfahrzeug': ORANGE, 'Kehrmaschine': ORANGE}
+LACK = {'Funkstreifenwagen': SILBER, 'Streifenkombi': SILBER, 'Polizei-Gruppenwagen': SILBER, 'Taxikombi': ELFENBEIN, 'Großraumtaxi': ELFENBEIN, 'Müllsammelfahrzeug': ORANGE, 'Kehrmaschine': ORANGE, 'Bereitschaftswagen': ORANGE}
 
 
 def kabinen():

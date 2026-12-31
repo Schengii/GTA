@@ -55,6 +55,22 @@ const TAFELN: Record<string, (c: Ctx, text: string, b: number) => void> = {
     if (text === 'Rad frei') { rad(c, 34, H / 2 - 1, 0.68, SIGN_BLACK, 4.5); font(c, 25); c.fillText('frei', 91, H / 2 + 1); } else if (text === 'Kfz frei') { auto(c, 36, H / 2 + 2, 0.8, SIGN_BLACK); font(c, 25); c.fillText('frei', 91, H / 2 + 1); }
     else { font(c, 25); const l = zeilen(c, text, 112, 2), px = l.length > 1 ? 21 : 27; font(c, px); l.forEach((t, i) => c.fillText(t, 64, H / 2 + 1 + (i - (l.length - 1) / 2) * (px + 2), 114)); }
   },
+  gruenpfeil(c, text) { // Zeichen 720 und 721 (nur Radverkehr)
+    plate(c, 1, 1, 126, 126, 6, '#4a4e50'); plate(c, 3, 3, 122, 122, 5, SIGN_BLACK); const y = text ? 44 : 64, G = '#1fae5a'; c.fillStyle = G; c.fillRect(20, y - 9, 52, 18); poly(c, [[66, y - 29], [108, y], [66, y + 29]], G); if (text) rad(c, 64, 96, 0.72, SIGN_WHITE, 5);
+  },
+  pfeiltafel(c, _t, b) { // Richtungstafel (Zeichen 625): rote Winkel nach rechts
+    c.scale(1, b); const H = 128 / b; plate(c, 0.5, 0.5, 127, H - 1, 3, SIGN_WHITE); c.save(); c.beginPath(); c.rect(2, 2, 124, H - 4); c.clip(); for (let x = -4; x < 128; x += 33) poly(c, [[x, 0], [x + 15, 0], [x + 15 + H / 2, H / 2], [x + 15, H], [x, H], [x + H / 2, H / 2]], SIGN_RED); c.restore();
+  },
+  autobahn(c) { // Zeichen 330.1: zwei Fahrbahnen unter einer Brücke
+    plate(c, 1, 1, 126, 126, 8, SIGN_WHITE); plate(c, 4, 4, 120, 120, 6, SIGN_BLUE); poly(c, [[44, 20], [59, 20], [57, 112], [18, 112]], SIGN_WHITE); poly(c, [[69, 20], [84, 20], [110, 112], [71, 112]], SIGN_WHITE); c.fillStyle = SIGN_BLUE; c.fillRect(10, 36, 108, 24); c.fillStyle = SIGN_WHITE; c.fillRect(14, 41, 100, 13);
+  },
+  autobahnende(c) { TAFELN.autobahn(c, '', 1); c.save(); c.beginPath(); c.rect(4, 4, 120, 120); c.clip(); c.strokeStyle = SIGN_RED; c.lineWidth = 9; c.beginPath(); c.moveTo(0, 128); c.lineTo(128, 0); c.stroke(); c.restore(); },
+  ausfahrt(c, _t, b) { // Zeichen 333: Pfeilschild am Beginn der Ausfahrt
+    c.scale(1, b); const H = 128 / b; const F = (r: number, col: string) => poly(c, [[r, r], [104 - r * 0.4, r], [127 - r * 1.4, H / 2], [104 - r * 0.4, H - r], [r, H - r]], col); F(0.5, SIGN_WHITE); F(2.6, SIGN_BLUE); font(c, 22, SIGN_WHITE, 600); c.fillText('Ausfahrt', 55, H / 2 + 1, 92);
+  },
+  entfernung(c, text, b) { // Ankündigungsbake (Zeichen 450): je 100 m ein Streifen
+    c.scale(1, b); const H = 128 / b, n = +text; plate(c, 1, 1, 126, H - 2, 5, SIGN_WHITE); plate(c, 5, 5, 118, H - 10, 4, SIGN_BLUE); c.save(); c.beginPath(); c.rect(5, 5, 118, H - 10); c.clip(); for (let i = 0; i < n; i++) { const y = H / 2 + (i - (n - 1) / 2) * 92; poly(c, [[0, y + 52], [128, y - 20], [128, y - 52], [0, y + 20]], SIGN_WHITE); } c.restore();
+  },
   town(c, text, b) { // Ortstafel: gelb mit schwarzem Rand, Stadt oder Kreis in kleiner Schrift
     c.scale(1, b); const H = 128 / b, stadt = text === 'Bonn'; plate(c, 0.5, 0.5, 127, H - 1, 6, SIGN_YELLOW); plate(c, 1.5, 1.5, 125, H - 3, 5.5, SIGN_BLACK); plate(c, 3.5, 3.5, 121, H - 7, 4.5, SIGN_YELLOW); font(c, stadt ? 34 : 24, SIGN_BLACK, 600); const l = zeilen(c, text, 112, 2);
     l.forEach((t, i) => c.fillText(t, 64, (stadt ? 51 : 34) + (i - (l.length - 1) / 2) * 23, 114)); font(c, 14, SIGN_BLACK, 600); c.fillText(stadt ? 'Bundesstadt' : 'Rhein-Sieg-Kreis', 64, stadt ? 23 : l.length > 1 ? 70 : 62, 114);

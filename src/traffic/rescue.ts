@@ -20,6 +20,8 @@ import { AID_REACH, AID_SPEED, FirstAid, type Casualty } from '../npc/firstAid';
 import { FireCrew } from './fireCrew';
 import { RescueHeli, type RoofPad } from './rescueHeli';
 import { CELL, BLOCK } from '../world/dims';
+import { kraefteHier, type Schritt } from '../npc/ortsKraefte';
+import { bonnTown, inBonn } from '../bonn/region';
 /** Dachlandeplatz des Krankenhauses (`addHospital` in `world/civic.ts`: Mitte des Blocks +10/+3, Oberkante 22,25 über dem Boden). */
 const hospitalPad = (): RoofPad => ({ x: HOSPITAL_BLOCK.i * CELL + BLOCK / 2 + 10, z: HOSPITAL_BLOCK.j * CELL + BLOCK / 2 + 3, y: 0.25 + 22.25 });
 import { hier } from '../vehicles/ortsSpec';
@@ -325,10 +327,10 @@ export class RescueService {
    * Ende des Einsatzes: Die Beamten halten noch `CORDON_LINGER` s Wache, sammeln dann Kegel, Ständer und Band ein, räumen alles in
    * den Kofferraum, steigen ein, und erst danach rückt der Streifenwagen ab.
    */
-  private lingering: { cordon: { build: CordonBuild; officers: CordonWalker[] }; car: Responder | null; t: number; state: 'guard' | 'pack' | 'board' }[] = [];
-  private linger(cordon: { build: CordonBuild; officers: CordonWalker[] }, car: Responder | null, at: { x: number; z: number }) {
+  private lingering: { einsatz: object; cordon: { build: CordonBuild; officers: CordonWalker[] }; car: Responder | null; t: number; state: 'guard' | 'pack' | 'board' }[] = [];
+  private linger(cordon: { build: CordonBuild; officers: CordonWalker[] }, car: Responder | null, at: { x: number; z: number }, einsatz: object) {
     if (car) car.from ??= { x: at.x, z: at.z };
-    this.lingering.push({ cordon, car, t: 0, state: 'guard' });
+    this.lingering.push({ einsatz, cordon, car, t: 0, state: 'guard' });
   }
   private tickLingering(dt: number, px: number, pz: number, world: ChunkManager | null) {
     for (let i = this.lingering.length - 1; i >= 0; i--) {
@@ -339,7 +341,7 @@ export class RescueService {
       const far = Math.hypot(build.cx - px, build.cz - pz) > 260; // sieht niemand
       if (l.state === 'guard') {
         officers.forEach((o, k) => build.drive(k as 0 | 1, o, dt, this.cordonWalk));
-        if (l.t > CORDON_LINGER || far) { l.state = 'pack'; l.t = 0; }
+        if ((l.t > CORDON_LINGER && this.frei(l.einsatz, build.cx, build.cz, 'abbau')) || far) { l.state = 'pack'; l.t = 0; }
       } else if (l.state === 'pack' && (build.pack(officers, dt, this.cordonWalk) || l.t > PACK_LIMIT || far)) {
         l.state = 'board'; l.t = 0;
         build.dispose();
@@ -356,10 +358,12 @@ export class RescueService {
       this.lingering.splice(i, 1);
     }
   }
+  /** Absprache der Dienste vor Ort (Bonn: über Funk); anderswo gibt es keine. */
+  private frei(einsatz: object, x: number, z: number, s: Schritt) { return kraefteHier(x, z)?.freigabe(einsatz, s) ?? true; }
   private lingerCordon(inc: Incident) {
     if (!inc.cordon) return;
     inc.cordon.aid.stop(inc.cordon.officers[0]);
-    this.linger(inc.cordon, inc.cop, inc.wreck);
+    this.linger(inc.cordon, inc.cop, inc.wreck, inc);
     inc.cordon = undefined; inc.cop = null; // der Wagen wartet auf seine Besatzung
   }
 
@@ -617,7 +621,7 @@ export class RescueService {
     if (!op) return;
     op.heli.dispose();
     if (op.block) this.remove(op.block);
-    if (op.cordon && linger) { this.linger(op.cordon, op.cop, op.lz); op.cop = null; } else if (op.cordon) { op.cordon.build.dispose(); for (const o of op.cordon.officers) this.scene.remove(o.human.group); }
+    if (op.cordon && linger) { this.linger(op.cordon, op.cop, op.lz, op); op.cop = null; } else if (op.cordon) { op.cordon.build.dispose(); for (const o of op.cordon.officers) this.scene.remove(o.human.group); }
     if (op.cop) { op.cop.v.anchored = false; op.cop.leaving = true; op.cop.age = 0; op.cop.from ??= { x: op.lz.x, z: op.lz.z }; this.leavers.push(op.cop); }
     inc.heliOp = undefined;
   }
@@ -657,13 +661,13 @@ export class RescueService {
       if (inc.ambState === 'drive') {
         const d = driveTo(amb.v, amb, w.x, w.z, 10, dt, world, this.vehicles);
         if ((d < 14 && amb.v.speed < 2) || inc.age > 120) {
-          if (this.cordonReady(inc)) this.startTreatment(inc, amb); else { inc.ambState = 'wait'; inc.ambT = 0; this.anchor(amb, true); }
+          if (this.cordonReady(inc) && this.frei(inc, w.x, w.z, 'rettung')) this.startTreatment(inc, amb); else { inc.ambState = 'wait'; inc.ambT = 0; this.anchor(amb, true); }
         }
       } else if (inc.ambState === 'wait') { // steht mit Blaulicht und wartet, bis die Polizei abgesperrt hat
         amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         inc.ambT += dt;
         // Kniet schon ein Beamter beim Verletzten, ist der Ort sicher genug: Die Sanitäter lösen ihn gleich ab
-        if (this.cordonReady(inc) || inc.ambT > AMB_WAIT_MAX || (inc.ambT > 3 && inc.cordon?.aid.active)) this.startTreatment(inc, amb);
+        if ((this.cordonReady(inc) && this.frei(inc, w.x, w.z, 'rettung')) || inc.ambT > AMB_WAIT_MAX || (inc.ambT > 3 && inc.cordon?.aid.active)) this.startTreatment(inc, amb);
       } else if (inc.ambState === 'treat') {
         amb.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
         inc.ambT += dt;
@@ -712,6 +716,7 @@ export class RescueService {
     this.anchor(r, false);
     inc.phase = 'haul'; inc.t = 0;
     inc.dest = this.hooks.scrapyard ? this.hooks.scrapyard(inc.wreck.x, inc.wreck.z) : scrapGateNear(inc.wreck.x, inc.wreck.z);
+    const o = inc.tow?.origin ?? r.origin; if (bonnTown.map && inBonn(o.x, o.z)) inc.dest = bonnTown.spot?.(bonnTown.map, o.x, o.z, 600, 900, Math.random) ?? null; // Bonn hat keinen Schrottplatz in der Nähe: Er fährt aus der Umgebung hinaus statt nur um die Ecke
     if (!inc.dest) inc.dest = { x: r.origin.x, z: r.origin.z };
   }
 
@@ -846,7 +851,7 @@ export class RescueService {
         }
         // Der Abschleppwagen kommt erst, wenn Polizei, Rettungswagen und Feuerwehr fertig sind
         const leadTowing = this.leadHolds(inc); // Abschleppwagen nacheinander, versperrende Wracks zuerst
-        if (!leadTowing && this.towReady(inc) && this.isNextToClear(inc)) {
+        if (!leadTowing && this.frei(inc, w.x, w.z, 'abschleppen') && this.towReady(inc) && this.isNextToClear(inc)) {
           const kind = towKindFor(w), heavy = kind === 'heavy' || this.wantHeavy(w);
           if (heavy && inc.t < TOW_DELAY + HEAVY_WAIT && this.incidents.filter((n) => n.heavy && n.tow).length >= (this.major.active ? HEAVY_MAX + 1 : HEAVY_MAX)) continue; // erst die laufenden Wagen fertig werden lassen (sie pendeln weiter)
           inc.tow = this.spawnResponder(heavy ? FLATBED_SPEC : kind === 'emergency' ? EMERGENCY_TOW_SPEC : kind === 'small' ? SMALL_TOW_SPEC : TOW_SPEC, w, px, pz, !!inc.reinforced);

@@ -173,8 +173,8 @@ export function buildGround(t: BonnTile, f: Field, drops: Drops, ox: number, oz:
   for (const [key, l] of drops.cells) { const ci = Math.round(key / 1000), cj = key - ci * 1000; if (!l.length) continue; for (let j = Math.max(0, cj * 16); j < Math.min(RN, cj * 16 + 16); j++) for (let i = Math.max(0, ci * 16); i < Math.min(RN, ci * 16 + 16); i++) { const k = j * RN + i; if (raise[k]) raise[k] = (raise[k] & 128) + Math.round(drops.raise((i + 0.5) / 2, (j + 0.5) / 2) * 100); } }
   const Yc = cuts.length ? (x: number, z: number) => cutFloor(cuts, x, z) ?? Y(x, z) : Y;
   kerbs(t, g, Yc, drops, ox, oz);
-  marks(t, m, Yc, ox, oz);
-  for (const c of cuts) if (c.art === 2) { const u = { ...t, lines: c.lines, decks: [], things: [] }, F = (x: number, z: number) => profile(c.line, x, z); kerbs(u, g, F, new Drops(u), ox, oz, c.tief); marks(u, m, F, ox, oz); }
+  marks(t, m, Yc, ox, oz, drops);
+  for (const c of cuts) if (c.art === 2) { const u = { ...t, lines: c.lines, decks: [], things: [] }, F = (x: number, z: number) => profile(c.line, x, z), leer = new Drops(u); kerbs(u, g, F, leer, ox, oz, c.tief); marks(u, m, F, ox, oz, leer); }
   return { ground: g.done(), marks: m.done(), raise };
 }
 
@@ -227,12 +227,12 @@ function deckUnter(decks: readonly Deck[], x: number, z: number, dx: number, dz:
 }
 
 /** Markierungen: Bänder knapp über der Fahrbahn; `aMark` = Lage quer (0…1) und Art (0 weiß, 1 gelb). */
-function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox: number, oz: number) {
-  const band = (p: readonly number[], w: number, kind: number) => {
+function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox: number, oz: number, drops: Drops) {
+  const band = (p: readonly number[], w: number, kind: number, H = Y) => {
     let L = -1, R = -1, vor = 0; const n = p.length / 2;
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * w * 0.5, nz = (dx / l) * w * 0.5, x = p[i * 2], z = p[i * 2 + 1];
-      const g = (s: number) => { const y = Y(x + nx * s, z + nz * s); return t.decks.length ? deckUnter(t.decks, x, z, dx, dz, y) : y; };
+      const g = (s: number) => { const y = H(x + nx * s, z + nz * s); return t.decks.length ? deckUnter(t.decks, x, z, dx, dz, y) : y; };
       const v = (s: number) => m.vert(ox + x + nx * s, g(s) + 0.015, oz + z + nz * s, 0, 1, 0, s * 0.5 + 0.5, kind), l1 = v(-1), r1 = v(1), h = g(0); if (i && Math.abs(h - vor) < 0.3 + 0.35 * Math.hypot(x - p[i * 2 - 2], z - p[i * 2 - 1])) m.quad(L, R, r1, l1); /* sonst hinge ein Strich vom Rand der Brücke bis auf den Boden darunter */ L = l1; R = r1; vor = h;
     }
   };
@@ -240,8 +240,8 @@ function marks(t: BonnTile, m: MeshOut, Y: (x: number, z: number) => number, ox:
   const sub = (p: readonly number[], s0: number, s1: number) => { const o = [...at(p, s0)]; let s = 0; for (let i = 2; i < p.length; i += 2) { s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); if (s > s0 + 0.02 && s < s1 - 0.02) o.push(p[i], p[i + 1]); } o.push(...at(p, s1)); return o; };
   for (const o of t.things) { // Pfeile, Räder und Schrift: Bauraum x nach rechts, y in Fahrtrichtung
     if (o.kind !== ThingKind.bodenzeichen) continue; const f = BODEN[o.n]?.[1]; if (!f) continue; const a = (o.ry / 128) * Math.PI, s = Math.sin(a), c = Math.cos(a), x0 = o.x / 100, z0 = o.z / 100, leg = (p: readonly number[]) => p.map((_, i) => (i % 2 ? z0 + p[i] * c + p[i - 1] * s : x0 + p[i + 1] * s - p[i] * c));
-    for (const q of f.striche) band(split(leg(q.p), 1.5), q.w, 0);
-    for (const q of f.flaechen) { const p = leg(q), v: number[] = []; for (let i = 0; i < p.length; i += 2) v.push(m.vert(ox + p[i], Y(p[i], p[i + 1]) + 0.015, oz + p[i + 1], 0, 1, 0, 0.5, 0)); const auf = (p[2] - p[0]) * (p[5] - p[1]) - (p[3] - p[1]) * (p[4] - p[0]) < 0; for (let i = 2; i < v.length; i++) if (auf) m.tri(v[0], v[i - 1], v[i]); else m.tri(v[0], v[i], v[i - 1]); }
+    const H = /^(taktil|einstieg|richtung)/.test(BODEN[o.n][0]) ? (x: number, z: number) => { const k = drops.raise(x, z); return Y(x, z) + k + (k < KERB ? 0.04 : 0); } : Y; /* Leitfelder liegen auf dem Gehweg, alles andere auf der Fahrbahn; an der abgesenkten Kante weicht das grobe Netz um einige Zentimeter ab */ for (const q of f.striche) band(split(leg(q.p), 1.5), q.w, 0, H);
+    for (const q of f.flaechen) { const p = leg(q), v: number[] = []; for (let i = 0; i < p.length; i += 2) v.push(m.vert(ox + p[i], H(p[i], p[i + 1]) + 0.015, oz + p[i + 1], 0, 1, 0, 0.5, 0)); const auf = (p[2] - p[0]) * (p[5] - p[1]) - (p[3] - p[1]) * (p[4] - p[0]) < 0; for (let i = 2; i < v.length; i++) if (auf) m.tri(v[0], v[i - 1], v[i]); else m.tri(v[0], v[i], v[i - 1]); }
   }
   for (const l of t.lines) {
     if (l.kind !== LineKind.weiss && l.kind !== LineKind.gelb && l.kind !== LineKind.zebra) continue;

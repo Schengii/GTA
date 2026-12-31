@@ -134,8 +134,9 @@ test('Waffen: Rückstoß hebt das Ziel, Schalldämpfer bleibt ungehört, Schüss
     const heat = (mods: string[]) => {
       delete L.mods.pistol; for (const m of mods) L.addMod('pistol', m);
       L.select('pistol'); L.ammo.pistol = { mag: 12, reserve: 40 }; w.calm();
-      for (const o of [...g.pedestrians.peds]) { const a = Math.random() * 6.28; o.x = 48 + Math.cos(a) * 20; o.z = -10 + Math.sin(a) * 20; }
-      w.tick(0.2); w.calm(); w.tap('KeyG'); w.tick(0.4);
+      w.tick(0.2); w.calm(); // erst unmittelbar vor dem Schuss aufstellen, hinter dem Spieler und nicht mehr am Telefon: Sonst laufen sie näher heran, geraten in die Schusslinie oder melden noch den letzten Schuss
+      g.pedestrians.peds.forEach((o: any, i: number) => { const a = g.player.rotation.y + Math.PI + ((i % 9) - 4) * 0.25; g.pedestrians.dropHelp(o); o.x = 48 + Math.sin(a) * 20; o.z = -10 + Math.cos(a) * 20; });
+      w.tap('KeyG'); w.tick(0.4);
       const h = g.wanted.heat + g.wanted.stars + g.wanted.pending.length; w.calm(); return h; // gemeldet oder von einem Zeugen gehört
     };
     return { p0, p1, shots, loud: heat([]), quiet: heat(['silencer']) };

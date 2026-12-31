@@ -21,8 +21,8 @@ export const punkt = (b: Pick<Baustelle, 'x' | 'z' | 'tx' | 'tz'>, r: number, v:
 
 const NIE = WayFlag.bruecke | WayFlag.tunnel | WayFlag.kreisel | WayFlag.rampe | WayFlag.bus | WayFlag.busgegen | WayFlag.privat;
 const LANG: Record<BauArt, [number, number]> = { graben: [17, 16], decke: [17, 17], leitung: [14, 13], spur: [34, 34], kehren: [24, 24] };
-/** Mindestbreite, die neben der Baustelle für beide Richtungen frei bleibt (m). */
-export const FREI = 2.95;
+/** Mindestbreite, die neben der Baustelle frei bleibt (m): Ein Löschfahrzeug (2,5 m) muss mit Spiel zu Baken und Bordstein hindurchpassen. */
+export const FREI = 3.4;
 
 /** Baustelle auf diesem Fahrstreifen mit der Mitte bei `s`, oder null, wenn die Straße dafür nicht taugt. */
 export function baustelleAuf(net: TrafficNet, lane: Lane, s: number, art: BauArt): Baustelle | null {
@@ -35,7 +35,7 @@ export function baustelleAuf(net: TrafficNet, lane: Lane, s: number, art: BauArt
   else if (art === 'kehren') return { art, name: w.name, lane, ...m, heading: Math.atan2(m.tx, m.tz), r0: rand, r1: rand, rand, vor, nach };
   else if (art === 'leitung') r0 = r1 - 2;
   else r0 = o.length > 1 || !ein ? (o.length > 1 ? (o[o.length - 1] + o[o.length - 2]) / 2 + 0.1 : r1 - Math.min(3.3, r1 - links - FREI)) : r1 - 3;
-  if (r1 - r0 < (art === 'leitung' ? 1.9 : 2.7) || r0 - links < (ein || o.length > 1 ? 2.9 : FREI)) return null;
+  if (r1 - r0 < (art === 'leitung' ? 1.9 : 2.7) || r0 - links < FREI) return null;
   return { art, name: w.name, lane, ...m, heading: Math.atan2(m.tx, m.tz), r0, r1: Math.min(r1, r0 + 3.4), rand, vor, nach };
 }
 

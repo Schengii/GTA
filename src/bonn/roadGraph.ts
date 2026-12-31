@@ -112,13 +112,14 @@ export class RoadGraph {
   private between(A: Snap, B: Snap, heading: number | null, extra: ((lane: number) => number) | null): Spur | null {
     const ea = this.edges[A.edge], eb = this.edges[B.edge], go = (e: RoadEdge) => e.go, zu = (e: RoadEdge) => (extra && e.back === Infinity && e.go < Infinity && this.ways[e.way].cls >= Way.sammel ? e.go * 2.5 + 8 : e.back), hx = heading === null ? 0 : Math.sin(heading), hz = heading === null ? 0 : Math.cos(heading);
     const turn = (dir: 1 | -1) => { if (heading === null) return 0; const p = this.cut(ea, A.s, dir > 0 ? Math.min(ea.len, A.s + 4) : Math.max(0, A.s - 4)), n = p.length, dx = p[n - 1].x - p[0].x, dz = p[n - 1].z - p[0].z; return dx * hx + dz * hz < 0 ? 15 : 0; };
+    const auf = (l: number) => (extra ? extra(l) : 0), hin = go(ea) * (1 - A.s / (ea.len || 1)) + turn(1) + auf(A.edge * 2), her = zu(ea) * (A.s / (ea.len || 1)) + turn(-1) + auf(A.edge * 2 + 1); // Der Aufschlag gilt auch für das Stück, auf dem der Wagen steht: Sonst plant er vor einer Sperre immer wieder denselben Weg
     if (A.edge === B.edge && (B.s >= A.s ? go(ea) : zu(ea)) < Infinity) return { lanes: [A.edge * 2 + (B.s >= A.s ? 0 : 1)], from: A.s, to: B.s };
     const N = this.nodes.length, cost = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), heap: number[] = [], pri: number[] = [];
     const push = (n: number, p: number) => { let i = heap.length; heap.push(n); pri.push(p); while (i) { const q = (i - 1) >> 1; if (pri[q] <= p) break; heap[i] = heap[q]; pri[i] = pri[q]; i = q; } heap[i] = n; pri[i] = p; };
     const pop = () => { const n = heap[0], l = heap.pop()!, p = pri.pop()!; if (heap.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && pri[c + 1] < pri[c]) c++; if (pri[c] >= p) break; heap[i] = heap[c]; pri[i] = pri[c]; i = c; } heap[i] = l; pri[i] = p; } return n; };
     const top = this.foot ? 1.5 : 32, h = (n: number) => Math.hypot(this.nodes[n].x - B.x, this.nodes[n].z - B.z) / top;
     const seed = (n: number, c: number) => { if (c < cost[n]) { cost[n] = c; via[n] = -1; push(n, c + h(n)); } };
-    if (go(ea) < Infinity) seed(ea.b, go(ea) * (1 - A.s / (ea.len || 1)) + turn(1)); if (zu(ea) < Infinity) seed(ea.a, zu(ea) * (A.s / (ea.len || 1)) + turn(-1));
+    if (go(ea) < Infinity) seed(ea.b, hin); if (zu(ea) < Infinity) seed(ea.a, her);
     const endA = go(eb) < Infinity ? go(eb) * (B.s / (eb.len || 1)) : Infinity, endB = zu(eb) < Infinity ? zu(eb) * (1 - B.s / (eb.len || 1)) : Infinity; let best = Infinity, last = -1; const done = new Uint8Array(N);
     while (heap.length) {
       if (pri[0] >= best) break; const n = pop(); if (done[n]) continue; done[n] = 1; const c = cost[n];
@@ -128,7 +129,7 @@ export class RoadGraph {
     if (last < 0) return null;
     const lanes = [B.edge * 2 + (last === eb.a && best === cost[last] + endA ? 0 : 1)]; let n = last;
     while (via[n] >= 0) { lanes.push(via[n]); const e = this.edges[via[n] >> 1]; n = via[n] & 1 ? e.b : e.a; }
-    lanes.push(A.edge * 2 + (n === ea.b && (n !== ea.a || cost[n] === go(ea) * (1 - A.s / (ea.len || 1)) + turn(1)) ? 0 : 1)); return { lanes: lanes.reverse(), from: A.s, to: B.s };
+    lanes.push(A.edge * 2 + (n === ea.b && (n !== ea.a || cost[n] === hin) ? 0 : 1)); return { lanes: lanes.reverse(), from: A.s, to: B.s };
   }
   /** Teilstück von `s0` nach `s1` (auch rückwärts). */
   cut(e: RoadEdge, s0: number, s1: number): P2[] {

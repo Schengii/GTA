@@ -75,7 +75,9 @@ export function buildThings(t: BonnTile, h: Float32Array, raise: Uint8Array, cut
           for (const t of q.tafeln.slice(portal ? 1 : 0)) { const [px, pz] = ort(x, z, ry, portal ? weiserMass(t.text.slice(5)).seitlich : 0, portal ? 0.2 : 0.06); d.labels.push({ x: px, y: y + (portal ? 5.15 + t.h / 2 : t.y), z: pz, ry, w: t.w, h: t.h, text: t.text, style: 'weiser', ...(!portal && { sign }) }); }
           break;
         }
-        d.props.push({ x, y, z, w: 0.065, h: q.mast, d: 0.065, color: 0x8c9299, shape: 'cyl' }); col(x, z, 0.08, q.mast, y, { br: [d.props.length - 1, d.props.length], soft: 'sign', sign, plate: [t0.art === 'town' ? 0xf5bd0a : 0xe8e8e2, t0.w, t0.h] });
+        if (o.n === 1) { const [px, pz] = ort(x, z, ry, 0.36, 0.1); for (const p of q.tafeln) d.labels.push({ x: px, y: y + p.y, z: pz, ry, w: p.w, h: p.h, text: p.text, style: 'tafel' }); break; } // Tafel am Ampelmast, ohne eigenen Pfosten
+        for (const s of t0.w > 1.2 ? [-t0.w * 0.3, t0.w * 0.3] : []) { const [px, pz] = ort(x, z, ry, s, 0); d.props.push({ x: px, y, z: pz, w: 0.065, h: q.mast, d: 0.065, color: 0x8c9299, shape: 'cyl' }); }
+        if (t0.w <= 1.2) d.props.push({ x, y, z, w: 0.065, h: q.mast, d: 0.065, color: 0x8c9299, shape: 'cyl' }); col(x, z, 0.08, q.mast, y, { br: [d.props.length - 1, d.props.length], soft: 'sign', sign, plate: [t0.art === 'town' ? 0xf5bd0a : 0xe8e8e2, t0.w, t0.h] });
         const tafel = (r: number, p: (typeof q.tafeln)[number], text: string) => d.labels.push({ x: x + Math.sin(r) * 0.05, y: y + p.y, z: z + Math.cos(r) * 0.05, ry: r, w: p.w, h: p.h, text, style: 'tafel', sign });
         for (const p of q.tafeln) if (p.art === 'oneway') { tafel(ry + Math.PI / 2, p, 'oneway:l'); tafel(ry - Math.PI / 2, p, 'oneway:r'); } else tafel(ry, p, p.text); break;
       }

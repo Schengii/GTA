@@ -1,6 +1,20 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Einsatzkräfte arbeiten zusammen.** An einer Unfallstelle greift alles ineinander: Die Streife sperrt ab und gibt die Stelle für den Rettungsdienst frei, der meldet den Verletzten in der Klinik an, die Feuerwehr übergibt an die Polizei, die bestellt den Abschleppdienst, und zum Schluss streut und fegt die Bereitschaft der Stadt den Ölfleck weg. Erst dann wird die Straße wieder frei. Jeder fährt erst los, wenn es über Funk abgesprochen ist.
+- **Bonn: Genauer Funk.** Meldungen nennen Straße und Querstraße, Richtung, Wagentyp und Farbe, aus der Nähe auch das Kennzeichen. Die Anzeige sagt, wie weit und in welcher Richtung es passiert. Neu sind Kanäle für Abschleppdienst und Stadt.
+- **Bonn: Verfolgungen.** Die Leitstelle schickt einen Wagen voraus, der dir den Weg abschneidet, und teilt nach verlorenem Sichtkontakt benannte Suchbereiche ein.
+- **Bonn: Einsatzfunk am Handy** (P, „Mehr“): alle Einsatzstellen mit Entfernung, auf Wunsch als Ziel im Navi, dazu die Wagen im Einsatz mit Status und die letzten Funksprüche. Einsatzstellen stehen auch auf beiden Karten.
+- Bonn: Stehen Einsatzwagen im Gegenverkehr fest, setzt die ganze Schlange zurück statt nur das vorderste Auto. Vor einer versperrten Straße drehen sie um, statt immer wieder denselben Weg zu versuchen.
+- **Bonn: Autobahnen wie echt.** An A 59, A 555, A 562, A 565 und B 42 stehen Schutzplanken am Mittelstreifen und an Böschungen, dazu Leitpfosten, Baken 300, 200 und 100 m vor den Ausfahrten, Ausfahrtschilder und die Zeichen für Anfang und Ende der Autobahn.
+- **Bonn: Kreisverkehre** haben rot-weiße Richtungstafeln vor jeder Einfahrt und auf grünen Inseln Blumenbeete.
+- **Bonn: Schranken, Tore und Sperren** stehen dort, wo die Karte sie verzeichnet: offene Schranken und Hoftore, Umlaufsperren an Radwegen, rot-weiße Sperrpfosten, Schlagbäume an Feldwegen, Höhenbegrenzer.
+- **Bonn: Ampeln und Übergänge.** Grünpfeile für Radfahrer hängen an 27 Ampeln der städtischen Liste, an Übergängen und Haltestellen liegen Rippen- und Noppenplatten für Blinde. Fußgängerampeln zeigen in allen Städten eine stehende und eine gehende Figur.
+- **Bonn: Zäune flimmern nicht mehr.** Gitter- und Drahtzäune sind auch aus der Ferne als Zaun zu erkennen statt als schwarzes Rauschen.
+- Bonn: Dasselbe Verkehrszeichen hängt nicht mehr doppelt an einem Mast.
+- **Taxi:** Lange Fahrten brechen nicht mehr kurz vor dem Ziel ab, der Fahrgast steigt aus und zahlt.
+- **Bonn: Kontrollstellen bleiben stehen.** Ein Überfall in der Nachbarschaft oder ein Blechschaden daneben löst die Verkehrskontrolle nicht mehr auf, nur eine Fahndung nach dir oder ein Angriff auf die Beamten.
+- **Bonn: Platz an Baustellen.** Neben jeder Baustelle bleiben 3,4 m frei. Löschfahrzeuge blieben auf schmalen Straßen zwischen Baken und Bordstein hängen.
 - **Bonn: Blitzer.** An den fünf Orten, an denen die Stadt fest misst, stehen Säulen und Tunnelgeräte, dazu jeden Spieltag woanders drei Messwagen (6.30 bis 20.30 Uhr) und fünf Messanhänger. Wer nach Abzug der Toleranz zu schnell ist, wird geblitzt und zahlt den Satz aus dem Bußgeldkatalog. Im gestohlenen Wagen kommt kein Bescheid, dafür ist das Kennzeichen bekannt. Auch einzelne Raser im Verkehr werden geblitzt.
 - **Bonn: Verkehrskontrollen.** Ab und zu sperrt eine Streife eine Haltebucht ab: Ein Posten misst mit dem Laser, einer winkt mit der Kelle Wagen heraus, einer prüft am Fenster die Papiere, leuchtet nachts in den Wagen oder bittet zum Atemtest. Auch du wirst herausgewunken. Wer durchfährt oder im gestohlenen Wagen sitzt, wird gesucht.
 - **Bonn: Baustellen.** Quer durch die Stadt wird gearbeitet: Ein Bagger hebt aus, eine Walze verdichtet frischen Asphalt, Trupps verlegen Leitungen, dazu Presslufthammer, Rüttelplatte, Schaufel, Rechen und ein Einweiser mit Fahne. Abgesperrt ist mit Baken, Warnleuchten im Lauflicht, Schranken und auf Schnellstraßen mit einer Pfeiltafel. Autos fahren außen herum, umgefahrene Baken kippen um, bei Schüssen läuft der Trupp weg, und nachts ruht die Arbeit.

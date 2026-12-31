@@ -15,6 +15,7 @@ import { isRoad, RANK } from './strassen.mjs';
 import { parken } from './parkbauten.mjs';
 import { friedhoefe } from './friedhof.mjs';
 import { einfriedung } from './einfriedung.mjs';
+import { strassenbild } from './strassenbild.mjs';
 import { lies, schreib } from './datei.mjs';
 
 const dir = process.argv[2]; if (!dir) { console.log('Datenordner fehlt'); process.exit(1); }
@@ -76,7 +77,7 @@ const teil = (x, z) => { const k = `${Math.floor(x / SIZE)}_${Math.floor(z / SIZ
 const lokal = (x, z) => [x - Math.floor(x / SIZE) * SIZE, z - Math.floor(z / SIZE) * SIZE];
 function setze(name, x, z, ry, mehr = {}) { const t = teil(x, z); if (!t) return; t.orte.push(ort(name, ...lokal(x, z), ry, mehr)); zahl[name] = (zahl[name] ?? 0) + 1; const r = R.get(name); if (r) for (const k of um(x, z, r)) k.neu.push([x, z, r]); }
 function mensch(pose, x, z, ry, spiel = 0, y) { const t = teil(x, z); if (t) { t.leute.push(person(pose, ...lokal(x, z), ry, spiel, y)); zahl.Leute = (zahl.Leute ?? 0) + 1; } }
-function ding(kind, x, z, ry, n = 0) { const t = teil(x, z); if (!t) return; const [a, b] = lokal(x, z); t.things.push({ kind, x: Math.round(a * 100), z: Math.round(b * 100), ry: ((Math.round((ry / (Math.PI * 2)) * 256) % 256) + 256) % 256, n }); zahl[`Ding ${kind}`] = (zahl[`Ding ${kind}`] ?? 0) + 1; for (const k of um(x, z, 1)) k.neu.push([x, z, 0.9]); }
+function ding(kind, x, z, ry, n = 0, text = '') { const t = teil(x, z); if (!t) return; const [a, b] = lokal(x, z); t.things.push({ kind, x: Math.round(a * 100), z: Math.round(b * 100), ry: ((Math.round((ry / (Math.PI * 2)) * 256) % 256) + 256) % 256, n, text }); zahl[`Ding ${kind}`] = (zahl[`Ding ${kind}`] ?? 0) + 1; for (const k of um(x, z, 1)) k.neu.push([x, z, 0.9]); }
 /** Linienzug in Weltmetern, an den Kachelgrenzen geteilt. */
 function linie(pts, breite = 0.1, kind = LineKind.weiss, b = 0) {
   let cur = null, key = null; const ende = () => { if (cur && cur.length > 2) { const [i, j] = key.split('_').map(Number), t = teil(i * SIZE + 1, j * SIZE + 1); t?.lines.push({ kind, a: Math.round(breite * 100), b, pts: cur.map((v, q) => Math.round((v - (q % 2 ? j : i) * SIZE) * 100)) }); } cur = null; };
@@ -283,6 +284,7 @@ for (const w of anlagen) {
 
 parken({ D, dir, ringe, belag, hoehe, frei, strasse, setze, naechste, hash, zahl, teil, lokal, um, drin, strecke });
 friedhoefe({ zaeune, D, ringe, belag, hoehe, frei, strasse, setze, ding, keinBaum, drin, amRand, rechteck, hash, zahl });
+strassenbild({ D, LineKind, belag, hoehe, frei, strasse, setze, ding, linie, um, drinFlach, strecke, hash, zahl });
 
 const bytes = writeOrte(aus); schreib('public/bonn/orte.bin', bytes);
 console.log(Object.entries(zahl).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')); console.log(`orte.bin: ${aus.size} Kacheln (${geladen} gelesen), ${bytes.length} Bytes`);

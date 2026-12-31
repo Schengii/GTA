@@ -77,6 +77,7 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
         const c: C3 = art === Part.stabzaun ? (seed < 0.25 ? [52, 74, 58] : [58, 62, 66]) : art === Part.maschen ? (seed < 0.7 ? [62, 88, 66] : [150, 154, 154]) : art === Part.matte || art === Part.streifen ? (seed < 0.45 ? [48, 70, 54] : [54, 58, 62]) : HOLZ[Math.floor(seed * 89) % HOLZ.length];
         k.sweep(world(p), y, [{ o: [0, 0], q: [0, h], n: [1, 0], col: c, kind: art, k: Math.min(255, Math.round(h * 40)) }]); break;
       }
+      case LineKind.schutzplanke: schutzplanke(k, raw, l.a / 100, l.b, Y, ox, oz); break;
       case LineKind.treppe: stairs(k, raw, l.a / 200, Y, ox, oz); break;
       case LineKind.gleis: tracks(k, raw, l.b === 1, Y, ox, oz, undefined, l.a === 2); break;
       case LineKind.draht: draht(k, raw, l.a, Y, ox, oz); break;
@@ -98,6 +99,14 @@ export function buildParts(t: BonnTile, Y: (x: number, z: number) => number, pos
     const { pts, tris } = triangulate(w.rings.map((r) => r.map((v) => v / 100))), id: number[] = []; for (let i = 0; i < pts.length; i += 2) id.push(k.m.vert(ox + pts[i], w.y / 100, oz + pts[i + 1], 0, 1, 0, ...(bad ? [Math.round(ax * 127) + 128, Math.round(az * 127) + 128, 128, Part.freibad, zahl] : [60, 84, 78, Part.wasser, 0]) as [number, number, number, number, number], 0, 0, ...uv(pts[i], pts[i + 1]))); for (let i = 0; i < tris.length; i += 3) { const a = tris[i] * 2, b = tris[i + 1] * 2, c = tris[i + 2] * 2, s = (pts[b] - pts[a]) * (pts[c + 1] - pts[a + 1]) - (pts[b + 1] - pts[a + 1]) * (pts[c] - pts[a]); if (s > 0) k.m.tri(id[tris[i]], id[tris[i + 2]], id[tris[i + 1]]); else k.m.tri(id[tris[i]], id[tris[i + 1]], id[tris[i + 2]]); } }
   for (let i = 0; i < posts.length; i += 4) { const y = Math.min(posts[i + 1], Y(posts[i] - ox, posts[i + 2] - oz)) - 0.1; k.box(posts[i], y, posts[i + 2], 0.07, posts[i + 1] + posts[i + 3] - y, 0.07, 1, 0, [120, 124, 127], Part.glatt); }
   return k.m.done();
+}
+
+/** Schutzplanke: gewellter Holm (Bit 1 rechts, Bit 2 links der Linie) an Pfosten alle 4 m, verzinkt. */
+function schutzplanke(k: Kit, raw: number[], h: number, seiten: number, Y: (x: number, z: number) => number, ox: number, oz: number) {
+  const p = split(raw, 4), w = p.map((v, i) => v + (i % 2 ? oz : ox)), y: number[] = []; for (let i = 0; i < p.length; i += 2) y.push(Y(p[i], p[i + 1])); const zink: C3 = [168, 174, 178], schatten: C3 = [132, 138, 143];
+  const H = [0, 0.045, 0.115, 0.155, 0.195, 0.265, 0.31].map((v) => h - 0.31 + v), T = [0.09, 0.155, 0.155, 0.095, 0.155, 0.155, 0.09]; // Profil mit zwei Wellen
+  for (const s of [seiten & 1 ? 1 : 0, seiten & 2 ? -1 : 0]) if (s) k.sweep(w, y, H.slice(1).flatMap((b, i) => { const a = H[i], m = T[i + 1] - T[i], l = Math.hypot(b - a, m) || 1, n: [number, number] = [(s * (b - a)) / l, -m / l], vor = { o: [s * T[i], a] as [number, number], q: [s * T[i + 1], b] as [number, number] }, hin = { o: [s * T[i + 1], b] as [number, number], q: [s * T[i], a] as [number, number] }; return [{ ...(s > 0 ? vor : hin), n, col: zink, kind: Part.glatt }, { ...(s > 0 ? hin : vor), n: [-n[0], -n[1]] as [number, number], col: schatten, kind: Part.glatt }]; }));
+  for (let i = 0; i < y.length; i++) { const a = Math.max(0, i - 1) * 2, b = Math.min(y.length - 1, i + 1) * 2, dx = w[b] - w[a], dz = w[b + 1] - w[a + 1], l = Math.hypot(dx, dz) || 1; k.box(w[i * 2], y[i] - 0.2, w[i * 2 + 1], 0.03, h + 0.17, 0.05, dx / l, dz / l, schatten, Part.glatt); for (const s of [seiten & 1 ? 1 : 0, seiten & 2 ? -1 : 0]) if (s) k.box(w[i * 2] - (dz / l) * s * 0.07, y[i] + h - 0.24, w[i * 2 + 1] + (dx / l) * s * 0.07, 0.04, 0.16, 0.03, dx / l, dz / l, schatten, Part.glatt); }
 }
 
 /** Stirnseiten eines Linienzugs, `fase` = gebrochene Kante oben. */

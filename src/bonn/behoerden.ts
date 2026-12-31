@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { createHuman, type Human, type HumanOpts } from '../npc/human';
 import { BODY } from '../npc/humanBody';
-import { kraefte, type KraftArt, type Kripo, type OrtsKraefte } from '../npc/ortsKraefte';
+import { kraefte, type KraftArt, type Kripo, type OrtsKraefte, type Schritt } from '../npc/ortsKraefte';
 import { gearGeometry, gearMat } from '../traffic/gearModels';
 import { loadModels } from '../vehicles/carData';
 import { VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
@@ -63,8 +63,12 @@ export function kripo(getoetet: boolean): Kripo {
 }
 
 /** So nah (m) an der Einsatzstelle gilt der Gesuchte als Gefahr; Wartepunkt des Rettungsdiensts und längste Wartezeit (s). */
+/** So lange (s) wartet ein Schritt höchstens auf die Absprache. */
+export const FRIST: Record<Schritt, number> = { rettung: 20, abschleppen: 30, abbau: 80 };
 export const GEFAHR_R = 45, BEREIT_R = 45, BEREIT_MAX = 40;
 
+/** Mitte des Sektors, den Wagen `nr` von `von` um (cx, cz) absucht. */
+export function sektor(nr: number, von: number, cx: number, cz: number) { const a = ((nr + 0.5) / Math.max(1, von)) * Math.PI * 2; return { x: cx + Math.sin(a) * 75, z: cz + Math.cos(a) * 75 }; }
 /** Zustand der Bonner Kräfte; `funkverkehr.ts` liest und meldet hier. */
 export class Behoerden implements OrtsKraefte {
   readonly zugriff = new Zugriff();
@@ -72,7 +76,10 @@ export class Behoerden implements OrtsKraefte {
   funkOrt: { x: number; z: number } | null = null;
   /** Einsätze des Rettungsdiensts, die auf Freigabe warten: Sekunden, Ort, freigegeben. */
   readonly wartend = new Map<object, { t: number; x: number; z: number; sicher: boolean; frei: boolean; gesehen: number }>();
-  private uhr = 0; private stars = 0; private spieler = { x: 0, z: 0 };
+  private absprachen = new WeakMap<object, Partial<Record<Schritt, { seit: number; frei: boolean }>>>();
+  /** Abgefahrene Sektoren der Suche (leert `funkverkehr.ts`): Nummer des Wagens und Stelle. */ readonly abgesucht: { nr: number; x: number; z: number }[] = [];
+  /** Wagen, der den Weg abschneidet, sein Ziel und bis wann. */ abfang: { wagen: object; x: number; z: number; bis: number } | null = null;
+  uhr = 0; private stars = 0; private spieler = { x: 0, z: 0 };
   gilt(x: number, z: number) { return inBonn(x, z); }
   wagen(stars: number, da: readonly VehicleSpec[]) { return naechsterWagen(stars, da); }
   figur(art: KraftArt, seed: number) { return spezialkraft(art, seed); }
@@ -86,7 +93,7 @@ export class Behoerden implements OrtsKraefte {
   haltung: OrtsKraefte['haltung'] = (o, dt) => this.zugriff.haltung(o, dt);
   /** Eigener Sektor je Wagen um den letzten bekannten Ort, auf einer echten Straße. */
   suchpunkt(nr: number, von: number, cx: number, cz: number) {
-    const t = bonnTown.map; if (!t) return null;
+    const t = bonnTown.map; if (!t) return null; if (this.abgesucht.length < 4) this.abgesucht.push({ nr, ...sektor(nr, von, cx, cz) });
     for (let i = 0; i < 6; i++) {
       const a = ((nr + Math.random()) / Math.max(1, von)) * Math.PI * 2, r = 30 + Math.random() * 90;
       const s = t.drive.snap(cx + Math.sin(a) * r, cz + Math.cos(a) * r, 50, (w) => w.cls >= Way.bundes && w.cls <= Way.spiel && !(w.flags & WayFlag.tunnel)); if (s) return { x: s.x, z: s.z };
@@ -95,6 +102,11 @@ export class Behoerden implements OrtsKraefte {
   }
   sperrOrt = sperrOrt; sperre = sperre; kripo = kripo;
   private gefahr(x: number, z: number) { return this.stars > 0 && Math.hypot(this.spieler.x - x, this.spieler.z - z) < GEFAHR_R; }
+  private schritt(e: object, s: Schritt) { let a = this.absprachen.get(e); if (!a) this.absprachen.set(e, a = {}); return (a[s] ??= { seit: this.uhr, frei: false }); }
+  freigabe(e: object, s: Schritt) { const a = this.schritt(e, s); return a.frei || this.uhr - a.seit > FRIST[s]; }
+  /** Über Funk abgesprochen. */
+  erteile(e: object, s: Schritt) { this.schritt(e, s).frei = true; }
+  abfangOrt(w: object) { const a = this.abfang; return a && a.wagen === w && this.uhr < a.bis ? a : null; }
   bereitstellung(einsatz: object, x: number, z: number) {
     let w = this.wartend.get(einsatz);
     if (!w) { if (!this.gefahr(x, z)) return 0; this.wartend.set(einsatz, w = { t: 0, x, z, sicher: false, frei: false, gesehen: this.uhr }); }

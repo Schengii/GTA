@@ -45,6 +45,8 @@ export interface PhoneDeps {
   hotCar?: (v: Vehicle) => boolean;
   questBusy: () => boolean;
   waypoint: () => Spot | null;
+  /** Einsatzfunk in Bonn */
+  funk?: PhoneEnv['funk'];
   setWaypoint: (w: Spot | null) => void;
   /** Taxi: Handy schließen, abblenden, bezahlen und ans Ziel setzen. */
   taxiRide: (x: number, z: number, fare: number) => void;
@@ -157,6 +159,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       return out;
     },
     places: () => travelSpots(d.home().properties, d.playerStart.x, d.playerStart.z).map((t) => ({ group: t.group, label: t.name, x: t.x, z: t.z, dist: distTo(t) })),
+    funk: d.funk,
     waypoint: () => { const w = d.waypoint(); return w && { label: w === labelAt ? label : 'Markierung', x: w.x, z: w.z, dist: distTo(w) }; },
     setWaypoint: (x, z, name) => { label = name; d.setWaypoint(labelAt = { x, z }); return `Navi: ${name}. Markierung gesetzt.`; },
     clearWaypoint: () => { d.setWaypoint(null); return 'Markierung gelöscht.'; },
