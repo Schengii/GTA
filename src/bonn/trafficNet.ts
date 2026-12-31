@@ -42,6 +42,8 @@ export class TrafficNet {
     if (from >= 0) { const rein = [from], raus = [from]; for (let l = 0; l < n; l++) if (use[l]) { if (this.open(this.start(l))) rein.push(l); if (this.open(this.end(l))) raus.push(l); } const a = reach(rein, true), b = reach(raus, false); for (let i = 0; i < n; i++) a[i] &= b[i]; core = a; } // dazu die Straßen aus der Stadt heraus und in sie hinein
     this.good = core;
   }
+  /** Staus, sobald der Verkehr läuft (`stau.ts`). */
+  staus: import('./stau').Staus | null = null;
   private alle: Uint8Array | null = null;
   /** Sperrt Straßenstücke (Hochwasser); Straßen, die nur noch dorthin führen, fallen mit weg. `null` gibt alles frei. */
   sperre(zu: Uint8Array | null) {

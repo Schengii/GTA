@@ -102,7 +102,7 @@ export interface Cop extends LaneState {
   route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; routeT?: number;
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
-  busted: number; /** Sekunden im Stand */ stehT?: number;
+  busted: number; /** Sekunden im Stand */ stehT?: number; /** Bonn: Näher führt keine Straße heran, oder Kollegen stehen davor */ amEnde?: boolean;
   /** Besatzung, die schon ausgestiegen ist, und Sekunden Stillstand am Ziel bis zum nächsten Aussteigen. */
   crewOut?: number; dismountT?: number;
   /** Ausweichseite im Gelände (±1, 0 = noch keine) */
@@ -245,6 +245,8 @@ export const RECALL_DIST = 48, RECALL_SPEED = 9;
 export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2;
 /** Bonn: So weit (m) vom Gesuchten steigt die Besatzung aus, wenn der Wagen auf der Straße nicht näher kommt. */
 export const ABGESESSEN = 95;
+/** Steht er am Ende seines Wegs, steigt die Besatzung auch aus dieser Entfernung (m) aus: Der Gesuchte ist im Park, auf den Gleisen oder am Fluss. */
+const AM_ENDE = 170;
 /** Höchstens so viele Spezialkräfte gleichzeitig zu Fuß; Besatzung eines Wagens. */
 export const KRAFT_MAX = 12;
 const besatzung = (v: Vehicle) => v.spec.besatzung ?? CREW_PER_CAR;
@@ -757,7 +759,7 @@ export class PoliceManager {
         continue;
       }
       const own = o.fromCar && o.car ? this.cops.find((k) => k.vehicle === o.car) : undefined; // gestohlene oder zerstörte Wagen zählen nicht
-      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > (this.orts ? ABGESESSEN + 15 : RECALL_DIST));
+      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > (this.orts ? (own.amEnde ? AM_ENDE : ABGESESSEN) + 15 : RECALL_DIST));
       if (!recall) o.backT = 0;
       if (recall && o.car) { // Fahndung vorbei oder Spieler fort: zurück zum Streifenwagen und einsteigen
         o.backT = (o.backT ?? 0) + dt;
@@ -1211,11 +1213,11 @@ export class PoliceManager {
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
       if (c.spike && this.runSpike(c, dt, stars, tx, tz, targetSpeed, world)) continue;
       c.stehT = Math.abs(v.speed) < 0.6 ? (c.stehT ?? 0) + dt : 0; // Bonn: Park oder Fußgängerzone, näher führt keine Straße heran
-      if (stars > 0 && !c.military && dist < (this.orts && seen && c.stehT > 2 ? ABGESESSEN : DISMOUNT_DIST) && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < besatzung(v)) this.dismount(c, dt);
+      if (stars > 0 && !c.military && dist < (this.orts && seen && c.stehT > 2 ? c.amEnde ? AM_ENDE : ABGESESSEN : DISMOUNT_DIST) && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < besatzung(v)) this.dismount(c, dt);
 
       const bonn = inBonn(v.x, v.z);
       if (bonn && bonnTown.einsatz && !c.military && (c.crewOut ?? 0) === 0 && !this.officers.some((o) => o.car === v && o.fromCar)) { // Bonn: auf der Fahrspur statt Luftlinie; erst in der Nähe direkt
-        if (stars > 0) { if (dist > BONN_DIRECT && Math.hypot(gx - v.x, gz - v.z) > BONN_DIRECT * 0.6 && bonnTown.einsatz(v, c, gx, gz, 6, dt, world, true) !== null) { c.path = null; c.route = undefined; continue; } }
+        if (stars > 0) { const nah = dist > BONN_DIRECT && Math.hypot(gx - v.x, gz - v.z) > BONN_DIRECT * 0.6 ? bonnTown.einsatz(v, c, gx, gz, 6, dt, world, true) : null; if (nah !== null) { c.amEnde = nah <= 6 && v.speed < 0.8; c.path = null; c.route = undefined; continue; } }
         else if (c.home === null || c.home === undefined) { // Fahndung vorbei: rollt auf der Straße davon
           c.weg ??= bonnTown.spot?.(bonnTown.map!, v.x, v.z, 200, 420, Math.random) ?? undefined;
           if (c.weg) { const d = bonnTown.einsatz(v, c, c.weg.x, c.weg.z, 6, dt, world); if (d !== null) { if (d < 9) c.weg = undefined; continue; } }
