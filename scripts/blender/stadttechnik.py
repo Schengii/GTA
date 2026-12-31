@@ -412,6 +412,37 @@ def hull_z(on, mat, x, y, z, w, h):
     on(mat).face(rows[-1][:-1], (0, 0, 1))
 
 
+def _strecke(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    k = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy or 1.0)))
+    return math.hypot(px - ax - dx * k, py - ay - dy * k)
+
+
+# Sinnbilder der Fußgängerampel in Einheiten der Linse (Radius 1): Kopf, dann Striche [x0, y0, x1, y1, halbe Dicke]
+STEHT = ((0.0, 0.62, 0.15), [(0, 0.3, 0, -0.05, 0.17), (-0.25, 0.32, -0.27, -0.12, 0.065), (0.25, 0.32, 0.27, -0.12, 0.065), (-0.2, 0.36, 0.2, 0.36, 0.09), (-0.09, -0.1, -0.09, -0.76, 0.08), (0.09, -0.1, 0.09, -0.76, 0.08)])
+GEHT = ((-0.08, 0.64, 0.15), [(-0.02, 0.32, 0.04, -0.06, 0.15), (-0.04, 0.36, -0.36, 0.08, 0.065), (-0.36, 0.08, -0.46, 0.1, 0.06), (0.04, 0.34, 0.28, 0.02, 0.065), (0.28, 0.02, 0.24, -0.1, 0.06), (0.02, -0.1, -0.24, -0.4, 0.085), (-0.24, -0.4, -0.34, -0.74, 0.075), (0.06, -0.1, 0.2, -0.42, 0.085), (0.2, -0.42, 0.42, -0.68, 0.075)])
+
+
+def sinnbild(skin, figur, y, x=-0.2125, r=0.104, n=26):
+    """Schwarze Maske vor der Linse, aus der die Figur ausgespart ist: Streifen aus n Zeilen, von -x gesehen."""
+    (kx, ky, kr), striche = figur
+    hell = lambda a, b: math.hypot(a - kx, b - ky) < kr or any(_strecke(a, b, p, q, u, v) < d for p, q, u, v, d in striche)
+    for j in range(n):
+        b0, b1 = -1 + 2 * j / n, -1 + 2 * (j + 1) / n
+        m = (b0 + b1) / 2
+        w = math.sqrt(1 - m * m)
+        k, start = 80, None
+        for i in range(k + 1):
+            a = -w + 2 * w * (i + 0.5) / k
+            zu = i < k and not hell(a, m)
+            if zu and start is None:
+                start = -w + 2 * w * i / k
+            elif not zu and start is not None:
+                e = -w + 2 * w * i / k
+                skin.face([(x, y + b0 * r, start * r), (x, y + b0 * r, e * r), (x, y + b1 * r, e * r), (x, y + b1 * r, start * r)], (-1, 0, 0))
+                start = None
+
+
 def signal_head():
     """Signalkopf am Mast: drei Kammern für Fahrzeuge nach +z, Fußgängerkopf mit zwei Kammern nach -x, Halter. Linsen setzt das Spiel."""
     t = Teile()
@@ -424,6 +455,7 @@ def signal_head():
         on(HOUSE).rbox((0.23, 0.292, 0.29), (-0.055, y, 0), 0.04)
         on(VIS).tube([(-0.172, y + 0.112 * math.cos(g / 14 * TAU), 0.112 * math.sin(g / 14 * TAU)) for g in range(15)], 0.011, seg=4, caps=False)
         visor(on(VIS), lambda a, b, d, y=y: (-d, y + b, a), 0.122, 0.168, 0.33, 12)
+        sinnbild(on(0x060707), GEHT if k else STEHT, y)
         on(0x3c4248).rbox((0.03, 0.05, 0.018), (-0.06, y, 0.148), 0.005)
     on(HOUSE).tube([(0, 2.35, 0), (0, 2.26, 0)], 0.09, seg=10)
     on(0x3c4248).tube([(0, 2.26, 0), (0, 2.22, 0)], 0.03, seg=6)  # Tongeber für Blinde

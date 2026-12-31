@@ -24,6 +24,8 @@ import { form, stueck } from './werkzeug';
 export const istZivil = (v: Vehicle) => v.spec.length < 5.6 && !v.spec.dienst && !v.spec.kind && !['police', 'ambulance', 'fire', 'garbage', 'armored', 'stadtbus'].includes(v.spec.style ?? '') && !v.wrecked;
 /** Lärm näher als das (m) an einem Beamten gilt ihm. */
 const DICHT = 12;
+/** Ab dieser Reichweite (m) ist ein Alarm ein Schuss, eine Explosion oder ein Überfall; ein Blechschaden (18 m) vertreibt keine Beamten. */
+const GEWALT = 30;
 const WEG = 330, VON = 150, BIS = 270, LEUTE_NAH = 170;
 export interface KontrollLage { px: number; pz: number; stunde: number; nacht: number; fahrzeuge: Vehicle[]; eigener: Vehicle | null; fahrer: readonly BonnDriver[] }
 export interface KontrollEnv {
@@ -123,7 +125,7 @@ export class KontrollBild {
     this.env.funk(grund === 'durchgefahren' ? `Fahrzeug hat unsere Kontrolle ${this.k.name} durchfahren, Verfolgung.` : `Kontrolle ${this.k.name}: Der angehaltene Wagen steht in der Fahndung.`); this.env.flucht(v.x, v.z, grund); this.frei(60);
   }
   /** Lärm in der Nähe (Schuss, Überfall): Die Beamten greifen ein, wenn er ihnen gilt oder daraus eine Fahndung wird, sonst geht die Kontrolle weiter. */
-  schreck(x: number, z: number, r: number) { if (this.aus || !this.leute || Math.hypot(this.k.x - x, this.k.z - z) > r) return; this.alarmT = 2.5; if (Object.values(this.leute).some((l) => Math.hypot(l.x - x, l.z - z) < DICHT)) this.aufloesen(); }
+  schreck(x: number, z: number, r: number) { if (this.aus || !this.leute || Math.hypot(this.k.x - x, this.k.z - z) > r) return; this.alarmT = 2.5; if (r >= GEWALT && Object.values(this.leute).some((l) => Math.hypot(l.x - x, l.z - z) < DICHT)) this.aufloesen(); }
   private alarmT = 0;
   /** Aus den Figuren werden echte Beamte, die Bucht löst sich auf. */
   aufloesen() { if (this.aus || !this.leute) return; if (this.ki) this.ki.winkHalt = null; this.ki = this.spieler = null; for (const l of Object.values(this.leute)) { this.env.beamter(l.x, l.z); l.weg(); } this.leute = null; this.aus = true; }

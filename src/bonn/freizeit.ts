@@ -9,6 +9,7 @@ import type { BonnTile, Deck, Line, Thing } from './format.ts';
 import { FRIEDHOF, GRANIT, type Zusatz } from './friedhof.ts';
 import { KAHL } from './gebiet.ts';
 import { PARKBAUTEN, PARKHAUS, type Raster } from './parkbauten.ts';
+import { STRASSENBILD } from './strassenbild.ts';
 import { FLAECHE, GARTENLINIE, LineKind, Reader, Side, Style, ThingKind, Writer } from './format.ts';
 
 /** Kasten im eigenen Maß des Modells: x0, x1, z0, z1, Höhe und Unterkante (m). */
@@ -104,7 +105,7 @@ export const FREIZEIT = [
   { name: 'Sitzstufen', r: 3, ring: 'mid', hart: [[-2.5, 2.5, -0.9, 0, 0.8], [-2.5, 2.5, 0, 0.6, 0.4]], wirft: true },
   { name: 'Pausendach', r: 3.6, ring: 'wide', hart: pfosten(2.7, 1.2, 2.6), wirft: true },
   { name: 'Fahrraddach', r: 3.2, ring: 'mid', hart: [[-2.9, -2.8, -0.9, -0.8, 2.2], [2.8, 2.9, -0.9, -0.8, 2.2], [-0.05, 0.05, -0.9, -0.8, 2.2]], wirft: true },
-  ...FRIEDHOF, ...PARKBAUTEN,
+  ...FRIEDHOF, ...PARKBAUTEN, ...STRASSENBILD,
 ] as const satisfies readonly Freizeitding[];
 export type FreizeitTeil = (typeof FREIZEIT)[number]['name'];
 const NR = new Map<string, number>(FREIZEIT.map((f, i) => [f.name, i]));
@@ -132,7 +133,7 @@ export function writeOrte(m: ReadonlyMap<string, OrteKachel>): Uint8Array {
   list([...m], ([key, k]) => {
     const [cx, cz] = key.split('_').map(Number); w.i(cx); w.i(cz);
     list(k.orte, (o) => { w.u8(o.n); w.i(o.x); w.i(o.z); w.u8(o.ry); w.u(o.l); w.u(o.b); w.u(farben.indexOf(o.farbe)); w.i(o.y ?? -1e6); });
-    list(k.lines, (l) => { w.u8(l.kind); w.u(l.a); w.u(l.b); w.ring(l.pts); }); list(k.things, (t) => { w.u8(t.kind); w.i(t.x); w.i(t.z); w.u8(t.ry & 255); w.u(t.n); });
+    list(k.lines, (l) => { w.u8(l.kind); w.u(l.a); w.u(l.b); w.ring(l.pts); }); list(k.things, (t) => { w.u8(t.kind); w.i(t.x); w.i(t.z); w.u8(t.ry & 255); w.u(t.n); w.text(t.text ?? ''); });
     list(k.laeden, (q) => q.forEach((v) => w.i(v))); list(k.frei, (q) => q.forEach((v) => w.i(v)));
     list(k.leute, (p) => { w.u8(p.pose); w.i(p.x); w.i(p.z); w.u8(p.ry); w.i(p.y ?? -1e6); w.u(p.spiel); });
   });
@@ -142,7 +143,7 @@ export function readOrte(b: Uint8Array): Map<string, OrteKachel> {
   const r = new Reader(b), k = r.u(); if (k !== KENNUNG) throw new Error(`orte.bin: Kennung ${k}, erwartet ${KENNUNG} (scripts/bonn/orte.mjs laufen lassen)`); const farben = r.list(() => r.u()), drei = (): [number, number, number] => [r.i(), r.i(), r.i()];
   return new Map(r.list((): [string, OrteKachel] => [`${r.i()}_${r.i()}`, {
     orte: r.list(() => { const o = { n: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), l: r.u(), b: r.u(), farbe: farben[r.u()], y: r.i() as number | null }; if (o.y === -1e6) o.y = null; return o; }),
-    lines: r.list(() => ({ kind: r.u8(), a: r.u(), b: r.u(), pts: r.ring(), name: '' })), things: r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u() })), laeden: r.list(drei), frei: r.list(drei),
+    lines: r.list(() => ({ kind: r.u8(), a: r.u(), b: r.u(), pts: r.ring(), name: '' })), things: r.list(() => ({ kind: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), n: r.u(), text: r.text() })), laeden: r.list(drei), frei: r.list(drei),
     leute: r.list(() => { const p = { pose: r.u8(), x: r.i(), z: r.i(), ry: r.u8(), y: r.i() as number | null, spiel: r.u() }; if (p.y === -1e6) p.y = null; return p; }),
   }]));
 }
@@ -153,9 +154,11 @@ const FARBEN: readonly (readonly [number, number, number])[] = [[0.5, 0.06, 0.04
 const HAUT = [0xe0b48c, 0xd2a078, 0xc08a62, 0x8a5a3c, 0xf0c8a4], STOFF = [0x2f80c8, 0xd0443a, 0xf0ede2, 0x3f8a52, 0xe2a93a, 0x6b4a8c, 0x26303c, 0xd98aa8];
 
 /** Ergänzt eine gelesene Kachel um Markierungen, Möbel und Schaufenster und nimmt Bäume von Spielfeldern. */
-const EINFRIEDUNG: ReadonlySet<number> = new Set([LineKind.zaun, LineKind.mauer, LineKind.hecke]);
+const EINFRIEDUNG: ReadonlySet<number> = new Set([LineKind.zaun, LineKind.mauer, LineKind.hecke, LineKind.schutzplanke]), SPERRE = NR.get('Sperrpfosten')!;
 export function orteAnwenden(t: Pick<BonnTile, 'lines' | 'things' | 'houses'>, o: OrteKachel) {
   const gruen: ReadonlySet<number> = new Set([ThingKind.laubbaum, ThingKind.nadelbaum, ThingKind.busch]); if (o.frei.length) t.things = t.things.filter((q) => !gruen.has(q.kind) || !o.frei.some(([x, z, r]) => Math.hypot(q.x - x, q.z - z) < r));
+  const sperr = o.orte.filter((q) => q.n === SPERRE); if (sperr.length) t.things = t.things.filter((q) => q.kind !== ThingKind.poller || !sperr.some((s) => Math.hypot(q.x - s.x, q.z - s.z) < 40)); // herausnehmbarer Pfosten statt des gewöhnlichen
+  const planken = o.lines.filter((l) => l.kind === LineKind.schutzplanke); if (planken.length) t.lines = t.lines.filter((l) => l.kind !== LineKind.zaun || !planken.some((p) => p.pts.length === l.pts.length && Math.hypot(p.pts[0] - l.pts[0], p.pts[1] - l.pts[1]) < 30 && Math.hypot(p.pts.at(-1)! - l.pts.at(-1)!, p.pts.at(-2)! - l.pts.at(-2)!) < 30)); // die Karte zeichnet eine Schutzplanke als Zaun
   t.lines.push(...o.lines.map((l) => (EINFRIEDUNG.has(l.kind) ? { ...l, name: GARTENLINIE } : l))); // hält als schmaler Grundriss auf wie ein Gartenzaun
   t.things.push(...o.things);
   for (const [x, z, art] of o.laeden) {

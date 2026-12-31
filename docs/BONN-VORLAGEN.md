@@ -342,3 +342,8 @@ Lage und Maße: amtliches Luftbild und Geländemodell (Geobasis NRW), Wege aus O
 - Feste und mobile Messstellen, Zahl der Messwagen und Anhänger, Messzeiten: <https://www.bonn.de/blitzer>, <https://www.bonn.de/themen-entdecken/verkehr-mobilitaet/Liste-der-Messstellen-im-Stadtgebiet-Bonn>. Die Seite nennt weder Bauart noch genaue Meter: Säulen an den Straßen, Wandgeräte im Tunnel und die Stelle auf den Meter sind angenommen.
 - Bußgelder: <https://www.gesetze-im-internet.de/bkatv_2013/anhang.html>. Anhalten mit der Kelle: § 36 Abs. 5 StVO.
 - Säule, Anhänger, Wandgerät, Kelle, Faltsignal und Lasergerät sind eigene Modelle nach der üblichen Form solcher Geräte, ohne Hersteller- und Hoheitszeichen.
+
+## Straßenausstattung (abgerufen am 2026-12-31)
+- Tore, Schranken, Umlaufsperren, Pfosten, Höhenbegrenzer, Kreisverkehre, Übergänge und Haltestellen mit Leitstreifen: OpenStreetMap (`barrier`, `junction`, `tactile_paving`).
+- Grünpfeile nur für den Radverkehr: Liste der Stadt, <https://www.bonn.de/themen-entdecken/verkehr-mobilitaet/staerkung-radverkehr-gruenpfeile.php>. Drei der 30 genannten Stellen fehlen (Kaiser-Friedrich-Straße und Tempelstraße an der Adenauerallee, Rosental von Osten), weil dort im Spiel keine passende Ampel steht. Die Anordnung von Pfeil und Fahrrad auf dem Schild ist nicht belegt.
+- Schilder und Baken an Autobahnen: Straßenverkehrs-Ordnung, <https://www.gesetze-im-internet.de/stvo_2013/anlage_3.html>. Schutzplanken sind in der Karte nur an 56 Stellen erfasst, die übrigen stehen nach Lage (Mittelstreifen, Böschung). Beete auf den Kreisverkehren und die Richtungstafeln dort sind frei gesetzt.

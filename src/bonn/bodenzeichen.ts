@@ -33,9 +33,18 @@ function wort(text: string, b: number, h: number, w = 0.13): BodenForm {
 /** Zickzack an Haltestellen (Zeichen 299), 12 m lang, 1,6 m breit. */
 const ZICKZACK: BodenForm = { flaechen: [], striche: [{ w: 0.12, p: Array.from({ length: 9 }, (_, k) => [k % 2 ? 0.75 : -0.75, -6 + k * 1.5]).flat() }] };
 
+/** Bodenleitelemente für Blinde (DIN 32984), y zeigt zur Fahrbahn: Rippen alle 7 cm, Noppen im Raster von 10 cm. */
+const rippen = (b: number, t: number, quer = false, x0 = 0, y0 = 0): BodenForm['striche'] => { const [l, n] = quer ? [b, t] : [t, b], k = Math.floor(n / 0.07); return Array.from({ length: k }, (_, i) => { const v = (i - (k - 1) / 2) * 0.07; return { w: 0.032, p: quer ? [x0 - l / 2, y0 + v, x0 + l / 2, y0 + v] : [x0 + v, y0 - l / 2, x0 + v, y0 + l / 2] }; }); };
+const noppen = (b: number, t: number, x0 = 0, y0 = 0): number[][] => { const n = Math.round(b / 0.1), m = Math.round(t / 0.1), o: number[][] = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const x = x0 + (i - (n - 1) / 2) * 0.1, y = y0 + (j - (m - 1) / 2) * 0.1; o.push([x - 0.034, y, x, y + 0.034, x + 0.034, y, x, y - 0.034]); } return o; };
+/** Übergang: Richtungsfeld an der Bordkante (y = 0), dahinter der Auffindestreifen quer über den Gehweg (Länge in dm). */
+const uebergang = (lang: number): BodenForm => ({ striche: rippen(1.8, 0.6, false, 0, -0.6), flaechen: noppen(0.6, lang / 10, 0, -0.95 - lang / 20) });
+/** Haltestelle: Einstiegsfeld mit Rippen längs der Bordkante, Auffindestreifen und Leitstreifen von 6 m. */
+const einstieg = (lang: number): BodenForm => ({ striche: [...rippen(1.2, 0.9, true, 0, -0.95), ...rippen(5, 0.3, true, -3.1, -0.65)], flaechen: noppen(0.9, lang / 10, 0, -1.45 - lang / 20) });
+
 /** Zeichen in fester Reihenfolge; die Stelle steht in den Kacheln (`n`), Neues nur hinten anfügen. */
 export const BODEN: readonly (readonly [string, BodenForm])[] = [
   ...['s', 'l', 'r', 'sl', 'sr', 'lr', 'slr', 'h', 'v', 'sh', 'sv'].map((a) => [a, pfeil(a)] as const),
   ['rad', RAD], ['BUS', wort('BUS', 0.5, 2.6)], ['30', wort('30', 0.62, 2.4)], ['zickzack', ZICKZACK],
+  ['taktil-8', uebergang(8)], ['taktil-16', uebergang(16)], ['taktil-24', uebergang(24)], ['einstieg-8', einstieg(8)], ['einstieg-16', einstieg(16)], ['richtungsfeld', { striche: rippen(1.8, 0.6, false, 0, -0.6), flaechen: [] }],
 ];
 export const bodenNummer = (name: string) => BODEN.findIndex((b) => b[0] === name);

@@ -33,7 +33,7 @@ describe('Bonn: Verkehrszeichen am Mast', () => {
 describe('Bonn: Fahrbahnzeichen', () => {
   it('passen in ihren Fahrstreifen und haben eindeutige Namen', () => {
     expect(new Set(BODEN.map((b) => b[0])).size).toBe(BODEN.length); expect(bodenNummer('rad')).toBeGreaterThan(0);
-    for (const [name, f] of BODEN) { expect(f.striche.length + f.flaechen.length, name).toBeGreaterThan(0); for (const p of [...f.striche.map((q) => q.p), ...f.flaechen]) p.forEach((v, i) => expect(Math.abs(v), name).toBeLessThan(i % 2 ? 6.1 : 1.35)); }
+    for (const [name, f] of BODEN) { expect(f.striche.length + f.flaechen.length, name).toBeGreaterThan(0); for (const p of [...f.striche.map((q) => q.p), ...f.flaechen]) p.forEach((v, i) => expect(Math.abs(v), name).toBeLessThan(i % 2 || /^(taktil|einstieg)/.test(name) ? 6.1 : 1.35)); }
   });
 });
 
