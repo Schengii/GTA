@@ -9,10 +9,12 @@ export const towReady = () => !!carModel('Abschlepp-Ablauf');
 /** Ein in Blender mit Schlüsselbildern animierter Ablauf: je Spur Werte im festen Takt. */
 export interface Clip { dur: number; loop: boolean; at(track: string, t: number): number; has(track: string): boolean }
 const clips = new Map<string, Clip>();
-export function towClip(name: string): Clip {
-  const hit = clips.get(name);
+export const towClip = (name: string): Clip => ablauf('Abschlepp-Ablauf', name);
+/** Ablauf aus der Sammlung `datei` (ein Modell ohne Teile, das nur Abläufe trägt). */
+export function ablauf(datei: string, name: string): Clip {
+  const key = `${datei}|${name}`, hit = clips.get(key);
   if (hit) return hit;
-  const m = carModel('Abschlepp-Ablauf')!, { dur, loop, tracks } = m.clips![name], fps = m.fps!;
+  const m = carModel(datei)!, { dur, loop, tracks } = m.clips![name], fps = m.fps!;
   const clip: Clip = {
     dur, loop: !!loop, has: (k) => k in tracks,
     at(k, t) {
@@ -20,6 +22,6 @@ export function towClip(name: string): Clip {
       return v[i] + (v[j] - v[i]) * (x - i);
     },
   };
-  clips.set(name, clip);
+  clips.set(key, clip);
   return clip;
 }

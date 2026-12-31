@@ -10,6 +10,7 @@ import type { BonnScene } from './bonnScene';
 import type { BonnTraffic } from './traffic';
 import type { BonnBahn } from './bahnen';
 import type { Alltag } from './alltag';
+import type { BonnWerktag } from './werktagStart';
 import type { Garagen } from './garage';
 import type { BonnPakete } from './pakete';
 import type { Muenster } from './muenster';
@@ -22,12 +23,12 @@ export const bonnUrl = (name: string) => `${import.meta.env.BASE_URL}bonn/${name
 
 /** `warm`: übersetzt die Shader der neuen Materialien im Hintergrund, bevor die erste Kachel steht. `vehicles`: Fahrzeugliste des Spiels für den Verkehr. */
 export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles: Vehicle[], warm: (o: THREE.Object3D) => void) {
-  let funk: import('./funkverkehr').FunkVerkehr | null = null, town: BonnScene | null = null, traffic: BonnTraffic | null = null, bahn: BonnBahn | null = null, alltag: Alltag | null = null, pakete: BonnPakete | null = null, garagen: Garagen | null = null, muenster: Muenster | null = null, halle: Bahnhofshalle | null = null, museum: HausDerGeschichte | null = null, onBahn: ((b: BonnBahn) => void) | null = null, living = false, loading: Promise<void> | null = null, mapping: Promise<void> | null = null, basing: Promise<void> | null = null;
+  let funk: import('./funkverkehr').FunkVerkehr | null = null, town: BonnScene | null = null, traffic: BonnTraffic | null = null, bahn: BonnBahn | null = null, alltag: Alltag | null = null, werktag: BonnWerktag | null = null, pakete: BonnPakete | null = null, garagen: Garagen | null = null, muenster: Muenster | null = null, halle: Bahnhofshalle | null = null, museum: HausDerGeschichte | null = null, onBahn: ((b: BonnBahn) => void) | null = null, living = false, loading: Promise<void> | null = null, mapping: Promise<void> | null = null, basing: Promise<void> | null = null;
   const loadBase = () => (basing ??= retryLoad(() => fetchBin(bonnUrl('basis'))).then((b) => { setBonnBase(new Uint8Array(b)); forgetHeights(); }).catch((e) => { basing = null; throw e; }));
   /** Karte, Straßennamen und Navi. */
   const loadMap = () => (mapping ??= Promise.all([retryLoad(() => import('./town')), retryLoad(() => fetchBin(bonnUrl('karte')))]).then(([m, b]) => { const t = new m.BonnTown(new Uint8Array(b)); t.houses = (cx, cz) => town?.solids(cx, cz) ?? null; bonnTown.drive = m.bonnDrive; bonnTown.spawn = m.bonnSpawn; bonnTown.spot = m.bonnSpot; bonnTown.map = t; }).catch((e) => { mapping = null; if (import.meta.env.DEV) console.warn('Bonn-Karte:', e); }));
   /** Verkehr, sobald die Karte da ist. */
-  const loadLife = () => { if (living) return; living = true; Promise.all([retryLoad(() => import('./traffic')), loadMap(), retryLoad(() => import('./einsatz')).then((e) => retryLoad(e.ladeEinsatz).then(() => e))]).then(([m, , e]) => { if (bonnTown.map) { city.bonnDienst = e.dienstNah; traffic = new m.BonnTraffic(scene, vehicles, bonnTown.map); bonnTown.walk = traffic.walk(city); bonnTown.einsatz = m.einsatzfahrt(traffic); bonnTown.rennen = m.rennen(bonnTown.map); warm(traffic.parked.sample()); void loadPakete(); void loadBahn().then(loadAlltag); void loadBusse(traffic); void loadBehoerden(); } else living = false; }).catch(() => { living = false; }); };
+  const loadLife = () => { if (living) return; living = true; Promise.all([retryLoad(() => import('./traffic')), loadMap(), retryLoad(() => import('./einsatz')).then((e) => retryLoad(e.ladeEinsatz).then(() => e))]).then(([m, , e]) => { if (bonnTown.map) { city.bonnDienst = e.dienstNah; traffic = new m.BonnTraffic(scene, vehicles, bonnTown.map); bonnTown.walk = traffic.walk(city); bonnTown.einsatz = m.einsatzfahrt(traffic); bonnTown.rennen = m.rennen(bonnTown.map); warm(traffic.parked.sample()); void loadPakete(); void loadBahn().then(loadAlltag).then(loadWerktag); void loadBusse(traffic); void loadBehoerden(); } else living = false; }).catch(() => { living = false; }); };
   /** BKA, LKA, SEK, GSG 9 und der Funk der Einsatzkräfte. */
   const loadBehoerden = () => Promise.all([retryLoad(() => import('./behoerden')), retryLoad(() => import('./funkverkehr'))]).then(([b, f]) => b.ladeBehoerden().then((k) => { funk = new f.FunkVerkehr(k); })).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Behörden:', e); });
   const loadBusse = (t: BonnTraffic) => Promise.all([retryLoad(() => import('./busse')), retryLoad(() => fetchBin(bonnUrl('bus')))]).then(([m, b]) => m.ladeBusse(new Uint8Array(b), t)).then((q) => { t.busse = q; city.bonnStops = (x, z, r) => q.halteNah(x, z, r); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Busse:', e); });
@@ -36,6 +37,8 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
   /** Wochenmarkt, Biergärten, Picknick und Wartende an Schulen. */
   const loadPakete = () => retryLoad(() => import('./pakete')).then((m) => { pakete = new m.BonnPakete(scene, bonnHeight); }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Päckchen:', e); });
   const loadAlltag = () => retryLoad(() => import('./alltagStart')).then((m) => m.ladeAlltag(scene, city, warm, bonnUrl('orte'))).then((a) => { alltag = a; }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Alltag:', e); });
+  /** Tagesbaustellen, Müllabfuhr und Kehrmaschinen. */
+  const loadWerktag = () => retryLoad(() => import('./werktagStart')).then((m) => m.ladeWerktag(scene, city, warm, traffic!)).then((w) => { werktag = w; }).catch((e) => { if (import.meta.env.DEV) console.warn('Bonner Werktag:', e); });
   const load = () => (loadLife(), loading ??= Promise.all([retryLoad(() => import('./bonnScene')), bonnReady() ? null : loadBase()]).then(([m]) => {
     warm(m.sampleMeshes()); town = new m.BonnScene(scene, (cx, cz) => abs(`${cx}_${cz}`)); city.bonn = town;
   }).catch((e) => { loading = null; if (import.meta.env.DEV) console.warn('Bonn:', e); }));
@@ -46,7 +49,7 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
   const pegel = () => {
     if (flut && !hw) { if (!holt) { holt = true; retryLoad(() => import('./hochwasser')).then((m) => { hw = m; }).catch(() => { holt = false; }); } return; } if (!hw || !bonnReady()) return;
     if (flut !== !!bonnFlut.hoehe) { if (flut) trocken = hw.flutAn(scene, wasser!); else { trocken?.(); trocken = null; } ort = null; verkehr = null; netz = false; nass(); }
-    const an = flut; if (town) town.schiffe.ruht = town.faehren.ruht = an; if (alltag && ort !== alltag) { ort = alltag; alltag.neu(); }
+    const an = flut; if (town) town.schiffe.ruht = town.faehren.ruht = an; if (alltag && ort !== alltag) { ort = alltag; alltag.neu(); werktag?.neu(); }
     if (!netz && bonnTown.map) { netz = true; hw.flutNetz(bonnTown.map.drive, an); hw.flutNetz(bonnTown.map.foot, an); } if (netz && traffic && verkehr !== traffic) { verkehr = traffic; traffic.flut(bonnTown.map!.drive.zu); }
   };
   let weit = 0; const abs = (name: string) => new URL(bonnUrl(name), document.baseURI).href;
@@ -58,7 +61,7 @@ export function createBonnGate(scene: THREE.Scene, city: ChunkManager, vehicles:
     },
     /** Zeigt die Fernfassung diesen Chunk (`x,z`)? Dann lässt ihn die Fernstadt aus. */
     covers(key: string) { const [cx, cz] = key.split(',').map(Number); return !!town?.fern?.covers(cx, cz); },
-    load, loadMap, get town() { return town; }, get funk() { return funk; }, get traffic() { return traffic; }, get bahn() { return bahn; }, get alltag() { return alltag; }, get pakete() { return pakete; }, get garagen() { return garagen; }, get muenster() { return muenster; }, get halle() { return halle; }, get museum() { return museum; }, /** Uhrzeit 0 bis 24 für Anzeigetafel und Besucher */ set stunde(h: number) { if (halle) halle.stunde = h; if (museum) museum.stunde = h; }, /** Einmal, sobald die Bahnen da sind (Ton anschließen). */ set onBahn(f: (b: BonnBahn) => void) { onBahn = f; },
+    load, loadMap, get town() { return town; }, get funk() { return funk; }, get traffic() { return traffic; }, get bahn() { return bahn; }, get alltag() { return alltag; }, get werktag() { return werktag; }, get pakete() { return pakete; }, get garagen() { return garagen; }, get muenster() { return muenster; }, get halle() { return halle; }, get museum() { return museum; }, /** Uhrzeit 0 bis 24 für Anzeigetafel und Besucher */ set stunde(h: number) { if (halle) halle.stunde = h; if (museum) museum.stunde = h; }, /** Einmal, sobald die Bahnen da sind (Ton anschließen). */ set onBahn(f: (b: BonnBahn) => void) { onBahn = f; },
     update(x: number, z: number, builds = 1, dt = 0) { if (ziel) { if (performance.now() < reise && Math.hypot(x - ziel.x, z - ziel.z) > 200) return; ziel = null; } if (x > BONN_EAST + NEAR) { if (town?.count) town.update(x, z); if (x < BASE_X && !basing && !bonnReady()) loadBase().catch(() => {}); return; } if (!town) { if (bonnDist(x, z) < NEAR) void load(); return; } town.update(x, z, builds, dt); town.near(x, z); if (flut || hw) pegel(); },
     /** Hochwasser ein- oder ausschalten; `mat` = Material der Wasserfläche, `danach` läuft nach jedem Wechsel. */
     flut(an: boolean, mat: THREE.Material, danach: () => void) { flut = an; wasser = mat; nass = danach; },

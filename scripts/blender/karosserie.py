@@ -124,10 +124,10 @@ class Teile:
         path.append(place(*pts[-1], off))
         self.on(mat).tube(path, r, seg=seg)
 
-    def text(self, mat, place, word, cu, cy, size, off=0.012, flip=1, squeeze=1.0):
-        """Schriftzug als Fläche; flip = Leserichtung in Flächenkoordinaten."""
+    def text(self, mat, place, word, cu, cy, size, off=0.012, flip=1, squeeze=1.0, fett=0.0):
+        """Schriftzug als Fläche; flip = Leserichtung in Flächenkoordinaten, fett = Zugabe je Strichseite."""
         cu_data = bpy.data.curves.new('text', 'FONT')
-        cu_data.body, cu_data.size, cu_data.align_x, cu_data.align_y, cu_data.resolution_u = word, size, 'CENTER', 'CENTER', 2
+        cu_data.body, cu_data.size, cu_data.align_x, cu_data.align_y, cu_data.resolution_u, cu_data.offset = word, size, 'CENTER', 'CENTER', 2, fett
         ob = bpy.data.objects.new('text', cu_data)
         bpy.context.scene.collection.objects.link(ob)
         bpy.context.view_layer.update()
