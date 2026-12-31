@@ -2936,6 +2936,7 @@ function stepGameplay(dt: number) {
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
   bonnGate.update(player.position.x, player.position.z, 1, dt);
+  bonnGate.funk?.update(dt, { police, stars: wanted.stars, x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, driving, sichtbar: wanted.stars > 0 && !interior && !police.playerHidden && !police.searching, medics: medics.incidents, rescue: rescue.incidents, fall: bountyRun?.taskForce.current ?? null, an: settings.funk, ton: sfx.envOut, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei' });
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);

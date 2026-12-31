@@ -1,6 +1,7 @@
 import type { Vehicle } from '../vehicles/vehicle';
 import { plateText } from '../vehicles/carDetail';
 import type { Wanted } from './wanted';
+import { inBonn } from '../bonn/region';
 import { COVER_SIGHT, Cover, PlateWatch, TireTracks, describeCar, watchable, type WatchLevel, type WatchSource } from './plateWatch';
 
 /** Verdrahtung der Fahndung nach dem Wagen (Regeln in `plateWatch.ts`); nachgeladen, in `main.ts` nur als Hülle. */
@@ -26,6 +27,9 @@ export const READ_RANGE = 32, SCENE_REACH = 30;
 /** Mindesthitze (3 bzw. 2 Sterne), wenn der gesuchte Wagen erkannt wird: am Kennzeichen, nach Beschreibung. */
 const PLATE_HEAT = 15, LOOK_HEAT = 8;
 
+/** In Bonn ermitteln deutsche Behörden. */
+const ermittler = (x: number, z: number) => (inBonn(x, z) ? ['KRIPO', 'Die Kripo'] : ['FBI', 'Das FBI']);
+
 export function createPlateWatch(env: PlateEnv) {
   const watch = new PlateWatch(), cover = new Cover(), tracks = new TireTracks();
   let told = false, eyeT = 0, eyes = { police: false, camera: false }, shown = '';
@@ -34,7 +38,7 @@ export function createPlateWatch(env: PlateEnv) {
 
   function tell(v: Vehicle, l: WatchLevel, by: WatchSource) {
     if (!l) return;
-    env.banner(by === 'fbi' ? `FBI: REIFENSPUREN GEHÖREN ZU ${plate(v)}` : l === 2 ? `KENNZEICHEN NOTIERT: ${plate(v)}` : `WAGEN BESCHRIEBEN: ${describeCar(v).toUpperCase()}`);
+    env.banner(by === 'fbi' ? `${ermittler(v.x, v.z)[0]}: REIFENSPUREN GEHÖREN ZU ${plate(v)}` : l === 2 ? `KENNZEICHEN NOTIERT: ${plate(v)}` : `WAGEN BESCHRIEBEN: ${describeCar(v).toUpperCase()}`);
     if (told) return;
     told = true;
     env.message('Tony', `Die Cops suchen deinen Wagen: ${describeCar(v)}${l === 2 ? `, ${plate(v)}` : ''}. Lass ihn in der Werkstatt umlackieren oder nimm einen anderen.`);
@@ -64,7 +68,7 @@ export function createPlateWatch(env: PlateEnv) {
       const v = tracks.at(x, z) as Vehicle | null;
       if (!v || v.wrecked || watch.level(v) === 2) return;
       note(v, 'fbi');
-      env.message('Tony', `Das FBI war am Tatort. Deine Reifenspuren passen zu ${plate(v)}, der Wagen ist verbrannt.`);
+      env.message('Tony', `${ermittler(x, z)[1]} war am Tatort. Deine Reifenspuren passen zu ${plate(v)}, der Wagen ist verbrannt.`);
     },
     update(dt: number, px: number, pz: number) {
       const v = car(), stars = env.wanted.stars, l = v ? watch.level(v) : 0;

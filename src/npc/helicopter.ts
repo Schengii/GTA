@@ -98,6 +98,19 @@ export class PoliceHeli {
     if (this.y <= terrainHeight(this.x, this.z) + 1.2) { this.crashing = false; this.alive = false; this.onImpact?.(this); }
   }
 
+  /** Fliegt im Auftrag der GSG 9 (`bonn/abseilen.ts`): `update` ruht, geführt wird über `schwebe`. */
+  gast = false;
+  /** Fliegt nach (gx, gz) auf Höhe `gy` und bleibt dort stehen, Nase nach `kurs`; liefert den Abstand (m). */
+  schwebe(dt: number, gx: number, gz: number, gy: number, kurs: number): number {
+    if (this.crashing) { this.crash(dt); return Infinity; }
+    const dx = gx - this.x, dz = gz - this.z, d = Math.hypot(dx, dz), ziel = Math.min(34, d * 0.55), k = Math.min(1, dt * 1.4);
+    this.tempo += (ziel - this.tempo) * k; const st = Math.min(d, this.tempo * dt); if (d > 0.01) { this.x += dx / d * st; this.z += dz / d * st; }
+    this.y += (gy + Math.sin(this.angle += dt * 1.3) * 0.12 - this.y) * Math.min(1, dt * (d < 60 ? 0.9 : 0.4));
+    const aim = d > 30 ? Math.atan2(dx, dz) : kurs, df = Math.atan2(Math.sin(aim - this.heading), Math.cos(aim - this.heading)); this.heading += df * Math.min(1, dt * 1.2);
+    this.group.position.set(this.x, this.y, this.z); this.group.rotation.set(Math.max(-0.16, Math.min(0.2, (this.tempo - 8) * 0.008 * (d > 45 ? 1 : -1))) * Math.min(1, this.tempo / 10), this.heading, -df * 0.12 * Math.min(1, this.tempo / 10), 'YXZ');
+    this.rotor.rotation.y += dt * 40; this.tailRotor.rotation.x += dt * 50; return Math.hypot(d, (gy - this.y) * 1.5);
+  }
+  private tempo = 20;
   /** Abstand zum Punkt (waagerecht). */
   distTo(x: number, z: number) { return Math.hypot(this.x - x, this.z - z); }
 
