@@ -81,7 +81,15 @@ export class TrafficNet {
       const q = this.way(m), a = Math.abs(turnOf(d, this.dirStart(m))); let v = a < 0.5 ? 3 : a < 2.4 ? 1 : 0.02; if (q.name && q.name === w.name) v *= 1.6; if (q.cls >= Way.wohn) v *= w.cls >= Way.wohn ? 0.6 : 0.25; if (q.cls === Way.spiel) v *= 0.3; if (long && (q.cls >= Way.wohn || a > 1.9)) v *= 0.05; return v; }); // Lastwagen bleiben auf den großen Straßen
     let r = rnd() * k.reduce((a, b) => a + b, 0); for (let i = 0; i < all.length; i++) if ((r -= k[i]) <= 0) return all[i]; return all[all.length - 1] ?? -1;
   }
+  /** Dasselbe für Müllabfuhr und Kehrmaschine: in die Viertel statt auf die großen Straßen, enge Kehren und zugeparkte Gassen nur zur Not. */
+  chooseDienst(l: Lane, rnd: () => number): Lane {
+    const all = this.next(l), d = this.dirEnd(l), k = all.map((m) => { const q = this.way(m), a = Math.abs(turnOf(d, this.dirStart(m))); return (q.cls >= Way.haupt && q.cls <= Way.wohn ? 1 : 0.08) * (q.cls >= Way.sammel ? 2 : 1) * (a > 1.9 || !dienstBreit(q) ? 0.02 : 1) * (this.next(m).length ? 1 : 0.001); });
+    let r = rnd() * k.reduce((a, b) => a + b, 0); for (let i = 0; i < all.length; i++) if ((r -= k[i]) <= 0) return all[i]; return all[all.length - 1] ?? -1;
+  }
 }
+
+/** Breit genug für Müllwagen (ohne Parkstreifen gemessen) und keine Spielstraße. */
+export const dienstBreit = (w: MapWay) => w.cls <= Way.wohn && (w.w - w.pl - w.pr) / 10 >= (w.flags & WayFlag.einbahn ? 3.4 : 5.4);
 
 /** Teilstrecke eines Wegs: Straßenstück, Streifen (Meter rechts der Mitte) und Wegmeter ihres Anfangs. */
 export interface Leg { lane: Lane; way: MapWay; len: number; off: number; /** Streifen von rechts gezählt */ right: number; v: number; /** Drehung (rad) beim Einbiegen, 0 = keine andere Wahl oder geradeaus */ turn: number; /** Infinity, solange der Anfang noch nicht gezeichnet ist */ s0: number; /** bis hierher gezeichnet */ done: number }

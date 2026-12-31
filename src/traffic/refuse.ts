@@ -10,10 +10,8 @@ import { uniformTraits } from '../npc/human';
 import { ownRandom } from '../ownRandom';
 import { angleDelta } from '../util/angle';
 import type { Vehicle } from '../vehicles/vehicle';
-import type { ChunkManager } from '../world/chunkManager';
 import { streetGeometry } from '../world/propShapes';
 import { LID_COLORS } from '../world/walkways';
-import type { TrafficAI } from './trafficAI';
 
 /** Platz einer Tonne: Lage, Vorderseite (zur Fahrbahn) und Deckelfarbe. */
 export interface BinSpot { x: number; z: number; ry: number; lid: number }
@@ -22,17 +20,25 @@ export interface BinSpot { x: number; z: number; ry: number; lid: number }
 const WALK_V = 2.4, BIN_V = 1.9, HOIST = 2;
 /** Zweiter Arbeiter beginnt später; Zeit zum Ab- und Aufsteigen. */
 const LAG = 1.1, STEP = 0.6;
-/** Heck im Bauraum des Wagens: Lifterkamm, Trittbretter. */
+/** Heck im Bauraum des Wagens (7,2 m lang; `RefuseCrew.lang` rückt es bei längeren Wagen nach hinten): Lifterkamm, Trittbretter. */
 const DOCK_Z = -4.02, STEP_Z = -3.74, STEP_X = 0.92, STEP_Y = 0.52, HANDLE = 0.62, LIFT_Y = 1.0, TIP = 2.35;
 type At = { x: number; z: number };
-const apart = (a: At, b: At, v: number, min: number) => Math.max(min, Math.hypot(a.x - b.x, a.z - b.z) / v);
+/** Weg eines Müllwerkers, bei Bedarf über die Ecke `c` am Heck. */
+interface Way { a: At; b: At; c: At | null; la: number; len: number }
+const apart = (w: Way, v: number, min: number) => Math.max(min, w.len / v);
 /** Zeitpunkte einer Tonne ab `t0`: hingehen, greifen, schieben, abstellen, heben und kippen, greifen, zurückziehen, loslassen. */
-interface Turn { b: Bin; from: At; t0: number; WALK: number; TAKE: number; PUSH: number; SET: number; LIFT: number; GRAB: number; BACK: number; CYCLE: number }
+interface Turn { b: Bin; go: Way; haul: Way; t0: number; WALK: number; TAKE: number; PUSH: number; SET: number; LIFT: number; GRAB: number; BACK: number; CYCLE: number }
 /** Weg eines Müllwerkers: Beginn, seine Tonnen, Ende der letzten und Ankunft am Trittbrett. */
-interface Shift { start: number; turns: Turn[]; end: number; home: number }
+interface Shift { start: number; turns: Turn[]; end: number; home: number; back: Way | null }
 
 const ramp = (t: number, a: number, b: number) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Stelle und Richtung auf dem Weg, `k` = Anteil 0..1. */
+function along(w: Way, k: number) {
+  if (!w.c) return { x: lerp(w.a.x, w.b.x, k), z: lerp(w.a.z, w.b.z, k), ry: Math.atan2(w.b.x - w.a.x, w.b.z - w.a.z) };
+  const s = k * w.len, [p, q, u] = s < w.la ? [w.a, w.c, s / w.la] : [w.c, w.b, (s - w.la) / (w.len - w.la)], r1 = Math.atan2(w.c.x - w.a.x, w.c.z - w.a.z), r2 = Math.atan2(w.b.x - w.c.x, w.b.z - w.c.z);
+  return { x: lerp(p.x, q.x, u), z: lerp(p.z, q.z, u), ry: r1 + angleDelta(r1, r2) * ramp(s, w.la - 0.5, w.la + 0.5) };
+}
 
 /** Hub und Kippwinkel am Lifter, `t` = Zeit im Hub (0..1): anheben, überkippen, zweimal rütteln, zurück. */
 export function liftPose(t: number) {
@@ -66,7 +72,11 @@ export class RefuseCrew {
   private bits: THREE.Mesh[] = [];
   private p = 0;
 
+  /** So viel weiter hinten liegt das Heck als beim 7,2 m langen Wagen. */
+  private lang: number;
+
   constructor(private scene: THREE.Object3D, readonly truck: Vehicle, private ground: (x: number, z: number) => number) {
+    this.lang = truck.spec.length / 2 - 3.6;
     this.workers = [0, 1].map((k) => {
       const h = ownRandom(() => createHuman({ ...LOOKS.works, ...uniformTraits(truck.x + truck.z + k * 3.7), hair: 0xd8a010, hairStyle: 3, ...truck.spec.tracht }));
       scene.add(h.group);
@@ -90,8 +100,15 @@ export class RefuseCrew {
     }));
   }
 
-  /** Bauraum des Wagens (z nach vorn) → Welt. */
-  private at(lx: number, lz: number) { const s = Math.sin(this.truck.heading), c = Math.cos(this.truck.heading); return { x: this.truck.x + c * lx + s * lz, z: this.truck.z - s * lx + c * lz }; }
+  /** Bauraum des Wagens (z nach vorn, vom Heck aus gemessen) → Welt. */
+  private at(lx: number, z: number) { const lz = z - this.lang, s = Math.sin(this.truck.heading), c = Math.cos(this.truck.heading); return { x: this.truck.x + c * lx + s * lz, z: this.truck.z - s * lx + c * lz }; }
+
+  /** Weg von `a` nach `b`; steht einer der beiden neben dem Wagen und der andere dahinter, geht es um die Ecke. */
+  private way(a: At, b: At): Way {
+    const s = Math.sin(this.truck.heading), c = Math.cos(this.truck.heading), loc = (p: At) => { const dx = p.x - this.truck.x, dz = p.z - this.truck.z; return { r: c * dx - s * dz, f: s * dx + c * dz + this.lang }; }, la = loc(a), lb = loc(b), vorn = la.f > lb.f ? la : lb, hinten = vorn === la ? lb : la, w = this.truck.spec.width / 2;
+    if (vorn.f < STEP_Z - 0.1 || hinten.f > STEP_Z - 0.1 || Math.sign(vorn.r) * hinten.r > w + 0.3) return { a, b, c: null, la: 0, len: Math.hypot(a.x - b.x, a.z - b.z) };
+    const e = this.at(Math.sign(vorn.r) * (w + 0.45), DOCK_Z - 0.35), l = Math.hypot(a.x - e.x, a.z - e.z); return { a, b, c: e, la: l, len: l + Math.hypot(b.x - e.x, b.z - e.z) };
+  }
 
   /** Dauer (s) der ganzen Haltestelle vom jetzigen Stand des Wagens aus. */
   get time() { return Math.max(0, ...this.plan().map((s) => s.home)) + STEP; }
@@ -102,12 +119,12 @@ export class RefuseCrew {
       const sx = k ? 1 : -1, foot = this.at(sx * 1.3, STEP_Z - 0.75), dock = this.at(sx * 0.4, DOCK_Z), start = STEP + (k ? LAG : 0);
       let t = start, from: At = foot;
       const turns = this.bins.filter((_, i) => i % 2 === k).map((b) => {
-        const WALK = apart(from, behindOf(b.spot), WALK_V, 0.5), haul = apart(b.spot, dock, BIN_V, 1.2), TAKE = WALK + 0.3, PUSH = TAKE + haul, SET = PUSH + 0.3, LIFT = SET + HOIST, GRAB = LIFT + 0.25, BACK = GRAB + haul, CYCLE = BACK + 0.25;
-        const turn = { b, from, t0: t, WALK, TAKE, PUSH, SET, LIFT, GRAB, BACK, CYCLE };
+        const go = this.way(from, behindOf(b.spot)), haul = this.way(b.spot, dock), HAUL = apart(haul, BIN_V, 1.2), WALK = apart(go, WALK_V, 0.5), TAKE = WALK + 0.3, PUSH = TAKE + HAUL, SET = PUSH + 0.3, LIFT = SET + HOIST, GRAB = LIFT + 0.25, BACK = GRAB + HAUL, CYCLE = BACK + 0.25;
+        const turn = { b, go, haul, t0: t, WALK, TAKE, PUSH, SET, LIFT, GRAB, BACK, CYCLE };
         t += CYCLE; from = behindOf(b.spot);
         return turn;
       });
-      return { start, turns, end: t, home: turns.length ? t + apart(from, foot, WALK_V, 0.4) : 0 };
+      const back = turns.length ? this.way(from, foot) : null; return { start, turns, end: t, home: back ? t + apart(back, WALK_V, 0.4) : 0, back };
     });
   }
 
@@ -137,17 +154,17 @@ export class RefuseCrew {
       else if (!turn) step = ramp(t, shift.home, shift.home + STEP);
       for (const q of turns) if (q !== turn) this.rest(q.b);
       if (turn) {
-        const { b, from, WALK, TAKE, PUSH, SET, LIFT, GRAB, BACK, CYCLE } = turn, u = t - turn.t0, behind = behindOf(b.spot);
+        const { b, go: way, haul, WALK, TAKE, PUSH, SET, LIFT, GRAB, BACK, CYCLE } = turn, u = t - turn.t0;
         const dock = this.at(sx * 0.4, DOCK_Z), hold = this.at(sx * 0.4, DOCK_Z - HANDLE);
-        const go = Math.atan2(dock.x - b.spot.x, dock.z - b.spot.z), out = ramp(u, TAKE, PUSH), home = ramp(u, GRAB, BACK), y = this.ground(b.spot.x, b.spot.z), yd = this.ground(dock.x, dock.z);
+        const out = ramp(u, TAKE, PUSH), home = ramp(u, GRAB, BACK), y = this.ground(b.spot.x, b.spot.z), yd = this.ground(dock.x, dock.z);
         let bx = b.spot.x, bz = b.spot.z, ry = b.spot.ry, by = y, tilt = 0;
         b.lid.rotation.x = 0; b.tilt.position.set(0, 0, 0);
         if (u < TAKE) { // hinter die Tonne
           const a = ramp(u, 0, WALK);
-          to = { x: lerp(from.x, behind.x, a), z: lerp(from.z, behind.z, a) };
-          face = a < 0.85 ? Math.atan2(behind.x - from.x, behind.z - from.z) : b.spot.ry; grip = ramp(u, WALK, TAKE); tilt = grip * -0.42;
+          const q = along(way, a); to = q;
+          face = a < 0.85 ? q.ry : b.spot.ry; grip = ramp(u, WALK, TAKE); tilt = grip * -0.42;
         } else if (u < SET) { // vor sich her zum Heck schieben, dort zum Wagen drehen und abstellen
-          bx = lerp(b.spot.x, dock.x, out); bz = lerp(b.spot.z, dock.z, out); by = lerp(y, yd, out);
+          const q = along(haul, out), go = q.ry; bx = q.x; bz = q.z; by = lerp(y, yd, out);
           ry = b.spot.ry + angleDelta(b.spot.ry, go) * ramp(out, 0, 0.18); ry += angleDelta(ry, head) * ramp(out, 0.78, 1);
           to = { x: bx - Math.sin(ry) * HANDLE, z: bz - Math.cos(ry) * HANDLE }; face = ry; grip = 1 - ramp(u, PUSH, SET); tilt = -0.42 * (1 - ramp(u, PUSH, SET - 0.05));
         } else if (u < LIFT) { // Lifter: Arbeiter tritt zur Seite an den Hebel
@@ -159,8 +176,8 @@ export class RefuseCrew {
           to = { x: lerp(hold.x, lever.x, side), z: lerp(hold.z, lever.z, side) }; face = head - sx * side * 0.9; reach = side;
           this.spill(k, q, dock, yd);
         } else { // leer zurück: Tonne hinter sich herziehen
-          bx = lerp(dock.x, b.spot.x, home); bz = lerp(dock.z, b.spot.z, home); by = lerp(yd, y, home);
-          const back = Math.atan2(dock.x - b.spot.x, dock.z - b.spot.z); // Vorderseite bleibt der Straße zugewandt
+          const q = along(haul, 1 - home); bx = q.x; bz = q.z; by = lerp(yd, y, home);
+          const back = q.ry; // Vorderseite bleibt der Straße zugewandt
           ry = head + angleDelta(head, back) * ramp(home, 0, 0.2); ry += angleDelta(ry, b.spot.ry) * ramp(home, 0.75, 1);
           to = { x: bx - Math.sin(ry) * HANDLE, z: bz - Math.cos(ry) * HANDLE }; face = u < BACK ? ry + Math.PI : ry; mode = u < BACK ? -1 : 1;
           grip = ramp(u, LIFT, GRAB) * (1 - ramp(u, BACK, CYCLE)); tilt = -0.42 * grip;
@@ -168,8 +185,8 @@ export class RefuseCrew {
         b.group.position.set(bx, by, bz); b.group.rotation.y = ry;
         if (u < SET || u >= LIFT) { b.tilt.rotation.x = tilt; const wy = 0.1, wz = -0.2, c = Math.cos(tilt), s = Math.sin(tilt); b.tilt.position.set(0, wy - (wy * c - wz * s), wz - (wy * s + wz * c)); } // kippt über die Räder
       } else if (t >= start) { // fertig: vom letzten Platz zum Trittbrett
-        const a = ramp(t, shift.end, shift.home), from = behindOf(turns[turns.length - 1].b.spot);
-        to = { x: lerp(from.x, foot.x, a), z: lerp(from.z, foot.z, a) }; face = a < 0.9 ? Math.atan2(foot.x - from.x, foot.z - from.z) : head;
+        const a = ramp(t, shift.end, shift.home), q = along(shift.back!, a);
+        to = q; face = a < 0.9 ? q.ry : head;
       }
     }
     if (step > 0) { to = { x: lerp(foot.x, stand.x, step), z: lerp(foot.z, stand.z, step) }; face = head; }
@@ -210,7 +227,12 @@ export class RefuseCrew {
 
 /** Reichweite um den Spieler, in der KI-Müllwagen eine Mannschaft bekommen; Pause, bis dieselbe Reihe wieder dran ist (s). */
 export const CREW_REACH = 95, CREW_DROP = 130, AGAIN = 300;
-interface Round { ai: TrafficAI; crew: RefuseCrew; job: { x: number; z: number; ry: number; t: number; wait: number; back: (() => void) | null } | null }
+/** Fahrer eines Müllwagens: hält, solange `yieldT` läuft. */
+export interface RefuseTruck { readonly vehicle: Vehicle; yieldT: number }
+/** Tonnenreihe am Gehweg; `lids` = Deckelfarben (Standard: eine Tonne je Sorte). */
+interface BinRow { x: number; z: number; ry: number; lids?: readonly number[] }
+interface BinStreet { furnitureNear(x: number, z: number, r: number, model: 'Muelltonnen'): readonly BinRow[]; lendFurniture(x: number, z: number): (() => void) | null }
+interface Round { ai: RefuseTruck; crew: RefuseCrew; job: { x: number; z: number; ry: number; lids: readonly number[]; t: number; wait: number; back: (() => void) | null } | null }
 
 /** Müllwagen im Verkehr leeren die Tonnenreihen am Gehweg, an denen sie vorbeikommen. */
 export class RefuseRounds {
@@ -220,7 +242,7 @@ export class RefuseRounds {
   private lookT = 0;
   constructor(private scene: THREE.Object3D, private ground: (x: number, z: number) => number) {}
 
-  update(dt: number, px: number, pz: number, trucks: readonly TrafficAI[], city: Pick<ChunkManager, 'furnitureNear' | 'lendFurniture'>) {
+  update(dt: number, px: number, pz: number, trucks: readonly RefuseTruck[], city: BinStreet) {
     this.clock += dt;
     this.lookT -= dt;
     const look = this.lookT <= 0;
@@ -235,18 +257,18 @@ export class RefuseRounds {
       const s = Math.sin(v.heading), c = Math.cos(v.heading);
       const local = (x: number, z: number) => ({ f: (x - v.x) * s + (z - v.z) * c, r: -(x - v.x) * c + (z - v.z) * s }); // nach vorn, nach rechts
       if (!r.job && look && v.speed > 2) {
-        const hit = city.furnitureNear(v.x + s * 14, v.z + c * 14, 16, 'Muelltonnen').find((f) => { const q = local(f.x, f.z); return q.f > 1 && q.f < 26 && q.r > 2.5 && q.r < 8 && (this.done.get(`${f.x},${f.z}`) ?? 0) < this.clock; });
-        if (hit) { r.job = { x: hit.x, z: hit.z, ry: hit.ry, t: -1, wait: 0, back: null }; this.done.set(`${hit.x},${hit.z}`, this.clock + AGAIN); }
+        const hit = city.furnitureNear(v.x + s * 14, v.z + c * 14, 16, 'Muelltonnen').find((f) => { const q = local(f.x, f.z); return q.f > 1 && q.f < 26 && q.r > 1.7 && q.r < 8 && (this.done.get(`${f.x},${f.z}`) ?? 0) < this.clock; });
+        if (hit) { r.job = { x: hit.x, z: hit.z, ry: hit.ry, lids: hit.lids ?? LID_COLORS, t: -1, wait: 0, back: null }; this.done.set(`${hit.x},${hit.z}`, this.clock + AGAIN); }
       }
       const j = r.job;
       if (!j) { r.crew.update(dt, null); continue; }
-      const d = local(j.x, j.z).f + 6.2; // Heck kurz vor der Reihe zum Stehen bringen
+      const d = local(j.x, j.z).f + 2.6 + v.spec.length / 2; // Heck kurz vor der Reihe zum Stehen bringen
       if (j.t < 0) { // heranfahren
         j.wait += dt;
-        if (d < (v.speed * v.speed) / 9 + 0.6) r.ai.yieldT = Math.max(r.ai.yieldT, 0.5);
-        if (v.speed < 0.3 && Math.abs(d) < 7) {
+        if (d < (v.speed * v.speed) / 9 + 0.6) r.ai.yieldT = Math.max(r.ai.yieldT, 0.5); else if (v.speed < 0.3) r.ai.yieldT = 0; // zu früh gehalten: noch ein Stück vor
+        if (v.speed < 0.3 && Math.abs(d) < (j.wait > 9 ? 7 : 1.5)) {
           j.back = city.lendFurniture(j.x, j.z);
-          if (j.back) { j.t = 0; const cs = Math.cos(j.ry), sn = Math.sin(j.ry); r.crew.setBins(LID_COLORS.map((lid, k) => { const o = -0.99 + 0.66 * k; return { x: j.x + cs * o, z: j.z - sn * o, ry: j.ry, lid }; })); } else r.job = null;
+          if (j.back) { j.t = 0; const cs = Math.cos(j.ry), sn = Math.sin(j.ry); r.crew.setBins(j.lids.map((lid, k) => { const o = (k - (j.lids.length - 1) / 2) * 0.66; return { x: j.x + cs * o, z: j.z - sn * o, ry: j.ry, lid }; })); } else r.job = null;
         } else if (j.wait > 18 || d < -7) r.job = null;
         r.crew.update(dt, null);
         continue;

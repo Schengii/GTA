@@ -439,7 +439,7 @@ def kehrmaschine():
     for sx in (-1, 1):
         teil = [(0.12, 0.7), (0.12, 1.16), (zR + 0.02, 1.62), (zR + 0.08, 0.8), (zR + 0.3, 0.7)]
         slab(p, 'paint', teil, sx * 0.6 - 0.05, sx * 0.6 + 0.05)
-        p.text(WHITE, side(sx, 0.65), 'STADTREINIGUNG', -1.02, 1.02, 0.125, 0.006, -sx, 1.05)
+        p.text(WHITE, side(sx, 0.65), 'STADTREINIGUNG', -0.86, 1.02, 0.15, 0.014, -sx, 1.0, 0.007)
         for k in range(5):  # Lüftungsschlitze
             p.on(TRIM).rbox((0.012, 0.022, 0.34), (sx * 0.655, 0.8 + 0.045 * k, zR + 0.42), 0.004)
         p.on(BLACK).rbox((0.16, 0.12, 0.05), (sx * 0.5, 0.92, zR + 0.03), 0.02)

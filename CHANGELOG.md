@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Baustellen.** Quer durch die Stadt wird gearbeitet: Ein Bagger hebt aus, eine Walze verdichtet frischen Asphalt, Trupps verlegen Leitungen, dazu Presslufthammer, Rüttelplatte, Schaufel, Rechen und ein Einweiser mit Fahne. Abgesperrt ist mit Baken, Warnleuchten im Lauflicht, Schranken und auf Schnellstraßen mit einer Pfeiltafel. Autos fahren außen herum, umgefahrene Baken kippen um, bei Schüssen läuft der Trupp weg, und nachts ruht die Arbeit.
+- **Bonn: Müllabfuhr und Stadtreinigung.** Am Straßenrand stehen Tonnen bereit, die Mannschaft rollt sie zum Müllwagen, der Lifter kippt sie aus. Kehrmaschinen fahren mit drehenden Besen, Wassernebel und Rundumlicht langsam am Rand entlang, auf Gehwegen sind Trupps mit Laubbläser und Besen unterwegs.
 - **Bonn: Brückenhöhen berichtigt.** Der Fußgängersteg an der Rheinaue führt wieder über die A 562 statt auf ihre Fahrbahn. Dieselbe Prüfung an allen 656 Brücken berichtigte über 20 weitere, darunter die Stege in Dransdorf, über den Konrad-Adenauer-Damm, die Kurfürstenallee und die Elsa-Brändström-Straße und die B 42 in Königswinter.
 - **Bonn: Unterführungen frei.** Straßen, Wege und Gleise, die unter einer Brücke auf den Damm hinaufführten, liegen jetzt tief genug zum Durchfahren (etwa Im Meisengrund unter der A 59).
 - **Bonn: Staus.** Ab und zu stockt der Verkehr auf einer großen Straße oder Autobahn für ein paar Minuten und löst sich wieder auf.

@@ -39,6 +39,14 @@ describe('Müllabfuhr', () => {
     expect(scene.children.length).toBe(0); // nichts bleibt zurück
   });
 
+  it('neben einem langen Wagen: Arbeiter und Tonnen gehen um das Heck herum, nie durch den Aufbau', () => {
+    const v = new Vehicle({ ...VEHICLE_SPECS.garbage, length: 9.6, width: 2.5 }, 0, 0, 0), crew = new RefuseCrew(new THREE.Scene(), v, () => 0), tipped = new Set<number>();
+    crew.setBins([0, 1, 2, 3].map((k) => ({ x: -2.5, z: -5.5 + k * 0.7, ry: Math.PI / 2, lid: 0 }))); crew.update(0.05, null); const T = crew.time;
+    for (const w of crew.state.workers) expect(w.z).toBeCloseTo(-4.94, 1); // Trittbrett am Heck
+    for (let t = 0; t <= T; t += 0.05) { crew.update(0.05, t / T); const s = crew.state; for (const q of [...s.workers.filter((w) => w.step < 0.05), ...s.bins]) expect(Math.abs(q.x) < 1.25 && q.z > -4.85, `${t.toFixed(2)} s: ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`).toBe(false); s.bins.forEach((b, i) => { if (b.tip > 1.8) { tipped.add(i); expect(b.z).toBeCloseTo(-5.22, 1); } }); }
+    expect(tipped.size).toBe(4);
+  });
+
   it('KI-Müllwagen hält an einer Tonnenreihe, leiht sie aus und stellt sie zurück; dieselbe Reihe kommt nicht sofort wieder dran', () => {
     const scene = new THREE.Scene(), v = truck(), ai = { vehicle: v, yieldT: 0 } as unknown as TrafficAI, rounds = new RefuseRounds(scene, () => 0);
     const row = { model: 'Muelltonnen' as const, x: -5, z: 30, ry: Math.PI / 2, br: [0, 1] as [number, number] };

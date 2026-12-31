@@ -14,11 +14,11 @@ import { PathDriver, brakeTo, clamp, drivers, level, type Limit, type Why } from
 import { CAUTION_SPEED, grid, signalState } from '../traffic/signals';
 import { mustClear, patrolPlan } from '../traffic/trafficManager';
 import type { Lane } from './crossings';
-import { HaltKind, Way, WayFlag } from './mapFormat';
+import { HaltKind, type MapWay, Way, WayFlag } from './mapFormat';
 import { ParkedFar } from './parkedFar';
 import { BONN_BOX, bonnBelag, bonnGround, inBonn } from './region';
 import type { BonnTown } from './town';
-import { type Gate, Route, type RoutePt, TrafficNet, laneOffsets, zweiSpur } from './trafficNet';
+import { type Gate, Route, type RoutePt, TrafficNet, dienstBreit, laneOffsets, zweiSpur } from './trafficNet';
 import type { BonnBusse } from './busse';
 import { makeRng } from '../world/rng';
 import { STAU_DICHTE, Staus, gasseImmer, gassenSeite } from './stau';
@@ -86,7 +86,7 @@ export class BonnDriver extends PathDriver {
     if (this.backT > 0) { this.reverse(dt, world, others, peds, fs); return; }
     let hold = false, desired = Infinity; this.why = '';
     const limit: Limit = (speed, why = '', halt = false) => { if (speed < desired) { desired = speed; if (why) this.why = why; } if (halt) hold = true; };
-    const wet = 0.72 + 0.28 * roadConditions.grip, legs = this.route.legs; limit(this.leg.v * this.pace * wet);
+    const wet = 0.72 + 0.28 * roadConditions.grip, legs = this.route.legs; limit(this.leg.v * this.pace * wet); if (this.arbeit) limit(this.arbeit.tempo);
     for (let i = 1; i < legs.length && legs[i].s0 < this.s + 120; i++) limit(brakeTo(legs[i].s0 - this.s - front, legs[i].v * this.pace * wet));
     this.curves(limit); this.curves(limit, 12, 0.05); // enge und weite Bögen
 
@@ -99,7 +99,7 @@ export class BonnDriver extends PathDriver {
     const lim = shiftLimits(half, off, v.spec.width, false), back = lane & 1; lim.max -= (back ? way.pl : way.pr) / 10; lim.min += (back ? way.pr : way.pl) / 10; if (way.flags & WayFlag.einbahn && !zweiSpur(way)) lim.soft = -Infinity;
     if (inside) { lim.max = Math.min(lim.max, 0.9); lim.min = Math.max(lim.min, -1.2); }
     lim.max = Math.max(0, lim.max); lim.min = Math.min(0, lim.min);
-    this.avoid(dt, world, others, peds, lim, !inside && (this.yieldT > 0 || this.gasseT > 0 || (this.stockt > 1.5 && gasseImmer(way, back === 1))) ? gassenSeite(way, back === 1, off, v.spec.width, lim.max) : this.ran && !inside ? clamp(lim.max, 0, this.ran) : 0, off, half, fs);
+    this.avoid(dt, world, others, peds, lim, !inside && (this.yieldT > 0 || this.gasseT > 0 || (this.stockt > 1.5 && gasseImmer(way, back === 1))) ? gassenSeite(way, back === 1, off, v.spec.width, lim.max) : (this.ran || this.arbeit) && !inside ? clamp(lim.max, 0, this.ran || this.arbeit!.rechts) : 0, off, half, fs);
     this.passing(dt, fs, limit);
 
     { // Blinker: vor dem Abbiegen und im Bogen, beim Aus- und Einscheren
@@ -131,6 +131,9 @@ export class BonnDriver extends PathDriver {
     const v = this.vehicle, { way } = this.leg, frei = (way.w - way.pl - way.pr) / 10, hinten = Math.cos(e.heading - v.heading) > 0.3 && (e.x - v.x) * Math.sin(v.heading) + (e.z - v.z) * Math.cos(v.heading) < 0;
     if (this.flucht > 0 || (hinten && frei < v.spec.width + e.spec.width + 1)) return; this.yieldT = Math.max(this.yieldT, 1.4);
   }
+  /** Arbeitsfahrt (Kehrmaschine): Tempo (m/s) und wie weit (m) er dabei rechts fährt; andere überholen ihn. */
+  arbeit: { readonly tempo: number; readonly rechts: number } | null = null;
+  protected override passable(o: Vehicle) { const d = drivers.get(o); return (d instanceof BonnDriver && !!d.arbeit && o.speed < 4) || super.passable(o); }
   /** Wie weit (m) er vor einer Haltestelle nach rechts rückt. */
   protected ran = 0;
   /** Haltestellen (nur Linienbusse, `busse.ts`). */
@@ -312,14 +315,18 @@ export class BonnTraffic {
   /** Zahl der Wagen, die in der Umgebung fahren sollen; `grund` = Grundwert nach Tageszeit (20 am Tag). */
   ziel(grund: number) { const n = this.soll.reduce((a, b) => a + b, 0); return Math.round(grund * clamp(n / 20, 1, this.voll)); }
 
+  /** Uhrzeit 0–24: Tagsüber sind immer ein Müllwagen und eine Kehrmaschine in der Gegend unterwegs. */
+  stunde = 12;
+  private dienst(w: MapWay): VehicleSpec | null { if (this.stunde < 6 || this.stunde >= 16) return null; for (const s of [EINSATZ.Müllsammelfahrzeug, EINSATZ.Kehrmaschine]) if (w.cls >= Way.haupt && dienstBreit(w) && !this.list.some((d) => d.vehicle.spec.name === s.name)) return s; return null; }
+
   private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean, ziel: number) {
     const net = this.roads, f = ziel / (this.soll.reduce((a, b) => a + b, 0) || 1), fehlt = this.soll.map((n) => n * f); for (const d of this.list) { const c = net.way(d.route.legs[0].lane).cls; if (c < fehlt.length) fehlt[c]--; }
     for (let tries = 0; tries < 12; tries++) { // Straßenklasse nach Bedarf, dort eine beliebige Stelle außer Sicht
       let r = Math.random() * fehlt.reduce((a, b) => a + Math.max(0, b), 0), cls = 0; while (cls < fehlt.length - 1 && (r -= Math.max(0, fehlt[cls])) > 0) cls++;
       const orte = this.stellen[cls], ort = orte[Math.floor(Math.random() * orte.length)]; if (!ort) continue; const { lane, s: from } = ort, w = net.way(lane), at = net.at(lane, from);
       const weit = Math.hypot(at.x - px, at.z - pz); if (weit < NEAR || weit > FAR + 40 || seen(at.x, at.z, 215)) continue;
-      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => istStreife(d.vehicle.spec)).length < 2, base = police ? streife(Math.random()) : SPECS[Math.floor(Math.random() * SPECS.length)]; if (base === EINSATZ.Kehrmaschine ? w.cls < Way.haupt : base.length > LONG && w.cls > Way.sammel) continue;
-      if (this.einsetzen(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, lane, from, (v) => new BonnDriver(v, net, lane, from))) return;
+      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => istStreife(d.vehicle.spec)).length < 2, arbeit = police ? null : this.dienst(w), base = police ? streife(Math.random()) : arbeit ?? SPECS[Math.floor(Math.random() * SPECS.length)]; if (base === EINSATZ.Kehrmaschine ? w.cls < Way.haupt : !arbeit && base.length > LONG && w.cls > Way.sammel) continue;
+      if (this.einsetzen(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, lane, from, (v) => new BonnDriver(v, net, lane, from, undefined, base === EINSATZ.Müllsammelfahrzeug || base === EINSATZ.Kehrmaschine ? (l) => net.chooseDienst(l, Math.random) : undefined))) return;
     }
   }
 }
