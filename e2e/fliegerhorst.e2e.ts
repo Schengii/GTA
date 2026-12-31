@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Militärflugplatz: jede Maschine ist besetzbar und hebt ab (Flugzeuge von der Startbahn), der Fuhrpark steht. */
 test('Fliegerhorst: alle sechs Militärmaschinen heben ab, der Fuhrpark steht bereit', async ({ page }) => {

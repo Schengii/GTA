@@ -2,7 +2,9 @@ import type { ChunkData } from './city';
 import { filterProps } from './propFilter';
 import { inRampZone } from './ramps';
 import { hashCoords, makeRng } from './rng';
-import { PIER_X, ROAD_OFFSET, WILD_ROAD_SPACING, airportDist, baseDist, biomeWeights, distToCity, highwayDist, isShore, plantDist, restDist, roadDistance, terrainHeight } from './terrain';
+import { PIER_X, ROAD_OFFSET, WILD_ROAD_SPACING, airportDist, baseDist, biomeWeights, distToCity, highwayDist, isShore, plantDist, roadDistance, terrainHeight } from './terrain';
+import { siteDist } from './sites';
+import { freightDist } from './freight';
 
 /**
  * Felsformationen der Wüste (Tafelberg, Felsnadeln, Felsbogen): Lage je 372-m-Quadrat per Hash, weitab von Straßen und Bauten.
@@ -24,7 +26,7 @@ export function rockSpots(): RockSpot[] {
     const x = ROAD_OFFSET + (k + 0.5) * WILD_ROAD_SPACING + (rng() - 0.5) * 130, z = ROAD_OFFSET + (m + 0.5) * WILD_ROAD_SPACING + (rng() - 0.5) * 130;
     const room = r * 1.4 + 15;
     if (biomeWeights(x, z).desert < 0.7 || isShore(x, z) || distToCity(x, z) < 160 || roadDistance(x, z) < room || highwayDist(x, z) < room + 20) continue;
-    if (baseDist(x, z) < room + 120 || airportDist(x, z) < room + 120 || Math.abs(z + 400) < 130 || plantDist(x, z) < room + 60 || restDist(x, z) < room + 40) continue;
+    if (baseDist(x, z) < room + 120 || airportDist(x, z) < room + 120 || Math.abs(z + 400) < 130 || plantDist(x, z) < room + 60 || siteDist(x, z) < room + 40 || freightDist(x, z) < room + 10) continue;
     const ring = Array.from({ length: 12 }, (_, i) => [x + Math.cos(i * 0.5236) * r * 1.3, z + Math.sin(i * 0.5236) * r * 1.3] as const);
     if (ring.some(([px, pz]) => inRampZone(px, pz)) || inRampZone(x, z)) continue;
     rocks.push({ x, z, y: Math.min(...ring.map(([px, pz]) => terrainHeight(px, pz))), r, h, kind, seed, ry: rng() * Math.PI });

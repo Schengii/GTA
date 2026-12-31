@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Hauptbahnhof: Platz mit Taxistand, Linienbusse der Bahnhofslinien fahren vorbei und halten, Straßenbahn hält am Platz. */
 test('Hauptbahnhof: Taxis, Bahnhofsbusse und Straßenbahn am Bahnhofsplatz', async ({ page }) => {

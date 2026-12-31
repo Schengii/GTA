@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Fliegen: Hubschrauber einsteigen, steigen, landen, aussteigen (Verdrahtung `gameplay/flightWiring.ts`). */
 const g = <T>(page: Page, fn: string): Promise<T> => page.evaluate(`(${fn})(window.__game)`) as Promise<T>;

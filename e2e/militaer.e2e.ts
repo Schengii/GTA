@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /**
  * Militärausrüstung: im Kommando Leichtes MG, Militärjeep, Radpanzer, Kampfhubschrauber und Militärjet kaufen

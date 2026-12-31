@@ -1,6 +1,7 @@
 import { CELL, CHUNK_SIZE } from './dims';
 import { generateChunk, groundHeight, isOnBlock, type ChunkData } from './city';
 import { makeRng } from './rng';
+import { harborDist } from './harborSpot';
 import { distToCity, isCityChunk, PIER_LEN, PIER_X, PIER_Z, SEA_LEVEL, terrainHeight, terrainSlope, TUNNEL_X, TUNNEL_Z, tunnelFloorAt } from './terrain';
 
 /**
@@ -55,7 +56,7 @@ function wildPlaces(rng: () => number, first: number): Collectible[] {
   const need = COLLECTIBLE_COUNT - first;
   for (let tries = 0; tries < 4000 && out.length < need; tries++) {
     const a = rng() * Math.PI * 2, r = 650 + rng() * 1500, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (distToCity(x, z) < 40) continue;
+    if (distToCity(x, z) < 40 || harborDist(x, z) < 1) continue; // der Hafen kam später dazu: die Nummern der Päckchen stehen im Spielstand
     const h = terrainHeight(x, z);
     if (h < SEA_LEVEL + 0.6 || terrainSlope(x, z) > 0.45) continue;
     if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 260)) continue;

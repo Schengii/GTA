@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page } from './test';
 
 /** Kennzahlen des KI-Verkehrs über mehrere Stadtpunkte (Anteile in Prozent der Stichproben in Fahrt). */
 export interface TrafficStats {

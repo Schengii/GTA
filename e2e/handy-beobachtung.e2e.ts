@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { test, type Page } from './test';
 
 /** Beobachtung (keine Prüfung): spielt Handy-Situationen durch und protokolliert genau, was passiert. */
 const strip = (code: string) => code.replace(/: (?:any\b|string\[\]|string\b|boolean\b)/g, '').replace(/ as const/g, '');

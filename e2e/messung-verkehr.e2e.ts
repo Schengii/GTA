@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './test';
 import { measureTraffic } from './verkehrsmessung';
 
 /** Messlauf (kein Test): Spurtreue, Gehwegfahrten, Anstöße und Festfahren des KI-Verkehrs. Start: `npm run measure:traffic` */

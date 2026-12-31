@@ -546,7 +546,7 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
     objectives: [
       { type: 'fly', text: 'In den Stadt-Hubschrauber oder das Sportflugzeug steigen (F)' },
       { type: 'altitude', min: 30, text: 'Auf 30 m Höhe steigen' },
-      { type: 'goto', x: PIER_X, z: PIER_Z + 30, radius: 90, flying: true, text: 'Zum Pier im Hafen fliegen' },
+      { type: 'goto', x: PIER_X, z: PIER_Z + 30, radius: 90, flying: true, text: 'Zum Pier am Strand fliegen' },
       { type: 'goto', x: -1335, z: -60, radius: 100, flying: true, text: 'Zurück zum Stadtflugplatz fliegen' },
     ],
     outro: [{ who: 'Vinnie', text: 'Das Päckchen war schneller da als die Quittung. Ich zahle gern für Tempo.' }],

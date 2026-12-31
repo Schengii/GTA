@@ -193,14 +193,14 @@ export function buildingMesh(data: Pick<ChunkData, 'buildings' | 'towers' | 'sho
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
   const ownShop = ownShopOf(data);
   // Gebäude und Stufentürme (gleiches Material, gemeinsames Fensterraster in Weltkoordinaten)
-  const bm = instanced(unitBox, buildingMat, data.buildings.length + data.towers.length, true);
-  data.buildings.forEach((b, i) => {
+  const shown = data.buildings.filter((b) => !b.bare), bm = instanced(unitBox, buildingMat, shown.length + data.towers.length, true);
+  shown.forEach((b, i) => {
     mtx.compose(new THREE.Vector3(b.x, b.row && !ownShop(b) ? SHOP_ROW_Y : b.y ?? SIDEWALK_H, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
     bm.setMatrixAt(i, mtx);
     bm.setColorAt(i, col.setHex(b.color));
   });
   data.towers.forEach((t, k) => {
-    const i = data.buildings.length + k;
+    const i = shown.length + k;
     mtx.compose(new THREE.Vector3(t.x, t.y, t.z), q, new THREE.Vector3(t.w, t.h, t.d));
     bm.setMatrixAt(i, mtx);
     bm.setColorAt(i, col.setHex(t.color).multiplyScalar(0.92));
@@ -274,7 +274,7 @@ function buildChunk(data: ChunkData): LoadedChunk {
   const sm2 = instanced(unitBox, doorMatMat, data.shops.length);
   data.shops.forEach((s, i) => {
     const alongZ = s.nx !== 0; // Fassade steht senkrecht zur x-Achse -> Schild ist in z breit
-    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
+    mtx.compose(new THREE.Vector3(s.x - s.nx * 0.95, s.own ? -9 : SIDEWALK_H + 2.95, s.z - s.nz * 0.95), q, alongZ ? new THREE.Vector3(0.45, 0.3, 3.4) : new THREE.Vector3(3.4, 0.3, 0.45));
     ss.setMatrixAt(i, mtx);
     ss.setColorAt(i, col.setHex(SHOP_COLORS[s.kind]));
     mtx.compose(new THREE.Vector3(s.x, SIDEWALK_H + 0.01, s.z), q, new THREE.Vector3(1.8, 0.03, 1.8));

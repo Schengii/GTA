@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Tote bleiben liegen, ein Zeuge findet sie, die Polizei kommt, dann holt der Rettungswagen den Toten zugedeckt ab (kein Leichenwagen). */
 test('Rettungswagen holt einen gefundenen Toten ab, ohne Krankenhaus und ohne Leichenwagen', async ({ page }) => {

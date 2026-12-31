@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /** Überführung: Passanten auf dem Deck lassen sich überfahren, von unten führt kein Weg durch die Rampe nach oben. */
 test('Brücke: Passanten oben überfahren, unten bleibt man unten', async ({ page }) => {

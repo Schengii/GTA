@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Bleibt der Spieler im Auto stehen, steigen die Beamten aus den Streifenwagen, gehen zum Wagen und holen ihn heraus (Festnahme). */
 for (const lethal of [false, true]) test(`Stehender Spieler im Auto wird von ausgestiegenen Beamten festgenommen (schwere Tat: ${lethal})`, async ({ page }) => {

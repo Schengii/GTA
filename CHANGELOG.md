@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- Hafen südlich der Stadt: Kais, Becken und Containerinsel mit Kränen, Gabelstaplern, Frachter und Schlepper. Eine Klappbrücke öffnet, wenn der Schlepper durchfährt; solange die Klappen flach stehen, kann man über den Spalt springen. Begehbar: Wirtshaus „Zur Ankerklause“, Fischhalle, Hafenmeisterei.
+- Orte im Umland: Dorf Oberbach (Kirche, Gasthof, Laden), Lindenhof, Campingplatz Flussblick, Sägewerk Tann, Kieswerk Ost und die Raststätte, mit Leuten, die arbeiten, sitzen und bei Schüssen in Deckung gehen. Alle stehen auf der großen Karte und bei den Schnellreise-Zielen.
+- 16 Aufträge an den Tafeln dieser Orte (grüner Marker).
+- Güterzug zwischen Hafen und Kieswerk mit beschrankten Übergängen. Der Wertwaggon lässt sich überfallen: Zug anhalten, Tür aufbrechen oder sprengen, Taschen packen.
+- Bahnhöfe: Marktplatz (Fachwerk), Westend (Backstein mit Wasserturm), Messe (Glashalle) und Ostbahnhof (Betonbau mit Uhrenturm) haben eigene Gebäude statt desselben Kastens. Die Bahnhofsschilder zeigen einen Zug statt eines Autos.
 - Hauptgeschichte: fünf neue Kapitel (13 bis 17) mit Dante als Gegner und einem Finale am Pier. Wer die Geschichte schon beendet hatte, spielt bei Kapitel 13 weiter.
 - Neue Missionsarten: Beschatten (Abstand halten, nicht verlieren), Geleitschutz mit Verfolgern, fliehende Wagen stoppen, an Wachen mit sichtbarem Blickfeld vorbeischleichen (unentdeckt gibt es einen Bonus), Schusswechsel mit Anführer und Verstärkung, Fotoaufträge (`gameplay/storyActors.ts`).
 - Entscheidungen mit Folgen: Ricos Schicksal ändert die Gegner der nächsten Kapitel und den Fahrer beim Bankraub, Dantes Ende wirkt dauerhaft (Fahndung klingt schneller ab, Waffen 25 % billiger, oder viel Geld und ein Kopfgeld).

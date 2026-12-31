@@ -6,6 +6,7 @@ import type { HeistDirector } from './bankHeist';
 import type { StoryActors } from './storyActors';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { MapDot } from '../ui/minimap';
+import { terrainHeight } from '../world/terrain';
 
 /** Ein Missionsstrang mit eigenem Marker und eigener Kartenfarbe; der erste ist die Hauptgeschichte. */
 export interface Strand { runner: StoryRunner; marker: THREE.Object3D; color: string; /** noch nicht frei: ruht */ open?: () => boolean }
@@ -103,7 +104,7 @@ export function createStoryRun(env: StoryRunEnv) {
       const m = r && !missionRunning && (!active || active === r) ? r.mark : null;
       marker.visible = !!m;
       if (!m) return;
-      marker.position.set(m.x, 0.2, m.z);
+      marker.position.set(m.x, Math.max(0, terrainHeight(m.x, m.z)) + 0.2, m.z); // im Umland auf dem Gelände
       marker.scale.set(m.radius / 4, 1, m.radius / 4);
       mapTargets.push({ x: m.x, z: m.z, color, label: m.text });
     };

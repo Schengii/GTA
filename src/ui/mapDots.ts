@@ -2,8 +2,9 @@
 import type { MapDot } from './minimap';
 import { TRAM_COLOR } from './minimap';
 import { FERRIS, LIGHTHOUSE, TV_TOWER } from '../world/landmarkSpots';
-import { REST_PYLON } from '../world/restStop';
-import { FUEL_SYMBOL, SIGHT_SYMBOL, SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL, STUNT_SYMBOL } from './mapSymbols';
+import { REST_PYLON, SITES } from '../world/sites';
+import { HARBOR_CENTER } from '../world/harborSpot';
+import { FUEL_SYMBOL, SIGHT_SYMBOL, SHOP_SYMBOLS, STATION_SYMBOLS, PARKHAUS_SYMBOL, SCRAP_SYMBOL, RAIL_SYMBOL, ATM_SYMBOL, STUNT_SYMBOL, JOB_SYMBOL } from './mapSymbols';
 import type { ShopKind } from '../gameplay/shops';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -123,6 +124,7 @@ export function bigMapDots(src: MapSource, px: number, pz: number, range: number
   src.trainXs.forEach((x, n) => dots.push({ x, z: TRACK_ZS[n], color: '#ffffff', r: 3.5, kind: 'rail' }));
   if (!onMission) for (const r of ramps()) dots.push({ x: r.x, z: r.z, color: hasStunt(src.stuntMask, r.id) ? '#8a8f96' : STUNT_SYMBOL.color, r: 5, kind: 'stunt', glyph: STUNT_SYMBOL.glyph });
   dots.push({ x: REST_PYLON.x, z: REST_PYLON.z, color: FUEL_SYMBOL.color, r: 6, ring: '#ffffff', kind: 'kiosk', glyph: FUEL_SYMBOL.glyph }); // Raststätte
+  for (const s of [...SITES.filter((q) => q.id !== 'rast').map((q) => ({ x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2 })), HARBOR_CENTER]) dots.push({ ...s, color: JOB_SYMBOL.color, r: 6, ring: '#ffffff', kind: 'civic', glyph: JOB_SYMBOL.glyph }); // Orte mit Aufträgen
   for (const s of [TV_TOWER, FERRIS, LIGHTHOUSE]) dots.push({ x: s.x, z: s.z, color: SIGHT_SYMBOL.color, r: 6, ring: '#ffffff', kind: 'civic', glyph: SIGHT_SYMBOL.glyph });
   for (const l of landmarkDots()) if (!dots.some((d) => d.glyph === l.glyph && Math.hypot(d.x - l.x, d.z - l.z) < LANDMARK_MERGE)) dots.push(l);
   if (!onMission) {

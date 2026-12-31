@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Stadtflugplatz im Westen: Gelände eben, Maschinen stehen, Propellermaschine startet von der Piste. */
 test('Stadtflugplatz: Maschinen stehen auf ebenem Grund und die Piste trägt', async ({ page }) => {

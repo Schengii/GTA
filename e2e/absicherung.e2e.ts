@@ -1,5 +1,5 @@
 // Absicherung (src/faultGuard.ts): Absturz in der Spielschleife, verlorener Grafikkontext, Tab im Hintergrund
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 test('Absturz, Grafikverlust und Tabwechsel pausieren sicher', async ({ page }) => {
   await page.goto('/?seed=1');
   await page.waitForFunction(() => !!(window as any).__game);

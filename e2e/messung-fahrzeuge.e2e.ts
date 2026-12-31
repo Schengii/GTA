@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './test';
 
 /** Kein Test mit Budget: misst, wie viele Draw-Calls und Dreiecke Fahrzeuge in der Stadt ausmachen (Entscheidung über eine Fernstufe). */
 test('Messung: Anteil der Fahrzeuge an Draw-Calls', async ({ page }) => {

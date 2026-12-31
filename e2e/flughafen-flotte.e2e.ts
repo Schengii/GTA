@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Flughafen: alle flugfähigen Maschinen lassen sich besteigen und bewegen sich (Flugzeug rollt, Hubschrauber steigt). */
 const NAMES = ['Propellermaschine', 'Kleinjet', 'Hubschrauber', 'Reiseflugzeug', 'Business-Jet', 'Kunstflugmaschine', 'Rettungshubschrauber', 'Polizeihubschrauber'];

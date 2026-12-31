@@ -63,6 +63,8 @@ export interface Chapter {
   id: string;
   title: string;
   start: Pt;
+  /** Platz des Auftraggebers (sonst neben dem Start). */
+  contact?: { x: number; z: number };
   intro: Line[];
   objectives: Objective[];
   outro: Line[];

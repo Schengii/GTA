@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { RAIL_I0, RAIL_I1, RAIL_Z, gapX } from '../src/world/rail';
 
 /**

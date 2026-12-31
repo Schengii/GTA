@@ -3,6 +3,7 @@ import {
   airportDist, fieldDist, baseDist, distToCity, highwayDist, isCityChunk, PIER_X, PIER_Z, riverCenter, roadDistance, SEA_LEVEL,
   terrainHeight, TUNNEL_X, TUNNEL_Z,
 } from './terrain';
+import { harborDist } from './harborSpot';
 
 /**
  * Stunt-Rampen im Umland: Keile, die zum hohen Ende ansteigen und dort steil abbrechen. Wer schnell genug darüber
@@ -29,8 +30,8 @@ export const LAND_LEN = 70, LAND_HALF_W = 9;
 /** Anlauf vor der Rampe, ebenfalls frei. */
 export const RUN_LEN = 40;
 
-/** Abstand zu allem, worauf gefahren oder gebaut wird (Landstraßen, Autobahn, Stützpunkt, Flughafen). */
-const clearance = (x: number, z: number) => Math.min(roadDistance(x, z), highwayDist(x, z) - 11, baseDist(x, z), airportDist(x, z), fieldDist(x, z));
+/** Abstand zu allem, worauf gefahren oder gebaut wird (Landstraßen, Autobahn, Stützpunkt, Flughafen, Hafen). Rampennummern stehen im Spielstand: Neue Orte dürfen keine Rampe verschieben (Test in `rural.test.ts`). */
+const clearance = (x: number, z: number) => Math.min(roadDistance(x, z), highwayDist(x, z) - 11, baseDist(x, z), airportDist(x, z), fieldDist(x, z), harborDist(x, z));
 
 /** Prüft eine mögliche Rampe: ebene Grundfläche, Landezone über dem Meer und frei von Straßen und Bauten. */
 function fits(x: number, z: number, heading: number): number | null {

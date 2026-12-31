@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Mit Fahndung im Flugzeug: in der Luft keine Festnahme; gelandet wird man festgenommen und sitzt nach der Kaution nicht mehr drin. */
 test('Festnahme nur am Boden, danach ist man aus dem Hubschrauber heraus', async ({ page }) => {

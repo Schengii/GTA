@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BLOCK, CELL, DOOR_GLASS, OFFICE_Y, PANE_COLOR } from '../world/dims';
 import { BRIDGE_INSET, RIVER_I, RIVER_J0, RIVER_J1, RIVER_W } from '../world/river';
 import { RAIL_J } from '../world/rail';
+import { FIELD_GAPS } from '../world/sites';
 import { shopNameTexture } from './shopNames';
 import { hourUniform, nightUniform, powerUniform } from './daynight';
 
@@ -1287,6 +1288,8 @@ ${GRASS_LOOK}      // Klee und Gänseblümchen in Gruppen
   `);
 }
 
+/** Abstand zu den Orten im Ackerland, als Zeilen für den Geländeshader. */
+const FIELD_GAP_GLSL = FIELD_GAPS.map((g) => `gp = abs(vWPos.xz - vec2(${g.x.toFixed(1)}, ${g.z.toFixed(1)})) - vec2(${g.hx.toFixed(1)}, ${g.hz.toFixed(1)}); e = min(e, max(gp.x, gp.y));`).join('\n');
 /** Gelände: Landstraßen (alle 372 m, Linien des Stadtrasters) als Asphalt mit Randlinien und gestrichelter Mitte. aRoad = 0 blendet sie aus (Tunnel). */
 export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
   const base = patch(mat, 'gta-terrain', /* glsl */ `
@@ -1327,6 +1330,8 @@ export function patchTerrainMaterial(mat: THREE.MeshLambertMaterial) {
         float h = mod(farm * 13.0 + pc.x * 29.0 + pc.y * 47.0, 97.0);
         vec2 eu = min(u, vec2(93.0, 124.0) - u), el = min(l, 372.0 - l) - 13.0;
         float e = min(min(min(eu.x, eu.y), min(el.x, el.y)), abs(vWPos.z - 241.0) - 22.0);
+        vec2 gp; // Orte im Ackerland (FIELD_GAPS)
+        ${FIELD_GAP_GLSL}
         if (h < 79.5 && e > 0.0) {
           float d = distance(vWPos.xz, cameraPosition.xz), row = mod(floor(h), 2.0) < 0.5 ? u.x : u.y, nr = 1.0 - smoothstep(25.0, 90.0, d);
           float tram = (1.0 - smoothstep(0.25, 0.45, abs(abs(mod(row, 18.0) - 9.0) - 0.9))) * (1.0 - smoothstep(60.0, 220.0, d)); // Fahrgassen
@@ -1459,6 +1464,17 @@ export function patchRailMaterial(mat: THREE.MeshLambertMaterial) {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.4, 0.5, 0.34), damp);
         diffuseColor.rgb *= mix(1.0, 0.78, uWet);
         gGlow += vec3(1.0, 0.82, 0.58) * diffuseColor.rgb * (0.12 + 0.5 * lampPool(vWPos.xz));
+      } else if (kd == 11) { // Backstein im Läuferverband, helle Fugen (nur nah zu sehen)
+        float u = abs(vWN.z) > 0.5 ? vWPos.x : vWPos.z, row = floor(vWPos.y / 0.11);
+        vec2 t = vec2(u / 0.32 + 0.5 * mod(row, 2.0), vWPos.y / 0.11), g = fract(t);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.46, 0.41), 0.55 * max(step(g.x, 0.05), step(g.y, 0.13)) * (1.0 - smoothstep(9.0, 34.0, d)));
+        diffuseColor.rgb *= mix(1.0, 0.78 + 0.42 * hash21(floor(t) + 9.0), near) * (0.86 + 0.26 * vnoise(vec2(u, vWPos.y) * 0.9));
+        diffuseColor.rgb *= mix(1.0, 0.78, uWet);
+        gGlow += vec3(1.0, 0.82, 0.58) * diffuseColor.rgb * (0.1 + 0.5 * lampPool(vWPos.xz));
+      } else if (kd >= 12) { // Fensterglas: spiegelt tags den Himmel, 12 ist nachts erleuchtet
+        float fr = pow(1.0 - abs(dot(normalize(cameraPosition - vWPos), normalize(vWN))), 2.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, HORIZON_C, (0.12 + 0.55 * fr) * (1.0 - 0.8 * uNight));
+        if (kd == 12) gGlow += vec3(1.0, 0.77, 0.46) * (0.42 + 0.2 * vnoise(vWPos.xy * 0.8 + vWPos.z));
       } else if (kd == 5) { // selbstleuchtend (Anzeigen, Leuchtstreifen)
         gRefl += diffuseColor.rgb * 0.85;
       } else if (kd == 6) { // Dachunterseite: von den Lampen und vom Boden aufgehellt

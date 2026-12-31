@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /**
  * Schilder und Leitkegel umfahren: Der Spieler fährt von der Fahrbahn quer auf ein Schild bzw. einen Baustellenkegel zu.

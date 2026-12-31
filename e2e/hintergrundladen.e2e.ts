@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Neue Stadtteile rechnet im laufenden Spiel ein Web Worker (world/chunkFeed.ts). Ohne `?manual`, dort bleibt alles im Hauptprogramm. */
 test('der Web Worker liefert dieselben Chunk-Daten wie das Hauptprogramm', async ({ page }) => {

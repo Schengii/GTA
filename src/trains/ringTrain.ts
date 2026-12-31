@@ -14,6 +14,7 @@ import { DECK_SIDE, HUB, RAIL_I0, RAIL_I1, RING_TRACK, gapX, mergeRailState, rai
 import { CELL } from '../world/dims';
 import type { SignalTrain } from '../world/railSignals';
 import type { Vehicle } from '../vehicles/vehicle';
+import { pushAside } from './pushAside';
 import { LOOK_AHEAD, blockerRoom, obstacleSpeed, type Blocker } from './obstacles';
 import { terrainHeight } from '../world/terrain';
 import { nightUniform } from '../render/daynight';
@@ -248,32 +249,7 @@ export class RingTrain implements RingLike {
   collide(vehicles: Vehicle[], foot: { x: number; z: number } | null, onPlayer: (deadly: boolean) => void) {
     const ground = this.cars.filter((c) => c.group.position.y < 2);
     if (!ground.length) return;
-    const trainV = this.speed * (this.flipped ? 1 : -1);
-    for (const v of vehicles) {
-      if (Math.abs(v.z - SPUR_Z) > 17) continue;
-      const hw = WIDTH / 2 + v.spec.width / 2 * 0.9;
-      for (const c of ground) {
-        if (Math.abs(v.x - c.x) < c.spec.length / 2 + v.spec.length / 2 * 0.5 && Math.abs(v.z - c.z) < hw) {
-          const side = v.z >= c.z ? 1 : -1;
-          v.z = c.z + side * (hw + 0.05);
-          const rel = Math.hypot(v.vx - trainV, v.vz);
-          if (rel > 1.5) v.lastImpact = Math.max(v.lastImpact, rel * 1.1 + (this.speed > 2 ? 8 : 0));
-          v.vz = side * Math.abs(v.vz) * 0.2;
-          v.vx += (trainV - v.vx) * 0.3;
-          break;
-        }
-      }
-    }
-    if (foot) {
-      for (const c of ground) {
-        if (Math.abs(foot.x - c.x) < c.spec.length / 2 + 0.3 && Math.abs(foot.z - c.z) < WIDTH / 2 + 0.3) {
-          const side = foot.z >= c.z ? 1 : -1;
-          foot.z = c.z + side * (WIDTH / 2 + 0.4);
-          onPlayer(this.speed > 2);
-          break;
-        }
-      }
-    }
+    pushAside(ground, SPUR_Z, WIDTH, this.speed * (this.flipped ? 1 : -1), vehicles, foot, onPlayer);
   }
 
   update(dt: number, px: number, pz: number) {

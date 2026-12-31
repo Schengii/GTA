@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /** Controller: ein nachgebildetes Gamepad (`window.__pad`) steuert Menü, Figur, Kamera und Auto. */
 test('Controller: Menü, Laufen, Kamera, Auto, Pause', async ({ page }) => {

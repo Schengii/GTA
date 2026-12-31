@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /**
  * Dauerlauf: 30 min Spielzeit (rund 40 s Laufzeit) mit Ortswechseln in Stadt und Stadtrand, Fahndung, Wracks und

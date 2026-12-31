@@ -12,7 +12,10 @@ Polizei, FBI und Festnahme glaubwürdiger machen: Nagelband mit Ablauf, platte R
 - Ladeneingänge: tiefe Bänke, Mülleimer, Leitkegel, Schilder und ein blaues Ölfass direkt neben der Werkstatttür aus dem 2,5 m breiten Gehstreifen entfernt; geprüft in 9×9 Chunks (`world/city.ts`, `city.test.ts`, Browseransicht der Werkstatt).
 - Geprüft: Typen, 1647 Tests, Build, Bundle 877,8 von 900 kB, Browsertests `durchlauf` und `gefaengnis-bus`.
 
+- Ausbau in fünf Schritten (Branch `feat/schritt-1-fehler-und-laden`): 1 Fehler und Laden im Hintergrund, 2 Fahr- und Waffengefühl, 3 Missionsarten und Dante-Finale, 4 Umland, Hafen, Güterzug und Bahnhöfe sind fertig (Details in `CHANGELOG.md`). Offen: 5 Innenräume und Fahrzeuge.
+
 ## Entscheidungen
+- Keine Ausdaueranzeige beim Rennen: Sie hätte die Wege zu Fuß nur verlangsamt.
 - Der Tower-Mittelpunkt ist so gewählt, dass der Fassadenshader Glas statt Klinker würfelt (`houseSeed`); bei Verschiebung neu prüfen.
 - FBI-SUVs ersetzen die früheren Polizei-SUVs ab 4 Sternen; Militärfahrzeuge bleiben olivgrün.
 - Haft-Szenen laufen im Testmodus nicht.

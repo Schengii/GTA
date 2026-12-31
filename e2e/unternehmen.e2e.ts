@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Unternehmen: Burger-Bude kaufen, Gratis-Essen, Kasse leeren, Überfall abwehren, Lieferengpass, Spielstand. */
 async function start(page: Page) {

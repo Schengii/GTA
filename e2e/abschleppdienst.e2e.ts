@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 test('Abschleppdienst: Wrack aufladen, zum Schrottplatz bringen, Bezahlung', async ({ page }) => {
   test.setTimeout(120_000);
@@ -128,7 +128,8 @@ test('Buslinie: vier Haltestellen anfahren, Fahrt wird bezahlt', async ({ page }
     out.kind = g.duty.kind; out.phase = g.duty.phase;
     const m0 = g.stats.money;
     for (let k = 0; k < 6 && g.duty.phase === 'goto'; k++) {
-      const t = g.duty.target; car.x = t.x + 2; car.z = t.z; // Chunks um die Haltestelle laden lassen
+      const t = g.duty.target, b = g.city.busStopsNear(t.x, t.z, 3)[0]; // in Fahrtrichtung der Haltebucht: quer steckte der lange Bus im Haus
+      car.x = t.x; car.z = t.z; if (b) car.heading = Math.atan2(b.dx, b.dz);
       for (let i = 0; i < 140; i++) { car.vx = 0; car.vz = 0; g.step(0.05); }
       out.stops++;
     }

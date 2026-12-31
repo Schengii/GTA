@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Kamera und Maus: Kamera bleibt vor Hauswänden, Linksklick schießt, Rechtsklick zielt. */
 const g = <T>(page: Page, fn: string): Promise<T> => page.evaluate(`(${fn})(window.__game)`) as Promise<T>;

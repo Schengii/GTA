@@ -1,5 +1,5 @@
 // Speicherplätze (gameplay/saveSlots.ts): Speichern unter, Wechsel mit Neuladen, Export und Import über das Pausemenü
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 const money = (page: Page) => page.evaluate(() => (window as any).__game.stats.money as number);
 const stored = (page: Page, key: string) => page.evaluate((k) => { const r = localStorage.getItem(k); return r ? JSON.parse(r).money as number : null; }, key);

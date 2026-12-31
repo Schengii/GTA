@@ -1,5 +1,5 @@
 // Regen fällt nicht unter Brücken, Stegen und im Tunnel (render/rainCover.ts, Uniform uCover)
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 test('Regen: unter Überführung, Steg und im Tunnel trocken, im Freien nass', async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');

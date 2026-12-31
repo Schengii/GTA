@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 /**
  * Massenkarambolage auf der Autobahn: Die Strecke wird gesperrt (Zufahrten an beiden Enden), der Überlandverkehr fährt nicht
  * hinein, die großen Abschleppwagen räumen alle Wracks, kein Einsatzwagen oder Verkehrsteilnehmer wird dabei zum Wrack, danach

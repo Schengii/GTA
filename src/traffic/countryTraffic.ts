@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE } from '../world/city';
+import { freightStop } from '../world/freight';
 import { HW_LEN, HW_Z, highwayDist, ROAD_OFFSET, SEA_LEVEL, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 import { VEHICLE_SPECS, Vehicle, type VehicleSpec } from '../vehicles/vehicle';
 import { createHuman, randomLook, type Human } from '../npc/human';
@@ -175,6 +176,8 @@ export class CountryTraffic {
     const s = Math.sin(v.heading), c = Math.cos(v.heading);
     let nearest = Infinity, stopped: Vehicle | null = null;
     if (d.passEnd !== undefined) desired = Math.min(desired, 9);
+    const gate = d.alongZ ? freightStop(d.line, v.z, d.sign, v.spec.length / 2) : null; // geschlossener Übergang der Güterbahn
+    if (gate !== null) desired = Math.min(desired, Math.sqrt(2 * 5 * Math.max(0, gate - 0.6)));
     desired = Math.min(desired, this.giveWay(d, pos, fs));
     for (let q = 4; q < 14 + Math.max(0, fs) * 1.5; q += 1.5) if (hazardAt(v.x + dir.dx * q, v.z + dir.dz * q, v.spec.width / 2)) { nearest = q; break; } // Absperrung auf der Spur
     for (const o of others) {

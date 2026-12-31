@@ -1,5 +1,5 @@
 // Messlauf: Linienbusse, die lange ohne Haltegrund stehen (Stau-Suche, E5). Kein harter Test, solange nichts gefunden wird.
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 const POINTS: [number, number][] = [[0, 0], [-250, 200], [200, -250]];
 for (const seed of [1, 5, 9, 13]) test(`Linienbusse stehen nie über 30 s ohne Grund (seed ${seed})`, async ({ page }) => {

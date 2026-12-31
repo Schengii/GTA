@@ -9,7 +9,7 @@ import { cellOf, newPool, type CellPool } from './atlasCells';
  * Verkehrszeichen und Absperrtafeln (quadratische Zellen, gezeichnet in `trafficSigns.ts`), Wegweiser und Geschäftsschilder.
  * Jede Zelle wird beim ersten Gebrauch gezeichnet; je Atlas und Leuchtart ein Draw-Call pro Chunk.
  */
-export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer';
+export type ShopStyle = 'shopfood' | 'shopgun' | 'shopgarage' | 'shopdealer' | 'shoprail';
 /**
  * Text 'l', 'r', 's' = links, rechts, geradeaus bei `detour` (Umleitung), `turn` (vorgeschriebene Fahrtrichtung, auch kombiniert), `oneway` und `bake`;
  * `guide`: Wegweiserzeile „Richtung:Ziel“; `plate`: Zusatzzeichen mit freiem Text; `barrier`: Feld einer rot-weißen Schranke.
@@ -105,6 +105,14 @@ function drawShop(c: Ctx, style: LabelStyle, text: string, x: number, y: number)
     c.fillStyle = '#e8e8e4'; c.fillRect(-5, -22, 10, 44); c.beginPath(); c.arc(0, -24, 10, 0, Math.PI * 2); c.fill(); c.fillStyle = '#1f5fbf'; c.fillRect(-4, -36, 8, 12);
     c.beginPath(); c.arc(0, 24, 9, 0, Math.PI * 2); c.fillStyle = '#e8e8e4'; c.fill(); c.restore();
     label('#ffffff', 28);
+  } else if (style === 'shoprail') { // Bahnhof: dunkelblau, Zug von vorn
+    c.fillStyle = '#14305c'; c.fillRect(x, y, W, H);
+    c.strokeStyle = '#f4f6fa'; c.lineWidth = 3; c.strokeRect(x + 3, y + 3, W - 6, H - 6);
+    c.fillStyle = '#f4f6fa'; c.beginPath(); c.roundRect(x + 14, y + 10, 34, 38, 9); c.fill();
+    c.fillStyle = '#14305c'; c.fillRect(x + 19, y + 17, 24, 12);
+    for (const k of [22, 40]) { c.beginPath(); c.arc(x + k, y + 38, 3.4, 0, Math.PI * 2); c.fill(); }
+    c.strokeStyle = '#f4f6fa'; c.lineWidth = 4; c.beginPath(); c.moveTo(x + 20, y + 48); c.lineTo(x + 14, y + 57); c.moveTo(x + 42, y + 48); c.lineTo(x + 48, y + 57); c.stroke();
+    label('#ffffff', 27, 60);
   } else { // shopdealer: türkis, Auto
     const g = c.createLinearGradient(x, y, x, y + H); g.addColorStop(0, '#22c2b5'); g.addColorStop(1, '#127c78');
     c.fillStyle = g; c.fillRect(x, y, W, H);

@@ -24,7 +24,7 @@ export function contactSpots(runners: readonly ContactRunner[], px: number, pz: 
     const atStart = runner.phase === 'offer' || runner.phase === 'intro';
     if (!atStart && ch.id !== 'ankunft') continue;
     const goal = cellPos(atStart ? ch.start : ch.objectives[0] as Pt);
-    const x = goal.x + OFFSET_X, z = goal.z + OFFSET_Z;
+    const { x, z } = (atStart && ch.contact) || { x: goal.x + OFFSET_X, z: goal.z + OFFSET_Z };
     if (Math.hypot(px - x, pz - z) > CONTACT_REACH) continue;
     out.push({ who, x, z });
   }

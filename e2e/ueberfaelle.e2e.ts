@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Überfälle, Polizeiwache, Marktstand, Bautrupp: Szenarien für die Funktionen vom 01.12.26. */
 async function start(page: Page) {

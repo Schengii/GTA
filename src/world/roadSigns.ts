@@ -1,3 +1,4 @@
+import { HARBOR_CENTER } from './harborSpot';
 import type { ChunkData } from './city';
 import type { LabelStyle } from '../render/labels';
 import { BLOCK, CELL, CHUNK_CELLS, CHUNK_SIZE, ROAD } from './dims';
@@ -66,7 +67,7 @@ export function roadBarrier(data: ChunkData, x: number, z: number, axis: 'x' | '
 export const GUIDE_TARGETS: readonly { name: string; x: number; z: number; far?: boolean }[] = [
   { name: 'Zentrum', x: 24, z: 24 }, { name: 'Hauptbahnhof', ...HUB_CENTER },
   { name: 'Krankenhaus', x: -3 * CELL + BLOCK / 2, z: -2 * CELL + BLOCK / 2 }, { name: 'Polizei', x: 2 * CELL + BLOCK / 2, z: -2 * CELL + BLOCK / 2 },
-  { name: 'Flughafen', x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2, far: true }, { name: 'Flugplatz', x: -1215, z: 11, far: true }, { name: 'Strand', x: PIER_X, z: 1700, far: true },
+  { name: 'Flughafen', x: (AIRPORT.x0 + AIRPORT.x1) / 2, z: (AIRPORT.z0 + AIRPORT.z1) / 2, far: true }, { name: 'Flugplatz', x: -1215, z: 11, far: true }, { name: 'Strand', x: PIER_X, z: 1700, far: true }, { name: 'Hafen', ...HARBOR_CENTER, far: true },
 ];
 /** Richtung (l/s/r) zum Ziel an einer Kreuzung bei Fahrtrichtung (dx, dz); null, wenn das Ziel hinter dem Fahrer oder gleich hier liegt. */
 export function guideTurn(x: number, z: number, dx: number, dz: number, to: { x: number; z: number }): 'l' | 's' | 'r' | null {

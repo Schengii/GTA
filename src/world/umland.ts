@@ -82,7 +82,7 @@ export function buildRock(s: RockSpot, far = false): { geo: Geo; cols: Collider[
 }
 
 const WHITE = 0xece9e0;
-function freighter(): Geo {
+export function freighter(): Geo {
   const rng = makeRng(77), p: Geo[] = [], plan = (w: number, l: number): [number, number][] => [[-w, -l], [w, -l], [w, l * 0.62], [w * 0.55, l * 0.88], [0, l], [-w * 0.55, l * 0.88], [-w, l * 0.62]];
   p.push(extrudeY(plan(8.6, 58), -2, 1.2, 0x7d2f26), extrudeY(plan(9, 59), 1.2, 8.5, 0x22303c), extrudeY(plan(8.7, 58.6), 8.5, 8.9, 0x8a8f94));
   const cols = [0xb5432f, 0x2f6f9a, 0x3f8a5a, 0xd9a52a, 0x8a8f94, 0x7a4a8a, 0xd8d4c8];
@@ -98,7 +98,7 @@ function sailboat(hull: number): Geo {
   return merge([h, extrudeY([[-0.9, -4], [0.9, -4], [1.2, -0.5], [0.8, 2.2], [0, 4.2], [-0.8, 2.2], [-1.2, -0.5]], 0.85, 0.95, 0xb98a55), vbox(1.5, 0.6, 2.6, 0, 1.25, 0.2, WHITE), rod(0, 0.9, 0.9, 0, 12, 0.9, 0.07, 0xb0b4b8), rod(0, 1.9, 0.9, 0, 1.9, -3.4, 0.05, 0xb0b4b8),
     sail([[0, 2], [4.1, 2], [0, 11.6]]).translate(0, 0, 0.8), sail([[0, 1.6], [3.1, 1.8], [3, 10.4]]).translate(0.3, 0, 4.2)]);
 }
-const cutter = (): Geo => merge([
+export const cutter = (): Geo => merge([
   extrudeY([[-2.2, -7.5], [2.2, -7.5], [2.4, 2], [1.4, 6], [0, 8.2], [-1.4, 6], [-2.4, 2]], -0.6, 1.8, 0x2f5f7a), extrudeY([[-2, -7.3], [2, -7.3], [2.2, 2], [1.2, 5.8], [0, 7.8], [-1.2, 5.8], [-2.2, 2]], 1.8, 1.9, 0x8a6a48),
   vbox(2.8, 2.6, 3, 0, 3.2, 2.2, WHITE), vbox(2.86, 0.8, 3.06, 0, 3.7, 2.2, 0x1f2c36), vbox(3.2, 0.16, 3.4, 0, 4.6, 2.2, 0xc2482c), rod(0, 1.9, -1.5, 0, 8.5, -1.5, 0.12, 0xd9a52a), rod(0, 7.5, -1.5, -3.6, 5, -5, 0.08, 0xd9a52a), rod(0, 7.5, -1.5, 3.6, 5, -5, 0.08, 0xd9a52a), vbox(1.6, 0.7, 1.6, 0, 2.2, -5, 0x3a6a4a),
 ]);

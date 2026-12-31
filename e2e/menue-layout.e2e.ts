@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Menütitel und Knöpfe passen in den Kasten, auch in kleinen Fenstern (Fund aus der Spieltest-Tour 2026-12-08: „FESTGENOMMEN“ abgeschnitten). */
 const fits = (page: Page) => page.evaluate(() => {

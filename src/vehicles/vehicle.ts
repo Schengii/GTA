@@ -12,6 +12,7 @@ import { overpassHeight } from '../world/overpass';
 import { buriedInRamp } from '../world/rampSolid';
 import { SEA_LEVEL, isCityChunk, pierDeckAt, terrainHeight } from '../world/terrain';
 import { RAMP_H, RAMP_LEN, rampAt } from '../world/ramps';
+import { harborBridge, harborSolid, leafAt } from '../world/harborSpot';
 
 /** Schwerkraft in der Flugphase (etwas über 9,81, damit Sprünge knackig wirken). */
 export const AIR_GRAVITY = 14;
@@ -297,6 +298,8 @@ export class Vehicle {
   /** Rampe unter dem Wagen im letzten Bild und Steiggeschwindigkeit dort (für den Absprung). */
   private onRamp: number | null = null;
   private rampVy = 0;
+  /** Auf einer angehobenen Klappe der Hafenbrücke (Absprung wie von einer Rampe). */
+  private onLeaf = false;
   /** Wird von der Verkehrs-KI gesteuert (nicht von main.ts bewegt). */
   aiControlled = false;
   /** Restzeit (s), in der der Wagen durch kleine feste Hindernisse fährt (KI-Ausweg aus dem Festfahren, `TrafficAI`). */
@@ -1193,7 +1196,7 @@ export class Vehicle {
   }
 
   /** Ist an (x, z) offenes Wasser (kein Land, kein Steg)? */
-  static waterAt(x: number, z: number) { return terrainHeight(x, z) < SEA_LEVEL - 0.25 && pierDeckAt(x, z) === null; }
+  static waterAt(x: number, z: number) { return terrainHeight(x, z) < SEA_LEVEL - 0.25 && pierDeckAt(x, z) === null && !harborSolid(x, z); }
 
   /** Motorboot: Schub und Wasserwiderstand, seitliches Rutschen, Lenken nur mit Fahrt; Ufer und Steg sind Hindernisse. */
   private updateBoat(dt: number, input: DriveInput) {
@@ -1286,6 +1289,9 @@ export class Vehicle {
       pitch = -Math.atan2(hf - hb, this.spec.length);
       roll = Math.atan2(hr - hl, this.spec.width);
     }
+    // Klappe der Hafenbrücke: über ihr Ende hinaus eben weiterrechnen, sonst taucht die Nase in den Spalt
+    const leaf = leafAt(this.x, this.z), rise = leaf ? Math.tan(harborBridge.angle) * leaf.dir : 0;
+    if (leaf && rise) { gy = leaf.y; pitch = -Math.atan(rise * Math.cos(this.heading)); roll = Math.atan(-rise * Math.sin(this.heading)); }
     // Flugphase: Wer eine Rampe am hohen Ende verlässt, fliegt ballistisch weiter; sync() ohne dt (Teleport) beendet den Flug.
     let y: number;
     const ramp = rampAt(this.x, this.z);
@@ -1298,7 +1304,7 @@ export class Vehicle {
         this.springV = Math.max(-2.2, this.vy * 0.28); // federt ein
         this.airborne = false; this.vy = 0;
       } else { pitch = -Math.atan2(this.vy, Math.max(8, this.speed)) * 0.7; roll = 0; } // Nase folgt der Flugbahn
-    } else if (dt && this.onRamp !== null && !ramp && cy - gy > 0.6 && this.forwardSpeed > 6) { // Absprung
+    } else if (dt && (this.onRamp !== null && !ramp || this.onLeaf && !leaf) && cy - gy > 0.6 && this.forwardSpeed > 6) { // Absprung
       this.airborne = true; this.launchRamp = this.onRamp; this.vy = this.rampVy;
       y = cy + this.vy * dt;
       pitch = this.group.rotation.x; roll = 0;
@@ -1308,7 +1314,8 @@ export class Vehicle {
     }
     if (!this.airborne) {
       this.onRamp = ramp && this.forwardSpeed > 0 ? ramp.ramp.id : null;
-      this.rampVy = ramp ? this.forwardSpeed * RAMP_H / RAMP_LEN : 0;
+      this.onLeaf = rise !== 0;
+      this.rampVy = ramp ? this.forwardSpeed * RAMP_H / RAMP_LEN : this.vz * rise * 0.7; // Klappe: flacher Absprung, sonst flöge der Wagen über die ganze Insel
     }
     // Federung: Nase taucht beim Bremsen ein und hebt sich beim Beschleunigen, in Kurven neigt sich der Aufbau nach außen
     if (dt && !this.airborne && !this.lean && this.spec.kind !== 'bike') {

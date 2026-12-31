@@ -33,7 +33,7 @@ export { BLOCK, ROAD, CELL, CHUNK_CELLS, CHUNK_SIZE };
 export const SIDEWALK_H = 0.25;
 
 /** y = Unterkante (fehlt in der Stadt: Gehwegniveau). */
-export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number; /** Gewöhnliches Haus: Ladenzeile mit Namen und Auslagen im Erdgeschoss (Sonderbauten nicht) */ row?: boolean }
+export interface Box { x: number; z: number; w: number; d: number; h: number; color: number; y?: number; /** Gewöhnliches Haus: Ladenzeile mit Namen und Auslagen im Erdgeschoss (Sonderbauten nicht) */ row?: boolean; /** Nur Hindernis: die Ansicht liefern Props oder ein eigenes Netz */ bare?: true }
 /**
  * Grundstück, dessen Einzelteile `world/lotScene.ts` (nachgeladen) zeichnet: Baustelle, Schrottplatz, offener Parkplatz oder ein
  * kleiner Platz, wo eine Fußgängerbrücke ein Haus verdrängt hat. Boden, Hindernisse und Schilder stehen weiter in den Chunk-Daten.
@@ -77,7 +77,7 @@ export interface ChunkData {
   /** Sitzplätze auf Bänken (Hüftpunkt, Blickrichtung rotation.y); Passanten setzen sich beim Halt hin. */
   seats?: Seat[];
   stations?: { x: number; z: number; big: boolean; /** Markierte Stellplätze der Wache (Fahrzeugmitte, Fahrtrichtung: Nase zum Gebäude). */ bays?: { x: number; z: number; heading: number }[]; kind?: StationKind }[];
-  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean }[];
+  shops: { x: number; z: number; nx: number; nz: number; kind: 'kiosk' | 'hotel' | 'jewelry' | 'house' | 'office' | 'school' | 'kinder' | 'church' | 'library' | 'cafe' | 'gym' | 'bank' | 'food' | 'gun' | 'garage' | 'dealer' | 'home' | 'hospital' | 'prison' | 'police' | 'military' | 'airport' | 'realtor' | 'tower' | 'hangar' | 'barracks' | 'armory' | 'infirmary' | 'fire' | 'rescue' | 'station' | 'fbi'; /** Immobilien-Schlüssel (kind 'home') */ prop?: string; /** Werkstatt mit Autoankauf */ buys?: boolean; /** eigenes Schild am Haus: ohne Leuchtschild über der Tür */ own?: true }[];
   /** Parkplätze für abgestellte, unbenutzte Autos (Kennung, Ausrichtung, Zufallswert für Modell und Farbe). */
   parking: { x: number; z: number; heading: number; id: string; seed: number; y?: number; /** festes Modell (Einsatzfahrzeug an der Wache) statt Alltagsauto */ model?: 'ambulance' | 'firetruck' | 'taxi' | 'bus' | 'coach' | 'shuttle' }[];
   /** Ampelmasten: Position und Fahrtrichtung (dx,dz), für die der Mast gilt. */

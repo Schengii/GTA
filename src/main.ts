@@ -57,6 +57,7 @@ import { createBulletHits } from './combat/bulletWiring';
 import { PedestrianManager, sidewalkPoint, type Ped } from './npc/pedestrians';
 import { TrafficManager } from './traffic/trafficManager';
 import type { CountryTraffic } from './traffic/countryTraffic';
+import type { Outskirts } from './gameplay/outskirts';
 import type { Wildlife } from './world/wildlife';
 import { PHOTO_KINDS, PhotoAlbum, photoCount } from './gameplay/photo';
 import { FISH, createFishing, fishCount } from './gameplay/fishing';
@@ -271,6 +272,7 @@ const vehicles: Vehicle[] = [
 ];
 // Zwei Motorboote am Pier (Südstrand), im offenen Wasser neben dem Steg
 for (const [dx, dz, h] of [[8, PIER_LEN - 4, 0.3], [-9, PIER_LEN + 8, -0.2]] as const) vehicles.push(new Vehicle(VEHICLE_SPECS.boat, PIER_X + dx, PIER_Z + dz, h));
+vehicles.push(new Vehicle(VEHICLE_SPECS.boat, 358, 920, Math.PI / 2)); // am Nordkai im Hafen
 for (const v of vehicles) scene.add(v.group);
 let driving: Vehicle | null = null;
 /** Fahrgast im Linienbus (Spieler unsichtbar, Bus fährt weiter seinen Rundkurs). */
@@ -456,6 +458,22 @@ void landmarksReady.catch(() => {});
 let umland = null as import('./world/umland').Umland | null;
 const umlandReady = retryLoad(() => import('./world/umland')).then((m) => { umland = new m.Umland(scene, city.extraColliders); });
 void umlandReady.catch(() => {});
+/** Hafen, Güterbahn und Leute im Umland (gameplay/outskirts.ts, nachgeladen). */
+let outskirts = null as Outskirts | null;
+const outskirtsReady = retryLoad(() => import('./gameplay/outskirts')).then((m) => {
+  outskirts = m.createOutskirts({
+    scene, colliders: city.extraColliders, vehicles,
+    player: () => (driving ? { x: driving.x, y: driving.group.position.y, z: driving.z } : player.position), driving: () => driving,
+    foot: () => (!driving && !riding && !flying && !interior ? player.position : null),
+    horn: (g) => sfx.horn(g * 0.5), struck: (deadly) => trainHit(deadly), ranOver, killed: (x, z) => { wanted.offense(2, { x, z, r: 60 }); onKill('ped', x, z); },
+    heist: {
+      onFoot: () => !driving && !interior && !riding && !flying && !stats.dead && !quests?.run.dialogue && !shopMenu, use: () => keys.has('KeyE'), hint: (t) => { hintEl.textContent = t; }, banner,
+      earn: (n) => stats.earn(n), xp: (n) => gainXp(n), wanted: (h) => wanted.atLeast(h), clock: { get now() { return progress.playSeconds; }, get fullAt() { return progress.trainAt; }, set fullAt(t) { progress.trainAt = t; } },
+      guards: (list) => { if (list) quests?.actors.start('zugwache', { kind: 'gang', mood: 'hostile', list }); else quests?.actors.drop('zugwache', true); },
+    },
+  });
+});
+void outskirtsReady.catch(() => {});
 /** Sandsturm am Ort der Kamera 0..1 (nur Wüste); die Schwaden werden beim ersten Sturm nachgeladen. */
 let dustNow = 0, dustTold = false, sandstorm = null as import('./render/sandstorm').Sandstorm | null, sandLoading = false;
 /** Schlechte Sicht 0..1 durch Regen, Nebel oder Sandsturm. */
@@ -494,6 +512,7 @@ function updateLandmarks() {
   const now = performance.now(), dt = Math.min((now - landmarkT) / 1000, 0.1);
   landmarkT = now;
   umland?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, view: viewDist }, !interior);
+  outskirts?.draw(camera.position, { rain: murk(), fog: fog.color, view: viewDist });
   landmarks?.update(state === 'playing' || state === 'menu' ? dt : 0, camera.position, { night: nightUniform.value, rain: murk(), fog: fog.color, power: powerUniform.value, view: viewDist }, !interior);
 }
 /** E-Werk östlich der Stadt (gameplay/powerWiring.ts, nachgeladen). */
@@ -1034,7 +1053,7 @@ let hideSpotNow: HideSpot | null = null;
 /** Quellen der Kartenpunkte (ui/mapDots.ts). */
 const mapSource = (period: number): MapSource => ({
   city, police, vehicles, owned, driving, trainXs: trainList.map((t) => t.x), stuntMask: progress.stuntMask, wantedStars: wanted.stars,
-  railCars: [...(ringTrain ? [ringTrain, ...(ringTrain.twin ? [ringTrain.twin] : [])].map((t) => ({ x: t.cars[1].x, z: t.cars[1].z, color: '#f2c200' })) : [])],
+  railCars: [...(ringTrain ? [ringTrain, ...(ringTrain.twin ? [ringTrain.twin] : [])].map((t) => ({ x: t.cars[1].x, z: t.cars[1].z, color: '#f2c200' })) : []), ...(outskirts ? [{ ...outskirts.train.doorSpot, color: '#2f5f4a' }] : [])],
   fleet: fleet.map((f) => f.plane ?? f.boat!), trams: (trams?.cars ?? []).map((c) => ({ x: c.x, z: c.z, mid: c === c.tram.cars[1] })),
   onMission: questBusy || missions.phase === 'active' || taxiJob.phase === 'pickup' || taxiJob.phase === 'ride',
   flash: Math.floor(performance.now() / period) % 2 === 0, cams: camList.map((c) => ({ x: c.x, z: c.z, off: camOff.has(c.id) })),
@@ -1147,7 +1166,7 @@ const contacts = new Map<string, ReturnType<typeof createHuman>>();
 function contactHuman(name: string) {
   let h = contacts.get(name);
   if (!h) {
-    h = createHuman(CONTACT_LOOKS[name] ?? { shirt: 0x555555, pants: 0x333333, skin: 0xd9a577, scale: 1.1 });
+    h = createHuman(CONTACT_LOOKS[name] ?? quests?.look(name) ?? { shirt: 0x555555, pants: 0x333333, skin: 0xd9a577, scale: 1.1 });
     h.group.visible = false;
     scene.add(h.group);
     contacts.set(name, h);
@@ -2037,7 +2056,7 @@ const shots = createBulletHits({
   cover: () => (flying?.armor ? 0.2 : 1),
   impact: (x, y, z, wall, floor, dmg) => gunFx?.impact(x, y, z, wall, floor, dmg > 60 ? 1.5 : dmg < 13 ? 0.75 : 1),
   shotAt: (x, y, z, m) => buildingFire?.shotAt(x, y, z, m),
-  foes: () => allFoes(), onBlast: (x, z) => powerWorks?.blast(x, z), air: () => airTargets(),
+  foes: () => allFoes(), onBlast: (x, z) => { powerWorks?.blast(x, z); outskirts?.noise(x, z, false); }, air: () => airTargets(),
   marks: () => [...(airOps?.marks() ?? []), ...(powerWorks?.marks() ?? [])], sanctioned: (x, z) => !!airOps?.sanctioned(x, z),
   onCameraHit: (id) => { // Kamera zerschossen: fällt bis zum Ersatz aus, Gehäuse klappt herunter
     camOff.set(id, CAM_REPAIR);
@@ -2078,7 +2097,7 @@ const playerFire = createPlayerFire({
   crouched: isCrouched, aimed: () => mouse.aim, kick: (k) => playerHuman.kick(k),
   sleeve: () => { const o = OUTFITS[home.outfit] ?? OUTFITS[0]; return { shirt: o.shirt, skin: 0xf0c8a0, short: !!o.shortSleeves }; },
   casing: (id, x, y, z, fx, fz) => gunFx?.casing(id, x, y, z, fx, fz),
-  onShot: (crime, muffled) => { progress.shots++; quests?.actors.noise(player.position.x, player.position.z, muffled); if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z) && !quests?.actors.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: muffled ? 14 : 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
+  onShot: (crime, muffled) => { progress.shots++; if (!muffled) outskirts?.noise(player.position.x, player.position.z, true); quests?.actors.noise(player.position.x, player.position.z, muffled); if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z) && !quests?.actors.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: muffled ? 14 : 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls?.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
@@ -2092,7 +2111,7 @@ const { fireWeapon, throwGrenade } = playerFire;
  * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
  */
 /** Alle Figuren außer Passanten und Polizei, die man treffen kann. */
-function allFoes(): Foe[] { return [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? []), ...(powerWorks?.foes() ?? []), ...(quests?.actors.foes() ?? [])]; }
+function allFoes(): Foe[] { return [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? []), ...(powerWorks?.foes() ?? []), ...(quests?.actors.foes() ?? []), ...(outskirts?.foes() ?? [])]; }
 /** Jemand wurde umgefahren. */
 function ranOver(x: number, y: number, z: number, v: Vehicle) { shots.blood(x, y + 1.1, z); sfx.crash(v === driving ? 6 : 3); if (v === driving) hitMarker(true); }
 function melee() {
@@ -2653,6 +2672,7 @@ function stepPlayer(dt: number) {
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !quests?.run.dialogue && !shopMenu);
+  outskirts?.act(dt);
   if (fishing.state !== 'idle') {
     if (driving || interior || riding || flying) fishing.cancel();
     else {
@@ -2684,6 +2704,9 @@ function stepIncidents(dt: number) {
   for (let i = shells.length - 1; i >= 0; i--) { const s = shells[i]; s.t -= dt; if (s.t <= 0) { explodeGrenade(s.x, s.y ?? 0.4, s.z, !!s.byPlayer); shells.splice(i, 1); } }
 }
 
+const trainHit = (deadly: boolean) => {
+  if (deadly && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(400, 1.0); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(20); banner('VOM ZUG ERFASST'); }
+};
 /** Züge, Straßenbahn, Bahn-Szenen und Zugkollisionen. */
 function stepRail(dt: number) {
   // Zug: fährt nach Fahrplan, Schranken, Kollision mit Fahrzeugen und der Spielfigur zu Fuß
@@ -2699,6 +2722,8 @@ function stepRail(dt: number) {
   if (trams) tramPax?.update(dt, player.position.x, player.position.z, trams.trams);
   stopDecor?.update(dt, player.position.x, player.position.z, city.busStopsNear(player.position.x, player.position.z, 100), timeOfDay, trams, { svc: traffic.busService, now: traffic.time, ais: traffic.lineRunners });
   railScene?.update(player.position.x, player.position.z);
+  trainHitCd -= dt;
+  outskirts?.update(dt, nightUniform.value, !!interior);
   overpassScene?.update(player.position.x, player.position.z);
   grassField?.update(player.position.x, player.position.z);
   nightScene?.update(city.lots, camera.position.x, camera.position.z);
@@ -2710,10 +2735,6 @@ function stepRail(dt: number) {
   if (platformPax && ringTrain?.twin) platformPax.update(dt, player.position.x, player.position.z, [ringTrain.twin]); // der reine Ring; der Abstecherzug hält an denselben Bahnsteigen
   {
     const foot = !driving && !riding && !interior ? { x: player.position.x, z: player.position.z } : null;
-    trainHitCd -= dt;
-    const trainHit = (deadly: boolean) => {
-      if (deadly && trainHitCd <= 0) { trainHitCd = 1.5; stats.damage(400, 1.0); hurtEl.style.opacity = '1'; hurtT = 0.3; sfx.crash(20); banner('VOM ZUG ERFASST'); }
-    };
     for (const t of trainList) t.collide(vehicles, foot, trainHit);
     ringTrain?.collide(vehicles, foot, trainHit); // Abstecherzug auf der Bodenstrecke (Gleis 2)
     if (foot) player.position.z = foot.z;
@@ -3027,7 +3048,7 @@ if (import.meta.env.DEV) input.onKeyDown((e) => {
   if (e.code === 'KeyN' && e.shiftKey) { clearSave(); stopAutosave(); location.reload(); }
 });
 
-if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, navReady, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, questsReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
+if (import.meta.env.DEV) void Promise.allSettled([wildReady, outskirtsReady, driveSkillReady, navReady, railSceneReady, carDetailReady, umbrellasReady, overpassSceneReady, grassReady, riverSceneReady, lotSceneReady, nightSceneReady, loadInterior(), loadTrams(), bizReady, loadAircraftModels(), loadAirArms(), investigationReady, phoneReady, buyReady, bigMapReady, wildlifeReady, countryReady, airTrafficReady, busPassengersReady, taxiFaresReady, buildingFireReady, trainPassengersReady, ringTrainReady, powerReady, landmarksReady, umlandReady, trainsReady, dispatchReady, stationsReady, holdupReady, questsReady, padConnected() ? loadPad() : null]).finally(() => installDebugApi({ // Tests starten erst, wenn Innenräume und Straßenbahn da sind
   get bounty() { return bountyRun; }, get airOps() { return airOps; }, get streetEvents() { return streetRun; },
   biz: bizRun, bizItems: () => bizItemsNow(interior?.kind ?? null).map((it) => it.label), runBizItem: (i: number) => bizItemsNow(interior?.kind ?? null)[i]?.run(),
   progress, railState,
@@ -3093,7 +3114,7 @@ if (import.meta.env.DEV) void Promise.allSettled([wildReady, driveSkillReady, na
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },
-  get powerWorks() { return powerWorks!; },
+  get powerWorks() { return powerWorks!; }, get outskirts() { return outskirts!; },
   get trainPassengers() { return trainPassengers[0]; }, get platformPax() { return platformPax; },
   tp: (x: number, z: number, heading = 0, y?: number, pit?: number) => { cancelCine(); if (pit !== undefined) pitch = pit; if (interior) leaveShop(); driving = null; riding = null; player.visible = true; player.rotation.y = heading; yaw = heading + Math.PI; player.position.set(x, y ?? groundHeight(x, z) + 0.1, z); vy = 0; city.update(x, z, 20); },
   /** Kamerawinkel setzen (Kamera sitzt bei yaw, blickt nach yaw + π), z. B. für freies Zielen aus dem Auto. */

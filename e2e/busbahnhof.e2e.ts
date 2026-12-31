@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 /**
  * Busbahnhof in Betrieb: Linienbusse fahren am Anfang und Ende ihres Kurses in eine Bucht, Fahrgäste steigen dort ein und aus,
  * danach fährt der Bus nach Fahrplan wieder aus und weiter auf seinem Kurs.

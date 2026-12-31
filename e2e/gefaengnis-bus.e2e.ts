@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { ZOB_CENTER } from '../src/world/busStation';
 
 /** Spielfluss, der bisher nie geprüft war: Ausbruch aus der Zelle und der Busbahnhof am Hauptbahnhof. */

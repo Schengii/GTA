@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Ein- und Aussteigen: Die Figur geht zur Fahrertür (bei Lieferwagen und Lkw weit vorn), nicht zur Wagenmitte, und steigt dort wieder aus. */
 for (const kind of ['sedan', 'van', 'truck']) test(`Fahrertür: ${kind}`, async ({ page }) => {

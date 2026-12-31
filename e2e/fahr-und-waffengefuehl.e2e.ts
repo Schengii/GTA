@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Realistisches Fahrverhalten (Einstellung), Überschlag, Rückstoß, Aufsätze, Einschusslöcher und Sturzschaden. */
 async function start(page: Page, settings: Record<string, unknown> = {}) {

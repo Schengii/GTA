@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Einsätze des Fliegerhorsts: im Kampfjet auf der Basis E, Konvoi zerstören, Zielflug mit Bordwaffen treffen. */
 test('Flugzeug-Einsätze: Konvoi und Zielflug', async ({ page }) => {

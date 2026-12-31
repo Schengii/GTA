@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /** Päckchen: in der Stadt, am Steg und im Tunnel zu Fuß aufheben; der zehnte Fund bringt den Stufenbonus. */
 test('Päckchen aufheben: Geld, Zählung, Stufenbonus, nicht doppelt', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { measureTraffic } from './verkehrsmessung';
 
 /** KI-Verkehr bleibt nirgends stehen (ohne Ampel/Haltegrund 30 s): drei Stadtpunkte, drei Seeds, je 90 s Spielzeit. */

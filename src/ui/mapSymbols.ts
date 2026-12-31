@@ -34,6 +34,8 @@ export const SIGHT_SYMBOL: Sym = { glyph: '★', color: '#c9772b' };
 export const PARKHAUS_SYMBOL: Sym = { glyph: 'PH', color: '#3a7bd5' };
 /** Schrottplatz: hierher bringt der Abschleppdienst Wracks. */
 export const SCRAP_SYMBOL: Sym = { glyph: 'X', color: '#b0763a' };
+/** Ort im Umland mit Auftragstafel. */
+export const JOB_SYMBOL: Sym = { glyph: '!', color: '#4f9a35' };
 /** Stunt-Rampe (geschafft: grau). */
 export const STUNT_SYMBOL: Sym = { glyph: '↗', color: '#ffb21f' };
 export const RAIL_SYMBOL: Sym = { glyph: 'B', color: '#5a63c8' };

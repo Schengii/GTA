@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cellPos, StoryRunner, type GangMember, type StoryCtx } from './story';
 import { CHAPTERS, fbiChapters, sideChapters } from './chapters';
+import { landStrands } from './landJobs';
 import { propertyPos } from './home';
 import { groundOf } from './floors';
 import { CHUNK_SIZE, generateChunk } from '../world/city';
@@ -8,7 +9,7 @@ import { VEHICLE_SPECS, type Vehicle } from '../vehicles/vehicle';
 import { carGap } from './storyActors';
 import { PIER_LEN, PIER_X, PIER_Z } from '../world/terrain';
 
-const ALL = [...CHAPTERS, ...sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN }), ...fbiChapters()];
+const ALL = [...CHAPTERS, ...sideChapters({ doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN }), ...fbiChapters(), ...landStrands().flatMap((s) => s.chapters)];
 
 const near = (x: number, z: number, kind: string) => {
   const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);

@@ -7,6 +7,7 @@ import { ringLine } from './ringLine';
 import { AIRPORT_DOOR } from './airport';
 import { FIELD_DOOR } from './airfield';
 import { BASE_GATES } from './military';
+import { HARBOR_BOARD, SITES, SITE_BOARDS } from './sites';
 
 export interface TravelSpot { name: string; group: string; x: number; z: number; heading: number }
 
@@ -52,6 +53,7 @@ export function travelSpots(properties: readonly (keyof typeof PROPERTIES)[], st
     at('Ausflug', 'Wüste', 2700, ROAD_OFFSET + 6, Math.PI / 2),
     at('Ausflug', 'Hügelland', -2400, ROAD_OFFSET + 6, -Math.PI / 2),
     at('Ausflug', 'Brücke über den Fluss', (br ? br.xc : riverCenter(zr)) - 60, zr + 3, Math.PI / 2),
+    ...[{ name: 'Hafen Süd', b: HARBOR_BOARD }, ...SITES.map((s) => ({ name: s.name, b: SITE_BOARDS[s.id] }))].map(({ name, b }) => at('Umland', name, b.x + Math.sin(b.ry) * 7, b.z + Math.cos(b.ry) * 7, b.ry + Math.PI)),
     at('Ausflug', 'Tunnel', TUNNEL_X + 3, TUNNEL_Z + 135, Math.PI),
   ];
 }

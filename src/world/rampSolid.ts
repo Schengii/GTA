@@ -5,6 +5,7 @@ import { isMainLine } from './network';
 import { OP, OP_REACH, overpassAxis, overpassCenter, overpassHeight, profileAt } from './overpass';
 import { BRIDGE_HALF, BRIDGE_WIDTH, bridgeNear, terrainHeight } from './terrain';
 import { FB, FB_REACH, fbProfile, footbridgeAt, gapZ, stegX } from './footbridge';
+import { harborPush, leafPush } from './harborSpot';
 
 /**
  * Massive Rampen und Treppen von Überführungen und Fußgängerbrücken als Hindernis (Parkhausrampe: `deckRampPush` in city.ts).
@@ -45,7 +46,7 @@ export const buriedInRamp = (x: number, z: number, y: number) => overpassHeight(
 
 /** Verschiebung aus der Rampe einer Überführung oder der Treppe einer Fußgängerbrücke (Höhe y, Radius r), sonst null. */
 export function rampPush(x: number, z: number, y: number, r: number): Push | null {
-  const wild = bankPush(x, z, y, r);
+  const wild = harborPush(x, z, y, r) ?? leafPush(x, z, y, r) ?? bankPush(x, z, y, r);
   if (wild) return wild;
   const o = overpassCenter(0, 0), ci = Math.round((x - o.x) / CELL), cj = Math.round((z - o.z) / CELL), c = overpassCenter(ci, cj);
   const near = OP.half + r, lx = x - c.x, lz = z - c.z;

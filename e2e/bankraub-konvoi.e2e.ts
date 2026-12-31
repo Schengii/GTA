@@ -1,5 +1,5 @@
 // Bankraub-Variante Geldtransporter-Konvoi: Ziel wählen, Crew wählen, erstes Ziel ist der Transporter
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 const steps = (page: Page, s: number) => page.evaluate((n) => { const q = (window as any).__game; for (let i = 0; i < n; i++) q.step(0.05); }, Math.ceil(s / 0.05));
 

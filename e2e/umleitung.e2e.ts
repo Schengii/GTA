@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 /**
  * Vollsperrung mit Umleitung: Zwei Wracks auf einer Hauptstraße sperren den Abschnitt (Gitter, Schilder), der Zivilverkehr
  * fährt Umleitungen und nicht hinein, bis die Wracks abgeschleppt sind; danach ist die Straße wieder frei.

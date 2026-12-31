@@ -1,17 +1,18 @@
 import type { ChunkData, PropShape } from './city';
 import { CHUNK_SIZE } from './dims';
-import { REST, restDist, restY } from './terrain';
+import { REST, restY } from './terrain';
+import { siteBoard } from './rural';
+import { REST_PYLON, distToSite } from './sites';
 import { clearWhere } from './umlandSpots';
 
 /**
  * Raststätte in der Wüste (rein): südlich der Autobahn an der Landstraße x = 1915. Tankstelle mit vier Säulen, Kiosk, Diner,
  * Motel, Stellplätze und ein weithin sichtbarer Leuchtmast. Fläche `REST` ist im Gelände eingeebnet und liegt in einem Chunk.
  */
-export const REST_PYLON = { x: REST.x0 + 5, z: REST.z0 + 5 };
 export function addRestStop(data: ChunkData, cx: number, cz: number) {
   const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE, x1 = x0 + CHUNK_SIZE, z1 = z0 + CHUNK_SIZE;
   if (x1 < REST.x0 - 20 || x0 > REST.x1 + 20 || z1 < REST.z0 - 20 || z0 > REST.z1 + 20) return;
-  clearWhere(data, (x, z) => restDist(x, z) > 5);
+  clearWhere(data, (x, z) => distToSite(REST, x, z) > 5);
   const mx = (REST.x0 + REST.x1) / 2, mz = (REST.z0 + REST.z1) / 2, Y = restY();
   if (mx < x0 || mx >= x1 || mz < z0 || mz >= z1) return;
   const P = (x: number, y: number, z: number, w: number, h: number, d: number, color: number, shape?: PropShape) => data.props.push({ x, y: Y + y, z, w, h, d, color, shape });
@@ -71,6 +72,7 @@ export function addRestStop(data: ChunkData, cx: number, cz: number) {
   for (let k = 0; k <= 8; k++) P(1961 + k * 3.4, 0.05, 313.5, 0.12, 0.02, 5, 0xe6e6e0);
   for (const k of [0, 2, 3, 6]) data.parking.push({ x: 1962.7 + k * 3.4, z: 313.5, heading: 0, id: `rast-${k}`, seed: 9400 + k, y: Y });
 
+  siteBoard(data, 'rast'); // Auftragstafel
   // Leuchtmast, Laternen, Kleinkram
   const s = REST_PYLON;
   for (const dx of [-1.1, 1.1]) { P(s.x + dx, 0, s.z, 0.4, 17, 0.4, 0x6a7077); C(s.x + dx, s.z, 0.35, 17); }

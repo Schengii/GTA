@@ -1,5 +1,5 @@
 // Gesamtfortschritt (gameplay/completion.ts): Meldung beim Abschluss eines Bereichs, Prozent in der Statistik
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 test('Fortschritt: fertiger Bereich wird gemeldet, Statistik zeigt Prozent', async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');

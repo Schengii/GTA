@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 test('Flieger abschießen: Polizeihubschrauber und Verkehrsflugzeug stürzen ab, Explosion, Fahndung', async ({ page }) => {
   test.setTimeout(150_000);

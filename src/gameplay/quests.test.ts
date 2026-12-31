@@ -22,12 +22,12 @@ function setup(saved: QuestSave) {
 
 describe('Zusatzfelder im Spielstand', () => {
   it('Unbekanntes und Kaputtes fällt weg', () => {
-    const empty = { fbi: 0, mids: { story: undefined, side: undefined, fbi: undefined }, choices: {} };
-    for (const raw of [undefined, null, 5, 'x', [], { fbi: -3 }, { fbi: NaN, mids: 7, choices: 'nein' }, { mids: { story: { o: 1, x: 'a', z: 2 }, side: { o: 0, x: 1, z: 1 }, fbi: { o: 99, x: 1, z: 1 } }, choices: { a: 5 } }]) expect(parseQuest(raw)).toEqual(empty);
-    expect(parseQuest({ fbi: 3.7, mids: { fbi: { o: 2, x: 5, z: 6, extra: 1 } }, choices: { rico: 'fbi' } })).toEqual({ fbi: 3, mids: { story: undefined, side: undefined, fbi: { o: 2, x: 5, z: 6 } }, choices: { rico: 'fbi' } });
+    const empty = { fbi: 0, land: {}, mids: { story: undefined, side: undefined, fbi: undefined }, choices: {} };
+    for (const raw of [undefined, null, 5, 'x', [], { fbi: -3 }, { fbi: NaN, mids: 7, choices: 'nein' }, { land: { hof: 'x', dorf: -1, mond: 4 } }, { mids: { story: { o: 1, x: 'a', z: 2 }, side: { o: 0, x: 1, z: 1 }, fbi: { o: 99, x: 1, z: 1 } }, choices: { a: 5 } }]) expect(parseQuest(raw)).toEqual(empty);
+    expect(parseQuest({ fbi: 3.7, mids: { fbi: { o: 2, x: 5, z: 6, extra: 1 } }, choices: { rico: 'fbi' } })).toEqual({ fbi: 3, land: {}, mids: { story: undefined, side: undefined, fbi: { o: 2, x: 5, z: 6 } }, choices: { rico: 'fbi' } });
   });
   it('Rundlauf: gespeicherter Stand kommt gleich wieder heraus', () => {
-    const saved: QuestSave = { story: 14, side: 30, quest: { fbi: 2, mids: { story: { o: 1, x: -119, z: 339 } }, choices: { rico: 'laufen' } } };
+    const saved: QuestSave = { story: 14, side: 30, quest: { fbi: 2, land: { hof: 3, hafen: 1 }, mids: { story: { o: 1, x: -119, z: 339 } }, choices: { rico: 'laufen' } } };
     expect(setup(JSON.parse(JSON.stringify(saved))).q.save()).toEqual(saved);
   });
   it('alte Spielstände bleiben unverändert klein', () => {
@@ -54,6 +54,21 @@ describe('Stränge', () => {
   it('Ausweis nach dem ersten FBI-Auftrag', () => {
     expect(setup({ story: 9, side: 0 }).q.pass).toBe(false);
     expect(setup({ story: 9, side: 0, quest: { fbi: 1 } }).q.pass).toBe(true);
+  });
+  it('Umland-Aufträge gibt es nur an ihrer Tafel, ein begonnener bleibt offen', () => {
+    const t = setup({ story: 0, side: 0 }), hof = t.q.land.find((s) => s.id === 'hof')!, green = () => t.mapTargets.filter((m) => m.color === '#7ed957');
+    t.q.update(0.1, 0, 0);
+    expect(green()).toHaveLength(0);
+    t.q.update(0.1, hof.x + 100, hof.z);
+    expect(green()).toHaveLength(1);
+    expect(t.q.contacts(hof.x + 20, hof.z).map((c) => c.who)).toContain('Bäuerin Lind');
+    t.q.update(0.1, hof.x, hof.z);
+    for (let i = 0; i < hof.chapters[0].intro.length; i++) t.enter();
+    t.q.update(0.1, hof.x, hof.z); t.q.update(0.1, hof.x, hof.z);
+    expect(hof.runner.phase).toBe('play');
+    t.q.update(0.1, 0, 0);
+    expect(green()).toHaveLength(1); // weit weg: der Auftrag läuft weiter
+    expect(t.q.look('Bäuerin Lind')).toBeTruthy();
   });
   it('Folgen der Entscheidung über Dante', () => {
     const perks = (dante?: string) => setup({ story: 17, side: 0, quest: dante ? { choices: { dante } } : undefined }).q.perks;

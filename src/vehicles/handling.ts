@@ -3,7 +3,9 @@
  * begrenzte Kraft. Wer zu schnell einlenkt, schiebt über die Vorderräder, wer in der Kurve bremst oder Gas gibt, bricht hinten aus,
  * und auf Sand, Gras und bei Nässe geht alles davon früher. Rein, ohne Three.js: gilt nur für das Fahrzeug des Spielers.
  */
-import { AIRPORT, BASE, FIELD, PLANT, REST, RUNWAY_EXT, SEA_LEVEL, biomeWeights, distToCity, roadDistance, terrainHeight } from '../world/terrain';
+import { harborDeckAt } from '../world/harborSpot';
+import { sitePadAt } from '../world/sites';
+import { AIRPORT, BASE, FIELD, PLANT, RUNWAY_EXT, SEA_LEVEL, biomeWeights, distToCity, roadDistance, terrainHeight } from '../world/terrain';
 
 export type GroundKind = 'asphalt' | 'grass' | 'dirt' | 'sand';
 /** Untergrund: Haftung (Faktor), Rollwiderstand (1/s) und Farbe der Spur. */
@@ -13,14 +15,16 @@ export const GROUND: Record<GroundKind, { grip: number; drag: number; mark: numb
   grass: { grip: 0.64, drag: 0.1, mark: 0x2c2a14 },
   sand: { grip: 0.55, drag: 0.2, mark: 0x7a6238 },
 };
-const PAVED = [AIRPORT, RUNWAY_EXT, BASE, FIELD, PLANT, REST];
+const PAVED = [AIRPORT, RUNWAY_EXT, BASE, FIELD, PLANT];
 /** Halbe Breite der Landstraßen samt befestigtem Rand (m). */
 const COUNTRY_ROAD = 6;
 
 /** Untergrund außerhalb der Stadt; in der Stadt entscheidet `lawn` (Parkrasen) zwischen Gras und Asphalt. */
 export function groundKindAt(x: number, z: number, lawn = false): GroundKind {
   if (distToCity(x, z) === 0) return lawn ? 'grass' : 'asphalt';
-  if (roadDistance(x, z) < COUNTRY_ROAD || PAVED.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1)) return 'asphalt';
+  if (roadDistance(x, z) < COUNTRY_ROAD || PAVED.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) || harborDeckAt(x, z) !== null) return 'asphalt';
+  const pad = sitePadAt(x, z);
+  if (pad) return pad.kind === 'asphalt' ? 'asphalt' : 'dirt';
   const w = biomeWeights(x, z);
   if (w.desert > w.hills || w.sea > w.hills) return terrainHeight(x, z) < SEA_LEVEL ? 'sand' : w.desert > 0.35 || w.sea > 0.35 ? 'sand' : 'dirt';
   return w.hills > 0.6 ? 'grass' : 'dirt';

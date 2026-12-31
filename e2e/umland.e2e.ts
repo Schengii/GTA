@@ -1,5 +1,5 @@
 // Raststätte in der Wüste (Türen, Zapfsäule) und Sandsturm (Grip, Sicht der Polizei)
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 test('Raststätte: Kiosk, Diner und Motel sind begehbar, an der Säule wird getankt', async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');

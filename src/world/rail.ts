@@ -293,7 +293,17 @@ export function clearInside(data: ChunkData, inside: (x: number, z: number) => b
  * Eingang in die Bahnhofshalle (begehbar, `kind: 'station'`): Portal mit Rahmen, vier Glasflügeln, Vordach auf zwei Pfeilern, Stufe,
  * Uhr, Schild, Leuchten, Gepäckwagen, Fahrradständer und Bank. `s` = Blickrichtung nach außen in z (+1 Süden zu den Gleisen, -1 Norden zum Platz).
  */
-function stationDoor(data: ChunkData, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void, x: number, wz: number, s: 1 | -1) {
+/**
+ * Empfangsgebäude der kleinen Bahnhöfe, Lage zur Türwand (x von der Blockmitte, z nach Süden): feste Körper [x, z, w, d, h],
+ * Pfosten [x, z, r, h], Höhe des Namensschilds, Farbe des Vordachs. Das Bild dazu zeichnet `stationHouse.ts`.
+ */
+export const STATION_HOUSES: Record<string, { solid: [number, number, number, number, number][]; posts?: [number, number, number, number][]; sign: number; canopy: number }> = {
+  Marktplatz: { solid: [[0, -4.5, 22, 7.8, 7], [0, -4.5, 9, 9, 8.4], [-14, -4.5, 6, 7, 3.4], [14, -4.5, 6, 7, 3.4]], sign: 5.15, canopy: 0x6a3b2a },
+  Westend: { solid: [[-3.5, -4.5, 27, 7.8, 7.4], [0, -4.5, 8, 9, 9.2], [14, -4.5, 5.2, 5.2, 17.2], [10.9, -4.5, 1.8, 0.6, 3.1]], sign: 5.5, canopy: 0x2f4a3a },
+  Messe: { solid: [[0, -4.5, 34.4, 9, 8.4]], posts: [[-14, 1.1, 0.25, 7], [-7.5, 1.1, 0.25, 7], [7.5, 1.1, 0.25, 7], [14, 1.1, 0.25, 7], [-13, -10.4, 0.12, 9], [-10, -10.4, 0.12, 9], [10, -10.4, 0.12, 9], [13, -10.4, 0.12, 9]], sign: 5.45, canopy: 0x1d8f96 },
+  Ostbahnhof: { solid: [[0, -4.75, 34, 8.5, 4.8], [0, -4.5, 6.2, 9, 4.8], [-5, -4.6, 21, 8.6, 9.4], [13.4, -4.6, 4.6, 4.6, 15.5]], sign: 5.45, canopy: 0xd9772b },
+};
+function stationDoor(data: ChunkData, P: (x: number, y: number, z: number, w: number, h: number, d: number, color: number) => void, x: number, wz: number, s: 1 | -1, canopy?: number) {
   const H = RAIL_H, ry = s > 0 ? 0 : Math.PI, o = (d: number) => wz + s * d;
   data.trims.push({ x, z: o(0.06), w: 4.2, d: 0.14, y: H, h: 3.5, color: 0xe9e4d8 }); // Rahmen
   P(x, H + 0.1, o(0.16), 3.6, 3.1, 0.06, 0x2a3a4c); // dunkle Türfläche
@@ -301,13 +311,13 @@ function stationDoor(data: ChunkData, P: (x: number, y: number, z: number, w: nu
   P(x, H + 0.12, o(0.25), 0.07, 2.95, 0.06, 0xe9e4d8); P(x - 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0); P(x + 0.9, H + 0.12, o(0.25), 0.05, 2.95, 0.05, 0xc8ccd0);
   for (const g of [-0.35, 0.35]) P(x + g, H + 1.0, o(0.3), 0.05, 0.9, 0.05, 0xc8ccd0); // Griffstangen
   P(x, H, o(1.0), 5.0, 0.12, 2.0, 0xb7b2a6); // Stufe
-  P(x, H + 3.55, o(1.0), 5.2, 0.2, 2.2, 0x1f4e8c); P(x, H + 3.75, o(1.0), 5.3, 0.08, 2.3, 0xf2f2f2); // Vordach
+  P(x, H + 3.55, o(1.0), 5.2, 0.2, 2.2, canopy ?? 0x1f4e8c); P(x, H + 3.75, o(1.0), 5.3, 0.08, 2.3, 0xf2f2f2); // Vordach
   for (const px of [-2.3, 2.3]) { P(x + px, H, o(1.8), 0.32, 3.55, 0.32, 0xe9e4d8); data.colliders.push({ x: x + px, z: o(1.8), r: 0.3, h: 3.55 }); }
   data.glows.push({ x, y: H + 3.5, z: o(1.2), w: 3.4, h: 0.06, d: 0.3, color: 0xfff1d6 });
   for (const px of [-2.3, 2.3]) data.glows.push({ x: x + px, y: H + 2.6, z: o(2.0), w: 0.14, h: 0.4, d: 0.14, color: 0xfff1d6 });
   data.labels.push({ x, y: H + 3.95, z: o(0.09), ry, w: 3.6, h: 0.55, text: 'BAHNHOFSHALLE', style: 'poster' });
   data.labels.push({ x: x + 2.9, y: H + 2.4, z: o(0.09), ry, w: 0.8, h: 0.8, text: 'i', style: 'poster' });
-  P(x - 2.9, H + 2.4, o(0.2), 0.9, 0.9, 0.06, 0xf2f2f2); P(x - 2.9, H + 2.43, o(0.24), 0.04, 0.8, 0.04, 0x111111); P(x - 2.9, H + 2.8, o(0.24), 0.8, 0.04, 0.04, 0x111111); // Wanduhr
+  if (canopy === undefined) { P(x - 2.9, H + 2.4, o(0.2), 0.9, 0.9, 0.06, 0xf2f2f2); P(x - 2.9, H + 2.43, o(0.24), 0.04, 0.8, 0.04, 0x111111); P(x - 2.9, H + 2.8, o(0.24), 0.8, 0.04, 0.04, 0x111111); } // Wanduhr (die kleinen Bahnhöfe haben eine runde, stationHouse.ts)
   data.shops.push({ x, z: o(1.2), nx: 0, nz: s, kind: 'station' });
   for (let k = 0; k < 4; k++) { P(x + 4.4 + k * 0.5, H, o(1.3), 0.06, 1.1, 0.5, 0x9aa0a6); P(x + 4.4 + k * 0.5, H + 0.9, o(1.3), 0.3, 0.05, 0.55, 0x9aa0a6); } // Fahrradständer
   P(x - 5.0, H, o(1.6), 1.8, 0.5, 0.5, 0x8a6a48); P(x - 5.0, H + 0.5, o(1.85), 1.8, 0.5, 0.08, 0x8a6a48); data.colliders.push({ x: x - 5.0, z: o(1.6), r: 0.9, h: 0.6 }); // Bank
@@ -332,8 +342,8 @@ function grandStation(data: ChunkData, bx: number, zc: number, P: (x: number, y:
   data.trims.push({ x: cx, z: zc - 18, w: 44.6, d: 10.6, y: H + 10.6, h: 0.5, color: 0x6a5a48 });
   data.trims.push({ x: cx, z: zc - 18.5, w: 9.6, d: 9.6, y: H + 19.6, h: 0.5, color: 0x6a5a48 });
   const back = zc - 18 - 5.05; // Nordfront (Platz)
-  data.labels.push({ x: cx, y: H + 14.4, z: back - 0.05, ry: Math.PI, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
-  data.labels.push({ x: cx, y: H + 14.4, z: zc - 18.5 + 4.55, ry: 0, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shopdealer' });
+  data.labels.push({ x: cx, y: H + 14.4, z: back - 0.05, ry: Math.PI, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shoprail' });
+  data.labels.push({ x: cx, y: H + 14.4, z: zc - 18.5 + 4.55, ry: 0, w: 7.4, h: 1.0, text: 'HAUPTBAHNHOF', style: 'shoprail' });
   for (const dx of [-12, 12]) data.labels.push({ x: cx + dx, y: H + 7.4, z: back, ry: Math.PI, w: 4.4, h: 0.8, text: dx < 0 ? 'REISEZENTRUM' : 'GEPÄCK', style: 'poster' });
   stationDoor(data, P, cx, zc - 13, 1); stationDoor(data, P, cx + 14, back, -1);
   // Gleishalle: Stahlstützen und Glasdach über allen Bahnsteigen, Stahlbinder alle 8 m (die Südstützen bleiben im Block)
@@ -443,10 +453,11 @@ export function carveRail(data: ChunkData, cx: number, cz: number) {
         }
         if (i === hubI) grandStation(data, bx, zc, P);
         else {
-          data.buildings.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34, d: 9, h: 7.5, color: 0xb8a58a });
-          data.trims.push({ x: bx + BLOCK / 2, z: zc - 17.5, w: 34.6, d: 9.6, y: H, h: 0.7, color: 0x6a5a48 });
-          data.labels.push({ x: bx + BLOCK / 2, y: H + 5.6, z: zc - 17.5 + 4.7, ry: 0, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shopdealer' });
-          stationDoor(data, P, bx + BLOCK / 2, zc - 13, 1);
+          const house = STATION_HOUSES[st.name], hx = bx + BLOCK / 2, front = zc - 13; // Bild: world/stationHouse.ts
+          for (const [x, z, w, d, h] of house.solid) data.buildings.push({ x: hx + x, z: front + z, w, d, h, color: 0, bare: true });
+          for (const [x, z, r, h] of house.posts ?? []) data.colliders.push({ x: hx + x, z: front + z, r, h });
+          for (const s of [1, -1]) data.labels.push({ x: hx, y: H + house.sign, z: front + (s > 0 ? 0.2 : -9.2), ry: s > 0 ? 0 : Math.PI, w: 6.6, h: 0.9, text: st.name.toUpperCase(), style: 'shoprail' });
+          stationDoor(data, P, hx, front, 1, house.canopy);
         }
       }
     }

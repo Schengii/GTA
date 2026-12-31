@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Stadtfluss: Treppe hinunter ins Wasser, unter der Brücke durch, auf der nächsten Treppe wieder hinaus; Autos fallen nicht durch Brücken. */
 const g = <T>(page: Page, fn: string): Promise<T> => page.evaluate(`(${fn})(window.__game)`) as Promise<T>;

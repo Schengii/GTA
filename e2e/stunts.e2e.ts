@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /** Stunt-Sprung: Sportwagen fährt mit Schwung über eine Rampe im Umland, fliegt, landet, Sprung wird gewertet. */
 test('Stunt-Sprung über eine Rampe: Flug, Landung, Bonus und Statistik', async ({ page }) => {

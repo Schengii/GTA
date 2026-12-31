@@ -1,5 +1,5 @@
 // Kirche, Bibliothek, Café und Fitnessstudio: begehbar wie Wohnhaus und Büro (kein Verkäufer), Eingang im Turm, Ausgang führt zurück auf die Straße
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 for (const kind of ['church', 'library', 'cafe', 'gym']) test(`${kind}: E am Eingang führt hinein, E am Ausgang wieder hinaus`, async ({ page }) => {
   await page.goto('/?seed=1&manual&norender');

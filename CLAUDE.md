@@ -26,6 +26,10 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Fenster und Anbauten** – `scripts/fps-messung.mjs`
 - **Wahrzeichen** – `world/landmarkSpots.ts`, `world/landmarks.ts`
 - **Umland** – `world/umlandSpots.ts`, `world/umland.ts`
+- **Orte im Umland** – `world/sites.ts`, `world/rural.ts`
+- **Hafen** – `world/harborSpot.ts`, `world/harborScene.ts`
+- **Güterbahn und Zugüberfall** – `trains/freightRun.ts`, `gameplay/trainHeist.ts`
+- **Umland-Aufträge** – `gameplay/landJobs.ts`
 - **Flugsicht und Fernstadt** – `world/farCity.ts`, `render/atmosphere.ts`
 - **Laden im Hintergrund** – `world/chunkFeed.ts`, `world/chunk.worker.ts`
 - **Nebel und Sandsturm** – `main.ts`, `render/sandstorm.ts`

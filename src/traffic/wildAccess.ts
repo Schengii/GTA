@@ -3,13 +3,14 @@
  * In ummauerten Anlagen (Militärbasis, Flugplatz im Westen) startet der Wagen innerhalb der Mauer.
  */
 import { CHUNK_SIZE } from '../world/dims';
+import { harborDeckAt } from '../world/harborSpot';
 import { BASE, FIELD, HW_LEN, HW_Z, ROAD_OFFSET, SEA_LEVEL, TUNNEL_COVER_HALF, TUNNEL_HALF, TUNNEL_X, TUNNEL_Z, WILD_ROAD_SPACING, isCityChunk, terrainHeight } from '../world/terrain';
 
 type Pt = { x: number; z: number };
 
 export const isWild = (x: number, z: number) => !isCityChunk(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE));
 /** Trockener Boden (kein Meer, kein Fluss). */
-export const onLand = (x: number, z: number) => !isWild(x, z) || terrainHeight(x, z) > SEA_LEVEL + 0.3;
+export const onLand = (x: number, z: number) => !isWild(x, z) || terrainHeight(x, z) > SEA_LEVEL + 0.3 || harborDeckAt(x, z) !== null;
 
 /** Feste Hindernisse (Hallen, Mauern, Bäume), von `main.ts` gesetzt: dort startet kein Einsatzwagen. */
 export const wildSolid: { hit: ((x: number, z: number, r: number) => boolean) | null } = { hit: null };

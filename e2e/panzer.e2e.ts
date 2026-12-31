@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /**
  * Kampfpanzer: im Kommando der Militärbasis kaufen (Artikel 5), einsteigen ohne Fahndung (eigener Panzer),

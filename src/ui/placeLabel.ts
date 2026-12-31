@@ -1,5 +1,7 @@
 import { esc } from './html';
 import { airportDist, baseDist, biomeAt, fieldDist, highwayDist, plantDist, roadDistance } from '../world/terrain';
+import { harborDist } from '../world/harborSpot';
+import { siteAt } from '../world/sites';
 import { CITY_NAME, districtAt, streetAt } from '../world/names';
 
 const WILD_NAME: Record<string, string> = { desert: 'Wüste', hills: 'Hügelland', beach: 'Strand', sea: 'Meer' };
@@ -11,7 +13,7 @@ export function createPlaceLabel(el: HTMLElement) {
     const biome = biomeAt(x, z), wild = biome !== 'city';
     const onRoad = biome !== 'sea'; // im Meer gibt es keine Straße
     // auf den Anlagen im Umland ihr Name statt der Landschaft
-    const area = !wild ? '' : airportDist(x, z) === 0 ? 'Flughafen' : fieldDist(x, z) === 0 ? 'Flugplatz' : baseDist(x, z) === 0 ? 'Militärbasis' : plantDist(x, z) === 0 ? 'E-Werk' : WILD_NAME[biome];
+    const area = !wild ? '' : airportDist(x, z) === 0 ? 'Flughafen' : fieldDist(x, z) === 0 ? 'Flugplatz' : baseDist(x, z) === 0 ? 'Militärbasis' : plantDist(x, z) === 0 ? 'E-Werk' : harborDist(x, z) <= 0 ? 'Hafen Süd' : siteAt(x, z, 4)?.name ?? WILD_NAME[biome];
     const street = wild ? (onRoad && highwayDist(x, z) < 12 ? 'Autobahn A1' : onRoad && roadDistance(x, z) < 8 ? 'Landstraße' : area) : streetAt(x, z);
     const district = wild ? (street === area ? 'Umland' : area) : districtAt(x, z), k = `${street}|${district}`;
     if (inInterior) { if (key) { el.style.transition = 'none'; el.style.opacity = '0'; } key = ''; hideAt = 0; } // sofort weg, nicht langsam ausblenden

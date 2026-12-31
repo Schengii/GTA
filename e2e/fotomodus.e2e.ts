@@ -1,5 +1,5 @@
 // Fotomodus: Handy > Foto speichern lädt ein PNG herunter, der Filter steckt im Dateinamen und ändert die Pixel
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 test('Fotomodus: Foto als PNG, Filter wechseln, Sepia sieht anders aus als Normal', async ({ page }) => {
   await page.goto('/?seed=1&manual'); // mit Bildern, sonst gibt es nichts zu speichern

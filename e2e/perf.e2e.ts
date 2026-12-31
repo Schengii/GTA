@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 import { perfViewport } from './ciUrl';
 
 test.use({ viewport: perfViewport });
@@ -15,6 +15,7 @@ const BUDGET: Record<string, { calls: number; tris: number }> = {
   flughafen: { calls: 100, tris: 120_000 }, // Draw-Calls schwanken hier stark (gemessen 48 bis 81, je nach nachgeladener Deko und Flugverkehr)
   basis: { calls: 120, tris: 145_000 },
   stadtflughafen: { calls: 300, tris: 300_000 },
+  hafen: { calls: 160, tris: 420_000 }, // gemessen 2026-12-22: 112 / 317k
   // Tiefe Sonne: der Schattenbereich reicht weiter (2026-12-07: vorher 582k, nach `viewOrder` für Meshes ohne Schatten 477k)
   'stadt-abend': { calls: 380, tris: 510_000 }, // gemessen 259 bis 332
   // Unfallort mit zwei Wracks nach 60 s (Polizei, Feuerwehr, Rettungswagen, Absperrung), Mittag
@@ -28,7 +29,7 @@ test('Messung: update-Zeit und Renderlast', async ({ page }) => {
   await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.step(0.05); });
   const res: any = {};
-  const spots: [string, number, number, number?][] = [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0], ['flughafen', 2110, -540], ['basis', 3100, 120], ['stadtflughafen', -1215, -50], ['stadt-abend', 12, 62, 0.78], ['unfallort', 30, 62, 0.5]];
+  const spots: [string, number, number, number?][] = [['stadt', 12, 62], ['stadt-rand', 700, 300], ['wueste', 2500, 0], ['flughafen', 2110, -540], ['basis', 3100, 120], ['stadtflughafen', -1215, -50], ['hafen', 222, 892], ['stadt-abend', 12, 62, 0.78], ['unfallort', 30, 62, 0.5]];
   for (const [name, x, z, time] of spots) {
     await page.evaluate(([x, z, time, crash]) => {
       const g = (window as any).__game;

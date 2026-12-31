@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 import { logicUrl } from './ciUrl';
 
 /** Kompletter Durchlauf aller neu gebauten Funktionen (echte Tastendrücke, wo möglich). Bilder landen in test-results/durchlauf. */

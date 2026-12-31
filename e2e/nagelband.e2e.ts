@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { logicUrl } from './ciUrl';
 
 /** Nagelband-Auslöser: ab 4 Sternen schickt die Polizei einen Streifenwagen voraus, der anhält, das Band holt und wirft. */
@@ -30,6 +30,7 @@ test('Streifenwagen rückt von vorn an und legt ein Nagelband aus', async ({ pag
     const q = (window as any).__game;
     for (let i = 0; i < 1500; i++) {
       q.step(0.05);
+      if (q.testCar.hp < 60) q.testCar.hp = 60; // es geht um das Nagelband, nicht um den Beschuss auf dem Weg dorthin
       const sp = q.police.cops.find((c: any) => c.spike);
       // Steht der Wagen schon nah voraus, ist der Spieler mit Vollgas (19 m/s) vorbei, bevor das Band fliegt: nur dann bremsen
       if (sp && sp.spike.phase !== 'wait' && sp.vehicle.z - q.testCar.z < 90) { const c = q.testCar, k = 9 / Math.max(9, c.speed); c.vx *= k; c.vz *= k; }

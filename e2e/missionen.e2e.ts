@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Neue Missionsarten im echten Spiel: Entdeckung, Schusswechsel, Entscheidungen, Zwischenstände, Aufzug im FBI. */
 async function start(page: Page) {

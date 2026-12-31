@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Ein Passant wird niedergestreckt, ein Zeuge ruft an und bleibt am Ort; die Streife sperrt ab und befragt ihn, erst dann fährt sie. */
 test('Zeuge wartet am Ort und wird von der Polizei befragt', async ({ page }) => {

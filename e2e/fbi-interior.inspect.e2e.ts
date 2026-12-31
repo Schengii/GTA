@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { BLOCK, CELL, FBI_BLOCK } from '../src/world/city';
 
 test('FBI-Hauptquartier betreten und Lagebesprechung nutzen', async ({ page }) => {

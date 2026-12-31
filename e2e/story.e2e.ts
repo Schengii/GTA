@@ -1,11 +1,11 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /**
  * Durchlauf aller Kapitel der Hauptstory, aller Nebenaufträge und FBI-Aufträge im echten Spiel. Die Wege werden übersprungen
  * (Versetzen), alles andere läuft wie beim Spielen: Dialoge mit Enter, Türen und Aufzug mit E, Einsteigen mit F, Fotos mit E,
  * Entscheidungen im Menü, Belohnung. Fahrende Ziele fahren ihre echte Strecke, der Spieler folgt mit Abstand.
  */
-type Which = 'story' | 'side' | 'fbi';
+type Which = 'story' | 'side' | 'fbi' | `land:${string}`;
 async function start(page: Page) {
   await page.goto('/?seed=1&norender&manual');
   await page.waitForFunction(() => !!(window as any).__game?.story.ready && (window as any).__game.side.ready);
@@ -15,7 +15,7 @@ async function start(page: Page) {
 /** Spielt das nächste Kapitel von `which` zu Ende. */
 function playChapter(page: Page, which: Which) {
   return page.evaluate((which) => {
-    const g = (window as any).__game, r = g[which];
+    const g = (window as any).__game, land = which.startsWith('land:') ? g.quests.land.find((s: any) => s.id === which.slice(5)) : null, r = land ? land.runner : g[which];
     const step = (n = 1) => { for (let i = 0; i < n; i++) g.step(0.05); };
     const key = (code: string) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); step(); window.dispatchEvent(new KeyboardEvent('keyup', { code })); step(); };
     const talking = () => document.getElementById('dialog')!.style.display === 'block';
@@ -38,7 +38,8 @@ function playChapter(page: Page, which: Which) {
       const choice = document.querySelector<HTMLButtonElement>('[data-act="choice"]'); // Entscheidung: erste Antwort
       if (choice?.offsetParent) { choice.click(); step(3); continue; }
       const m = r.mark;
-      if (r.phase === 'offer') { if (m) g.tp(m.x, m.z, 0); step(3); continue; }
+      if (r.phase === 'offer') { if (m ?? land) g.tp((m ?? land).x, (m ?? land).z, 0); // Umland: der Marker erscheint erst in der Nähe
+        step(3); continue; }
       if (r.phase !== 'play') { step(3); continue; }
       const o = r.chapter.objectives[r.obj];
       const label = `${r.obj}:${o.type}`;
@@ -122,7 +123,7 @@ function playChapter(page: Page, which: Which) {
   }, which);
 }
 
-const NAMES: Record<Which, string> = { story: 'Alle Kapitel der Hauptstory sind durchspielbar', side: 'Alle Nebenaufträge sind durchspielbar', fbi: 'Alle FBI-Aufträge sind durchspielbar' };
+const NAMES: Record<'story' | 'side' | 'fbi', string> = { story: 'Alle Kapitel der Hauptstory sind durchspielbar', side: 'Alle Nebenaufträge sind durchspielbar', fbi: 'Alle FBI-Aufträge sind durchspielbar' };
 for (const which of ['story', 'side', 'fbi'] as const) {
   test(NAMES[which], async ({ page }) => {
     test.setTimeout(600_000);
@@ -142,3 +143,21 @@ for (const which of ['story', 'side', 'fbi'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test('Alle Umland-Aufträge sind durchspielbar', async ({ page }) => {
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await start(page);
+  await page.waitForFunction(() => !!(window as any).__game.outskirts);
+  const strands = await page.evaluate(() => (window as any).__game.quests.land.map((s: any) => ({ id: s.id, n: s.runner.total })));
+  expect(strands.length).toBe(7);
+  const failed: unknown[] = [];
+  for (const s of strands) for (let i = 0; i < s.n; i++) {
+    const res = await playChapter(page, `land:${s.id}`);
+    console.log(JSON.stringify(res));
+    if (!res.ok || !(res.paid! > 0)) failed.push(res);
+  }
+  expect(failed).toEqual([]);
+  expect(errors).toEqual([]);
+});

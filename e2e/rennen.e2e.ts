@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /**
  * Straßenrennen mit Gegnern: Mission im Auto starten, bis ein Rennen kommt. Die Gegner warten den Countdown ab,

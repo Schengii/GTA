@@ -13,9 +13,9 @@ import { railMaterial } from '../world/railScene';
 /** Länge des Baums (deckt die ankommende Fahrspur) und Winkel der offenen Schranke (Bogenmaß). */
 export const GATE_LEN = ROAD / 2 + 0.1, GATE_OPEN = 1.42;
 /** Drehpunkt über dem Gehweg. */
-const PIVOT_Y = 1.0;
+export const PIVOT_Y = 1.0;
 /** Unter diesem Winkel (Bogenmaß) ist der Baum tief genug für die Hitbox; Ausfahrt-Schranken schließen so viele Sekunden nach dem Beginn. */
-const HIT_ANGLE = 0.45, EXIT_DELAY = 3.5;
+export const HIT_ANGLE = 0.45, EXIT_DELAY = 3.5;
 const RED = 0xc4281c, WHITE = 0xf4f0e4, GREY = 0x8d949a, DARK = 0x1b1e22, STEEL = 0x59616a;
 
 /** Andreaskreuz: zwei weiße Balken mit roten Enden, Mitte (0, y, z). Spitzwinklig liegend wie im Original. */
@@ -64,12 +64,12 @@ function armGeometry(): THREE.BufferGeometry {
 const disc = (x: number, y: number, z: number, r: number, color: number): Geo => rod(x, y, z, x, y, z + 0.05, r, color, 12);
 interface Shared { post: THREE.BufferGeometry; arm: THREE.BufferGeometry; lamp: [THREE.BufferGeometry, THREE.BufferGeometry]; led: THREE.BufferGeometry }
 let shared: Shared | null = null;
-const geometries = (): Shared => (shared ??= {
+export const geometries = (): Shared => (shared ??= {
   post: postGeometry(), arm: armGeometry(),
   lamp: [-0.27, 0.17].map((x) => disc(x, 2.0, 0.82, 0.13, 0xffffff)) as [Geo, Geo],
   led: (() => { const m = new Mesher(); for (const x of [2.4, 4.6, GATE_LEN + 0.1]) m.box(x, 0.06, 0, 0.16, 0.1, 0.12, 0xffffff); return m.build(); })(),
 });
-const on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(1.6) }), off = new THREE.MeshBasicMaterial({ color: 0x3a0c0a });
+export const on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(1.6) }), off = new THREE.MeshBasicMaterial({ color: 0x3a0c0a });
 
 /** Ein aufgebauter Bahnübergang; `update` stellt Schranken und Blinklicht. */
 export class CrossingGate {

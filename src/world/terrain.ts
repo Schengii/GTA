@@ -1,5 +1,8 @@
 import { hashCoords } from './rng';
 import { BLOCK, CELL, CHUNK_SIZE, ROAD } from './dims';
+import { QUAY_Y, harborDeckAt, harborGround } from './harborSpot';
+import { FREIGHT, freightLift } from './freight';
+import { SITES, distToSite, siteById, type SiteId } from './sites';
 
 /**
  * Gelände und Gebiete (rein, deterministisch).
@@ -325,13 +328,36 @@ export function plantY() {
   return plantYCache;
 }
 
-/** Kantenlänge der Dreiecke des Geländenetzes (32 Zellen je Chunk); Netz und Höhenabfrage müssen übereinstimmen. */
+/** Ausgebaute Orte (`sites.ts`): Höhe der Fläche = Landstraße an ihrer Zufahrt. */
+const siteYs = new Map<SiteId, number>();
+export function siteY(id: SiteId): number {
+  let y = siteYs.get(id);
+  if (y === undefined) { const s = siteById(id); siteYs.set(id, y = withHighway(s.ax, s.az)); }
+  return y;
+}
 /** Raststätte südlich der Autobahn an der Landstraße x = 1915 (world/restStop.ts). */
-export const REST = { x0: 1931, x1: 2003, z0: 272, z1: 332 };
-export const restDist = (x: number, z: number) => boxDist(REST, x, z);
-let restYCache: number | null = null;
-export function restY() { return restYCache ?? (restYCache = withHighway(1919, 297)); }
+export const REST = siteById('rast');
+export const restY = () => siteY('rast');
 
+const freightNodes = new Map<number, number>();
+/** Trassenhöhe der Güterbahn (`freight.ts`) am Ort x: geglättetes Gelände (Mittel über ±84 m), am Kai und im Kieswerk auf deren Höhe. */
+export function freightY(x: number): number {
+  const n = (k: number) => {
+    let v = freightNodes.get(k);
+    if (v === undefined) {
+      const at = k * 12;
+      let sum = 0;
+      for (let q = -3; q <= 3; q++) sum += baseTerrainHeight(Math.max(FREIGHT.quay, at + q * 28), FREIGHT.z);
+      v = lerp(lerp(QUAY_Y, sum / 7, smooth(FREIGHT.quay + 6, FREIGHT.quay + 110, at)), siteY('kies'), smooth(1440, 1576, at));
+      freightNodes.set(k, v);
+    }
+    return v;
+  };
+  const f = x / 12, k = Math.floor(f);
+  return lerp(n(k), n(k + 1), f - k);
+}
+
+/** Kantenlänge der Dreiecke des Geländenetzes (32 Zellen je Chunk); Netz und Höhenabfrage müssen übereinstimmen. */
 export const TERRAIN_N = 32;
 export const TERRAIN_STEP = CHUNK_SIZE / TERRAIN_N;
 export function terrainHeightExact(x: number, z: number): number {
@@ -340,8 +366,10 @@ export function terrainHeightExact(x: number, z: number): number {
   if (x > AIRPORT.x0 - 40 && x < RUNWAY_EXT.x1 + 40 && z > AIRPORT.z0 - 40 && z < AIRPORT.z1 + 40) h = lerp(h, airportY(), 1 - smooth(2, 40, airportDist(x, z)));
   if (x > FIELD.x0 - 40 && x < FIELD.x1 + 40 && z > FIELD.z0 - 40 && z < FIELD.z1 + 40) h = lerp(h, fieldY(), 1 - smooth(2, 40, fieldDist(x, z)));
   if (x > PLANT.x0 - 30 && x < PLANT.x1 + 30 && z > PLANT.z0 - 30 && z < PLANT.z1 + 30) h = lerp(h, plantY(), 1 - smooth(2, 12, plantDist(x, z)));
-  if (x > REST.x0 - 30 && x < REST.x1 + 30 && z > REST.z0 - 30 && z < REST.z1 + 30) h = lerp(h, restY(), 1 - smooth(6, 16, restDist(x, z)));
-  return h;
+  const track = Math.abs(z - FREIGHT.z);
+  if (track < 13 && x > FREIGHT.quay - 8 && x < FREIGHT.x1 + 8) h = lerp(h, freightY(x), 1 - smooth(4, 13, track));
+  for (const s of SITES) if (x > s.x0 - 20 && x < s.x1 + 20 && z > s.z0 - 20 && z < s.z1 + 20) h = lerp(h, siteY(s.id), 1 - smooth(6, 16, distToSite(s, x, z)));
+  return harborGround(x, z, h);
 }
 
 const nodeCache = new Map<number, number>();
@@ -390,8 +418,10 @@ export function terrainSurface(x: number, z: number, y = Infinity): number {
   const cands: number[] = [t];
   const br = bridgeDeckAt(x, z);
   if (br && br.deck > t) cands.push(br.deck);
-  const pd = pierDeckAt(x, z);
+  const pd = pierDeckAt(x, z) ?? harborDeckAt(x, z);
   if (pd !== null && pd > t) cands.push(pd);
+  const fl = freightLift(x, z);
+  if (fl > 0) cands.push(t + fl);
   const tf = tunnelFloorAt(x, z);
   if (tf !== null && y < tf + TUNNEL_HEIGHT + 0.5) return tf; // in der Röhre bleibt man auf der Fahrbahn, auf dem Berg darüber (y hoch) auf dem Gelände
   if (cands.length === 1) return t;
@@ -450,6 +480,7 @@ export function terrainColor(x: number, z: number, h: number, slope: number): [n
 
 /** CSS-Farbe für die Karte. */
 export function mapColorAt(x: number, z: number): string {
+  if (harborDeckAt(x, z) !== null) return 'rgb(126,124,118)';
   const h = terrainHeight(x, z);
   const [r, g, b] = terrainColor(x, z, h, 0);
   const k = h < SEA_LEVEL ? [0.25, 0.5, 0.75] : [r * 0.7, g * 0.7, b * 0.7];

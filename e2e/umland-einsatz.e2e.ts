@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Notruf, Unfallermittlung und Wrack-Einsatz (Feuerwehr, Polizei, Rettung, Abschleppen) funktionieren auch außerhalb der Stadt. */
 const spots: [string, number, number][] = [['Wüste', 2700, 80], ['Strand', 67, 745], ['Militärbasis', 3130, 118]];

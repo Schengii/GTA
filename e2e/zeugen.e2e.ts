@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Fahndung nur mit Zeugen: Kamera meldet nach der Auswertung, Passant nach seinem Anruf, ohne Zeugen keine Sterne. */
 test.describe('Zeugen und Überwachungskameras', () => {

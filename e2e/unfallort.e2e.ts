@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, hideGamepads } from './test';
 
 /**
  * Großer Unfallort: zwei Wracks und zwei verletzte Passanten an einer Stelle. Gemessen werden nur die Einsatzwagen dieses Orts
@@ -11,6 +11,7 @@ test('Unfallort mit mehreren Opfern: Einsatzwagen fahren geordnet an', async ({ 
   // Der Ablauf hängt stark am Zufallsstrom (neue Grafik verschiebt ihn), daher neun Läufe und Median für die Messwerte.
   const once = async (seed: number) => {
     const context = await browser.newContext(); // eigener Kontext: sonst lädt der nächste Lauf den Spielstand des vorigen
+    await hideGamepads(context);
     const page = await context.newPage();
     await page.goto(`/?seed=${seed}&manual&norender`);
     await page.waitForFunction(() => !!(window as any).__game);

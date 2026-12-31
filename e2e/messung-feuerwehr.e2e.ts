@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test } from './test';
 
 /**
  * Messlauf Feuerwehr-Anfahrt (kein Test mit Prüfung): 3 Startwerte × 8 Orte × 8 Läufe, je ein brennendes Wrack.

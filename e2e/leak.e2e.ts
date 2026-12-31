@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /** Chunk-Streaming: Beim langen Durchqueren der Welt darf der GPU-Speicher (Geometrien) nicht dauernd wachsen. */
 test('Speicher: Geometrien wachsen beim Durchqueren der Welt nicht', async ({ page }) => {

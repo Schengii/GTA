@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
 
 /** Spiel starten (frischer Spielstand) und `window.__game` bereitstellen. */
 async function start(page: Page) {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Getöteter Beamter: Kopfgeld, Sonderkommission mit Absperrung und Befragung, Kopfgeldbüro, Freikauf. */
 test('Kopfgeld vom Schuss bis zum Freikauf', async ({ page }) => {

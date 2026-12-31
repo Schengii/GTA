@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Passanten setzen sich beim Halt auf eine nahe Bank und stehen später wieder auf.
  *  An einer einzelnen Bank setzt sich in rund 1 von 20 Seeds in der Messzeit niemand (hängt am Zufallsstrom, siehe HANDOFF „Fallen“;

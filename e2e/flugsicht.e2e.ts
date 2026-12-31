@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Aus der Luft reicht die Sicht über die Stadt (world/farCity.ts), am Boden bleibt alles beim Alten. */
 test('Flugsicht: Fernstadt erscheint in der Höhe und verschwindet am Boden und bei Regen', async ({ page }) => {

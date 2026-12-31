@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { logicUrl } from './ciUrl';
 import { BLOCK, CELL, FBI_BLOCK } from '../src/world/city';
 

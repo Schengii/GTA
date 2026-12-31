@@ -5,7 +5,7 @@ describe('Parkhaus-Dach', () => {
   it('Rampe führt hoch, Stellplätze darunter bleiben am Boden, Deck-Autos haben Höhe', () => {
     let found = false;
     for (let cx = -6; cx <= 6 && !found; cx++) for (let cz = -6; cz <= 6 && !found; cz++) {
-      const deckCars = generateChunk(cx, cz).parking.filter((k) => k.y !== undefined);
+      const deckCars = generateChunk(cx, cz).parking.filter((k) => k.y !== undefined && /,[de]$/.test(k.id));
       if (!deckCars.length) continue;
       found = true;
       const k = deckCars[0];

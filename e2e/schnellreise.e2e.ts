@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Jedes Ziel der Schnellreise führt an eine freie Stelle: nicht in Wänden, nicht unter Wasser, bei den Läden direkt am Eingang. */
 test('Schnellreise: alle Ziele sind frei begehbar', async ({ page }) => {

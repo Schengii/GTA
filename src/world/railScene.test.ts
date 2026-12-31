@@ -9,7 +9,7 @@ import {
   platformItems, railGround, railState, railStopDistance, stationX, wireSupports, xoverAt,
 } from './rail';
 import { buildBlock, buildSleepers, xoverX } from './railGeo';
-import { RAIL_REACH, RailScene } from './railScene';
+import { HOUSE_REACH, RAIL_REACH, RailScene } from './railScene';
 import { railSignals, signalAspect, type SignalTrain } from './railSignals';
 import { GATE_LEN, GATE_OPEN, CrossingGate } from '../trains/crossing';
 
@@ -66,7 +66,9 @@ describe('Bahnanlage (Geometrie)', () => {
     for (let n = 0; n < 60; n++) s.update(0, RAIL_Z);
     const built = s.group.children.length;
     expect(built).toBeGreaterThan(10);
-    s.update(0, RAIL_Z + RAIL_REACH + 50);
+    s.update(0, RAIL_Z + RAIL_REACH + 50); // die Empfangsgebäude sind weiter zu sehen als Gleise und Bahnsteige
+    expect(s.group.children.every((c) => c.visible === c.name.startsWith('bahnhof-'))).toBe(true);
+    s.update(0, RAIL_Z + HOUSE_REACH + 50);
     expect(s.group.children.every((c) => !c.visible)).toBe(true);
     expect(s.group.children.length).toBe(built);
   });

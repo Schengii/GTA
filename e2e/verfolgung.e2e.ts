@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Verfolgung in der Stadt: Streifen erreichen den Spieler, ohne Passanten umzufahren. Soldaten der Basis lassen sich anfahren. */
 test.describe('Polizei und Militär', () => {

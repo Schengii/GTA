@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 test('Navi: Markierung zeigt einen Weg auf der großen Karte', async ({ page }) => {
   const errors: string[] = [];

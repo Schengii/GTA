@@ -1,3 +1,4 @@
+import { FIELD_GAPS } from './sites';
 import { FIELD, HW_Z, ROAD_OFFSET, WILD_ROAD_SPACING } from './terrain';
 
 /**
@@ -26,6 +27,6 @@ export function fieldAt(x: number, z: number): { crop: Crop; edge: number } | nu
   const crop = cropOf(sx, sz, px, pz);
   if (!crop) return null;
   const ux = lx - px * PARCEL_X, uz = lz - pz * PARCEL_Z;
-  const edge = Math.min(ux, PARCEL_X - ux, uz, PARCEL_Z - uz, Math.min(lx, S - lx, lz, S - lz) - FIELD_ROAD_GAP, Math.abs(z - HW_Z) - FIELD_HW_GAP);
+  const edge = Math.min(ux, PARCEL_X - ux, uz, PARCEL_Z - uz, Math.min(lx, S - lx, lz, S - lz) - FIELD_ROAD_GAP, Math.abs(z - HW_Z) - FIELD_HW_GAP, ...FIELD_GAPS.map((g) => Math.max(Math.abs(x - g.x) - g.hx, Math.abs(z - g.z) - g.hz)));
   return edge > 0 ? { crop, edge } : null;
 }

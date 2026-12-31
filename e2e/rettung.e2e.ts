@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 /**
  * Wrack-Einsatz ohne Ruckeln: Sanitäter, Trage, Verletzter, Fahrer und Abschleppwagen springen nicht (je Schritt 0,05 s),
  * das Wrack dreht sich beim Einhängen nie und schwenkt bei der Fahrt nach; der Rettungswagen wartet auf die Absperrung.

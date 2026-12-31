@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test';
 
 /**
  * Fahrkunst: Auf der Ost-West-Hauptstraße j = 0 (z = 55) auf der Gegenspur nach Osten, ein entgegenkommendes Auto

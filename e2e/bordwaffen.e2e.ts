@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 /** Bordwaffen am Fliegerhorst: Kanone beschädigt und Rakete zerstört ein Fahrzeug vor dem Hubschrauber; auch das Gewehr trifft im Umland. */
 test('Bordkanone und Raketen treffen Fahrzeuge im Umland', async ({ page }) => {
