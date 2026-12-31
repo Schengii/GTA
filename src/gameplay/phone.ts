@@ -1,11 +1,12 @@
 import type { DispatchKind } from '../traffic/dispatch';
+import type { FunkHandy } from '../bonn/funkverkehr';
 import { money } from '../ui/html';
 
 /**
  * Handy: Seiten mit Einträgen; ein Eintrag öffnet eine Unterseite oder liefert eine Meldung. Was eine Seite außer Einträgen zeigt
  * (Kontokarte, Wetter, Sprechblasen, Sucher der Kamera), steht als Daten in `hero`; gezeichnet wird in `ui/phone.ts`.
  */
-export type AppIcon = 'call' | 'taxi' | 'car' | 'bank' | 'sms' | 'nav' | 'cam' | 'goal' | 'more' | 'sun' | 'music' | 'fish' | 'stats' | 'gear' | 'home';
+export type AppIcon = 'call' | 'taxi' | 'car' | 'bank' | 'sms' | 'nav' | 'cam' | 'goal' | 'more' | 'sun' | 'music' | 'fish' | 'stats' | 'gear' | 'home' | 'funk';
 export interface PhoneItem {
   label: string; hint?: string; /** Überschrift, unter der der Eintrag steht */ group?: string; icon?: AppIcon;
   /** Zahl im roten Punkt (ungelesen) */ badge?: number;
@@ -81,6 +82,8 @@ export interface PhoneEnv {
   weather?: () => WeatherState;
   /** Musik auch zu Fuß (audio/radio.ts). */
   music?: { name: () => string; on: () => boolean; toggle: () => void; next: () => void };
+  /** Funk der Bonner Einsatzkräfte (`bonn/funkverkehr.ts`); null außerhalb Bonns. */
+  funk?: () => FunkHandy | null;
   /** Zeilen der Spielstatistik. */
   stats?: () => [string, string][];
   /** Einstellungen des Geräts. */
@@ -338,6 +341,7 @@ function morePage(env: PhoneEnv): PhonePage {
     rebuild: () => morePage(env),
     title: 'Mehr', icon: 'more',
     items: [
+      ...(env.funk?.() ? [{ icon: 'funk' as const, label: 'Einsatzfunk', hint: funkHinweis(env.funk()!), run: () => funkPage(env) }] : []),
       ...(env.weather ? [{ icon: 'sun' as const, label: 'Wetter', hint: `${temperature(env.weather())} °C · ${weatherText(env.weather())}`, run: () => weatherPage(env) }] : []),
       ...(m ? [{ icon: 'music' as const, label: 'Musik', hint: m.on() ? m.name() : 'aus', run: () => musicPage(env) }] : []),
       ...(env.fish ? [{ icon: 'fish' as const, label: 'Angeln', hint: env.fishHint?.() ?? 'am Wasser', run: () => env.fish!() }] : []),
@@ -345,6 +349,23 @@ function morePage(env: PhoneEnv): PhonePage {
         { icon: 'gear' as const, label: 'Hinweise', hint: p.muted() ? 'stumm' : 'an', run: () => { p.toggleMute(); return p.muted() ? 'Neue Nachrichten kommen jetzt stumm an.' : 'Neue Nachrichten werden eingeblendet.'; } },
         { icon: 'gear' as const, label: 'Hintergrund', hint: p.wallpaper(), run: () => { p.nextWallpaper(); return `Hintergrund: ${p.wallpaper()}`; } },
       ] : []),
+    ],
+  };
+}
+
+const funkHinweis = (f: FunkHandy) => (!f.an ? 'ausgeschaltet' : f.stellen.length ? `${f.stellen.length} ${f.stellen.length === 1 ? 'Einsatzstelle' : 'Einsatzstellen'}` : 'ruhig');
+/** Einsatzfunk in Bonn: Stellen (Auswahl setzt die Markierung), eingesetzte Wagen mit Status, die letzten Sprüche. */
+function funkPage(env: PhoneEnv): PhonePage {
+  const f = env.funk?.() ?? null; if (!f) return { title: 'Einsatzfunk', icon: 'funk', hero: { kind: 'text', text: 'Den Funk der Einsatzkräfte empfängst du nur in Bonn.' }, items: [] };
+  if (!f.an) return { title: 'Einsatzfunk', icon: 'funk', hero: { kind: 'text', text: 'Der Funk ist aus. In den Einstellungen kannst du ihn einschalten.' }, items: [] };
+  const vor = (s: number) => (s < 60 ? `vor ${Math.max(1, Math.round(s))} s` : `vor ${Math.round(s / 60)} min`);
+  return {
+    rebuild: () => funkPage(env), title: 'Einsatzfunk', icon: 'funk', ...(f.stellen.length || f.einheiten.length ? {} : { hero: { kind: 'text' as const, text: 'Zurzeit ist keine Einsatzstelle gemeldet.' } }),
+    items: [
+      { label: 'Mithören', hint: f.filter, run: () => { f.weiter(); return funkPage(env); } },
+      ...f.stellen.map((s): PhoneItem => ({ group: 'Einsatzstellen', label: `${s.name}: ${s.ort}`, hint: fmt(s.dist), run: () => env.setWaypoint(s.x, s.z, `${s.name} ${s.ort}`) })),
+      ...f.einheiten.slice(0, 10).map((e): PhoneItem => ({ group: 'Wagen im Einsatz', label: `${e.name} · Status ${e.status}`, hint: `${e.tut} · ${fmt(e.dist)}`, run: () => `${e.name}: ${e.tut}, ${e.ort}.` })),
+      ...f.zuletzt.map((s): PhoneItem => ({ group: 'Zuletzt im Funk', label: `${s.von}: ${s.text}`, hint: vor(s.vor), run: () => (s.ort ? env.setWaypoint(s.ort.x, s.ort.z, s.von) : `${s.von} an ${s.an}: ${s.text}`) })),
     ],
   };
 }

@@ -156,7 +156,7 @@ export class Kontrollen {
     return !wagen.some((w) => { const dx = w.x - k.x, dz = w.z - k.z, v = dx * k.tx + dz * k.tz, r = -dx * k.tz + dz * k.tx; return v > KEGEL_AB - 14 && v < STREIFE + 5 && r > k.r0 - 1 && r < k.r1 + 0.5; });
   }
   /** Richtet hier eine Kontrolle ein (auch für Tests). */
-  baue(k: Kontrollstelle, wagen: Vehicle[]) { this.da?.ende(wagen); this.da = new KontrollBild(this.scene, this.city, k, this.env, this.rnd, wagen); this.da.tempo = this.net.way(k.lane).speed; this.alter = 0; this.env.funk(`Kontrollstelle ${k.name} eingerichtet.`); return this.da; }
+  baue(k: Kontrollstelle, wagen: Vehicle[]) { this.da?.ende(wagen); this.da = new KontrollBild(this.scene, this.city, k, this.env, this.rnd, wagen); this.da.tempo = this.net.way(k.lane).speed; this.alter = 0; return this.da; }
   suche(u: KontrollLage, von = VON, bis = BIS) { return sucheKontrolle(this.net, u.px, u.pz, von, bis, this.rnd, (k) => this.frei(k, u.fahrzeuge)); }
   update(dt: number, u: KontrollLage) {
     const b = this.da;

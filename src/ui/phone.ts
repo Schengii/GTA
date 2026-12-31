@@ -84,6 +84,7 @@ const ICONS: Record<AppIcon, [path: string, from: string, to: string]> = {
   fish: ['M3 12c4-6 10-6 14 0-4 6-10 6-14 0M17 12l4-4v8zM7 11v.1', '#3fd0d8', '#0d8390'],
   stats: ['M5 20V11M12 20V4M19 20v-6', '#8fa0ff', '#4453d6'],
   gear: ['M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2', '#8c96a3', '#4c545f'],
+  funk: ['M8 8h8v13H8zM10 8V3M10.5 11.5h3M10.5 14h3M10.5 16.5h.1M13.4 16.5h.1', '#7f9bd8', '#35508f'],
   home: ['M4 11l8-7 8 7v9H4z', '#8c96a3', '#4c545f'],
 };
 const icon = (k: AppIcon) => `<span class="ph-ico" style="background:linear-gradient(${ICONS[k][1]},${ICONS[k][2]})"><svg viewBox="0 0 24 24"><path d="${ICONS[k][0]}"/></svg></span>`;

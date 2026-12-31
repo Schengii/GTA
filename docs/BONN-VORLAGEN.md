@@ -347,3 +347,9 @@ Lage und Maße: amtliches Luftbild und Geländemodell (Geobasis NRW), Wege aus O
 - Tore, Schranken, Umlaufsperren, Pfosten, Höhenbegrenzer, Kreisverkehre, Übergänge und Haltestellen mit Leitstreifen: OpenStreetMap (`barrier`, `junction`, `tactile_paving`).
 - Grünpfeile nur für den Radverkehr: Liste der Stadt, <https://www.bonn.de/themen-entdecken/verkehr-mobilitaet/staerkung-radverkehr-gruenpfeile.php>. Drei der 30 genannten Stellen fehlen (Kaiser-Friedrich-Straße und Tempelstraße an der Adenauerallee, Rosental von Osten), weil dort im Spiel keine passende Ampel steht. Die Anordnung von Pfeil und Fahrrad auf dem Schild ist nicht belegt.
 - Schilder und Baken an Autobahnen: Straßenverkehrs-Ordnung, <https://www.gesetze-im-internet.de/stvo_2013/anlage_3.html>. Schutzplanken sind in der Karte nur an 56 Stellen erfasst, die übrigen stehen nach Lage (Mittelstreifen, Böschung). Beete auf den Kreisverkehren und die Richtungstafeln dort sind frei gesetzt.
+
+## Funk und Zusammenarbeit (abgerufen am 2026-12-31)
+- Statuszahlen der Wagen: <https://lfs-bw.de/fileadmin/LFS-BW/themen/funk/digitalfunk/regelungenbetriebshandbuch/dokumente/Taktische_Statusmeldungen_022025.pdf>, <https://www.gesetze-bayern.de/Content/Document/BayVwV156097/true>.
+- Form der Sprüche: <https://www.idf.nrw.de/kompetenzzentren/digitalfunk/digitalfunk_bos/eingebundene_dokumente/2023-02-07_2_musterausbildungsplan_sprechfunkausbildung_nrw.pdf>, <https://www.nlbk.niedersachsen.de/download/75435>.
+- „Hummel“ ist der Rufname der Polizeihubschrauber in NRW, alle anderen Rufnamen sind erfunden.
+- Wer in Bonn Ölspuren beseitigt, war nicht zu belegen: Die „Bereitschaft der Stadt“ und ihr Wagen sind angenommen.

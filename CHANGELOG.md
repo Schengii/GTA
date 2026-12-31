@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Einsatzkräfte arbeiten zusammen.** An einer Unfallstelle greift alles ineinander: Die Streife sperrt ab und gibt die Stelle für den Rettungsdienst frei, der meldet den Verletzten in der Klinik an, die Feuerwehr übergibt an die Polizei, die bestellt den Abschleppdienst, und zum Schluss streut und fegt die Bereitschaft der Stadt den Ölfleck weg. Erst dann wird die Straße wieder frei. Jeder fährt erst los, wenn es über Funk abgesprochen ist.
+- **Bonn: Genauer Funk.** Meldungen nennen Straße und Querstraße, Richtung, Wagentyp und Farbe, aus der Nähe auch das Kennzeichen. Die Anzeige sagt, wie weit und in welcher Richtung es passiert. Neu sind Kanäle für Abschleppdienst und Stadt.
+- **Bonn: Verfolgungen.** Die Leitstelle schickt einen Wagen voraus, der dir den Weg abschneidet, und teilt nach verlorenem Sichtkontakt benannte Suchbereiche ein.
+- **Bonn: Einsatzfunk am Handy** (P, „Mehr“): alle Einsatzstellen mit Entfernung, auf Wunsch als Ziel im Navi, dazu die Wagen im Einsatz mit Status und die letzten Funksprüche. Einsatzstellen stehen auch auf beiden Karten.
+- Bonn: Stehen Einsatzwagen im Gegenverkehr fest, setzt die ganze Schlange zurück statt nur das vorderste Auto. Vor einer versperrten Straße drehen sie um, statt immer wieder denselben Weg zu versuchen.
 - **Bonn: Autobahnen wie echt.** An A 59, A 555, A 562, A 565 und B 42 stehen Schutzplanken am Mittelstreifen und an Böschungen, dazu Leitpfosten, Baken 300, 200 und 100 m vor den Ausfahrten, Ausfahrtschilder und die Zeichen für Anfang und Ende der Autobahn.
 - **Bonn: Kreisverkehre** haben rot-weiße Richtungstafeln vor jeder Einfahrt und auf grünen Inseln Blumenbeete.
 - **Bonn: Schranken, Tore und Sperren** stehen dort, wo die Karte sie verzeichnet: offene Schranken und Hoftore, Umlaufsperren an Radwegen, rot-weiße Sperrpfosten, Schlagbäume an Feldwegen, Höhenbegrenzer.

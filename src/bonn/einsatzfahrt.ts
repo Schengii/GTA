@@ -26,6 +26,8 @@ const NEU = 25, VERLOREN = 14;
 const GESPERRT = 60, ENG = 6;
 /** Näher geht es nicht: So weit (m) vom Ziel darf er stehen bleiben, wenn die Straße dort endet (Verfolgung) oder Kollegen davor stehen; so lange (s) wartet er vorher. */
 const WEIT = 170, REIHE = 85, REIHE_WARTEN = 2;
+/** So viele Autos hintereinander machen einem Einsatzwagen gemeinsam Platz. */
+const SCHLANGE = 6;
 const SAMPLES = 64;
 
 export type Einsatzfahrt = ReturnType<typeof einsatzfahrt>;
@@ -96,7 +98,7 @@ export class EinsatzFahrer extends PathDriver {
     if ((this.gasseT -= dt) <= 0) { this.gasseT = 0.4; const f = this.flow, m = legs[1] && legs[1].s0 - this.s < 14 ? gassenMitte(legs[1].way, (legs[1].lane & 1) === 1) : gassenMitte(way, (lane & 1) === 1); this.gasse = m && others.some((o) => { if (!o.aiControlled || o.careful || o.speed > 7) return false; const dx = o.x - v.x, dz = o.z - v.z, l = dx * f.dx + dz * f.dz; return l > -4 && l < 60 && Math.abs(dx * f.dz - dz * f.dx) < 5.5 && Math.sin(o.heading) * f.dx + Math.cos(o.heading) * f.dz > 0.7; }) ? m : 0; }
     this.avoid(dt, world, others, [], lim, this.gasse, off, half, fs); this.passing(dt, fs, limit); if (this.around) desired = Math.max(desired, Math.min(rest > 1 ? 4 : 1, aus(rest)));
     this.follow(dt, others, [], front, fs, limit);
-    this.raeumen(dt, fs); this.schieben(dt, fs, world, others);
+    this.raeumen(dt, fs, others); this.schieben(dt, fs, world, others);
 
     // hinter Kollegen, die schon am Ort stehen: angekommen, sonst wartete er auf eine Lücke, die es nicht gibt
     this.reiheT = Math.abs(fs) < 0.4 && d < (jagd ? WEIT : REIHE) && (this.versuche > 1 || this.kollege(this.blocker) || this.kollege(this.leader)) ? this.reiheT + dt : Math.max(0, this.reiheT - dt); this.da = this.reiheT > REIHE_WARTEN;
@@ -145,10 +147,16 @@ export class EinsatzFahrer extends PathDriver {
   }
 
   /** Zivilauto im Weg: Wer in dieselbe Richtung steht, fährt weiter, wer entgegenkommt, setzt zurück. */
-  private raeumen(dt: number, fs: number) {
+  private raeumen(dt: number, fs: number, others: readonly Vehicle[]) {
     if (Math.abs(fs) > 2) { this.fest = 0; return; } const o = this.blocker ?? this.leader, ai = o && !o.wrecked && !o.anchored ? (drivers.get(o) as BonnDriver | undefined) : undefined; if (!o || !ai || !('platz' in ai)) return;
     if ((this.fest += dt) > 2.5 && this.weg?.(o)) { this.fest = 0; this.blocker = this.leader = this.obst = null; this.scanT = 0; return; }
-    if (this.fest > 0.7) ai.platz(Math.cos(o.heading - this.vehicle.heading) > -0.2 ? 'vor' : 'zurueck');
+    if (this.fest <= 0.7) return; const wohin = Math.cos(o.heading - this.vehicle.heading) > -0.2 ? 'vor' : 'zurueck'; ai.platz(wohin);
+    // Steht hinter (oder vor) ihm schon der Nächste, muss die ganze Schlange mit, sonst kommt keiner vom Fleck
+    const r = wohin === 'vor' ? 1 : -1; let letzter = o;
+    for (let n = 0; n < SCHLANGE; n++) {
+      const sn = Math.sin(letzter.heading) * r, cs = Math.cos(letzter.heading) * r, q = others.find((w) => { if (w === letzter || w.anchored || w.wrecked || w.speed > 2) return false; const dx = w.x - letzter.x, dz = w.z - letzter.z, l = dx * sn + dz * cs - (w.spec.length + letzter.spec.length) / 2; return l > -1 && l < 7 && Math.abs(dx * cs - dz * sn) < 2.2 && Math.cos(w.heading - letzter.heading) > 0.7; });
+      const a = q && (drivers.get(q) as BonnDriver | undefined); if (!q || !a || !('platz' in a)) return; a.platz(wohin); letzter = q;
+    }
   }
 
   private gasse = 0; private gasseT = 0;

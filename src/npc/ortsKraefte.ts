@@ -19,6 +19,8 @@ export interface Kripo { spec: VehicleSpec; ermittler: (seed: number) => HumanOp
  * Eigene Kräfte einer Stadt anstelle von FBI und Militär. Startcode ist nur diese Schnittstelle; für Bonn trägt sich `bonn/behoerden.ts` ein,
  * sobald es geladen ist (SEK, GSG 9, BKA, LKA, Sperren, Suche und Funk).
  */
+/** Schritte an der Einsatzstelle, die erst nach einer Absprache über Funk beginnen: Sanitäter ans Wrack, Abschleppwagen rufen, Absperrung abbauen. */
+export type Schritt = 'rettung' | 'abschleppen' | 'abbau';
 export interface OrtsKraefte {
   gilt(x: number, z: number): boolean;
   /** Nächster Wagen bei dieser Fahndungsstufe; null = Streife. */
@@ -38,6 +40,10 @@ export interface OrtsKraefte {
   sperre(s: SperrOrt): Sperre | null;
   kripo(getoetet: boolean): Kripo;
   /** So viele Meter vor der Einsatzstelle wartet der Rettungsdienst, bis die Polizei sie freigibt (0 = frei). */
+  /** Darf dieser Schritt beginnen? Kommt keine Absprache zustande, gibt eine Frist ihn frei. */
+  freigabe(einsatz: object, schritt: Schritt): boolean;
+  /** Wagen, der dem Flüchtigen den Weg abschneiden soll: sein Ziel; null = er fährt wie die anderen. */
+  abfangOrt(wagen: object): Ort | null;
   bereitstellung(einsatz: object, x: number, z: number): number;
 }
 export const kraefte: { bonn: OrtsKraefte | null } = { bonn: null };

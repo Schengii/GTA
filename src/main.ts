@@ -1401,7 +1401,7 @@ function boardVehicle(near: Vehicle) {
     medics.release(near);
     race.release(near); // Gegnerwagen im Rennen: scheidet aus
     traffic.release(near); // übernommenes KI-Auto
-    countryTraffic?.release(near); bonnGate.traffic?.release(near);
+    countryTraffic?.release(near); bonnGate.traffic?.release(near); bonnGate.werktag?.raeum.release(near);
     if (owned.some((o) => o.v === near)) near.disposable = false; // eigener Wagen bleibt bestehen, auch weit weg (traffic.release markiert sonst jedes Auto als wegräumbar)
     player.visible = false;
     mouse.dragging = false;
@@ -2015,6 +2015,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
   stats, wanted, dispatch, vehicles, owned, city, missions, progress, playerStart: PLAYER_START,
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
   lastDriven: () => lastDriven, hotCar: (v) => !!plates?.level(v), questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
+  funk: () => bonnGate.funk?.handy() ?? null,
   setSmsJob: (c) => { smsJob = c; },
   freeTaxi: () => bizRun.owns('office'),
   photo: () => {
@@ -2678,7 +2679,7 @@ function updateHud(dt: number, px: number, pz: number) {
     minimapElapsed += dt;
     if (minimapElapsed >= 1 / 15) {
       minimapElapsed %= 1 / 15;
-      const dots = [...(kit?.minimapDots(mapSource(250), px, pz) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
+      const dots = [...(bonnGate.funk?.punkte() ?? []), ...(kit?.minimapDots(mapSource(250), px, pz) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
       const route = shownRoute = navRoute(dt, px, pz);
       wayLine = waypoint && route?.length && routeDirection
         ? `Markierung · ${Math.round(route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i].x, p.z - route[i].z), 0))} m · ${routeDirection(route)}` : '';
@@ -2952,7 +2953,7 @@ function stepGameplay(dt: number) {
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
   bonnGate.update(player.position.x, player.position.z, 1, dt);
-  bonnGate.funk?.update(dt, { police, stars: wanted.stars, x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, driving, sichtbar: wanted.stars > 0 && !interior && !police.playerHidden && !police.searching, medics: medics.incidents, rescue: rescue.incidents, fall: bountyRun?.taskForce.current ?? null, an: settings.funk, ton: sfx.envOut, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei' });
+  bonnGate.funk?.update(dt, { police, stars: wanted.stars, x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, driving, sichtbar: wanted.stars > 0 && !interior && !police.playerHidden && !police.searching, medics: medics.incidents, rescue: rescue.incidents, fall: bountyRun?.taskForce.current ?? null, notrufe: dispatch.calls, bau: repairCrew, raeum: bonnGate.werktag?.raeum ?? null, staus: bonnGate.traffic?.roads.staus?.liste ?? [], kontrolle: bonnGate.kontrolle?.stellen?.da ?? null, an: settings.funk, ton: sfx.envOut, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei' });
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
@@ -3260,7 +3261,7 @@ function frozenFrame(dt: number) {
     sky.position.copy(camera.position);
   } else if (state === 'map' && bigMap) {
     const px = player.position.x, pz = player.position.z;
-    const dots = [...(kit?.bigMapDots(mapSource(300), px, pz, bigMap.range) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
+    const dots = [...(bonnGate.funk?.punkte() ?? []), ...(kit?.bigMapDots(mapSource(300), px, pz, bigMap.range) ?? []), ...bizRun.mapDots(bizFlash()), ...(bountyRun?.mapDots() ?? []), ...(airOps?.mapDots() ?? [])];
     bigMap.draw({ px, pz, heading: driving ? driving.heading : player.rotation.y, dots, targets: withWaypoint(), route: navRoute(0, px, pz) });
   }
 }

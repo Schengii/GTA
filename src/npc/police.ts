@@ -1197,7 +1197,8 @@ export class PoliceManager {
       const c = this.cops[i], v = c.vehicle;
       const goal = !seen && this.lastSeen && !c.military ? this.searchPoint(c, ax, az, dt) : null; // ohne Sicht: Straßen um den gemeldeten Ort absuchen
       const funk = !goal && stars > 0 && this.orts?.funkOrt && !(Math.hypot(tx - v.x, tz - v.z) < 70 && los(v.x, v.z, tx, tz)) ? this.orts.funkOrt : null; // ohne eigene Sicht zählt der über Funk gemeldete Ort
-      const gx = goal?.x ?? funk?.x ?? ax, gz = goal?.z ?? funk?.z ?? az;
+      const ab = !goal && stars > 0 ? this.orts?.abfangOrt(v) : null; // einer schneidet den Weg ab, die anderen bleiben dran
+      const gx = goal?.x ?? ab?.x ?? funk?.x ?? ax, gz = goal?.z ?? ab?.z ?? funk?.z ?? az;
       if (v.wrecked) { this.endSpike(c); v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
       if (v.staged) { setBeacon(c, stars > 0 ? 1 : 0); continue; } // rückt noch aus der Wache aus
       const dx = tx - v.x, dz = tz - v.z;
