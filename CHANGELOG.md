@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Staus.** Ab und zu stockt der Verkehr auf einer großen Straße oder Autobahn für ein paar Minuten und löst sich wieder auf.
+- **Bonn: Rettungsgasse.** Die linke Spur weicht nach links aus, alle anderen nach rechts; auf der Autobahn schon, sobald es stockt. Einsatzwagen fahren in der Mitte hindurch.
+- **Bonn: Einsatzwagen hängen nicht mehr fest.** Wer nicht näher herankommt, weil die Straße endet oder Kollegen davor stehen, steigt dort aus. Geparkte Autos, die in enge Straßen ragen, werden langsam beiseitegeschoben, sonst sucht der Wagen einen anderen Weg.
 - **Bonn: BKA, LKA, SEK und GSG 9 statt FBI und Militär.** Ab vier Sternen übernimmt das SEK, bei fünf kommt die GSG 9 dazu und seilt sich aus dem Hubschrauber ab. Die Trupps sammeln sich, rücken hinter dem Schild vor, werfen eine Blendgranate und nehmen fest; die Streifen halten solange den Ring. Am Tatort ermittelt das LKA, bei getöteten Polizisten das BKA, in Zivilkombis und mit weißen Overalls. Fahrzeuge und Ausrüstung kommen aus Blender.
 - **Bonn: Funk der Einsatzkräfte.** Polizei, Zugriff, Rettungsdienst und Feuerwehr sprechen auf eigenen Kanälen und auf einem gemeinsamen. Was gefunkt wird, wirkt sich aus: Streifen ohne Sicht suchen dort, wo der Gesuchte zuletzt gemeldet wurde, der Rettungsdienst wartet bis zu 40 Sekunden in sicherer Entfernung auf die Freigabe der Polizei. Mithören lässt sich in den Einstellungen abschalten.
 - Bonn: Straßensperren stehen auf den echten Straßen, mit Absperrung, Nagelsperre und einem freien Fahrstreifen für Einsatzwagen.

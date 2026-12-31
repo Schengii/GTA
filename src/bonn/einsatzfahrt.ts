@@ -12,6 +12,7 @@ import { roadConditions, type Vehicle } from '../vehicles/vehicle';
 import type { Lane } from './crossings';
 import { Way, WayFlag } from './mapFormat';
 import { bonnSurface, bonnTown, inBonn } from './region';
+import { gassenMitte } from './stau';
 import type { BonnDriver, BonnTraffic } from './traffic';
 import { Route, type RoutePt, type TrafficNet } from './trafficNet';
 
@@ -23,6 +24,8 @@ const ORT = 40, ORT_TEMPO = 9, ORT_WARTEN = 1;
 const NEU = 25, VERLOREN = 14;
 /** Aufschlag (s) für gesperrte Stücke und solche, die für Gegenverkehr zu eng sind. */
 const GESPERRT = 60, ENG = 6;
+/** Näher geht es nicht: So weit (m) vom Ziel darf er stehen bleiben, wenn die Straße dort endet (Verfolgung) oder Kollegen davor stehen; so lange (s) wartet er vorher. */
+const WEIT = 170, REIHE = 85, REIHE_WARTEN = 2;
 const SAMPLES = 64;
 
 export type Einsatzfahrt = ReturnType<typeof einsatzfahrt>;
@@ -35,7 +38,7 @@ export class EinsatzFahrer extends PathDriver {
   s = 0; ende = 0; quer = 0;
   private neu = true; private steht = 0; private klemmt = 0; private fest = 0;
 
-  constructor(vehicle: Vehicle, readonly net: TrafficNet, lanes: readonly Lane[], from: number, readonly ziel: Pt, /** Räumt ein Zivilauto weg, das niemand sieht */ private weg?: (o: Vehicle) => boolean) {
+  constructor(vehicle: Vehicle, readonly net: TrafficNet, lanes: readonly Lane[], from: number, readonly ziel: Pt, /** Räumt ein Zivilauto weg, das niemand sieht */ private weg?: (o: Vehicle) => boolean, /** Sitzt der Spieler darin? */ private besetzt?: (o: Vehicle) => boolean) {
     super(vehicle, SAMPLES); let i = 0;
     const R = this.route = new Route(net, lanes[0], from, vehicle.spec.length > 6, () => 0.99, () => lanes[++i] ?? -1); // linker Streifen: Rettungsgasse
     for (let s = -1; s < R.s && i < lanes.length + 1;) { s = R.s; R.extend(s + 400); }
@@ -74,8 +77,9 @@ export class EinsatzFahrer extends PathDriver {
     this.advance(); p.build(v.x, v.z, this.prev, this.route.pts, this.flow, Math.ceil((front + 9 + Math.max(0, fs) * 2.4 + (this.stuckCount > 1 ? 18 : 0)) / STEP) + 1); if (this.neu) { this.neu = false; this.shift = this.seite; }
     const d = Math.hypot(z.x - v.x, z.z - v.z), halt = this.ende - (this.quer < stop ? Math.sqrt(stop * stop - this.quer * this.quer) : 0), rest = halt - this.s;
     const others = alle.filter((o) => o !== v && o.towedBy !== v && v.towedBy !== o && !(Math.hypot(o.x - z.x, o.z - z.z) < 3 && o.speed < 0.5)); // das Ziel selbst (Wrack) ist kein Hindernis
+    if (this.versuche > 1 && this.fremd) { const i = others.indexOf(this.fremd); if (i >= 0) others.splice(i, 1); } // zweimal vergeblich: am geparkten Auto entlangdrängen, die Kollision schiebt es weg
     if (this.kehre(dt, world, others, fs)) return d;
-    if (rest < 0.6) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); this.why = ''; return v.speed < 0.8 ? Math.min(d, stop) : d; }
+    if (rest < (Math.abs(fs) < 0.3 ? 1.5 : 0.6)) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); this.why = ''; this.da = v.speed < 0.8; return v.speed < 0.8 ? Math.min(d, stop) : d; }
     if (this.backT > 0) { this.reverse(dt, world, others, [], fs); return d; }
     let desired = Infinity, hold = false; this.why = ''; this.reihe = d < ORT && stop > 8;
     const limit: Limit = (speed, why = '', halten = false) => { if (speed < desired) { desired = speed; if (why) this.why = why; } if (halten) hold = true; };
@@ -88,16 +92,31 @@ export class EinsatzFahrer extends PathDriver {
     // Ausweichen: ganze Fahrbahn, nach kurzem Warten auch der Rand des Gehwegs (feste Hindernisse prüft `avoid`)
     const { way, off, lane } = legs[0], half = way.w / 20, lim = shiftLimits(half, off, v.spec.width, false), rand = this.klemmt > 1.5 ? 1.4 : 0;
     lim.max = Math.max(0, lim.max - (lane & 1 ? way.pl : way.pr) / 10 + rand); lim.min = Math.min(0, lim.min + (lane & 1 ? way.pr : way.pl) / 10 - rand); if (way.flags & WayFlag.einbahn || this.klemmt > 1.5) lim.soft = -Infinity;
-    this.avoid(dt, world, others, [], lim, 0, off, half, fs); this.passing(dt, fs, limit); if (this.around) desired = Math.max(desired, Math.min(rest > 1 ? 4 : 1, aus(rest)));
+    // Rettungsgasse: Stockt es vor ihm auf mehreren Streifen, fährt er zwischen dem linken und dem nächsten hindurch
+    if ((this.gasseT -= dt) <= 0) { this.gasseT = 0.4; const f = this.flow, m = legs[1] && legs[1].s0 - this.s < 14 ? gassenMitte(legs[1].way, (legs[1].lane & 1) === 1) : gassenMitte(way, (lane & 1) === 1); this.gasse = m && others.some((o) => { if (!o.aiControlled || o.careful || o.speed > 7) return false; const dx = o.x - v.x, dz = o.z - v.z, l = dx * f.dx + dz * f.dz; return l > -4 && l < 60 && Math.abs(dx * f.dz - dz * f.dx) < 5.5 && Math.sin(o.heading) * f.dx + Math.cos(o.heading) * f.dz > 0.7; }) ? m : 0; }
+    this.avoid(dt, world, others, [], lim, this.gasse, off, half, fs); this.passing(dt, fs, limit); if (this.around) desired = Math.max(desired, Math.min(rest > 1 ? 4 : 1, aus(rest)));
     this.follow(dt, others, [], front, fs, limit);
-    this.raeumen(dt, fs);
+    this.raeumen(dt, fs); this.schieben(dt, fs, world, others);
 
-    const wartet = desired < 0.8, o = this.blocker ?? this.leader; if (wartet && o && (o.wrecked || o.anchored || o.careful) && Math.abs(fs) < 0.4 && d >= ORT) this.zu += dt; else if (fs > 2) this.zu = 0;
+    // hinter Kollegen, die schon am Ort stehen: angekommen, sonst wartete er auf eine Lücke, die es nicht gibt
+    this.reiheT = Math.abs(fs) < 0.4 && d < (jagd ? WEIT : REIHE) && (this.versuche > 1 || this.kollege(this.blocker) || this.kollege(this.leader)) ? this.reiheT + dt : Math.max(0, this.reiheT - dt); this.da = this.reiheT > REIHE_WARTEN;
+    if (this.da) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); return Math.min(d, stop); }
+    const wartet = desired < 0.8, o = this.blocker ?? this.leader; if (wartet && o && (o.wrecked || o.anchored || o.careful || this.klemmt > (o.aiControlled ? 14 : 8)) && Math.abs(fs) < 0.4 && d >= ORT) this.zu += dt; else if (fs > 2) { this.zu = 0; if (this.alter > 6) this.versuche = 0; }
     if (Math.abs(fs) < 0.4) { this.klemmt += dt; if (!hold) this.stuckT += dt; } else { if (fs > 2) { this.klemmt = 0; this.fest = Math.max(0, this.fest - dt * 0.2); } this.stuckT = 0; }
-    if (!jagd && d < ORT && Math.abs(fs) < 0.5 && (wartet || this.stuckT > 1)) { if ((this.steht += dt) > ORT_WARTEN) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); return Math.min(d, stop); } } else this.steht = 0; // am Ort hinter anderen: angekommen
+    if (!jagd && d < ORT && Math.abs(fs) < 0.5 && (wartet || this.stuckT > 1)) { if ((this.steht += dt) > ORT_WARTEN) { this.da = true; v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); return Math.min(d, stop); } } else this.steht = 0; // am Ort hinter anderen: angekommen
     if (this.stuckT > (desired > 1 ? 0.9 : 3) && !hold) this.loesen(world, others, desired > 1);
     this.drive(dt, world, fs, desired, hold); return d;
   }
+
+  /** Näher kommt er auf der Straße nicht heran: Er steht am Ende seines Wegs oder in der Reihe hinter Kollegen, die dort stehen. */
+  da = false;
+  /** So oft hat er an dieser Stelle schon neu geplant. */
+  versuche = 0;
+  private reiheT = 0;
+  /** Steht vor mir ein Kollege, der am selben Einsatzort schon hält? */
+  private kollege(o: Vehicle | null): boolean { const f = o && o.speed < 0.5 ? drivers.get(o) : undefined; if (!(f instanceof EinsatzFahrer) || Math.hypot(f.ziel.x - this.ziel.x, f.ziel.z - this.ziel.z) > 45) return false; const steht = f.alter === this.stand.get(f); this.stand.set(f, f.alter); return f.da || steht; }
+  /** Uhr der Vordermänner beim letzten Blick: Läuft sie nicht weiter, ist die Besatzung ausgestiegen. */
+  private stand = new WeakMap<EinsatzFahrer, number>();
 
   /** So lange (s) steht er vor einer versperrten Straße (Wrack, abgesperrter Unfallort). */
   zu = 0;
@@ -132,6 +151,20 @@ export class EinsatzFahrer extends PathDriver {
     if (this.fest > 0.7) ai.platz(Math.cos(o.heading - this.vehicle.heading) > -0.2 ? 'vor' : 'zurueck');
   }
 
+  private gasse = 0; private gasseT = 0;
+  private schiebT = 0; private geschoben: Vehicle | null = null;
+  /** Geparktes Auto, das beim letzten Versuch im Weg stand. */
+  fremd: Vehicle | null = null;
+  /** Ein geparktes Auto ragt in die enge Straße: Er drückt es langsam beiseite, soweit dort Platz ist. Das Auto des Spielers bleibt stehen. */
+  private schieben(dt: number, fs: number, world: ChunkManager | null, others: readonly Vehicle[]) {
+    const v = this.vehicle, o = this.blocker ?? this.leader; if (!o || o.aiControlled || o.anchored || o.careful || o.wrecked || o.speed > 0.3 || Math.abs(fs) > 0.6 || this.besetzt?.(o)) return;
+    if (o !== this.geschoben) { this.geschoben = this.fremd = o; this.schiebT = 0; }
+    if ((this.schiebT += dt) < 3) return; const p = this.path; let k = 0, best = Infinity; for (let i = 0; i < p.n; i++) { const d = Math.hypot(o.x - p.x[i], o.z - p.z[i]); if (d < best) { best = d; k = i; } }
+    const nx = -p.tz[k], nz = p.tx[k], q = (o.x - p.x[k]) * nx + (o.z - p.z[k]) * nz, m = (Math.sign(q) || 1) * 0.5 * dt, x = o.x + nx * m, z = o.z + nz * m;
+    if (Math.abs(q) > (v.spec.width + o.spec.width) / 2 + 0.35 || [-0.35, 0, 0.35].some((f) => world?.pushOutCircle(x + Math.sin(o.heading) * f * o.spec.length, z + Math.cos(o.heading) * f * o.spec.length, o.spec.width / 2, level(o))) || !footprintFree(o, o.heading, others.filter((w) => w !== o), x, z)) return;
+    o.x = x; o.z = z; o.sync(); this.scanT = Math.min(this.scanT, 0.1);
+  }
+
   /** Festgefahren: zurücksetzen, dann kurz durch Kleinteile, zuletzt ein paar Meter auf der Fahrlinie weiter. */
   private loesen(world: ChunkManager | null, others: readonly Vehicle[], wand: boolean) {
     const v = this.vehicle; this.stuckT = 0; this.stuckCount++; this.scanT = 0; this.around = null; this.obst = null;
@@ -162,10 +195,10 @@ export function einsatzfahrt(verkehr: BonnTraffic) {
   bonnTown.ebene = (x, z) => { for (let i = unten.length - 1; i >= 0; i--) { const u = unten[i]; if (performance.now() - u.t > 90_000) unten.splice(i, 1); else if (Math.abs(u.x - x) < 45 && Math.abs(u.z - z) < 45) return u.y + 1.5; } return Infinity; };
   return (v: Vehicle, st: { aligned?: boolean }, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, jagd = false): number | null => {
     if (!inBonn(tx, tz)) return null; let f = fahrer.get(v);
-    const zu = !!f && f.zu > 2.5, sperre = zu ? f!.route.legs[0].lane : -1;
+    const alt = f, zu = !!f && f.zu > 2.5, sperre = zu ? f!.route.legs[0].lane : -1;
     if (!f || zu || (Math.hypot(f.ziel.x - tx, f.ziel.z - tz) > NEU && (!jagd || f.alter > 1.2)) || (f.daneben > VERLOREN && v.speed > 0.5 && f.alter > 3)) {
       const frei = !st.aligned && v.speed < 2, weg = einsatzWeg(verkehr.roads, v, { x: tx, z: tz, y: ziel(tx, tz) }, frei ? null : zu ? v.heading + Math.PI : v.heading, sperre); if (!weg) return null;
-      f = new EinsatzFahrer(v, verkehr.roads, weg.lanes, weg.from, { x: tx, z: tz }, (o) => verkehr.raeume(o)); fahrer.set(v, f);
+      f = new EinsatzFahrer(v, verkehr.roads, weg.lanes, weg.from, { x: tx, z: tz }, (o) => verkehr.raeume(o), (o) => !!verkehr.spieler && Math.hypot(o.x - verkehr.spieler.x, o.z - verkehr.spieler.z) < 2.5); if (alt && zu) { f.versuche = alt.versuche + 1; f.fremd = alt.fremd; } fahrer.set(v, f);
       if (frei && Math.abs(Math.sin((f.start - v.heading) / 2)) > 0.5 && footprintFree(v, f.start, verkehr.vehicles)) { v.heading = f.start; v.sync(); } st.aligned = true;
     }
     return f.fahre(dt, world, verkehr.vehicles, stop, jagd);
