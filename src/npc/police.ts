@@ -102,7 +102,7 @@ export interface Cop extends LaneState {
   route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; routeT?: number;
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
-  busted: number;
+  busted: number; /** Sekunden im Stand */ stehT?: number;
   /** Besatzung, die schon ausgestiegen ist, und Sekunden Stillstand am Ziel bis zum nächsten Aussteigen. */
   crewOut?: number; dismountT?: number;
   /** Ausweichseite im Gelände (±1, 0 = noch keine) */
@@ -243,6 +243,8 @@ export const BOARD_BACK_MAX = 14;
 /** Ausgestiegene Beamte laufen zum Wagen zurück, wenn der Spieler so weit vom Wagen weg ist (m) oder so schnell flieht (m/s). */
 export const RECALL_DIST = 48, RECALL_SPEED = 9;
 export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2;
+/** Bonn: So weit (m) vom Gesuchten steigt die Besatzung aus, wenn der Wagen auf der Straße nicht näher kommt. */
+export const ABGESESSEN = 95;
 /** Höchstens so viele Spezialkräfte gleichzeitig zu Fuß; Besatzung eines Wagens. */
 export const KRAFT_MAX = 12;
 const besatzung = (v: Vehicle) => v.spec.besatzung ?? CREW_PER_CAR;
@@ -738,6 +740,7 @@ export class PoliceManager {
           const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
           const lx = vx * -cs + vz * sn, lz = vx * sn + vz * cs;
           if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
+            if (this.orts && v !== this.playerCar && this.cops.some((c) => c.vehicle === v)) { const s = (lx < 0 ? -1 : 1) * 4 * dt; o.x -= cs * s; o.z += sn * s; continue; } // Kollege am Steuer: Er tritt zur Seite
             const res = this.damageOfficer(o, Math.abs(v.speed) * 5, { stun: 2.5, npc: true }); // Strafe nur für den Spielerwagen, über onRunOver
             this.onRunOver.forEach((f) => f(o, v, res === 'killed'));
             break;
@@ -754,7 +757,7 @@ export class PoliceManager {
         continue;
       }
       const own = o.fromCar && o.car ? this.cops.find((k) => k.vehicle === o.car) : undefined; // gestohlene oder zerstörte Wagen zählen nicht
-      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > RECALL_DIST);
+      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > (this.orts ? ABGESESSEN + 15 : RECALL_DIST));
       if (!recall) o.backT = 0;
       if (recall && o.car) { // Fahndung vorbei oder Spieler fort: zurück zum Streifenwagen und einsteigen
         o.backT = (o.backT ?? 0) + dt;
@@ -771,12 +774,12 @@ export class PoliceManager {
       // Bewaffnet: bis ca. 9 m laufen, stehen bleiben und schießen. Nur Nahkampf (1 Stern): bis auf Schlagweite heran. Bei langsamem Ziel festnehmen
       const plan = K?.auftrag(o) ?? null, zx = plan ? plan.x : tx, zz = plan ? plan.z : tz, wx = zx - o.x, wz = zz - o.z, weg = Math.hypot(wx, wz); // Bonn: Platz im Trupp oder an der Absperrung statt des Spielers
       const stopDist = plan ? plan.halt : mode === 'melee' || targetSpeed < STILL_SPEED ? 1.2 : 9; // steht der Spieler still, gehen auch bewaffnete bis an den Wagen, um ihn herauszuziehen
-      const speed = !o.post && weg > stopDist ? plan ? Math.min(plan.tempo, Math.max(0.8, (weg - stopDist) * 3)) : 4.6 : 0;
+      const speed = !o.post && weg > stopDist ? plan ? Math.min(plan.tempo, Math.max(0.8, (weg - stopDist) * (o.kraft ? 8 : 3))) : 4.6 : 0;
       if (speed > 0) {
         let desired = Math.atan2(wx, wz); let bonn = inBonn(o.x, o.z) && weg > 3;
         const wall = () => { for (let m = 1; m < weg - 1; m += 0.8) if (world!.pushOutCircle(o.x + (wx / weg) * m, o.z + (wz / weg) * m, 0.3, g.position.y)) return true; return false; };
-        if (bonn && weg <= 16) { // nah: geradewegs, außer eine Mauer steht dazwischen
-          if (world && (o.wallT = (o.wallT ?? 0) - dt) <= 0) { o.wallT = 0.4 + Math.random() * 0.2; o.walled = wall(); }
+        if (bonn && weg <= 70) { // Sichtweite: geradewegs (auch über Wiesen und Plätze), außer eine Mauer steht dazwischen
+          if (world && (o.wallT = (o.wallT ?? 0) - dt) <= 0) { o.wallT = 0.4 + Math.random() * 0.2 + weg * 0.015; o.walled = wall(); }
           bonn = !!o.walled;
         }
         if (bonn) desired = footHeading(o, zx, zz, dt);
@@ -867,7 +870,7 @@ export class PoliceManager {
 
   /** Streifenwagen im Alltagsverkehr (fährt ohne Fahndung seine Runden). */
   isPatrol(v: Vehicle) {
-    return istStreife(v.spec) && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
+    return istStreife(v.spec) && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v) && !this.blocks.some((b) => b.cars.some((c) => c.vehicle === v));
   }
 
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.isPatrol(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
@@ -1207,7 +1210,8 @@ export class PoliceManager {
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
       if (c.spike && this.runSpike(c, dt, stars, tx, tz, targetSpeed, world)) continue;
-      if (stars > 0 && !c.military && dist < DISMOUNT_DIST && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < besatzung(v)) this.dismount(c, dt);
+      c.stehT = Math.abs(v.speed) < 0.6 ? (c.stehT ?? 0) + dt : 0; // Bonn: Park oder Fußgängerzone, näher führt keine Straße heran
+      if (stars > 0 && !c.military && dist < (this.orts && seen && c.stehT > 2 ? ABGESESSEN : DISMOUNT_DIST) && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < besatzung(v)) this.dismount(c, dt);
 
       const bonn = inBonn(v.x, v.z);
       if (bonn && bonnTown.einsatz && !c.military && (c.crewOut ?? 0) === 0 && !this.officers.some((o) => o.car === v && o.fromCar)) { // Bonn: auf der Fahrspur statt Luftlinie; erst in der Nähe direkt

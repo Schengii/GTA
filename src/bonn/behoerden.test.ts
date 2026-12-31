@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { VEHICLE_SPECS } from '../vehicles/vehicle';
+import type { VehicleSpec } from '../vehicles/vehicle';
 import { PoliceManager } from '../npc/police';
 import { kraefte } from '../npc/ortsKraefte';
 import { spawnOnRoad } from '../traffic/responder';
@@ -20,7 +20,7 @@ const strasse = () => { const e = town.drive.edges.find((q) => town.data.ways[q.
 
 describe('Bonner Behörden', () => {
   it('4 Sterne: zwei Wagen des SEK, 5 Sterne: dazu die GSG 9, nie FBI oder Militär', () => {
-    const da: (typeof VEHICLE_SPECS)[string][] = []; for (let w; (w = naechsterWagen(4, da));) da.push(w); expect(da.map((d) => d.kraft)).toEqual(['sek', 'sek']);
+    const da: VehicleSpec[] = []; for (let w; (w = naechsterWagen(4, da));) da.push(w); expect(da.map((d) => d.kraft)).toEqual(['sek', 'sek']);
     expect(naechsterWagen(5, da)?.kraft).toBe('gsg9'); expect(naechsterWagen(3, [])).toBeNull();
     for (const w of Object.values(WAGEN)) expect(w.name).not.toMatch(/FBI|Militär/);
   });

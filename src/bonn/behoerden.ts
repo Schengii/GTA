@@ -19,7 +19,7 @@ import { Zugriff } from './zugriff';
 
 const S = VEHICLE_SPECS, HAUT = [0xf0c8a0, 0xe6b48e, 0xd9a577, 0xa8714a];
 /** Einsatzanzüge: SEK graugrün, GSG 9 dunkler oliv; Stoff der Ausrüstung im selben Ton. */
-const ANZUG: Record<KraftArt, number> = { sek: 0x4d5546, gsg9: 0x434a38 };
+const ANZUG: Record<KraftArt, number> = { sek: 0x50534c, gsg9: 0x45493d };
 const anzug = (art: KraftArt, seed = 0.4): HumanOpts => ({ shirt: ANZUG[art], pants: ANZUG[art], accent: 0x23261f, skin: HAUT[Math.floor(seed * 9) % 4], hair: 0x1c1712, hairStyle: 1, shoes: 0x15140f, legs: 3, top: 0, scale: 1.08, seed });
 const zivil = (seed = 0.3): HumanOpts => ({ shirt: [0x2b323c, 0x3b3a36, 0x26303a][Math.floor(seed * 13) % 3], pants: 0x23262c, accent: 0xdfe3e6, skin: HAUT[Math.floor(seed * 7) % 4], hair: [0x2a1c12, 0x5a4632, 0x15100c][Math.floor(seed * 11) % 3], hairStyle: 1, shoes: 0x17161a, top: 3, seed, scale: 1.03 });
 /** Spurensicherung: weißer Einweganzug. */

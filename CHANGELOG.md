@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: BKA, LKA, SEK und GSG 9 statt FBI und Militär.** Ab vier Sternen übernimmt das SEK, bei fünf kommt die GSG 9 dazu und seilt sich aus dem Hubschrauber ab. Die Trupps sammeln sich, rücken hinter dem Schild vor, werfen eine Blendgranate und nehmen fest; die Streifen halten solange den Ring. Am Tatort ermittelt das LKA, bei getöteten Polizisten das BKA, in Zivilkombis und mit weißen Overalls. Fahrzeuge und Ausrüstung kommen aus Blender.
+- **Bonn: Funk der Einsatzkräfte.** Polizei, Zugriff, Rettungsdienst und Feuerwehr sprechen auf eigenen Kanälen und auf einem gemeinsamen. Was gefunkt wird, wirkt sich aus: Streifen ohne Sicht suchen dort, wo der Gesuchte zuletzt gemeldet wurde, der Rettungsdienst wartet bis zu 40 Sekunden in sicherer Entfernung auf die Freigabe der Polizei. Mithören lässt sich in den Einstellungen abschalten.
+- Bonn: Straßensperren stehen auf den echten Straßen, mit Absperrung, Nagelsperre und einem freien Fahrstreifen für Einsatzwagen.
 - **Wracks schweben nicht mehr:** Beim Totalschaden hüpft der Wagen nur noch knapp einen Meter statt fast drei und kommt auch dann auf dem Boden an, wenn er dabei nicht mehr rollt.
 - Fahrverhalten als Einstellung (klassisch oder realistisch, Standard klassisch): Realistisch haben die Reifen eine Haftgrenze: Wer zu schnell lenkt, beim Lenken bremst oder die Handbremse zieht, rutscht. Sand, Wiese und Feldweg greifen schlechter, schwere Wagen reagieren träger. Wer seitlich gegen einen Bordstein rutscht, kann sich überschlagen und auf dem Dach liegen; A oder D halten richtet den Wagen auf (`vehicles/handling.ts`).
 - Fahrgefühl in beiden Fahrverhalten: Reifenspuren auf Asphalt, Sand und Wiese, Qualm und Staub, Quietschen und Knirschen der Reifen, Federung nach Sprüngen. Controller vibrieren bei Aufprall, Schuss und Rutschen (abschaltbar).

@@ -32,7 +32,7 @@ export function naechstePhase(t: Pick<Trupp, 'phase' | 't'>, da: number, leute: 
 /** Platz des `nr`-ten im Fächer um den Gesuchten; `achse` = Richtung vom Gesuchten zum Trupp. */
 export function platz(nr: number, achse: number, x: number, z: number): Pt { const [w, r] = FAECHER_PLATZ[nr % 4]; return { x: x + Math.sin(achse + w) * r, z: z + Math.cos(achse + w) * r }; }
 
-const SCHILD: Arm = [-1.02, 0.02, -0.72, 0.25], SCHULTER: Arm = [-1.42, -0.02, -0.3], TIEF_R: Arm = [-0.5, 0.05, -1.05, 0.5], TIEF_L: Arm = [-0.85, 0.12, -0.95, 0.2], FAUST: Arm = [-1.5, 0.75, -1.55], VORWAERTS: Arm = [-1.65, 0.1, -0.25], SPRICH: Arm = [-0.95, -0.35, -2.15, 0.3], WURF_AUS: Arm = [0.7, 0.55, -1.5], WURF_VOR: Arm = [-2.1, 0.05, -0.25];
+const SCHILD: Arm = [-1.02, 0.02, -0.72, 0.25], SCHULTER: Arm = [-1.42, 0.12, -0.3], TIEF_R: Arm = [-0.5, 0.05, -1.05, 0.5], TIEF_L: Arm = [-0.85, 0.12, -0.95, 0.2], FAUST: Arm = [-1.5, -0.45, -1.55], VORWAERTS: Arm = [-1.65, 0.1, -0.25], SPRICH: Arm = [-0.42, -0.12, -2.25, 0], WURF_AUS: Arm = [0.75, -0.5, -1.3], WURF_VOR: Arm = [-2.1, 0.05, -0.25];
 interface Koerper { knie: number; hand: number; schild?: THREE.Mesh; zeichen: number; funk: number }
 const flugGeo = new THREE.SphereGeometry(0.05, 6, 5), blitzMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, fog: false }), rauchMat = new THREE.MeshBasicMaterial({ color: 0xd8dadc, transparent: true, opacity: 0.5, depthWrite: false });
 
@@ -84,7 +84,7 @@ export class Zugriff {
       const d = Math.hypot(o.x - x, o.z - z); if (i === 0) return { x, z, halt: FAECHER - 1, tempo: d > 28 ? 3.6 : 2.3, zielt: d < 24 };
       const v = t.leute[i - 1], a = v.human.group.rotation.y; return { x: v.x - Math.sin(a) * REIHE, z: v.z - Math.cos(a) * REIHE, halt: 0.12, tempo: 4.4, zielt: false };
     }
-    if (t.phase === 'zugriff' && (i === 1 || i === 2 || t.leute.length === 1)) return { x, z, halt: 1.2, tempo: 3.4, zielt: true };
+    if (t.phase === 'zugriff' && (i === 1 || i === 2 || t.leute.length === 1)) { const a = t.achse + (i === 1 ? 0.95 : i === 2 ? -0.95 : 0); return { x: x + Math.sin(a) * 1.15, z: z + Math.cos(a) * 1.15, halt: 0.2, tempo: 3.4, zielt: true }; }
     return { ...platz(i, t.achse, x, z), halt: 0.4, tempo: 2.8, zielt: true };
   }
   /** Es schießt nicht: wer im Ring steht, wer den Schild trägt und wer noch in der Reihe geht. */
@@ -107,11 +107,11 @@ export class Zugriff {
       } else h.crouch(0);
       const knien = faecher && steht && t.phase !== 'zugriff' ? i === 1 || i === 3 : faecher && i === 3 && steht; k.knie += ((knien ? 1 : 0) - k.knie) * Math.min(1, dt * 5);
       if (k.knie > 0.02 && !erster) this.knie(h, k.knie);
-      if (t.wurf?.wer === o) { const w = t.wurf.t; pose(h, w < 0.45 ? WURF_AUS : WURF_VOR, Math.min(1, w < 0.45 ? w / 0.3 : (w - 0.45) / 0.12), 'R'); }
+      if (t.wurf?.wer === o) { const w = t.wurf.t; pose(h, TIEF_R, 1, 'R'); pose(h, w < 0.45 ? WURF_AUS : WURF_VOR, w < 0.45 ? Math.min(1, w / 0.3) : w < 0.9 ? Math.min(1, (w - 0.45) / 0.12) : Math.max(0, 1 - (w - 0.9) / 0.4), 'L'); }
       if (k.zeichen > 0 && erster) { /* der Schildträger hat keine Hand frei: Er nickt nach vorn */ const kopf = g.getObjectByName('head'); if (kopf) kopf.rotation.x += 0.22 * Math.max(0, Math.sin(k.zeichen * 9)); }
     } else if (k.schild) { k.schild.removeFromParent(); k.schild = undefined; }
     if (t && i === 1 && t.t < 1.2 && t.leute.length > 1) pose(h, t.phase === 'vor' ? VORWAERTS : FAUST, Math.min(1, t.t * 5, (1.2 - t.t) * 5), 'L'); // Truppführer hinter dem Schild gibt Handzeichen
-    if (k.funk > 0) { pose(h, SPRICH, Math.min(1, k.funk * 4), 'L'); const kopf = g.getObjectByName('head'); if (kopf) { kopf.rotation.y += 0.35; kopf.rotation.x += 0.14; } }
+    if (k.funk > 0 && t?.wurf?.wer !== o && k.schild === undefined) { pose(h, SPRICH, Math.min(1, k.funk * 4), 'L'); const kopf = g.getObjectByName('head'); if (kopf) { kopf.rotation.y += 0.35; kopf.rotation.x += 0.14; } }
   }
   /** Ein Knie am Boden, das andere Bein aufgestellt; der Oberkörper bleibt aufrecht im Anschlag. */
   private knie(h: Human, k: number) {

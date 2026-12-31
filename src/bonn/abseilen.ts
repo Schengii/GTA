@@ -17,7 +17,7 @@ export const SCHWEBE = 17, RUTSCH = 5.2, FOLGE = 0.95, LEUTE = 4, WARTEN = 7, PA
 /** Höhe am Tau nach `t` Sekunden: anlaufen, gleiten, kurz vor dem Boden mit Händen und Füßen bremsen. */
 export function amTau(t: number, hoehe: number): number { const an = 0.5, s = t < an ? (RUTSCH * t * t) / (2 * an) : RUTSCH * (t - an / 2), rest = hoehe - s; return rest > 1.6 ? rest : Math.max(0, 1.72 * Math.exp(-(1.6 - rest) / 1.72) - 0.12); }
 
-const GRIFF_O: Arm = [-2.45, -0.18, -0.75], GRIFF_U: Arm = [-1.7, -0.22, -1.1];
+const GRIFF_O: Arm = [-2.35, 0.42, -0.6], GRIFF_U: Arm = [-1.35, 0.38, -1.15];
 interface Rutscher { h: Human; o: Officer; seil: 0 | 1; t: number; ab: number }
 type Phase = 'anflug' | 'seil' | 'ab';
 

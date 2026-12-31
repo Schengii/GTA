@@ -161,9 +161,9 @@ def sonderwagen(band):
     if band:
         for sx in (-1, 1):
             p.patch(BLAU, h, (sx * 0.05, sx * 0.75, 1.32, 1.32, 1.58, 1.58), 0.016, 2, 1)
-        p.text(WHITE, h, 'POLIZEI', 0, 1.45, 0.17, 0.022, -1, 1.35)
+        p.text(WHITE, h, 'POLIZEI', 0.4, 1.45, 0.125, 0.022, -1, 0.62)
     else:
-        p.text(WHITE, h, 'POLIZEI', 0, 1.45, 0.13, 0.02, -1, 1.3)
+        p.text(WHITE, h, 'POLIZEI', 0.4, 1.45, 0.115, 0.02, -1, 0.6)
     on(TRIM).rbox((2.1, 0.12, 0.3), (0, 0.72, -hl - 0.02), 0.03)
     on(ALU).rbox((1.3, 0.014, 0.26), (0, 0.787, -hl - 0.02), 0.004)
     m = {'plates': [[0.98, round(hl - 0.12, 3)], [0.98, round(-hl - 0.02, 3)]], 'seat': [0.55, 1.95, 0.72, 1.0], 'sign': False, 'door': [1.3, 1.06, 1.02, 1.62],
