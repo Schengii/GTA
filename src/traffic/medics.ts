@@ -7,6 +7,7 @@ import type { Ped, PedestrianManager } from '../npc/pedestrians';
 import type { Human } from '../npc/human';
 import { driveRoute as driveTo, leaveSlow } from './autodrive';
 import { spawnOnRoad, type Responder } from './responder';
+import { kraefteHier } from '../npc/ortsKraefte';
 import { Bay, StretcherCrew, type CrewBox, type CrewPatient } from './stretcher';
 export { BRIBE, BRIBE_AMMO } from './hospitalTerms';
 
@@ -250,7 +251,8 @@ export class MedicService {
         const r = inc.amb, v = r.v;
         this.flashLights(v, inc.quiet);
         // Ziel ist das vorderste Opfer der Gruppe, der Wagen hält eine Trage weit davor (nie zwischen oder auf den Liegenden)
-        const stop = 5.6 + v.spec.length / 2, near = inc.queue.reduce<Body>((a, b) => (Math.hypot(b.x - v.x, b.z - v.z) < Math.hypot(a.x - v.x, a.z - v.z) ? b : a), p);
+        const near = inc.queue.reduce<Body>((a, b) => (Math.hypot(b.x - v.x, b.z - v.z) < Math.hypot(a.x - v.x, a.z - v.z) ? b : a), p), warten = kraefteHier(near.x, near.z)?.bereitstellung(inc, near.x, near.z) ?? 0, stop = 5.6 + v.spec.length / 2 + warten;
+        if (warten) inc.t = Math.min(inc.t, 60); // Bereitstellung: Erst wenn die Polizei die Stelle freigibt, fährt er vor
         const d = driveTo(v, r, near.x, near.z, stop, dt, world, this.vehicles);
         inc.still = v.speed < 0.8 ? inc.still + dt : 0;
         if (gone) { // Hauptopfer weg: das nächste zugeteilte übernimmt seinen Platz
@@ -260,7 +262,7 @@ export class MedicService {
         }
         if (p.hp <= 0) inc.dead = true; // inzwischen gestorben: der Wagen holt ihn trotzdem
         // steht er hinter anderen Einsatzwagen fest, laufen die Sanitäter das letzte Stück
-        if ((d < stop + 2.5 && v.speed < 1.5) || (d < 24 && inc.still > 2.5) || inc.t > 100) this.arrive(inc, px, pz);
+        if (!warten && ((d < stop + 2.5 && v.speed < 1.5) || (d < 24 && inc.still > 2.5) || inc.t > 100)) this.arrive(inc, px, pz);
       } else if (inc.phase === 'crew' && inc.amb && inc.crews.length) {
         const v = inc.amb.v;
         v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);

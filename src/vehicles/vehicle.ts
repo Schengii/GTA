@@ -62,6 +62,8 @@ export interface VehicleSpec {
   dienst?: 'police' | 'ambulance' | 'fire' | 'garbage';
   /** Abweichende Dienstkleidung der Besatzung (Bonn), siehe `npc/driverLook.ts`. */
   tracht?: Partial<import('../npc/human').HumanOpts>;
+  /** Spezialeinheit im Wagen (Bonn) und wie viele aussteigen (sonst zwei). */
+  kraft?: import('../npc/ortsKraefte').KraftArt; besatzung?: number;
   /** Panzer mit Blaulicht (Polizei und Armee). */
   beacon?: boolean;
   /** Eigenes Modell statt der Pkw-Karosserie (militaryModel.ts). */

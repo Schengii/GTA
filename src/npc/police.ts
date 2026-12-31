@@ -8,6 +8,7 @@ import { pickHeading } from './pickHeading';
 import { bonnTown, inBonn } from '../bonn/region';
 import { BLOCK, CHUNK_SIZE } from '../world/dims';
 import type { PoliceHeli } from './helicopter';
+import { kraefteHier, type KraftArt, type OrtsKraefte, type SperrOrt } from './ortsKraefte';
 /** Wartezeit (s) bis zum nächsten Polizeihubschrauber nach einem Abschuss (Armee: doppelt). */
 export const HELI_RESPAWN = 60;
 import { heliForStars, heliSpeedFor, HELI_FIRE_RANGE, HELI_HOLD, HELI_SIGHT } from './heliRules';
@@ -101,7 +102,7 @@ export interface Cop extends LaneState {
   route?: { x: number; z: number }[]; routeTo?: { x: number; z: number }; routeT?: number;
   glowR: THREE.Sprite | null;
   glowB: THREE.Sprite | null;
-  busted: number;
+  busted: number; /** Sekunden im Stand */ stehT?: number;
   /** Besatzung, die schon ausgestiegen ist, und Sekunden Stillstand am Ziel bis zum nächsten Aussteigen. */
   crewOut?: number; dismountT?: number;
   /** Ausweichseite im Gelände (±1, 0 = noch keine) */
@@ -116,7 +117,7 @@ export interface Cop extends LaneState {
 
 /** Gefallene Polizisten bleiben so lange (s) liegen, bevor sie verschwinden (weit weg früher). */
 const OFFICER_CORPSE_STAY = 240;
-export interface Officer { /** Legt gerade ein Nagelband aus (Ablauf in `runSpike`, sonst nicht gesteuert) */ spiker?: boolean; /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Weg durch Bonn und Zeit bis zum nächsten Suchen (`footHeading`) */ way?: { x: number; z: number }[]; wayT?: number; /** Mauer oder Haus zwischen ihm und dem Ziel, Zeit bis zur nächsten Prüfung */ walled?: boolean; wallT?: number; /** Bonn: Stelle, an der er zuletzt vorankam, und Sekunden seither */ seat?: { x: number; z: number; t: number }; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
+export interface Officer { /** Spezialkraft (SEK, GSG 9 in Bonn), geführt über `ortsKraefte.ts`: Waffe, laufender Feuerstoß */ kraft?: KraftArt; waffe?: 'smg' | 'rifle' | 'pistol'; salve?: number; trupp?: object; px?: number; pz?: number; /** Legt gerade ein Nagelband aus (Ablauf in `runSpike`, sonst nicht gesteuert) */ spiker?: boolean; /** Aus einem Streifenwagen gestiegen: läuft direkt zum Spieler (kein Gehwegraster); nach der Fahndung geht er zurück zu diesem Wagen (`car`) und steigt ein */ fromCar?: boolean; car?: Vehicle; backT?: number; /** Waffe in der Hand (Pistole, bei Soldaten Sturmgewehr) */ armed?: boolean; /** Ermittler am Tatort: wird von Investigations gesteuert, bleibt auch ohne Fahndung */ invest?: boolean; /** Wachsoldat der Basis (patrouilliert, greift Eindringlinge an) */ soldier?: boolean; /** Soldat der Verstärkung bei 5 Sternen */ army?: boolean; wp?: number; human: Human; hp: number; stun?: number; meleeCd?: number; punchT?: number; x: number; z: number; state: 'run' | 'down'; downT: number; /** Rettungsdienst holt den Gefallenen gerade ab (nicht wegräumen). */ taken?: boolean; shootCd: number; side: number; node: [number, number]; /** Weg durch Bonn und Zeit bis zum nächsten Suchen (`footHeading`) */ way?: { x: number; z: number }[]; wayT?: number; /** Mauer oder Haus zwischen ihm und dem Ziel, Zeit bis zur nächsten Prüfung */ walled?: boolean; wallT?: number; /** Bonn: Stelle, an der er zuletzt vorankam, und Sekunden seither */ seat?: { x: number; z: number; t: number }; /** Posten an einer Straßensperre: bleibt stehen, bis der Spieler nah kommt */ post?: boolean; /** Vom Spieler gefesselt (blieb niedergeschlagen liegen, Beute genommen) */ cuffed?: boolean; /** Wache vor einer Polizeistation: Standort (schießt auf Gesuchte in Reichweite) */ guard?: { x: number; z: number; key: string } }
 
 /** Feuerpausen (Sekunden: Mindestwert, Zufallsanteil) und Schadensfaktor der Armee bei 5 Sternen. */
 export const ARMY_HELI_CD: readonly [number, number] = [1.0, 0.9];
@@ -242,6 +243,11 @@ export const BOARD_BACK_MAX = 14;
 /** Ausgestiegene Beamte laufen zum Wagen zurück, wenn der Spieler so weit vom Wagen weg ist (m) oder so schnell flieht (m/s). */
 export const RECALL_DIST = 48, RECALL_SPEED = 9;
 export const DISMOUNT_DIST = 28, DISMOUNT_WAIT = 0.8, CREW_PER_CAR = 2;
+/** Bonn: So weit (m) vom Gesuchten steigt die Besatzung aus, wenn der Wagen auf der Straße nicht näher kommt. */
+export const ABGESESSEN = 95;
+/** Höchstens so viele Spezialkräfte gleichzeitig zu Fuß; Besatzung eines Wagens. */
+export const KRAFT_MAX = 12;
+const besatzung = (v: Vehicle) => v.spec.besatzung ?? CREW_PER_CAR;
 /** Absuchen ohne Sicht: Umkreis um den letzten bekannten Ort (m), längste Zeit je Suchpunkt (s). */
 export const SEARCH_R = 70, SEARCH_HOLD = 20;
 export const CHASE_DIRECT = 45, CHASE_CITY = 0.85, CHASE_TURN = 10;
@@ -385,6 +391,7 @@ export class PoliceManager {
   /** Ein Polizist wird verletzt (schwere Tat). */
   onOfficerHurt: Array<() => void> = [];
   readonly investigations: InvestigationDesk;
+  get szene() { return this.scene; }
   constructor(private scene: THREE.Scene, private vehicles: Vehicle[]) {
     this.investigations = new InvestigationDesk(this, scene, vehicles);
     this.spikes = new SpikeStrips(scene);
@@ -434,9 +441,9 @@ export class PoliceManager {
 
   /** Waffe ziehen oder wegstecken (Soldaten: Sturmgewehr, sonst Pistole); `aim`: im Anschlag. Vor `animate` aufrufen. */
   private arm(o: Officer, armed: boolean, aim: boolean) {
-    const long = !!(o.army || o.soldier);
-    if (!!o.armed !== armed) { o.armed = armed; o.human.hold(armed ? weaponMesh(long ? 'rifle' : 'pistol') : null); }
-    o.human.setAim(armed && aim, long ? AIM_POSES.rifle : null);
+    const w = o.waffe ?? (o.army || o.soldier ? 'rifle' : 'pistol');
+    if (!!o.armed !== armed) { o.armed = armed; o.human.hold(armed ? weaponMesh(w) : null); }
+    o.human.setAim(armed && aim, AIM_POSES[w] ?? null);
   }
 
   /** Wache: steht am Posten, bei Fahndung und Reichweite zielt und schießt sie, sonst bleibt sie stehen. */
@@ -531,7 +538,10 @@ export class PoliceManager {
   }
 
   get count() { return this.cops.length; }
-  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army && !o.invest && !o.guard).length; }
+  get officerCount() { return this.officers.filter((o) => o.state === 'run' && !o.post && !o.soldier && !o.army && !o.invest && !o.guard && !o.kraft).length; }
+  private get kraftCount() { return this.officers.filter((o) => o.kraft && o.state === 'run').length; }
+  /** Kräfte der Stadt, in der die Fahndung läuft (Bonn), sonst null. */
+  private orts: OrtsKraefte | null = null;
 
   /** Schaden an einem Polizisten. 'killed', wenn er dadurch zu Boden geht. */
   damageOfficer(o: Officer, amount: number, opts: { stun?: number; npc?: boolean } = {}): 'hit' | 'killed' {
@@ -568,13 +578,14 @@ export class PoliceManager {
     this.spawnOfficerAt(px + Math.cos(ang) * dist, pz + Math.sin(ang) * dist, false);
   }
 
-  spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
+  spawnOfficerAt(x: number, z: number, post: boolean, army = false, y = Infinity, fbi = false, kraft?: KraftArt): Officer { // y: Höhe, aus der er kommt (unter oder auf einer Brücke)
     const [ni, nj] = post ? [0, 0] as [number, number] : nearestNode(x, z), weg = !post && inBonn(x, z) ? bonnTown.walk?.point(x, z) ?? { x, z } : null; // Streife startet auf dem Gehweg, Posten genau am Platz
     const sx = weg ? weg.x : post ? x : nodeCoord(ni), sz = weg ? weg.z : post ? z : nodeCoord(nj);
-    const human = createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22, ...hier(POLICE_SPEC, sx, sz).tracht }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
+    const K = kraft && kraefteHier(sx, sz), human = K ? K.figur(kraft!, sx * 0.0137 + sz * 0.0731) : createHuman({ ...(fbi ? agentLook(sx * 0.0137 + sz * 0.0731 + 0.2) : army ? { shirt: 0x4a5a3a, pants: 0x3a4630, skin: 0xe8be96, scale: 1.1, hair: 0x2a2218, hairStyle: 3, top: 2, accent: 0x3a4630, vest: 0x333d28 } : { shirt: 0x1b2a4a, pants: 0x14192b, skin: 0xe8be96, scale: 1.1, hair: 0x1b2a4a, hairStyle: 3, top: 2, accent: 0xc8ccd4, vest: 0x181c22, ...hier(POLICE_SPEC, sx, sz).tracht }), ...uniformTraits(sx * 0.0137 + sz * 0.0731) });
     human.group.position.set(sx, groundHeight(sx, sz, y), sz);
     this.scene.add(human.group);
     const o: Officer = { human, hp: OFFICER_HP, x: sx, z: sz, state: 'run', downT: 0, shootCd: 1 + Math.random(), side: 0, node: post ? nearestNode(sx, sz) : [ni, nj], post, army: army || undefined };
+    if (K) { o.kraft = kraft; o.waffe = kraft === 'gsg9' ? 'rifle' : 'smg'; o.hp = OFFICER_HP * (kraft === 'gsg9' ? 2.2 : 1.9); }
     this.officers.push(o);
     return o;
   }
@@ -695,9 +706,9 @@ export class PoliceManager {
   private dismount(c: Cop, dt: number) {
     c.dismountT = (c.dismountT ?? 0) + dt;
     if (c.dismountT < DISMOUNT_WAIT * ((c.crewOut ?? 0) + 1)) return;
-    if (this.officerCount >= pursuersForStars(this.stars)) return;
-    const v = c.vehicle, side = (c.crewOut ?? 0) === 0 ? -1 : 1, off = v.spec.width / 2 + 0.7;
-    const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * 0.4, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * 0.4, true, false, v.group.position.y + 0.5, v.spec === FBI_SPEC);
+    const v = c.vehicle, kraft = v.spec.kraft, n = c.crewOut ?? 0, side = n % 2 ? 1 : -1, off = v.spec.width / 2 + 0.7, zurueck = 0.4 + (n > 1 ? 1.5 : 0);
+    if (kraft ? this.kraftCount >= KRAFT_MAX : this.officerCount >= pursuersForStars(this.stars)) return;
+    const o = this.spawnOfficerAt(v.x + Math.cos(v.heading) * off * side - Math.sin(v.heading) * zurueck, v.z - Math.sin(v.heading) * off * side - Math.cos(v.heading) * zurueck, true, false, v.group.position.y + 0.5, v.spec === FBI_SPEC, kraft);
     o.post = false; o.fromCar = true; o.car = v;
     c.crewOut = (c.crewOut ?? 0) + 1; c.vehicle.crewOut = c.crewOut;
   }
@@ -705,9 +716,9 @@ export class PoliceManager {
   private updateOfficers(dt: number, stars: number, tx: number, tz: number, targetSpeed: number, world: ChunkManager | null): boolean {
     const want = officersForStars(stars);
     const mode = officerMode(stars, this.lethal);
-    let arresting = false;
+    let arresting = false; const K = this.orts;
     const near = (o: Officer) => Math.hypot(tx - o.x, tz - o.z);
-    const shooters = new Set(this.officers.filter((o) => o.state === 'run' && !o.invest && !o.guard && !o.soldier && near(o) < OFFICER_RANGE).sort((a, b) => near(a) - near(b)).slice(0, shootersForStars(stars)));
+    const shooters = new Set(this.officers.filter((o) => o.state === 'run' && !o.invest && !o.guard && !o.soldier && near(o) < OFFICER_RANGE && (!K || K.schiesst(o))).sort((a, b) => near(a) - near(b)).slice(0, shootersForStars(stars)));
     if (this.officerCount < want && Math.random() < dt * 0.8 && (!this.engaged || this.lostT < 6 || this.sawAny)) this.spawnOfficer(this.searching && this.lastSeen ? this.lastSeen.x : tx, this.searching && this.lastSeen ? this.lastSeen.z : tz); // nach dem Abhängen keine frischen Polizisten; ohne Sicht nur am letzten bekannten Ort
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const o = this.officers[i], g = o.human.group;
@@ -729,6 +740,7 @@ export class PoliceManager {
           const sn = Math.sin(v.heading), cs = Math.cos(v.heading);
           const lx = vx * -cs + vz * sn, lz = vx * sn + vz * cs;
           if (Math.abs(lx) < v.spec.width / 2 + 0.3 && Math.abs(lz) < v.spec.length / 2 + 0.3) {
+            if (this.orts && v !== this.playerCar && this.cops.some((c) => c.vehicle === v)) { const s = (lx < 0 ? -1 : 1) * 4 * dt; o.x -= cs * s; o.z += sn * s; continue; } // Kollege am Steuer: Er tritt zur Seite
             const res = this.damageOfficer(o, Math.abs(v.speed) * 5, { stun: 2.5, npc: true }); // Strafe nur für den Spielerwagen, über onRunOver
             this.onRunOver.forEach((f) => f(o, v, res === 'killed'));
             break;
@@ -745,7 +757,7 @@ export class PoliceManager {
         continue;
       }
       const own = o.fromCar && o.car ? this.cops.find((k) => k.vehicle === o.car) : undefined; // gestohlene oder zerstörte Wagen zählen nicht
-      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > RECALL_DIST);
+      const recall = !!own && !own.vehicle.wrecked && (stars < 1 || targetSpeed > RECALL_SPEED || Math.hypot(own.vehicle.x - tx, own.vehicle.z - tz) > (this.orts ? ABGESESSEN + 15 : RECALL_DIST));
       if (!recall) o.backT = 0;
       if (recall && o.car) { // Fahndung vorbei oder Spieler fort: zurück zum Streifenwagen und einsteigen
         o.backT = (o.backT ?? 0) + dt;
@@ -760,21 +772,22 @@ export class PoliceManager {
       if (stars < 1 || (dist > 170 && !o.post)) { if (own) this.board(own); this.scene.remove(g); this.officers.splice(i, 1); continue; }
       if (o.post && dist < 16) o.post = false; // Spieler kommt nah: Posten greift an
       // Bewaffnet: bis ca. 9 m laufen, stehen bleiben und schießen. Nur Nahkampf (1 Stern): bis auf Schlagweite heran. Bei langsamem Ziel festnehmen
-      const stopDist = mode === 'melee' || targetSpeed < STILL_SPEED ? 1.2 : 9; // steht der Spieler still, gehen auch bewaffnete bis an den Wagen, um ihn herauszuziehen
-      const speed = !o.post && dist > stopDist ? 4.6 : 0;
+      const plan = K?.auftrag(o) ?? null, zx = plan ? plan.x : tx, zz = plan ? plan.z : tz, wx = zx - o.x, wz = zz - o.z, weg = Math.hypot(wx, wz); // Bonn: Platz im Trupp oder an der Absperrung statt des Spielers
+      const stopDist = plan ? plan.halt : mode === 'melee' || targetSpeed < STILL_SPEED ? 1.2 : 9; // steht der Spieler still, gehen auch bewaffnete bis an den Wagen, um ihn herauszuziehen
+      const speed = !o.post && weg > stopDist ? plan ? Math.min(plan.tempo, Math.max(0.8, (weg - stopDist) * (o.kraft ? 8 : 3))) : 4.6 : 0;
       if (speed > 0) {
-        let desired = Math.atan2(dx, dz); let bonn = inBonn(o.x, o.z) && dist > 3;
-        const wall = () => { for (let m = 1; m < dist - 1; m += 0.8) if (world!.pushOutCircle(o.x + (dx / dist) * m, o.z + (dz / dist) * m, 0.3, g.position.y)) return true; return false; };
-        if (bonn && dist <= 16) { // nah: geradewegs, außer eine Mauer steht dazwischen
-          if (world && (o.wallT = (o.wallT ?? 0) - dt) <= 0) { o.wallT = 0.4 + Math.random() * 0.2; o.walled = wall(); }
+        let desired = Math.atan2(wx, wz); let bonn = inBonn(o.x, o.z) && weg > 3;
+        const wall = () => { for (let m = 1; m < weg - 1; m += 0.8) if (world!.pushOutCircle(o.x + (wx / weg) * m, o.z + (wz / weg) * m, 0.3, g.position.y)) return true; return false; };
+        if (bonn && weg <= 70) { // Sichtweite: geradewegs (auch über Wiesen und Plätze), außer eine Mauer steht dazwischen
+          if (world && (o.wallT = (o.wallT ?? 0) - dt) <= 0) { o.wallT = 0.4 + Math.random() * 0.2 + weg * 0.015; o.walled = wall(); }
           bonn = !!o.walled;
         }
-        if (bonn) desired = footHeading(o, tx, tz, dt);
-        if (bonn && dist > 16) { // aus einem geschlossenen Hof führt kein Weg heraus: Er macht einem neuen Platz, der woanders entsteht
+        if (bonn) desired = footHeading(o, zx, zz, dt);
+        if (bonn && weg > 16) { // aus einem geschlossenen Hof führt kein Weg heraus: Er macht einem neuen Platz, der woanders entsteht
           if (!o.seat || Math.hypot(o.x - o.seat.x, o.z - o.seat.z) > 5) o.seat = { x: o.x, z: o.z, t: 0 };
           else if ((o.seat.t += dt) > 4 && !o.fromCar && !own && (dist > 40 || (world && wall()))) { this.scene.remove(g); this.officers.splice(i, 1); continue; }
         }
-        else if (dist > 16 && !o.fromCar) {
+        else if (dist > 16 && !o.fromCar && !K) {
           // Weit weg: dem Gehwegraster Richtung Spieler folgen
           let [ni, nj] = o.node;
           if (Math.hypot(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z) < 0.9) {
@@ -784,7 +797,7 @@ export class PoliceManager {
           }
           desired = Math.atan2(nodeCoord(ni) - o.x, nodeCoord(nj) - o.z);
         }
-        const h = world && (dist <= 16 || o.fromCar || bonn) ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7, g.position.y), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
+        const h = world && (dist <= 16 || o.fromCar || bonn || o.kraft) ? pickHeading((bx, bz) => !!world.pushOutCircle(bx, bz, 0.7, g.position.y), o.x, o.z, desired, o.side) : { angle: desired, side: 0 };
         o.side = h.side;
         o.x += Math.sin(h.angle) * speed * dt;
         o.z += Math.cos(h.angle) * speed * dt;
@@ -792,8 +805,9 @@ export class PoliceManager {
       } else g.rotation.y = Math.atan2(dx, dz);
       g.position.set(o.x, groundHeight(o.x, o.z, g.position.y + 0.5), o.z);
       if (world) { world.resolveCollisions(g.position, 0.45); o.x = g.position.x; o.z = g.position.z; }
-      this.arm(o, mode === 'armed', speed === 0 && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE);
-      o.human.animate(speed, dt);
+      this.arm(o, mode === 'armed', (plan ? plan.zielt : speed === 0) && dist < OFFICER_RANGE + (o.kraft ? 8 : 0) && dist >= OFFICER_PUNCH_RANGE);
+      if (plan?.zielt && speed > 0 && dist < 14) g.rotation.y = Math.atan2(dx, dz); // im Anschlag bleibt der Blick auf dem Gesuchten
+      o.human.animate(speed, dt); K?.haltung(o, dt);
       o.shootCd -= dt;
       // Nahkampf: Schlag mit der Faust, wenn der Spieler in Reichweite ist (auch bewaffnete Polizisten schlagen aus der Nähe)
       o.meleeCd = (o.meleeCd ?? 0.6) - dt;
@@ -804,9 +818,10 @@ export class PoliceManager {
       }
       if ((o.punchT ?? 0) > 0) { o.punchT = Math.max(0, (o.punchT ?? 0) - dt * 3); o.human.punch(1 - (o.punchT ?? 0), 0); }
       if (mode === 'armed' && shooters.has(o) && dist < OFFICER_RANGE && dist >= OFFICER_PUNCH_RANGE && o.shootCd <= 0 && (this.lethal || targetSpeed >= STILL_SPEED)) { // bei Verhaftung ohne schwere Tat wird nicht geschossen
-        o.shootCd = (o.army ? 1.0 : 2) + Math.random() * (o.army ? 0.7 : 1.2);
+        o.shootCd = (o.army ? 1.0 : o.kraft ? 1.3 : 2) + Math.random() * (o.army ? 0.7 : 1.2); if (o.kraft && o.waffe !== 'pistol') o.salve = 0.12;
         this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz, !!o.army));
       }
+      if (o.salve && (o.salve -= dt) <= 0) { o.salve = 0; o.human.kick(1); this.onOfficerFire.forEach((f) => f(o.x, o.z, tx, tz)); } // Feuerstoß: zweiter Schuss
       if (dist < 3 && targetSpeed < STILL_SPEED) arresting = true;
     }
     return arresting;
@@ -828,6 +843,7 @@ export class PoliceManager {
     if (moved) { c.search = { x: cx, z: cz, cx, cz, t: 0 }; return c.search; }
     s.t += dt;
     if (Math.hypot(s.x - v.x, s.z - v.z) < 16 || s.t > SEARCH_HOLD) {
+      const p = this.orts?.suchpunkt(this.cops.indexOf(c), this.cops.length, cx, cz); if (p) { s.x = p.x; s.z = p.z; s.t = 0; return s; }
       const line = ROAD_SNAP;
       const rx = cx + (Math.random() * 2 - 1) * SEARCH_R, rz = cz + (Math.random() * 2 - 1) * SEARCH_R;
       if (Math.random() < 0.5) { s.x = line(rx); s.z = rz; } else { s.x = rx; s.z = line(rz); }
@@ -854,7 +870,7 @@ export class PoliceManager {
 
   /** Streifenwagen im Alltagsverkehr (fährt ohne Fahndung seine Runden). */
   isPatrol(v: Vehicle) {
-    return istStreife(v.spec) && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v);
+    return istStreife(v.spec) && v.aiControlled && !v.wrecked && !v.staged && !this.cops.some((c) => c.vehicle === v) && !this.investigations.hasCar(v) && !this.idle.some((e) => e.v === v) && !this.blocks.some((b) => b.cars.some((c) => c.vehicle === v));
   }
 
   isCop(v: Vehicle) { return this.cops.some((c) => c.vehicle === v) || this.investigations.hasCar(v) || this.isPatrol(v) || this.blocks.some((b) => b.cars.some((c) => c.vehicle === v)); }
@@ -963,6 +979,8 @@ export class PoliceManager {
     const armored = this.cops.filter((c) => c.vehicle.spec.style === 'armored').length, tanks = this.cops.filter((c) => c.vehicle.spec.kind === 'tank').length;
     const kind = this.forceKind ?? copKindFor(this.stars, armored, tanks, this.tankOk);
     const inCity = isCityChunk(Math.floor(this.px / CHUNK_SIZE), Math.floor(this.pz / CHUNK_SIZE));
+    const orts = this.orts?.wagen(this.stars, this.cops.map((c) => c.vehicle.spec)) ?? null;
+    if (inBonn(this.px, this.pz)) { this.cops.push(this.makeCopCar(x, z, heading, orts ?? POLICE_SPEC)); return; } // kein FBI, kein Militär: SEK und GSG 9
     const spec = kind === 'tank' ? TANK_SPEC : kind === 'armored' ? (this.forceKind ? { ...ARMORED_SPEC, name: 'Militärfahrzeug', color: MIL_SPEC_COLOR } : FBI_SPEC) : POLICE_SPEC;
     const parked = (kind === 'car' && !inCity) || (kind === 'armored' && !this.forceKind) ? null : this.takeIdle(this.px, this.pz, kind); // FBI-SUVs kommen vom Hauptquartier über die Straße, nie von der Militärbasis
     const cop = parked ? this.makeCopCar(parked.x, parked.z, parked.heading, spec, parked) : this.makeCopCar(x, z, heading, spec);
@@ -980,7 +998,7 @@ export class PoliceManager {
     const dir = this.heading;
     if (this.spikerWait < SPIKER_DELAY || !dir || stars < SPIKE_MIN_STARS || speed < SPIKE_MIN_SPEED || !this.cops.length) return;
     for (const ahead of [110, 125, 95, 140]) {
-      const s = roadblockSpot(tx, tz, dir.x * speed, dir.z * speed, ahead); // Geschwindigkeitsvektor (der Einheitsvektor läge unter der Mindestgeschwindigkeit)
+      const s = inBonn(tx, tz) ? null : roadblockSpot(tx, tz, dir.x * speed, dir.z * speed, ahead); // Geschwindigkeitsvektor (der Einheitsvektor läge unter der Mindestgeschwindigkeit)
       if (!s) continue;
       const o = laneOffset(s.road === 'z' ? { dx: 0, dz: -Math.sign(s.dz) } : { dx: -Math.sign(s.dx), dz: 0 });
       const x = s.x + (s.road === 'z' ? o.x : 0), z = s.z + (s.road === 'x' ? o.z : 0);
@@ -1015,6 +1033,14 @@ export class PoliceManager {
     this.blocks.push({ x: s.x, z: s.z, cars, officers, decor, strip: strip ? { x: s.x - s.dx * 14, z: s.z - s.dz * 14, dx: s.dx, dz: s.dz } : undefined });
   }
 
+  /** Sperre in Bonn: Lage, Richtung und Aufbau kommen aus `bonn/sperre.ts`. */
+  private sperreBonn(s: SperrOrt) {
+    const b = this.orts?.sperre(s); if (!b) return;
+    const cars = b.wagen.map((w) => this.makeCopCar(w.x, w.z, w.heading)), officers = b.posten.map((p) => this.spawnOfficerAt(p.x, p.z, true));
+    roadHazards.set(b.decor, b.hindernisse); this.scene.add(b.decor);
+    this.blocks.push({ x: s.x, z: s.z, cars, officers, decor: b.decor, strip: { x: s.x - s.dx * 12, z: s.z - s.dz * 12, dx: s.dx, dz: s.dz } });
+  }
+
   private removeBlock(i: number) {
     const b = this.blocks[i];
     for (const c of b.cars) {
@@ -1032,7 +1058,7 @@ export class PoliceManager {
 
   /** Militärhubschrauber (ab 5 Sternen, kommt aus der Basis; beschießt den Spieler). */
   armyHeli: PoliceHeli | null = null;
-  private removeArmyHeli() {
+  removeArmyHeli() {
     if (!this.armyHeli) return;
     this.scene.remove(this.armyHeli.group);
     for (const e of this.armyHeli.extras) this.scene.remove(e);
@@ -1108,7 +1134,8 @@ export class PoliceManager {
     const prevFive = this.fiveT;
     this.fiveT = stars >= 5 ? this.fiveT + dt : 0;
     const cityNow = isCityChunk(Math.floor(tx / CHUNK_SIZE), Math.floor(tz / CHUNK_SIZE));
-    this.tankOk = tankAllowed(cityNow, this.fiveT);
+    const bonnNow = inBonn(tx, tz); this.orts = kraefteHier(tx, tz);
+    this.tankOk = !bonnNow && tankAllowed(cityNow, this.fiveT);
     const warnAt = TANK_CITY_DELAY - TANK_WARN;
     if (cityNow && prevFive < warnAt && this.fiveT >= warnAt) for (const f of this.onTankWarning) f();
     this.updateIdle(dt, tx, tz);
@@ -1133,9 +1160,10 @@ export class PoliceManager {
       if (pick) pick.c.spike = { phase: 'brake', t: 0, lid: null, roll: null };
       else this.sendSpiker(dt, stars, tx, tz, targetSpeed);
     }
+    this.orts?.lage(this, dt, stars, tx, tz, targetSpeed, world);
     const officerArrest = this.updateOfficers(dt, stars, tx, tz, targetSpeed, world);
     const want = copsForStars(stars);
-    if (stars >= 4) { // Das Militär unterstützt die Polizei: ab 4 Sternen gepanzerte SUVs mit Infanterie, ab 5 Sternen Panzer; nah dran sofort, sonst nach der Anfahrtszeit
+    if (stars >= 4 && !bonnNow) { // Das Militär unterstützt die Polizei: ab 4 Sternen gepanzerte SUVs mit Infanterie, ab 5 Sternen Panzer; nah dran sofort, sonst nach der Anfahrtszeit
       const milKind: 'tank' | 'armored' = stars >= 5 && this.tankOk ? 'tank' : 'armored';
       this.milT += dt; this.milSpawnT -= dt;
       const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
@@ -1166,7 +1194,8 @@ export class PoliceManager {
     for (let i = this.cops.length - 1; i >= 0; i--) {
       const c = this.cops[i], v = c.vehicle;
       const goal = !seen && this.lastSeen && !c.military ? this.searchPoint(c, ax, az, dt) : null; // ohne Sicht: Straßen um den gemeldeten Ort absuchen
-      const gx = goal ? goal.x : ax, gz = goal ? goal.z : az;
+      const funk = !goal && stars > 0 && this.orts?.funkOrt && !(Math.hypot(tx - v.x, tz - v.z) < 70 && los(v.x, v.z, tx, tz)) ? this.orts.funkOrt : null; // ohne eigene Sicht zählt der über Funk gemeldete Ort
+      const gx = goal?.x ?? funk?.x ?? ax, gz = goal?.z ?? funk?.z ?? az;
       if (v.wrecked) { this.endSpike(c); v.aiControlled = false; this.cops.splice(i, 1); continue; } // Wrack bleibt liegen
       if (v.staged) { setBeacon(c, stars > 0 ? 1 : 0); continue; } // rückt noch aus der Wache aus
       const dx = tx - v.x, dz = tz - v.z;
@@ -1181,7 +1210,8 @@ export class PoliceManager {
       const red = Math.sin(this.flash * 14 + i) > 0;
       setBeacon(c, stars > 0 ? (red ? 1 : 2) : 0);
       if (c.spike && this.runSpike(c, dt, stars, tx, tz, targetSpeed, world)) continue;
-      if (stars > 0 && !c.military && dist < DISMOUNT_DIST && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < CREW_PER_CAR) this.dismount(c, dt);
+      c.stehT = Math.abs(v.speed) < 0.6 ? (c.stehT ?? 0) + dt : 0; // Bonn: Park oder Fußgängerzone, näher führt keine Straße heran
+      if (stars > 0 && !c.military && dist < (this.orts && seen && c.stehT > 2 ? ABGESESSEN : DISMOUNT_DIST) && targetSpeed < STILL_SPEED && Math.abs(v.speed) < 2.5 && (c.crewOut ?? 0) < besatzung(v)) this.dismount(c, dt);
 
       const bonn = inBonn(v.x, v.z);
       if (bonn && bonnTown.einsatz && !c.military && (c.crewOut ?? 0) === 0 && !this.officers.some((o) => o.car === v && o.fromCar)) { // Bonn: auf der Fahrspur statt Luftlinie; erst in der Nähe direkt
@@ -1300,7 +1330,7 @@ export class PoliceManager {
       let empty = false; // ohne Fahrer fährt nichts: solange jemand ausgestiegen ist, steht der Wagen
       if ((c.crewOut ?? 0) > 0) {
         empty = this.officers.some((o) => o.car === v && o.fromCar && o.hp > 0);
-        if (!empty && c.crewOut! >= CREW_PER_CAR) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); this.abandon(i, c); continue; }
+        if (!empty && c.crewOut! >= besatzung(v)) { v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world); this.abandon(i, c); continue; }
       }
       v.update(dt, { throttle: empty ? 0 : throttle, steer: empty ? 0 : steer, handbrake: empty || (stars > 0 && dist < 20 && targetSpeed < 3.5) }, world);
     }
@@ -1328,10 +1358,10 @@ export class PoliceManager {
     if (this.blocks.length < roadblocksForStars(stars) && this.blockTimer <= 0 && dir && this.engaged && this.lostT < 3) { // Sperren nur, solange ein Verfolger oder der Hubschrauber den Spieler sieht (Sperren selbst zählen nicht, sonst entsteht eine endlose Kette)
       this.blockTimer = 1.5;
       for (const ahead of [170, 190, 150, 210]) { // freie Stelle suchen (nicht auf Verkehr)
-        const s = roadblockSpot(tx, tz, dir.x, dir.z, ahead);
+        const bonn = this.orts?.sperrOrt(tx, tz, dir.x, dir.z, ahead) ?? null, s = this.orts || inBonn(tx, tz) ? bonn : roadblockSpot(tx, tz, dir.x, dir.z, ahead);
         if (!s || this.blocks.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < 120)) continue;
         if (this.vehicles.some((v) => Math.hypot(v.x - s.x, v.z - s.z) < 11)) continue;
-        this.spawnRoadblock(s);
+        if (bonn) this.sperreBonn(bonn); else this.spawnRoadblock(s as RoadblockSpot);
         this.blockTimer = 4;
         break;
       }
@@ -1361,7 +1391,7 @@ export class PoliceManager {
     }
     // Militärhubschrauber: startet am Landeplatz der Basis (nah) oder erscheint nach der Anflugzeit am Rand der Sichtweite
     const dBase = Math.hypot(tx - BASE_CENTER.x, tz - BASE_CENTER.z);
-    const wantArmy = stars >= 5 && dBase < 4000 && this.milT > (dBase < 260 ? 5 : Math.min(75, dBase / 35));
+    const ortsHeli = inBonn(tx, tz), wantArmy = !ortsHeli && stars >= 5 && dBase < 4000 && this.milT > (dBase < 260 ? 5 : Math.min(75, dBase / 35));
     if (wantArmy && !this.armyHeli && this.armyCd <= 0) {
       if (!HeliCls) void loadHeli().catch(() => {});
       else if (dBase < 260) this.armyHeli = new HeliCls(BASE_PAD.x, BASE_PAD.z, true, groundHeight(BASE_PAD.x, BASE_PAD.z) + 2);
@@ -1369,7 +1399,9 @@ export class PoliceManager {
       if (this.armyHeli) { this.scene.add(this.armyHeli.group); this.armyHeli.onImpact = (h) => { this.armyCd = HELI_RESPAWN * 2; this.onHeliCrash.forEach((f) => f(h.x, h.y, h.z, true)); }; }
     }
     const ah = this.armyHeli;
-    if (ah) {
+    if (ah?.gast && !ortsHeli) ah.gast = false; // Bonn verlassen: er fliegt ab
+    if (ah?.gast) { if (!ah.alive) this.removeArmyHeli(); } // GSG 9: geführt von `bonn/abseilen.ts`
+    else if (ah) {
       if (!wantArmy) ah.leaving = true;
       ah.update(dt, ax, az, groundHeight(ax, az), false, false);
       const sight = this.heliSight ? this.heliSight(ah.x, ah.y - 1.4, ah.z, tx, groundHeight(tx, tz) + 1.5, tz) : true;

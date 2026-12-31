@@ -19,6 +19,7 @@ import { CordonBuild, type CordonWalker } from '../traffic/cordon';
 import type { ChunkManager } from '../world/chunkManager';
 import { createHuman, type Human } from './human';
 import { SceneWork } from './sceneWork';
+import { kraefteHier, type Kripo } from './ortsKraefte';
 import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from './underWheels';
 
 export const ARRIVE_DELAY = 10;
@@ -97,6 +98,8 @@ export interface TaskCase {
   announced: boolean;
   /** Ausgelöst durch einen getöteten Beamten: dann setzen die Ermittler das Kopfgeld aus (sonst ermitteln sie nur) */
   bounty: boolean;
+  /** Bonn: BKA oder LKA statt FBI */
+  kripo?: Kripo;
   witness: { x: number; z: number } | null;
   asked: number;
   askT: number;
@@ -153,7 +156,7 @@ export function createTaskForce(env: TaskForceEnv) {
     if (cur) return;
     const props = new THREE.Group();
     env.scene.add(props);
-    cur = { x, z, y, phase: 'wait', t: 0, cars: [], crew: [], cordon: null, scene: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0 };
+    cur = { x, z, y, kripo: kraefteHier(x, z)?.kripo(bounty), phase: 'wait', t: 0, cars: [], crew: [], cordon: null, scene: null, props, markers: 0, announced: false, bounty, witness: null, asked: 0, askT: 0 };
   }
 
   /** Die Wagen rücken vom FBI-Hauptquartier aus (Kreuzung neben dem Block), nur ohne freie Ausfahrt am Tatort. */
@@ -234,9 +237,9 @@ export function createTaskForce(env: TaskForceEnv) {
   function dispatchCars(c: TaskCase) {
     const p = env.player();
     for (let k = 0; k < 2; k++) {
-      const r = spawnAtStation(env.scene, env.vehicles, FBI_SPEC, FBI_BLOCK, p.x, p.z) ?? spawnOnRoad(env.scene, env.vehicles, FBI_SPEC, c.x, c.z, p.x, p.z, undefined, k ? [95, 130] : [65, 95]);
+      const spec = c.kripo?.spec ?? FBI_SPEC, r = (c.kripo ? null : spawnAtStation(env.scene, env.vehicles, FBI_SPEC, FBI_BLOCK, p.x, p.z)) ?? spawnOnRoad(env.scene, env.vehicles, spec, c.x, c.z, p.x, p.z, undefined, k ? [95, 130] : [65, 95]);
       if (!r) continue;
-      addFbiMarkings(r.v);
+      if (!c.kripo) addFbiMarkings(r.v);
       c.cars.push(r);
     }
   }
@@ -267,7 +270,7 @@ export function createTaskForce(env: TaskForceEnv) {
     const roles: Role[] = ['forensics', 'chief', 'photo', 'questioner'];
     roles.forEach((role, i) => {
       const agent = role === 'chief' || role === 'questioner';
-      const h = createHuman(agent ? agentLook(0.13 + i * 0.21) : forensicLook(0.31 + i * 0.17));
+      const K = c.kripo, h = createHuman(agent ? (K?.ermittler ?? agentLook)(0.13 + i * 0.21) : (K?.spuren ?? forensicLook)(0.31 + i * 0.17)); K?.ausruesten(h, !agent);
       const v = c.cars[i % Math.max(1, c.cars.length)]?.v;
       const side = i < 2 ? 1 : -1;
       const x = v ? v.x + Math.cos(v.heading) * side * 1.7 : c.x + side * 6;
@@ -277,7 +280,7 @@ export function createTaskForce(env: TaskForceEnv) {
       c.crew.push({ h, role, hp: 120, downT: 0, ride: v });
     });
     env.witnesses.makeWitnesses(c.x, c.z, 2);
-    env.banner(c.bounty ? 'FBI-SONDERKOMMISSION AM TATORT' : 'FBI AM TATORT');
+    env.banner(c.kripo ? c.kripo.banner : c.bounty ? 'FBI-SONDERKOMMISSION AM TATORT' : 'FBI AM TATORT');
   }
 
   function work(c: TaskCase, m: Member, dt: number) {
@@ -362,7 +365,7 @@ export function createTaskForce(env: TaskForceEnv) {
 
     if (c.phase === 'wait') {
       if (c.t >= ARRIVE_DELAY) {
-        const seen = Math.hypot(hq.x - env.player().x, hq.z - env.player().z) < FORECOURT_SEEN;
+        const seen = !c.kripo && Math.hypot(hq.x - env.player().x, hq.z - env.player().z) < FORECOURT_SEEN;
         if (seen && stageAtForecourt(c)) { c.phase = 'out'; c.t = 0; } else { dispatchCars(c); c.phase = 'drive'; c.t = 0; }
       }
     } else if (c.phase === 'out') {

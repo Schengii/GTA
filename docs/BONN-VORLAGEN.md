@@ -261,6 +261,23 @@ Freie Vergleichsfotos (Wikimedia Commons, Ablage im Vorlagenordner):
 
 Dienstkleidung und Tonnen: nur über die Bildersuche angesehen (Bilder bis Dezember 2026), nichts gespeichert.
 
+## BKA, LKA, SEK, GSG 9 und Funk (Stand Dezember 2026)
+
+- **Sonderwagen**: gepanzerter Zweiachser der Spezialeinheiten nach [Land NRW](https://www.land.nrw/pressemitteilung/neues-anti-terror-fahrzeug-survivor-r-fuer-die-spezialeinsatzkommandos), [Hersteller](https://www.rheinmetall.com/de/media/news-watch/news/2018/2018-12-17_sondergeschuetztes-einsatzfahrzeug-rheinmetall-survivor-r-an-die-polizei-nordrhein-westfalen-uebergeben) und [Europäische Sicherheit & Technik](https://esut.de/en/2022/01/meldungen/innere-sicherheit/31944/survivor-r-wird-sonderwagen-5/). Keine Wappen und Firmenzeichen.
+- **Hubschrauber der Bundespolizei**: [FlightGlobal, Juni 2024](https://www.flightglobal.com/helicopters/2024/06/bundespolizei-details-specifications-for-new-h225-fleet/).
+- **Funk**: Aufbau nach dem [Organigramm Digitalfunk NRW](https://bonn.polizei.nrw/sites/default/files/2019-12/191209_Organigramm_Digitalfunk_BOS_NRW_0.pdf) und der [Taschenkarte des Instituts der Feuerwehr](https://www.idf.nrw.de/service/downloads/pdf/digitalfunk/2020-09-11_taschenkarte_funk_v2_1.pdf). „Hummel" heißen die Polizeihubschrauber in NRW ([Land NRW](https://www.land.nrw/pressemitteilung/reul-stellt-neue-loeschbehaelter-der-polizeifliegerstaffel-gegen-waldbraende-vor)).
+- **Angenommen, nicht belegt**: Farbe der SEK-Fahrzeuge, alle übrigen Rufnamen (Bonn 12, Rettung Bonn 1, SEK 2), die gemeinsame Gesprächsgruppe und der Ablauf des Zugriffs. Er ist für das Spiel vereinfacht.
+
+Freie Vergleichsfotos (Wikimedia Commons, Ablage im Vorlagenordner):
+
+| Motiv | Aufnahme | Lizenz | Urheber |
+| --- | --- | --- | --- |
+| GSG 9, NRW-Tag (6 Bilder) | 2018 | CC BY-SA 4.0 | Leonhard Kreissig |
+| GSG 9 am Abseiltau | 2005-05 | CC BY-SA 3.0 | Matthias Loebach |
+| SEK HamburgG20 | 2017-07 | CC BY 2.0 | Thorsten Schröder |
+| SEK (Fotosession, Showdown) | 2017-07 | CC BY 2.0 | t--h--s |
+| SEK, Tag der offenen Tür Polizei SL (2 Bilder) | 2019-05 | CC BY-SA 4.0 | Simon Mannweiler |
+
 ## Friedhöfe, Parkhäuser und Tiefgaragen (Stand Dezember 2026)
 
 - **Friedhöfe**: Reihen mit Einfassung, Bodendeckern und bunten Blumen, Steine aus poliertem grauem, schwarzem und rotem Granit oder hellem Sandstein, dazwischen geschnittene Hecken, Kieswege und Alleen. Alter Friedhof: verwitterte Kreuze auf Sockeln, Obelisken, Stelen mit Medaillon, Engel, Efeu und niedrige Eisengitter. Kriegsgräber als flache Kissensteine mit Gruppen kurzer Kreuze.
