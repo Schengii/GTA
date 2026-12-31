@@ -16,7 +16,7 @@ export const weaponMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, 
  */
 const MOUNT: Partial<Record<HeldId, { muzzle?: boolean; sight?: number; mag?: number; tube?: boolean }>> = {
   pistol: { muzzle: true, mag: -0.02 }, revolver: { sight: -0.04 }, smg: { muzzle: true, sight: -0.07, mag: -0.14 }, shotgun: { tube: true },
-  rifle: { muzzle: true, sight: -0.08, mag: -0.16 }, sniper: { muzzle: true, mag: -0.09 }, autoshot: { sight: -0.1, tube: true },
+  rifle: { muzzle: true, sight: -0.22, mag: -0.16 }, sniper: { muzzle: true, mag: -0.09 }, autoshot: { sight: -0.1, tube: true },
   dmr: { muzzle: true, mag: -0.16 }, lmg: { sight: -0.02, mag: -0.08 },
 };
 const POLY = 0x26292d, DARK = 0x3a3f46, STEEL = 0x5b616a, LENS = 0x3f86c9, RED = 0xc0392b;
