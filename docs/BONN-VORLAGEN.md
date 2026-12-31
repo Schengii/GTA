@@ -273,7 +273,7 @@ Freie Vergleichsfotos (Wikimedia Commons, Ablage im Vorlagenordner):
 | Motiv | Aufnahme | Lizenz | Urheber |
 | --- | --- | --- | --- |
 | GSG 9, NRW-Tag (6 Bilder) | 2018 | CC BY-SA 4.0 | Leonhard Kreissig |
-| GSG 9 am Abseiltau (Gsg9 fast rope 2005) | 2005 | CC BY-SA 3.0 | siehe Dateiseite |
+| GSG 9 am Abseiltau | 2005-05 | CC BY-SA 3.0 | Matthias Loebach |
 | SEK HamburgG20 | 2017-07 | CC BY 2.0 | Thorsten Schröder |
 | SEK (Fotosession, Showdown) | 2017-07 | CC BY 2.0 | t--h--s |
 | SEK, Tag der offenen Tür Polizei SL (2 Bilder) | 2019-05 | CC BY-SA 4.0 | Simon Mannweiler |
