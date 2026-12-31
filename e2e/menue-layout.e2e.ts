@@ -46,3 +46,26 @@ for (const [w, h] of [[1280, 720], [800, 450]] as const) test(`Einstellungen pas
   expect(r.bottom).toBeLessThanOrEqual(h - 4);
   expect(r.scrolls).toBe(false);
 });
+
+for (const [w, h] of [[1280, 720], [800, 450]] as const) test(`Ladenmenüs mit langer Liste passen bei ${w}×${h}: alle Posten und die Tastenhinweise sichtbar`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto('/?seed=1&manual&norender');
+  await page.waitForFunction(() => !!(window as any).__game);
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => { const g = (window as any).__game; g.ui.start(); g.tp(55, 55, 0); g.step(0.05); });
+  for (const kind of ['gun', 'military', 'dealer']) {
+    const r = await page.evaluate(async (kind) => {
+      const g = (window as any).__game, key = (c: string, d: boolean) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c }));
+      g.shop.enter(kind, 55, 55);
+      for (let i = 0; i < 100 && !g.shop.state().interior; i++) { g.step(0.05); await new Promise((q) => setTimeout(q, 20)); }
+      key('KeyW', true); for (let i = 0; i < 80; i++) g.step(0.05); key('KeyW', false);
+      key('KeyE', true); g.step(0.05); key('KeyE', false); g.step(0.05);
+      const box = document.getElementById('shop')!, b = box.getBoundingClientRect(), hint = box.querySelector('.sh-hint')?.getBoundingClientRect();
+      const out = { menu: g.shop.state().menu, rows: box.querySelectorAll('.sh-item').length, rolls: box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1, inside: b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight && !!hint && hint.bottom <= innerHeight };
+      key('KeyE', true); g.step(0.05); key('KeyE', false); g.shop.leave(); for (let i = 0; i < 20; i++) g.step(0.05);
+      return out;
+    }, kind);
+    expect(r.rows, kind).toBeGreaterThan(9);
+    expect(r, kind).toMatchObject({ menu: kind, rolls: false, inside: true });
+  }
+});

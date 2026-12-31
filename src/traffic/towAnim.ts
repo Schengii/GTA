@@ -219,6 +219,7 @@ export abstract class TowScene implements HookScene {
   private way: Maneuver; private sounds: TowSound[] = []; private dropping = false;
   constructor(scene: THREE.Scene, protected truck: Vehicle, protected wreck: Vehicle, legs: readonly Leg[], clear: (x: number, z: number, r: number) => boolean) {
     this.way = new Maneuver(truck, legs, clear);
+    if (wreck.tumble) wreck.upright(); // lag auf dem Dach
     wreck.towedBy = truck;
     const road = roadUnder(truck), floor = (x: number, z: number) => this.floor(x, z) ?? road(x, z);
     this.boss = new Worker(scene, false, truck.x, floor);

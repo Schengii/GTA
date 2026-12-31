@@ -53,6 +53,8 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Fortschritt** – `gameplay/completion.ts`, `main.ts`
 - **Gameplay** – `progress.ts`, `health.ts`
 - **Bankraub** – `gameplay/bankHeist.ts`, `main.ts`
+- **Waffengefühl** – `combat/recoil.ts`, `combat/mods.ts`
+- **Fahrgefühl** – `vehicles/handling.ts`, `vehicles/realDrive.ts`
 - **Story-Engine** – `gameplay/quests.ts`, `gameplay/storyActors.ts`
 - **Läden/Interiors** – `gameplay/shops.ts`, `world/parking.ts`
 - **Große Karte** – `ui/bigMap.ts`, `gameplay/shopBuy.ts`

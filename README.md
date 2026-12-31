@@ -66,6 +66,10 @@ Ein angeschlossener Controller (Standard-Layout, Xbox-Bezeichnungen) wird erkann
 | Läden und Handy | ↑/↓ Nummer wählen, A bestätigen, B zurück |
 | Menüs | ↑/↓ Knopf wählen, A bestätigen, B zurück |
 
+Der Controller vibriert bei Aufprall, Schuss und rutschenden Reifen (Einstellungen > Controller-Vibration).
+
+Unter Einstellungen > Fahrverhalten lässt sich „realistisch“ wählen: Reifen rutschen, Sand und Wiese greifen schlechter, Wagen können sich überschlagen (auf dem Dach A oder D halten richtet sie auf).
+
 Ton startet erst nach einem Mausklick oder Tastendruck (Vorgabe der Browser).
 
 Buchstabentasten lassen sich im Pausenmenü unter Einstellungen > Tastenbelegung ändern (gespeichert im Browser). Hinweise im Spiel (z. B. „E: Läden“) zeigen die belegte Taste, die Hilfe die Standardtasten.

@@ -5,7 +5,8 @@ import { blastDamage } from './grenades';
 import type { Mark } from '../gameplay/airMissionWiring';
 import { HUMAN, aimAt, humanZone, pickAimTarget, pickCrosshairTarget, CROSSHAIR_CONE, rayAabb, rayCylinder, rayObb, vehicleTop, type AimCandidate, type Ray, type Zone } from './hitbox';
 import type { Vehicle } from '../vehicles/vehicle';
-import type { ChunkManager } from '../world/chunkManager';
+import type { ChunkManager, RayHit } from '../world/chunkManager';
+import { QUIET_COP, QUIET_PED } from './mods';
 import { groundHeight } from '../world/city';
 import { biomeAt } from '../world/terrain';
 import type { PedestrianManager, Ped } from '../npc/pedestrians';
@@ -21,7 +22,7 @@ import { AIR_BLAST, AIR_BLAST_R, type AirTarget } from './airTarget';
 /** So nah (m) am Schützen trifft sein Geschoss keinen Beamten (er selbst). */
 const SHOOTER_SKIP = 0.8;
 export type Hit = { t: number } & (
-  | { kind: 'world' | 'ground' }
+  | { kind: 'world' | 'ground'; wall?: RayHit['wall'] }
   | { kind: 'vehicle'; v: Vehicle }
   | { kind: 'ped'; p: Ped; zone: Zone }
   | { kind: 'officer'; o: Officer; zone: Zone }
@@ -50,6 +51,8 @@ export interface BulletEnv {
   player: () => THREE.Object3D;
   /** Einschlag einer Kugel in Welt, Boden oder Fahrzeug (Tankstelle entzünden). */
   shotAt?: (x: number, y: number, z: number, byPlayer: boolean) => void;
+  /** Einschussloch in Wand (`wall`) oder Boden. */
+  impact?: (x: number, y: number, z: number, wall: RayHit['wall'], floor: boolean, damage: number) => void;
   driving: () => Vehicle | null;
   indoors: () => boolean;
   /** Trefferhöhe des Spielers (geduckt kleiner). */
@@ -90,7 +93,7 @@ export function createBulletHits(env: BulletEnv) {
     let best: Hit | null = null;
     const take = (h: Hit) => { if (!best || h.t < best.t) best = h; };
     const w = city.rayHit(r, len);
-    if (w) take({ t: w.t, kind: 'world' });
+    if (w) take({ t: w.t, kind: 'world', wall: w.wall });
     if (dy < 0) { const t = (0.1 - oy) / dy; if (t >= 0 && t <= len) take({ t, kind: 'ground' }); }
     const limit = () => (best ? (best as Hit).t : len);
     const own = b.owner === 'player' ? env.driving() : null; // aus dem Auto: die eigene Karosserie nie treffen
@@ -173,6 +176,7 @@ export function createBulletHits(env: BulletEnv) {
     switch (h.kind) {
       case 'ground': case 'world':
         particles.sparks(px, py, pz, 4);
+        env.impact?.(px, py, pz, h.wall, h.kind === 'ground', b.damage);
         env.shotAt?.(px, py, pz, mine);
         break;
       case 'mark':
@@ -256,10 +260,14 @@ export function createBulletHits(env: BulletEnv) {
     return { x: cam.x + dir.x * t, y: cam.y + dir.y * t, z: cam.z + dir.z * t };
   }
 
-  /** Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe. */
-  function shotHeard(x: number, z: number) {
-    if (biomeAt(x, z) === 'city') return true;
+  /**
+   * Hört jemand den Schuss? In der Stadt immer; im Umland nur Passanten (60 m), Beamte (90 m) oder Autofahrer (50 m) in der Nähe.
+   * Mit Schalldämpfer (`muffled`) überall nur Passanten und Beamte ganz in der Nähe.
+   */
+  function shotHeard(x: number, z: number, muffled = false) {
     const near = (px: number, pz: number, r: number) => (px - x) ** 2 + (pz - z) ** 2 < r * r;
+    if (muffled) return pedestrians.peds.some((p) => p.state === 'walk' && near(p.x, p.z, QUIET_PED)) || police.officers.some((o) => o.state === 'run' && near(o.x, o.z, QUIET_COP));
+    if (biomeAt(x, z) === 'city') return true;
     const driving = env.driving();
     return pedestrians.peds.some((p) => p.state === 'walk' && near(p.x, p.z, 60)) || police.officers.some((o) => o.state === 'run' && near(o.x, o.z, 90))
       || vehicles.some((v) => v !== driving && v.aiControlled && !v.wrecked && near(v.x, v.z, 50));

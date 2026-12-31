@@ -11,7 +11,7 @@ export interface PadDomEnv {
 
 export function createGamepad(env: PadDomEnv) {
   let active = false, ctx: PadContext = 'menu';
-  let analog = padAnalog(null, ctx);
+  let analog = padAnalog(null, ctx), buzz = 0, buzzEnd = 0;
   const badge = document.createElement('div');
   badge.id = 'padinfo';
   const BADGE = 'position:fixed;z-index:60;display:none;padding:6px 12px;border-radius:6px;background:rgba(10,14,20,.85);color:#fff;font:13px/1.5 sans-serif;pointer-events:none;white-space:pre-line;';
@@ -58,12 +58,24 @@ export function createGamepad(env: PadDomEnv) {
   addEventListener('mousedown', (e) => { if (e.isTrusted) { setActive(false); show(); } });
 
   return {
+    /** Vibration erlaubt (Einstellungen). */
+    vibrate: true,
     get active() { return active; },
     get context() { return ctx; },
     /** Tastennamen in Hinweisen durch Knöpfe ersetzen. */
     localize: (text: string) => padLocalize(text, ctx),
     /** Stufenlose Werte des letzten Abfragens. */
     get analog() { return analog; },
+    /** Vibration: starker (tiefer) und schwacher (hoher) Motor 0..1 für `ms`; eine schwächere wartet, bis die laufende vorbei ist. */
+    rumble(strong: number, weak: number, ms: number) {
+      const now = performance.now(), power = Math.max(strong, weak);
+      if (!active || !this.vibrate || power < 0.05 || (now < buzzEnd && power <= buzz)) return;
+      const pad = [...(navigator.getGamepads?.() ?? [])].find((g): g is Gamepad => !!g && g.connected !== false);
+      const act = pad?.vibrationActuator;
+      if (!act?.playEffect) return;
+      buzz = power; buzzEnd = now + ms;
+      void act.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => {});
+    },
     /** Einmal je Bild vor `update` aufrufen. */
     poll() {
       const pad = [...(navigator.getGamepads?.() ?? [])].find((g): g is Gamepad => !!g && g.connected !== false);

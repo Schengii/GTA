@@ -119,7 +119,7 @@ export const VEHICLE_SPECS = {
 export const roadConditions = { grip: 1 };
 
 /** `gears`: Spielersteuerung mit Getriebe und Drehmomentkurve (`drivetrain.ts`); der KI-Verkehr fährt ohne. */
-export interface DriveInput { throttle: number; steer: number; handbrake: boolean; gears?: boolean }
+export interface DriveInput { throttle: number; steer: number; handbrake: boolean; gears?: boolean; /** Realistisches Fahrverhalten (nachgeladen, `realDrive.ts`): übernimmt Antrieb, Lenkung und Reifen */ real?: { step(v: Vehicle, input: DriveInput, pull: number, dt: number): void } | null }
 
 const WHEEL_R = 0.35;
 /** Unter diesem Tempo (m/s längs) wirkt die Handbremse ohne Drift: volle Seitenhaftung. */
@@ -344,6 +344,14 @@ export class Vehicle {
   staged = false;
   /** Einsatzfahrer (Rettung, Feuerwehr, Abschleppdienst, Streife am Unfallort): fährt vorsichtig, drängt Passanten nur zur Seite statt sie anzufahren. */
   careful = false;
+  /** Nur realistisches Fahrverhalten: Schlupf der Reifen 0..1 und Querbeschleunigung (m/s²) für die Neigung des Aufbaus. */
+  slip = 0; latAcc = 0;
+  /** Überschlag (`realDrive.ts`): Drehung um die Längsachse, Anheben des Aufbaus, liegt auf dem Dach. */
+  tumble = 0; tumbleY = 0; flipped = false;
+  /** Überschlägt sich gerade (kein Aussteigen). */
+  get rolling() { return this.tumble !== 0 && !this.flipped; }
+  /** Auf die Räder stellen (Einsteigen im klassischen Fahrverhalten, Abschleppen). */
+  upright() { this.tumble = 0; this.tumbleY = 0; this.flipped = false; }
   private frontPivots: THREE.Group[] = [];
   /** Blinker links und rechts (entstehen erst beim ersten Blinken). */
   private blinkers: THREE.Mesh[] | null = null;
@@ -1296,6 +1304,9 @@ export class Vehicle {
       this.gearbox ??= new Drivetrain(driveProfile(spec));
       pull = this.gearbox.step(dt, fs / spec.maxSpeed, t > 0 && fs >= -0.5 ? t : 0);
     }
+    this.latAcc = 0;
+    if (input.real) { this.soft = true; input.real.step(this, input, pull, dt); this.advance(dt, world); return; }
+    this.soft = false;
     if (t > 0) {
       if (fs < -0.5) fs += brakePower * dt;
       else fs += spec.accel * t * dt * pull;
@@ -1332,9 +1343,13 @@ export class Vehicle {
     const s2 = Math.sin(this.heading), c2 = Math.cos(this.heading);
     this.vx = s2 * fs + -c2 * ls;
     this.vz = c2 * fs + s2 * ls;
+    this.advance(dt, world);
+  }
+  /** Weicher gefedert (realistisches Fahrverhalten): Aufbau neigt sich nach der Querbeschleunigung. */
+  private soft = false;
+  private advance(dt: number, world: ChunkManager | null) {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-
     this.lastImpact = 0;
     if (world) this.collideWorld(world);
     this.sync(dt);
@@ -1408,6 +1423,7 @@ export class Vehicle {
     for (let n = had; n < this.softHits.size; n++) { this.vx *= SOFT_DRAG; this.vz *= SOFT_DRAG; }
   }
 
+  private baseRoll = 0; private springY = 0; private springV = 0;
   private prevFwd = 0; private accLP = 0; private dynPitch = 0; private dynRoll = 0;
   /** Mesh an Zustand anpassen. */
   sync(dt = 0) {
@@ -1442,6 +1458,7 @@ export class Vehicle {
       if (y <= gy) { // Landung
         y = gy;
         if (-this.vy > HARD_LANDING) { this.lastImpact = Math.max(this.lastImpact, -this.vy - HARD_LANDING); this.hit = null; this.landed = true; }
+        this.springV = Math.max(-2.2, this.vy * 0.28); // federt ein
         this.airborne = false; this.vy = 0;
       } else { pitch = -Math.atan2(this.vy, Math.max(8, this.speed)) * 0.7; roll = 0; } // Nase folgt der Flugbahn
     } else if (dt && this.onRamp !== null && !ramp && cy - gy > 0.6 && this.forwardSpeed > 6) { // Absprung
@@ -1461,15 +1478,20 @@ export class Vehicle {
       const a = (this.forwardSpeed - this.prevFwd) / dt;
       if (Math.abs(a) < 40) this.accLP += (a - this.accLP) * Math.min(1, dt * 6);
       const tall = this.spec.kind === 'bus' || this.spec.style === 'truck' || this.spec.style === 'garbage' || this.spec.style === 'fire' ? 1.5 : 1;
-      const tp = Math.max(-0.035, Math.min(0.045, -this.accLP * 0.004 * tall)), tr = this.steer * Math.min(1, Math.abs(this.forwardSpeed) / 18) * 0.04 * tall;
+      const tp = this.soft ? Math.max(-0.05, Math.min(0.065, -this.accLP * 0.0062 * tall)) : Math.max(-0.035, Math.min(0.045, -this.accLP * 0.004 * tall));
+      const tr = this.soft ? Math.max(-0.12, Math.min(0.12, -this.latAcc * 0.0075 * tall)) : this.steer * Math.min(1, Math.abs(this.forwardSpeed) / 18) * 0.04 * tall;
       this.dynPitch += (tp - this.dynPitch) * Math.min(1, dt * 7); this.dynRoll += (tr - this.dynRoll) * Math.min(1, dt * 7);
       if (this.spec.kind === 'tank' || this.anchored || this.staged) { this.dynPitch = 0; this.dynRoll = 0; }
       pitch += this.dynPitch; roll += this.dynRoll;
     }
+    if (this.springV || this.springY) { // Einfedern nach der Landung, schwingt gedämpft aus
+      this.springV += (-160 * this.springY - 15 * this.springV) * dt; this.springY = Math.max(-0.16, this.springY + this.springV * dt);
+      if (!dt || (Math.abs(this.springV) < 0.01 && Math.abs(this.springY) < 0.002)) { this.springV = 0; this.springY = 0; }
+    }
     this.prevFwd = this.forwardSpeed;
     this.group.rotation.order = 'YXZ';
     if (this.bumpT > 0) this.bumpT -= dt;
-    const lift = this.downY + (this.bumpT > 0 ? Math.sin((this.bumpT / BUMP_TIME) * Math.PI) * BUMP_HEIGHT : 0);
+    const lift = this.springY + this.tumbleY + this.downY + (this.bumpT > 0 ? Math.sin((this.bumpT / BUMP_TIME) * Math.PI) * BUMP_HEIGHT : 0);
     let wy = 0;
     if (this.wrecked) { // Wrack: hüpft beim Totalschaden, setzt schief auf und bleibt eingesunken stehen
       this.wreckT += dt;
@@ -1481,7 +1503,8 @@ export class Vehicle {
     this.lifted = lift + wy; // ganz abziehen, sonst schaukelt sich der Versatz von Bild zu Bild auf
     this.group.rotation.y = this.heading;
     this.group.rotation.x += (pitch - this.group.rotation.x) * k;
-    this.group.rotation.z += (roll - this.group.rotation.z) * k;
+    this.baseRoll += (roll - this.baseRoll) * k;
+    this.group.rotation.z = this.baseRoll + this.tumble;
     const steerVis = this.steer * this.spec.steerMax;
     for (const p of this.frontPivots) p.rotation.y = steerVis;
     if (this.downed) this.lean!.rotation.z = this.downLean;

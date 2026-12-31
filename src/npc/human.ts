@@ -47,6 +47,8 @@ export interface Human {
   rest(k: number): void;
   /** Waffenarm waagerecht nach vorn halten (Zielen); mit `pose` beidhändiger Anschlag einer Langwaffe (Schaft an der Schulter). */
   setAim(on: boolean, pose?: AimPose | null): void;
+  /** Rückstoß eines Schusses (0..1): Arme und Oberkörper schlagen kurz hoch. */
+  kick(k: number): void;
   /** Schwimmen: liegt beim Vorankommen waagerecht im Kraulzug, wassertretend im Stand aufrecht. Wird weich überblendet, wirkt bei animate(). */
   swim(on: boolean, instant?: boolean): void;
   /** Gegenstand in die rechte Hand nehmen (lange Achse entlang -y, Spitze zeigt beim Zielen nach vorn); null = leer. */
@@ -60,6 +62,9 @@ export interface Human {
  * Oberkörpers (linke Schulter vor). Werte aus einem Löser, siehe `AIM_POSES` in combat/models.ts.
  */
 export interface AimPose { armR: readonly [number, number, number]; elbowR: number; wrist: readonly [number, number, number]; armL: readonly [number, number, number]; elbowL: number; spine: number }
+
+/** Beidhändiger Pistolenanschlag: Ellbogen gebeugt, linke Hand stützt die rechte (Löser wie bei den Langwaffen). Gilt ohne eigene Pose. */
+export const PISTOL_POSE: AimPose = { armR: [-1.132, -0.562, -0.211], elbowR: -0.755, wrist: [0.373, -0.031, 0.369], armL: [-0.89, 0.268, 0.148], elbowL: -1.173, spine: 0.217 };
 
 export type { HairStyle };
 
@@ -264,7 +269,7 @@ export function createHuman(opts: HumanOpts): Human {
     inner.position.y = (-0.28 * buckle + 0.13 * tip) * s; // Hüfte sinkt, liegend Rücken auf dem Boden
   };
   let gripK = 0, gripMode = 0, aidK = 0, aidPress = -1, restK = 0, brollyK = 0;
-  let aimPose: AimPose | null = null;
+  let aimPose: AimPose = PISTOL_POSE, kickK = 0;
   let aim = false, crouchK = 0, wasCrouched = false, handsK = 0, waving = false, wavePhase = 0, reloadK = 0, calling: keyof typeof PHONE_POSE | null = null, mobile: THREE.Mesh | null = null;
   let phase = Math.random() * Math.PI * 2, idle = Math.random() * 10;
   const legLen = B.thigh + B.shin;
@@ -425,13 +430,17 @@ export function createHuman(opts: HumanOpts): Human {
         hand.rotation.x = -0.9 * e;
       }
       if (aim && handsK < 0.5 && !waving && reloadK <= 0) {
-        if (aimPose) { // Langwaffe: Schaft an der rechten Schulter, linke Hand am Vorderschaft, Kopf bleibt nach vorn gerichtet
+        { // Langwaffe: Schaft an der rechten Schulter, linke Hand am Vorderschaft; Pistole beidhändig; Kopf bleibt nach vorn gerichtet
           const a = aimPose;
           armR.rotation.set(a.armR[0], a.armR[2], a.armR[1]); elbowR.rotation.x = a.elbowR; hand.rotation.set(a.wrist[0], a.wrist[1], a.wrist[2]);
           armL.rotation.set(a.armL[0], a.armL[2], a.armL[1]); elbowL.rotation.x = a.elbowL;
           spine.rotation.y = a.spine; headJ.rotation.y = -a.spine;
-        } else { armR.rotation.x = -1.45; armR.rotation.z = 0; armR.rotation.y = 0; elbowR.rotation.x = 0; spine.rotation.y = 0; }
+        }
+        if (kickK > 0) { // Rückstoß: beide Arme hoch, Oberkörper nach hinten
+          armR.rotation.x -= 0.2 * kickK; armL.rotation.x -= 0.2 * kickK; spine.rotation.x -= 0.07 * kickK; headJ.rotation.x += 0.05 * kickK;
+        }
       }
+      kickK = kickK > 0.02 ? kickK * Math.exp(-dt * 13) : 0;
       swimK += ((swimOn ? 1 : 0) - swimK) * (1 - Math.exp(-dt * 4));
       if (swimK < 0.01 && !swimOn) swimK = 0;
       if (swimK > 0 && fallK <= 0) {
@@ -528,7 +537,8 @@ export function createHuman(opts: HumanOpts): Human {
     crouch(k: number) { crouchK = Math.max(0, Math.min(1, k)); },
     sit(k: number, boden = false) { sitK = Math.max(0, Math.min(1, k)); amBoden = boden; },
     kneel(k: number) { kneelSet = Math.max(0, Math.min(1, k)); },
-    setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? null; },
+    setAim(on: boolean, pose?: AimPose | null) { aim = on; aimPose = pose ?? PISTOL_POSE; },
+    kick(k: number) { kickK = Math.min(1, Math.max(kickK, k)); },
     setFar,
     hold(obj: THREE.Object3D | null) {
       hand.clear(); mobile = null;

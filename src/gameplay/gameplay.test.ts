@@ -632,7 +632,7 @@ describe('Militärausrüstung kaufen', () => {
   });
   it('Waffenladen: Kampfschrotflinte und Selbstladegewehr, jede nur einmal', () => {
     const s = rich(), lo = new Loadout();
-    expect(SHOPS.gun.items).toHaveLength(12);
+    expect(SHOPS.gun.items).toHaveLength(16); // 12 Waren, drei Aufsätze, Waffe wechseln
     expect(buy('gun', 10, ctx({ loadout: lo }, s)).ok).toBe(true);
     expect(buy('gun', 11, ctx({ loadout: lo }, s)).ok).toBe(true);
     expect(lo.owned.has('autoshot') && lo.owned.has('dmr')).toBe(true);

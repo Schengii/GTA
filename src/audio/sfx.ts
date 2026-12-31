@@ -1,4 +1,5 @@
 import type { ShotSound } from '../combat/weapons';
+import { SHOT_LAYERS } from './shotSounds';
 /** Prozedurale Soundeffekte: Motor, Polizeisirene, Schuss, Aufprall. */
 
 /** Motorfrequenz in Hz aus Tempoanteil 0..1. */
@@ -169,7 +170,7 @@ export class Sfx {
     setTimeout(() => this.noise(0.05, 0.4, 2600, 'highpass'), 1500);
   }
 
-  private noise(dur: number, vol: number, freq: number, type: BiquadFilterType) {
+  private noise(dur: number, vol: number, freq: number, type: BiquadFilterType, delayMs = 0) {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const len = Math.floor(ctx.sampleRate * dur);
@@ -182,20 +183,12 @@ export class Sfx {
     g.gain.value = vol;
     src.buffer = buf;
     src.connect(f).connect(g).connect(this.buses.env);
-    src.start();
+    src.start(delayMs ? ctx.currentTime + delayMs / 1000 : 0);
   }
 
   /** Schussgeräusch je Waffe; 'boom' = Explosion. */
   shot(kind: ShotSound = 'pistol') {
-    switch (kind) {
-      case 'magnum': this.noise(0.22, 0.95, 1300, 'lowpass'); break;
-      case 'sniper': this.noise(0.42, 1, 1500, 'lowpass'); break;
-      case 'smg': this.noise(0.08, 0.5, 2200, 'lowpass'); break;
-      case 'shotgun': this.noise(0.28, 0.95, 900, 'lowpass'); break;
-      case 'rifle': this.noise(0.18, 0.8, 2600, 'lowpass'); break;
-      case 'boom': this.noise(0.7, 1, 220, 'lowpass'); break;
-      default: this.noise(0.14, 0.7, 1800, 'lowpass');
-    }
+    for (const [dur, vol, freq, type, delay] of SHOT_LAYERS[kind]) this.noise(dur, vol, freq, type === 'l' ? 'lowpass' : type === 'h' ? 'highpass' : 'bandpass', delay ?? 0);
   }
   /** Zughorn: zwei tiefe Töne, ca. 1,4 s. */
   horn(gain = 1) {

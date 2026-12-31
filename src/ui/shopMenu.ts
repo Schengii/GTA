@@ -19,6 +19,8 @@ export interface ShopMenuView {
   stars?: number;
   /** Im Krankenhaus wartet ein Patient: zwei Einträge zum Herausholen (Bestechung, Gegenleistung). */
   patient?: { bribe: number; ammo: number };
+  /** Waffenladen: Aufsätze für die Waffe in der Hand (letzte Posten vor dem Wechsel der Waffe). */
+  mods?: readonly { label: string; note?: string }[];
   /** Meldung unten im Menü (letzter Kauf oder Kontostand). */
   msg: string;
   /** Inhaber-Vorteil: Artikel gratis; Faktor auf Tuning-Preise. */
@@ -30,6 +32,13 @@ export interface ShopMenuView {
   extra?: readonly string[];
 }
 
+/** Erster Aufsatz in der Liste des Waffenladens. */
+const GUN_MODS_AT = 12;
+
+/** Ab so vielen Posten steht die Liste enger (in niedrigen Fenstern zweispaltig, siehe `.sh-many` in index.html): Das Menü lässt sich nicht rollen. */
+const MANY = 11;
+const list = (rows: readonly string[]) => (rows.length >= MANY ? '<div class="sh-many">' + rows.join('') + '</div>' : rows.join(''));
+
 const item = (n: number, label: string, right?: string) => `<div class="sh-item"><b>${n}</b><span class="sh-l">${label}</span>${right === undefined ? '' : `<span class="sh-p">${right}</span>`}</div>`;
 
 /** HTML des Laden-Menüs (Titel, Angebote mit Preisen, Meldung, Tastenhinweis). */
@@ -40,6 +49,8 @@ export function shopMenuHtml(v: ShopMenuView): string {
     if (v.kind === 'bank') return item(i + 1, esc(it.label));
     if (v.kind === 'police' && i < 2 && v.stars === 0) return item(i + 1, esc(it.label), 'keine Fahndung');
     if (v.kind === 'barber' && !restyled(v.hair, i)) return item(i + 1, esc(it.label), 'trägst du');
+    const mod = v.kind === 'gun' ? v.mods?.[i - GUN_MODS_AT] : undefined;
+    if (mod) return item(i + 1, esc(mod.label), mod.note ?? money(it.price * v.priceFactor));
     if (v.free?.(i)) return item(i + 1, esc(it.label), 'gratis');
     if (v.kind !== 'garage' || i < 2) return item(i + 1, esc(it.label), it.price ? money(it.price * v.priceFactor) : 'gratis');
     const tk = TUNE_KEYS[i - 2], lv = v.tune ? v.tune[tk] : 0;
@@ -58,7 +69,7 @@ export function shopMenuHtml(v: ShopMenuView): string {
 /** HTML des Zuhause-Menüs (Einträge aus ui/homeMenu.ts). */
 export function homeMenuHtml(title: string, labels: readonly string[], msg: string, mainPage: boolean): string {
   return `<div class="sh-title">${esc(title)}</div>` +
-    labels.map((l, i) => item(i + 1, esc(l))).join('') +
+    list(labels.map((l, i) => item(i + 1, esc(l)))) +
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
