@@ -2674,7 +2674,7 @@ function clearTrack(v: Vehicle, trackZ: number) {
 function stepTraffic(dt: number) {
   // Fahrzeuge ohne Fahrer rollen aus und kollidieren
   for (const v of vehicles) {
-    if (v !== driving && !v.aiControlled && !v.towedBy && v.speed > 0.02) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
+    if (v !== driving && !v.aiControlled && !v.towedBy && (v.speed > 0.02 || v.settling)) v.update(dt, { throttle: 0, steer: 0, handbrake: true }, city);
   }
   // KI-Autos bremsen für Fußgänger und für den Spieler zu Fuß
   const obstacles = pedestrians.positions();

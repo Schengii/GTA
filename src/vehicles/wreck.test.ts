@@ -29,3 +29,20 @@ describe('Wrack-Optik und -Animation', () => {
     expect(v.group.position.y - y0).toBeLessThan(0);
   });
 });
+
+describe('Wrack im Spiel', () => {
+  it('hüpft nur so hoch wie vorgesehen und setzt eingesunken auf', () => {
+    const v = new Vehicle(VEHICLE_SPECS.sedan, 0, 0, 0), boden = v.group.position.y;
+    v.damage(1000);
+    expect(v.settling).toBe(true);
+    let hoch = 0;
+    for (let i = 0; i < 180; i++) {
+      v.update(1 / 60, { throttle: 0, steer: 0, handbrake: true }, null);
+      hoch = Math.max(hoch, v.group.position.y - boden);
+    }
+    expect(hoch).toBeGreaterThan(0.5);
+    expect(hoch).toBeLessThan(0.9);
+    expect(v.group.position.y - boden).toBeCloseTo(wreckPose(WRECK_SETTLE, v.tag).y, 2);
+    expect(v.settling).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Wracks schweben nicht mehr:** Beim Totalschaden hüpft der Wagen nur noch knapp einen Meter statt fast drei und kommt auch dann auf dem Boden an, wenn er dabei nicht mehr rollt.
 - **Jahreszeiten:** Im Pausenmenü wählst du Frühling, Sommer, Herbst oder Winter. Im Frühling blühen die Kirschen in der Bonner Altstadt, im Herbst färben sich die Bäume und Laub liegt auf den Wegen, im Winter sind Laubbäume kahl und die meisten Leute tragen Mäntel.
 - **Bonner Weihnachtsmarkt:** Im Winter stehen auf Münsterplatz, Friedensplatz und Bottlerplatz geschmückte Holzhütten, dazu ein Riesenrad und der leuchtende Baum am Beethovendenkmal. Geöffnet ist von 12 bis 21 Uhr, an den Hütten kaufst du mit E Essen und Punsch.
 - **Hochwasser am Rhein:** Ebenfalls im Pausenmenü lässt du den Rhein in Bonn über die Ufer treten. Promenaden und tief liegende Straßen stehen unter Wasser und sind für Verkehr, Busse und Fußgänger gesperrt, Schiffe und Fähren ruhen.
@@ -353,6 +354,7 @@ Umsetzung von PLAN.md (Branch `feat/plan-umsetzung`).
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen folgen `package.json`.
 
 ## [Unreleased]
+- **Wracks schweben nicht mehr:** Beim Totalschaden hüpft der Wagen nur noch knapp einen Meter statt fast drei und kommt auch dann auf dem Boden an, wenn er dabei nicht mehr rollt.
 - Figuren neu in Blender modelliert (`scripts/blender/figuren.py` → `src/npc/figures.bin`): Gesicht mit Nase, Lippen, Brauenwulst und Augenhöhlen, geformte Ohren, Hände mit Fingern, anatomischer Rumpf und Glieder, neue Schuhe und Frisuren. Skelett, Animationen und Farbvarianten bleiben. Nah rund 9.000 statt 2.500 Dreiecke je Figur, fern rund 1.400 statt 670; die Fernfassung greift jetzt einheitlich ab 18 m (vorher 25 bis 40 m).
 
 ### Buslinien
