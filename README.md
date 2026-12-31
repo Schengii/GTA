@@ -85,7 +85,7 @@ Node 22.12 oder neuer (siehe `.nvmrc`). Der Produktions-Build setzt eine Content
 Beim ersten Start erscheint eine kurze Einweisung, Esc öffnet das Pausenmenü, M die große Karte, P das Handy (Notruf, Taxi, Garage, Bank, Navi, Aufträge per Nachricht).
 
 ## Was es gibt
-Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Boot), Polizei mit Fahndung bis Militär, Story und Nebenaufträge, Läden, Juweliere, begehbare Gebäude, Notruf mit Rettungswagen und Feuerwehr, Abschleppdienst mit Schrottplatz, zerstörbares Straßenmöbel.
+Unbegrenzte Stadt mit Wildnis, Fahrzeuge (Auto, Motorrad, Bus, Zug, Flugzeug, Boot), Polizei mit Fahndung bis Militär, Geschichte in 17 Kapiteln mit Entscheidungen, Nebenaufträge und FBI-Aufträge, Läden, Juweliere, begehbare Gebäude, Notruf mit Rettungswagen und Feuerwehr, Abschleppdienst mit Schrottplatz, zerstörbares Straßenmöbel.
 
 Architektur und Testhinweise stehen in [CLAUDE.md](CLAUDE.md) (Verzeichnis) und [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) (ausführlich), der aktuelle Stand in [HANDOFF.md](HANDOFF.md).
 

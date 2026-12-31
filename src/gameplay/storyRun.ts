@@ -1,19 +1,22 @@
-/** Story, Nebenaufträge, Bankraub-Strang und Dialogkasten je Frame (aus `main.ts` ausgelagert). */
+/** Story, Nebenaufträge, FBI-Aufträge, Bankraub-Strang und Dialogkasten je Frame (nachgeladen über `quests.ts`). */
 import type * as THREE from 'three';
-import { StoryRunner, type Cmd, type Line } from './story';
+import type { Cmd, Line, StoryRunner } from './story';
 import { runStoryCommands, type StoryExecEnv } from './storyExec';
 import type { HeistDirector } from './bankHeist';
+import type { StoryActors } from './storyActors';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { MapDot } from '../ui/minimap';
 
+/** Ein Missionsstrang mit eigenem Marker und eigener Kartenfarbe; der erste ist die Hauptgeschichte. */
+export interface Strand { runner: StoryRunner; marker: THREE.Object3D; color: string; /** noch nicht frei: ruht */ open?: () => boolean }
+
 export interface StoryRunEnv {
-  story: StoryRunner;
-  side: StoryRunner;
+  strands: readonly Strand[];
+  actors: StoryActors | null;
   /** Bankraub (nachgeladen, bis dahin `null`). */
   heist(): HeistDirector | null;
   loadHeist(): void;
-  storyMarker: THREE.Object3D;
-  sideMarker: THREE.Object3D;
+  heistMarker: THREE.Object3D;
   mapTargets: MapDot[];
   storyEl: { textContent: string | null };
   missionActive(): boolean;
@@ -24,8 +27,10 @@ export interface StoryRunEnv {
   stars(): number;
   groundHeight(x: number, z: number, hint?: number): number;
   setQuestBusy(b: boolean): void;
-  /** Befehle der Geschichte ausführen (ohne `say`, das kommt von hier). */
-  exec: Omit<StoryExecEnv, 'say'>;
+  /** Fahrzeuge der Geschichte nach Tag und Ausführung der Befehle (ohne `say`, das kommt von hier). */
+  exec: Omit<StoryExecEnv, 'say' | 'actors' | 'picked'>;
+  /** Löst der Spieler in diesem Bild die Kamera aus und ist (x, z) höchstens `dist` m entfernt im Bild? */
+  shutter(x: number, z: number, dist: number): boolean;
   /** Gesprächskasten. */
   ui: { line(who: string, text: string): void; hide(): void; talking(on: boolean): void };
   keys: Set<string>;
@@ -36,8 +41,8 @@ export interface StoryRunEnv {
 }
 
 export function createStoryRun(env: StoryRunEnv) {
-  const { story, side, storyMarker, sideMarker, mapTargets, storyEl } = env;
-  const storyVehicles = env.exec.storyVehicles;
+  const { strands, mapTargets, storyEl, actors } = env;
+  const story = strands[0].runner, storyVehicles = env.exec.storyVehicles;
   let dialogue: { lines: Line[]; i: number } | null = null;
   function show() {
     env.ui.talking(!!dialogue); // Ortsanzeige und Beute weichen dem Gesprächskasten
@@ -59,11 +64,18 @@ export function createStoryRun(env: StoryRunEnv) {
     if ((e.code === 'Enter' || e.code === 'KeyE') && !env.phoneOpen()) advance();
     if (e.code !== 'F3') env.consume(e.code);
   });
-  const runStory = (cmds: Cmd[]) => runStoryCommands(cmds, { ...env.exec, say: (lines) => { dialogue = { lines, i: 0 }; env.keys.clear(); show(); } });
+  /** Befehle eines Strangs ausführen; Antworten auf Entscheidungen gehen an seinen `runner` zurück. */
+  const run = (cmds: Cmd[], runner?: StoryRunner) => runStoryCommands(cmds, {
+    ...env.exec, actors, picked: (i) => runner?.choose(i),
+    say: (lines) => { if (!lines.length) return; dialogue = { lines, i: 0 }; env.keys.clear(); show(); },
+  });
+  const isBusy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
+
   function update(dt: number, px: number, pz: number) {
     const driving = env.driving(), flying = env.flying(), heistDir = env.heist();
     let drivingTag: string | null = null;
     for (const [tag, v] of storyVehicles) if (v === driving) drivingTag = tag;
+    actors?.update(dt);
     const base = {
       px, pz, drivingTag, stars: env.stars(),
       interiorKind: env.interiorKind(),
@@ -72,43 +84,42 @@ export function createStoryRun(env: StoryRunEnv) {
       altitude: flying ? flying.y - env.groundHeight(flying.x, flying.z, flying.y) : 0,
       wrecked: (tag: string) => !!storyVehicles.get(tag)?.wrecked,
       tagPos: (tag: string) => { const v = storyVehicles.get(tag); return v ? { x: v.x, z: v.z } : null; },
+      actor: (tag: string) => actors?.state(tag) ?? null,
+      shutter: (x: number, z: number, dist: number) => env.shutter(x, z, dist),
     };
-    const busy = (r: StoryRunner) => r.phase === 'intro' || r.phase === 'play' || r.phase === 'outro';
     const heist = heistDir?.runner ?? null;
-    const storyBusy = busy(story), sideBusy = busy(side), heistBusy = !!heist && busy(heist);
-    env.setQuestBusy(storyBusy || sideBusy || heistBusy);
-    // Hauptgeschichte, Nebenauftrag und Bankraub laufen nie gleichzeitig: ein aktiver Strang sperrt den Start der anderen
-    runStory(story.update(dt, { ...base, dialogueActive: !!dialogue || sideBusy || heistBusy }));
-    runStory(side.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || heistBusy }));
-    if (heist) runStory(heist.update(dt, { ...base, dialogueActive: !!dialogue || storyBusy || sideBusy }));
-    if (story.phase === 'done' && !heistDir) env.loadHeist();
+    const free = strands.filter((s) => s.open?.() ?? true);
+    const runners = [...free.map((s) => s.runner), ...(heist ? [heist] : [])];
+    // Die Stränge laufen nie gleichzeitig: ein aktiver sperrt den Start der anderen (auch im selben Bild)
+    for (const r of runners) run(r.update(dt, { ...base, dialogueActive: !!dialogue || runners.some((o) => o !== r && isBusy(o)) }), r);
+    const active = runners.find(isBusy) ?? null;
+    env.setQuestBusy(!!active);
+    if (story.index >= HEIST_LOAD && !heistDir) env.loadHeist();
 
-    const show = (marker: THREE.Object3D, r: StoryRunner, visible: boolean) => {
-      const m = r.mark;
-      marker.visible = visible && !!m;
-      if (marker.visible && m) {
-        marker.position.set(m.x, 0.2, m.z);
-        marker.scale.set(m.radius / 4, 1, m.radius / 4);
-      }
-    };
-    // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen beide Startmarker
+    // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen alle Startmarker
     const missionRunning = env.missionActive();
-    // Nach der Hauptstory zeigt der Story-Marker die Ziele des Bankraubs
-    if (heist && story.phase === 'done') show(storyMarker, heist, !sideBusy && !missionRunning);
-    else show(storyMarker, story, !sideBusy && !heistBusy && !missionRunning);
-    show(sideMarker, side, !storyBusy && !heistBusy && !missionRunning);
     mapTargets.length = 0;
-    if (!sideBusy && !heistBusy && !missionRunning && story.mark) mapTargets.push({ x: story.mark.x, z: story.mark.z, color: '#b06bff', label: story.mark.text });
-    if (!storyBusy && !heistBusy && !missionRunning && side.mark) mapTargets.push({ x: side.mark.x, z: side.mark.z, color: '#b06bff', label: side.mark.text });
-    if (heist?.mark && !storyBusy && !sideBusy && !missionRunning) mapTargets.push({ x: heist.mark.x, z: heist.mark.z, color: '#ffb020', label: heist.mark.text });
+    const place = (marker: THREE.Object3D, r: StoryRunner | null, color: string) => {
+      const m = r && !missionRunning && (!active || active === r) ? r.mark : null;
+      marker.visible = !!m;
+      if (!m) return;
+      marker.position.set(m.x, 0.2, m.z);
+      marker.scale.set(m.radius / 4, 1, m.radius / 4);
+      mapTargets.push({ x: m.x, z: m.z, color, label: m.text });
+    };
+    for (const s of strands) place(s.marker, free.includes(s) ? s.runner : null, s.color);
+    place(env.heistMarker, heist, '#ffb020');
     const offer = heistDir?.offer;
     if (offer && !missionRunning) mapTargets.push({ x: offer.x, z: offer.z, color: '#ffb020', label: 'Bankraub planen' });
-    const lead = heistBusy && heist ? heist : sideBusy ? side : story.phase !== 'done' ? story : side;
+    if (active) actors?.dots(mapTargets);
+    const lead = active ?? free.map((s) => s.runner).find((r) => r.phase !== 'done') ?? story;
     const m = lead.mark;
     const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
     const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';
     storyEl.textContent = lead.objectiveText && !missionRunning ? lead.objectiveText + d + t : '';
   }
 
-  return { update, run: runStory, endDialogue, get dialogue() { return dialogue; } };
+  return { update, run, endDialogue, get dialogue() { return dialogue; } };
 }
+/** Ab so vielen abgeschlossenen Kapiteln wird der Bankraub geladen (siehe `HEIST_AFTER` in `chapters.ts`). */
+const HEIST_LOAD = 12;

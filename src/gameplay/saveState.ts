@@ -29,6 +29,8 @@ export interface GameSnapshot {
   gear?: unknown;
   /** Einbruchsbeute (`LootSave`), ungeprüft durchgereicht wie das Kopfgeld. */
   loot?: unknown;
+  /** FBI-Fortschritt, Zwischenstände, Entscheidungen (`QuestExtra`), ungeprüft durchgereicht. */
+  quest?: unknown;
 }
 
 /** Endliche Zahl oder Ersatzwert: ein NaN würde als null gespeichert und `parseSave` verwürfe den ganzen Stand. */
@@ -47,6 +49,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     ...(s.air ? { air: s.air } : {}), ...(s.parken?.length ? { parken: s.parken } : {}),
     ...(s.gear ? { gear: s.gear } : {}),
     ...(s.loot ? { loot: s.loot } : {}),
+    ...(s.quest ? { quest: s.quest } : {}),
   };
 }
 
@@ -89,7 +92,7 @@ export function saveToState(d: SaveData): RestoredState {
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     business: (d.business && typeof d.business === 'object' ? d.business : { owned: [], earned: 0, defended: 0 }) as BusinessSave, // geprüft wird beim Laden (`Business.parse`)
-    bounty: d.bounty, air: d.air, ...(d.parken ? { parken: parseScheine(d.parken, progress.playSeconds) } : {}), gear: d.gear, loot: d.loot,
+    bounty: d.bounty, air: d.air, ...(d.parken ? { parken: parseScheine(d.parken, progress.playSeconds) } : {}), gear: d.gear, loot: d.loot, quest: d.quest,
     maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }

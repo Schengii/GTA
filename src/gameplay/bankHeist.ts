@@ -20,6 +20,8 @@ export interface HeistDeps {
   runner(ch: Chapter): StoryRunner;
   /** Zielmarker (render/markerBeam.ts); ohne: leere Gruppe (Tests). */
   marker?(color: number): THREE.Object3D;
+  /** Name des Profi-Fahrers (ohne: Rico). */
+  proDriver?(): string;
 }
 
 export type CrewRole = 'hacker' | 'driver' | 'gunman';
@@ -64,9 +66,12 @@ export const heistPayout = (done: number, p: CrewPick, t: HeistTarget = 'bank') 
 export interface HeistProgress { heists: number; heistAt: number; playSeconds: number }
 export const heistReady = (storyDone: boolean, p: HeistProgress) => storyDone && p.playSeconds >= p.heistAt;
 
-export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: CrewPick; done: number; target?: HeistTarget }, d: Pick<HeistDeps, 'cellOf' | 'money'>): Chapter {
+/** Crewmitglied; sitzt Rico nach der Geschichte in Haft, fährt `proDriver` an seiner Stelle. */
+const crewOption = (role: CrewRole, i: 0 | 1, proDriver?: () => string): CrewOption => (role === 'driver' && i === 0 && proDriver ? { ...CREW.driver[0], name: `${proDriver()} (Profi)` } : CREW[role][i]);
+
+export function makeHeistChapter(o: { bank: { x: number; z: number }; pick: CrewPick; done: number; target?: HeistTarget }, d: Pick<HeistDeps, 'cellOf' | 'money' | 'proDriver'>): Chapter {
   const { pick, done } = o, { cellOf, money } = d, target = o.target ?? 'bank', T = TARGETS[target];
-  const hacker = CREW.hacker[pick.hacker], driver = CREW.driver[pick.driver], gunman = CREW.gunman[pick.gunman];
+  const hacker = CREW.hacker[pick.hacker], driver = crewOption('driver', pick.driver, d.proDriver), gunman = CREW.gunman[pick.gunman];
   const first = (n: string) => n.split(' ')[0];
   const drop = { ci: cellOf(o.bank.x), cj: cellOf(o.bank.z) }; // Kreuzung bei der Bank
   const carCell = { ci: HEIST_CONTACT.ci + 1, cj: HEIST_CONTACT.cj + 1 };
@@ -163,7 +168,7 @@ export function createHeistDirector(env: HeistEnv) {
       }
       const role = CREW_ROLES[k];
       env.choose(`Raub planen: ${CREW_TITLES[role]}`, `Beute etwa ${env.money(heistLoot(env.progress().heists, target))}, die Crew bekommt ihren Anteil.`,
-        CREW[role].map((c) => ({ label: `${c.name} · ${Math.round(c.cut * 100)} %`, desc: c.desc })),
+        ([0, 1] as const).map((i) => crewOption(role, i, env.proDriver)).map((c) => ({ label: `${c.name} · ${Math.round(c.cut * 100)} %`, desc: c.desc })),
         (i) => { pick[role] = i === 0 ? 0 : 1; ask(k + 1); },
         () => { planning = false; env.closeChoice(); });
     };

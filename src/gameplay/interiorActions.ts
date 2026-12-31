@@ -1,6 +1,8 @@
 import { CLERK_Z, DOOR_Z } from '../world/interiorLayout';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, type ShopKind } from './shops';
 import { interiorHint } from '../ui/shopMenu';
+import { ROOM } from '../world/interiorLayout';
+import { LIFTS, groundOf, nearLift, otherFloors, type Floor } from './floors';
 
 /**
  * Was im Innenraum gerade passiert (rein, ohne DOM): aus der Lage des Spielers, der gezogenen Waffe, einem
@@ -11,6 +13,10 @@ export interface InteriorView {
   kind: ShopKind;
   /** Lage des Spielers entlang der Raumachse (z relativ zur Raummitte; Verkäufer bei CLERK_Z, Tür bei DOOR_Z). */
   lz: number;
+  /** Lage quer dazu (x relativ zur Raummitte), für den Aufzug an der rechten Wand. */
+  lx?: number;
+  /** Dienstausweis für gesicherte Aufzüge. */
+  pass?: boolean;
   gunDown: boolean;
   /** Alarm in der Wache schon ausgelöst. */
   policeAlarmed: boolean;
@@ -29,6 +35,9 @@ export type InteriorAction =
   | { type: 'menu' }
   | { type: 'refuse' }
   | { type: 'doorLocked' }
+  | { type: 'lift'; floors: Floor[] }
+  | { type: 'noPass' }
+  | { type: 'stairs'; kind: ShopKind }
   | { type: 'leave' };
 
 export interface InteriorStep { hint: string; action: InteriorAction | null }
@@ -46,10 +55,15 @@ export function interiorStep(v: InteriorView): InteriorStep {
   if (v.holdup.active) { // Überfall läuft: Fortschritt anzeigen, Menü gesperrt
     return { hint: v.holdup.phase === 'threat' ? 'Verkäufer: Hände hoch …' : `Kasse wird geleert … ${Math.round(v.holdup.progress * 100)} %  (nicht wegbewegen)`, action: null };
   }
+  if (nearLift(v.kind, v.lx ?? 0, v.lz, ROOM.hx)) {
+    const open = !LIFTS[v.kind]!.pass || !!v.pass;
+    return { hint: open ? 'E: Aufzug' : 'Aufzug nur mit Dienstausweis', action: v.pressedE ? (open ? { type: 'lift', floors: otherFloors(v.kind) } : { type: 'noPass' }) : null };
+  }
   if (nearClerk && armedAim && !v.emptyTill && v.pressedH && v.holdup.phase === 'idle') return { hint, action: { type: 'holdup', bank: v.kind === 'bank' } };
   if (v.pressedE) {
     if (nearClerk) return { hint, action: v.emptyTill && v.kind !== 'home' ? { type: 'refuse' } : { type: 'menu' } };
-    if (nearDoor) return { hint, action: v.locked ? { type: 'doorLocked' } : { type: 'leave' } };
+    const ground = groundOf(v.kind);
+    if (nearDoor) return { hint, action: v.locked ? { type: 'doorLocked' } : ground ? { type: 'stairs', kind: ground } : { type: 'leave' } };
   }
   return { hint, action: null };
 }

@@ -201,6 +201,11 @@ describe('Funksprüche der Crew', () => {
       expect(rookie.map((t) => t.split(':')[0])).toEqual(['Jonas', 'Lena', 'Tom']);
     }
   });
+  it('sitzt Rico in Haft, fährt ein anderer Profi (auch im Gespräch und in den Zielen)', () => {
+    const pick = { hacker: 0, driver: 0, gunman: 0 } as const, ch = makeHeistChapter({ bank: { x: 0, z: 0 }, pick, done: 0, target: 'bank' }, { ...deps, proDriver: () => 'Nando' }), all = JSON.stringify(ch);
+    expect(all).toContain('Nando');
+    expect(all).not.toContain('Rico');
+  });
   it('nur der Profi-Fahrer legt den Weg zum Versteck aufs Navi', () => {
     for (const target of ['bank', 'convoy'] as const) {
       expect(mk(0, target).filter((o) => o.nav)).toHaveLength(1);

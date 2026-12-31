@@ -1,6 +1,7 @@
 import { esc, money } from './html';
 import { restyled, type HairChoice } from '../gameplay/barber';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
+import { groundOf } from '../gameplay/floors';
 import { TUNES, TUNE_KEYS, TUNE_MAX, tuneCost, type Tune } from '../gameplay/tuning';
 
 /** Was das Laden-Menü anzeigen muss; main.ts liefert den Zustand, hier entsteht nur das HTML (ohne DOM, testbar). */
@@ -61,7 +62,7 @@ export function homeMenuHtml(title: string, labels: readonly string[], msg: stri
     `<div class="sh-msg">${esc(msg)}</div><div class="sh-hint">Zifferntaste: wählen · E/Esc: ${mainPage ? 'schließen' : 'zurück'}</div>`;
 }
 
-const CLERK_HINT: Partial<Record<ShopKind, string>> = { doctor: 'E: Ärztin (Behandlung)', tavern: 'E: Beim Wirt bestellen', clothes: 'E: Verkäuferin (Kleidung)', barber: 'E: Friseurin (Frisur, Bart, Haarfarbe)', airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', station: 'E: Reisezentrum (Imbiss, Reiseproviant)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)', fbi: 'E: Agent (Lagebesprechung)' };
+const CLERK_HINT: Partial<Record<ShopKind, string>> = { doctor: 'E: Ärztin (Behandlung)', tavern: 'E: Beim Wirt bestellen', clothes: 'E: Verkäuferin (Kleidung)', barber: 'E: Friseurin (Frisur, Bart, Haarfarbe)', airport: 'E: Schalter (Rundflüge)', tower: 'E: Fluglotse (Wetter, Uhrzeit)', hangar: 'E: Mechaniker (Maschinen, Kauf)', bank: 'E: Schalter (Konto, Einzahlen, Abheben)', hospital: 'E: Ärztin (Behandlung, Patienten)', kiosk: 'E: Kasse (Tankrechnung, Snacks)', police: 'E: Wachtmeister (Verwarngeld, Sich stellen, Weste)', prison: 'E: Wärter (Anwalt, Kaution)', hotel: 'E: Rezeption (Zimmer, Suite)', realtor: 'E: Makler (Immobilien, Unternehmen)', office: 'E: Schreibtisch (Taxi-Zentrale)', gym: 'E: Trainingsplan (Krafttraining)', library: 'E: Lesepult (Lesen)', church: 'E: Opferstock (Spende)', bounty: 'E: Vermittler (Aufträge, Freikauf)', fire: 'E: Wachabteilung (Erste Hilfe, Schutzanzug)', station: 'E: Reisezentrum (Imbiss, Reiseproviant)', rescue: 'E: Rettungsassistent (Erstversorgung, Verbandskasten)', fbi: 'E: Agent (Lagebesprechung)', fbi2: 'E: Einsatzleiterin (Lage, Hinweise)', fbi3: 'E: Verwalter (Ausrüstung aus Beständen)' };
 
 /** Was man an der Tür verlässt, je Gebäudeart (sonst „Gebäude“). */
 const EXIT_NAME: Partial<Record<ShopKind, string>> = {
@@ -72,7 +73,7 @@ const EXIT_NAME: Partial<Record<ShopKind, string>> = {
   office: 'Büro', school: 'Schule', kinder: 'Kindergarten', church: 'Kirche', library: 'Bibliothek', cafe: 'Café', gym: 'Fitnessstudio', hotel: 'Hotel', airport: 'Terminal',
 };
 /** Türhinweis im Innenraum, z. B. „E: Bank verlassen“. */
-export const exitHint = (kind: ShopKind) => `E: ${EXIT_NAME[kind] ?? 'Gebäude'} verlassen`;
+export const exitHint = (kind: ShopKind) => (groundOf(kind) ? 'E: Treppenhaus ins Erdgeschoss' : `E: ${EXIT_NAME[kind] ?? 'Gebäude'} verlassen`);
 
 /** Hinweis im Innenraum: am Tresen (bedienen, ausrauben, Kasse leer), an der Tür (verlassen), sonst nichts. */
 export function interiorHint(o: { kind: ShopKind; nearClerk: boolean; nearDoor: boolean; armedAim: boolean; emptyTill: boolean }): string {

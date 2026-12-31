@@ -14,6 +14,8 @@ import { detailGeometry } from './interiorDetails';
 import { box, canvasPlane, glassBox, glowBox, rug } from './interiorKit';
 import { buildShell, floorShadow, lightOf } from './roomShell';
 import { buildPrison, WARDEN, type PrisonRig } from './prisonRoom';
+import { LIFTS } from '../gameplay/floors';
+import { addEvidenceRoom, addLiftDoor, addOpsFloor, type RoomKit } from './fbiFloors';
 export * from './interiorLayout';
 
 /** Akzentfarbe je Art: Tresen, Kleidung des Verkäufers. */
@@ -42,6 +44,8 @@ const ACCENT: Record<ShopKind, number> = {
   fire: 0xc8281c,
   station: 0x1f4e8c,
   fbi: 0xd4ad35,
+  fbi2: 0x24527a,
+  fbi3: 0x7a6a3a,
   rescue: 0xe8453c,
   bounty: 0x7a1f1a,
   military: 0x6b8e3a,
@@ -1004,6 +1008,8 @@ function addDealerExtras(group: THREE.Group) {
 const STYLIST: HumanOpts = { shirt: 0x24272d, pants: 0x23262b, skin: 0xd9a577, hair: 0x4a1f14, hairStyle: 5, female: true, scale: 1.02, top: 0, shortSleeves: true, shoes: 0xe8e4d8, seed: 0.62, extras: { watch: true } };
 /** Schere in der Hand (Griff bei y = 0, Klingen nach unten vorn). */
 const scissors = () => merge([-1, 1].flatMap((s) => [rod(s * 0.012, 0.0, 0.0, -s * 0.004, -0.13, 0.05, 0.004, 0xd4d8dc, 4), rod(s * 0.016, 0.03, -0.012, s * 0.012, 0.0, 0, 0.007, 0x17181a, 5)]));
+/** Bausteine für ausgelagerte Räume (fbiFloors.ts). */
+const kit: RoomKit = { plane: canvasPlane, glow: glowBox, mat: vcMat };
 const cupGeo = new THREE.CylinderGeometry(0.04, 0.032, 0.11, 8), cupMat = new THREE.MeshLambertMaterial({ color: 0xf4f0e6 });
 
 export function buildInterior(kind: ShopKind): Interior {
@@ -1022,6 +1028,8 @@ export function buildInterior(kind: ShopKind): Interior {
   else if (kind === 'garage') addGarageRoom(group);
   else if (kind === 'hospital') addHospitalRoom(group);
   else if (kind === 'fbi') addFbiRoom(group);
+  else if (kind === 'fbi2') addOpsFloor(group, kit);
+  else if (kind === 'fbi3') addEvidenceRoom(group, kit);
   else if (kind === 'airport') addTerminalHall(group);
   else if (kind === 'tower') addTowerRoom(group);
   else if (kind === 'bank' || kind === 'police' || kind === 'military' || kind === 'realtor' || kind === 'hangar' || kind === 'barracks' || kind === 'armory' || kind === 'infirmary' || kind === 'hotel' || kind === 'bounty') addServiceRoom(group, kind);
@@ -1039,13 +1047,14 @@ export function buildInterior(kind: ShopKind): Interior {
   }
 
   if (['kiosk', 'food', 'gun', 'garage', 'dealer', 'bank', 'jewelry', 'realtor', 'barber'].includes(kind)) addShopExtras(group, kind);
+  if (LIFTS[kind]) addLiftDoor(group, LIFTS[kind]!.floors.find((f) => f.kind === kind)!.label, kit);
   const details = detailGeometry(kind);
   if (details) group.add(new THREE.Mesh(details, vcMat));
 
   group.add(floorShadow(group, roomOf(kind), hull)); // vor den Figuren: sie bewegen sich
 
   // Verkäufer
-  const clerk = createHuman(kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi', extras: kind === 'bank' || kind === 'jewelry' ? { neck: 1, color: 0x1f3358, watch: true } : { neck: 3, color: kind === 'fbi' ? 0x1f3358 : 0x2a2e36 } }); // Krawatte oder Ausweis am Band
+  const clerk = createHuman(kind === 'fbi2' ? { shirt: 0x2a3140, pants: 0x1c212b, skin: 0xc98f68, scale: 1.04, top: 2, female: true, hairStyle: 5, hair: 0x2a1a12, accent: 0xf2f2ee } : kind === 'prison' ? { ...WARDEN, skin: 0xf0c8a0, seed: 0.9 } : { shirt: kind === 'fbi' ? 0x111318 : accent, pants: kind === 'fbi' ? 0x111318 : 0x222833, skin: 0xe0b48c, scale: kind === 'fbi' ? 1.04 : 1.1, top: 2, accent: kind === 'fbi' ? 0xf2f2ee : 0xf2f2f2, glasses: kind === 'fbi', extras: kind === 'bank' || kind === 'jewelry' ? { neck: 1, color: 0x1f3358, watch: true } : { neck: 3, color: kind === 'fbi' ? 0x1f3358 : 0x2a2e36 } }); // Krawatte oder Ausweis am Band
   clerk.group.position.set(0, 0.1, CLERK_Z + 0.4);
   clerk.group.rotation.y = 0; // blickt zur Tür (+z)
   clerk.group.visible = kind !== 'home' && kind !== 'house' && kind !== 'office' && kind !== 'school' && kind !== 'kinder' && kind !== 'church' && kind !== 'library' && kind !== 'gym';
