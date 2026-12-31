@@ -2781,9 +2781,10 @@ function stepTraffic(dt: number) {
   if (bonnGate.traffic) { bonnGate.traffic.voll = settings.quality ? 1.8 : 1.2; bonnGate.traffic.leute ??= pedestrians.peds; bonnGate.traffic.nachLand ??= (v) => !!countryTraffic?.uebernehmen(v); const l = camera.getWorldDirection(lookDir), h = Math.hypot(l.x, l.z) || 1; bonnGate.traffic.update(dt, player.position.x, player.position.z, city, obstacles, emergencyVehicles(), traffic.time, Math.round(traffic.target * 1.4), nightUniform.value, { x: camera.position.x, z: camera.position.z, dx: l.x / h, dz: l.z / h, y: player.position.y }); }
   updateParken(); parkedCars.update(dt, player.position.x, player.position.z, city, driving); bonnGate.traffic?.parked.update(player.position.x, player.position.z, city, parkedCars);
   album.update(dt);
-  if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => { bonnGate.alltag!.schreck(x, z, r); bonnGate.werktag?.schreck(x, z, r); }; bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
+  if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => { bonnGate.alltag!.schreck(x, z, r); bonnGate.werktag?.schreck(x, z, r); bonnGate.kontrolle?.schreck(x, z, r); }; bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
   bonnGate.stunde = timeOfDay * 24; if (bonnGate.traffic) bonnGate.traffic.stunde = timeOfDay * 24;
   if (bonnGate.werktag && player.position.x < BONN_EAST + 600) bonnGate.werktag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, fahrzeuge: vehicles, eigener: driving, audio: sfx.envOut, dumpf: !!interior });
+  const kontrolle = bonnGate.kontrolle; if (kontrolle && player.position.x < BONN_EAST + 600) { if (!kontrolle.blitzer) kontrolle.verbinde(kontrollEnv()); kontrolle.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, nacht: nightUniform.value, fahrzeuge: vehicles, eigener: driving }); }
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
@@ -2791,6 +2792,20 @@ function stepTraffic(dt: number) {
   ]);
 }
 
+/** Blitzer und Verkehrskontrollen in Bonn: Geld, Fahndung, Ton und Funk des Spiels. */
+function kontrollEnv(): Parameters<NonNullable<typeof bonnGate.kontrolle>['verbinde']>[0] {
+  const eigen = (v: Vehicle) => owned.some((o) => o.v === v) || isStoryVehicle(v) || dutyRun.owns(v), zahle = (n: number) => { const z = Math.min(n, stats.money); if (z > 0) stats.earn(-z); return z; };
+  return {
+    banner, zahle, eigener: eigen, stars: () => wanted.stars, gesucht: (v) => plates?.level(v) === 2, erlaubt: (v) => !questBusy && !race.active && !dutyRun.owns(v) && !v.spec.dienst,
+    sperre: (id) => parkedCars.sperre(id), klick: (x, z) => { if (Math.hypot(x - player.position.x, z - player.position.z) < 45) sfx.click(); },
+    geblitzt: (q, m, v) => {
+      flashPhoto(); if (v.spec.dienst && dutyRun.on) return; // im Dienst mit Sonderrechten
+      if (eigen(v)) banner(`GEBLITZT: ${q.kmh} STATT ${m.erlaubt} KM/H  -$${zahle(q.betrag)}`); else { banner(`GEBLITZT: ${q.kmh} STATT ${m.erlaubt} KM/H IM GESTOHLENEN WAGEN`); plates?.reported(v.x, v.z, 'camera'); }
+    },
+    flucht: (x, z, grund) => { wanted.atLeast(COP_MIN_HEAT); police.tip(x, z); banner(grund === 'durchgefahren' ? 'KONTROLLE MISSACHTET: DIE POLIZEI VERFOLGT DICH' : grund === 'gestohlen' ? 'DER WAGEN IST ALS GESTOHLEN GEMELDET' : 'DAS KENNZEICHEN STEHT IN DER FAHNDUNG'); },
+    beamter: (x, z) => { police.spawnOfficerAt(x, z, true); }, funk: (text) => bonnGate.funk?.funk.sende({ kanal: 'polizei', von: 'Bonn 14', an: 'Leitstelle', text }),
+  };
+}
 /** Stromausfall, Ampeln, Passanten, Einsatzdienste, Handy. */
 function stepCityLife(dt: number) {
   if (!settings.blackouts && blackout.out && !blackout.sabotaged) blackout.reset(); // im Menü ausgeschaltet: Strom sofort zurück
