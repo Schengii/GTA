@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Ego-Ansicht: jeder Wagen hat seinen eigenen Fahrerplatz.** 21 Cockpits statt eines einzigen: vom Kleinwagen mit Kurbelfenstern und Lackleiste über Sportwagen mit Carbon und fünf Uhren, Muscle Car mit Holzlenkrad und Cabrio in braunem Leder bis zu Taxi mit Taxameter, Streifenwagen mit Funkhörer und Bedienteil, Rettungswagen, Feuerwehr, Müllwagen, Lkw, Bus und Militärfahrzeug.
+- **Ego-Ansicht: Instrumente leben.** Tacho, Drehzahl, Tank, Gang, Blinker, Uhrzeit und Kilometerstand zeigen echte Werte, der Bildschirm in der Mitte zeigt Karte, Straße und Radiosender. Nachts leuchten Anzeigen und Tasten.
+- **Ego-Ansicht: Hände und Arme** in der Kleidung der Spielfigur liegen am Lenkrad und lenken mit. Säulen und Dachhimmel sind verkleidet statt in Wagenfarbe, Transporter, Lkw und Busse haben jetzt ein richtiges Führerhaus.
 - **Bonn: Einsatzkräfte arbeiten zusammen.** An einer Unfallstelle greift alles ineinander: Die Streife sperrt ab und gibt die Stelle für den Rettungsdienst frei, der meldet den Verletzten in der Klinik an, die Feuerwehr übergibt an die Polizei, die bestellt den Abschleppdienst, und zum Schluss streut und fegt die Bereitschaft der Stadt den Ölfleck weg. Erst dann wird die Straße wieder frei. Jeder fährt erst los, wenn es über Funk abgesprochen ist.
 - **Bonn: Genauer Funk.** Meldungen nennen Straße und Querstraße, Richtung, Wagentyp und Farbe, aus der Nähe auch das Kennzeichen. Die Anzeige sagt, wie weit und in welcher Richtung es passiert. Neu sind Kanäle für Abschleppdienst und Stadt.
 - **Bonn: Verfolgungen.** Die Leitstelle schickt einen Wagen voraus, der dir den Weg abschneidet, und teilt nach verlorenem Sichtkontakt benannte Suchbereiche ein.

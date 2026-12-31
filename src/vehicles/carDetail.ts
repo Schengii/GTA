@@ -174,6 +174,9 @@ export class CarDetail {
     this.people.setColorAt(0, this.c); // legt die Farbtabelle an, bevor der Shader übersetzt wird
   }
 
+  /** Eigene Sitzfigur weglassen (Ego-Ansicht mit eigenem Fahrerplatz, `cockpit.ts`). */
+  ohneMich = false;
+
   get counts() { return { people: this.people.count, plates: this.plates.count, holes: this.metal.count + this.glass.count }; }
 
   /** Einschüsse der Wagen nahe der Kamera, auf dem (verbeulten) Blech ausgerichtet. */
@@ -208,7 +211,7 @@ export class CarDetail {
       const d = Math.hypot(c.x - cam.x, c.z - cam.z);
       if (d > DRIVER_REACH || !c.group.visible) continue;
       if ((c.seat && n < MAX_PEOPLE) || d < PLATE_REACH) c.group.updateMatrixWorld();
-      if (c.seat) for (const o of occupants(c, driving, me)) {
+      if (c.seat && !(this.ohneMich && c === driving)) for (const o of occupants(c, driving, me)) {
         if (n >= MAX_PEOPLE) break;
         const st = c.seat;
         this.l.compose(this.p.set(st.x * o.side, st.y, st.z - 0.06), this.q.setFromEuler(this.e.set(0, (c.steer ?? 0) * 0.25, 0)), this.s.setScalar(st.s));

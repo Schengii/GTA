@@ -336,7 +336,7 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
 }
 
 /** Was eine glatte Fläche in Richtung R sieht: oben Himmelsverlauf, unten dunkle Stadt, dazu die Sonne als Glanzpunkt. */
-const SKY_REFLECT_GLSL = /* glsl */ `
+export const SKY_REFLECT_GLSL = /* glsl */ `
   uniform vec3 uSkyTop;
   uniform vec3 uSkyHor;
   uniform vec3 uSunDir;
@@ -350,7 +350,7 @@ const SKY_REFLECT_GLSL = /* glsl */ `
     return c + uSunGlint * (pow(s, 900.0) * 14.0 + pow(s, 60.0) * 0.35);
   }`;
 
-function bindSky(u: Record<string, THREE.IUniform>) {
+export function bindSky(u: Record<string, THREE.IUniform>) {
   u.uSkyTop = skyLook.top;
   u.uSkyHor = skyLook.horizon;
   u.uSunDir = skyLook.sunDir;

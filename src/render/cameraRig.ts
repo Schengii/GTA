@@ -147,8 +147,8 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, city: ChunkMana
       camera.lookAt(a.x - Math.sin(yaw) * ahead, a.y + (plane ? 3 : 1.5), a.z - Math.cos(yaw) * ahead);
     } else if (cam && c.ego && c.driving) {
       // Ego-Ansicht im Fahrzeug: Auge am Kopf des Fahrers; ohne Mausblick schwenkt der Blick mit dem Wagen nach vorn
-      const v = c.driving, e = egoEye(v.spec, v.seat);
-      if (!c.free) { yaw += angleDelta(yaw, v.heading + Math.PI) * Math.min(1, dt * 4); pitch += (0.02 - pitch) * Math.min(1, dt * 3); }
+      const v = c.driving, e = v.augen ?? egoEye(v.spec, v.seat);
+      if (!c.free) { yaw += angleDelta(yaw, v.heading + Math.PI) * Math.min(1, dt * 4); pitch += ((v.augen?.nick ?? 0.02) - pitch) * Math.min(1, dt * 3); }
       const s = Math.sin(v.heading), co = Math.cos(v.heading), cp = Math.cos(pitch);
       const ex = v.x + co * e.x + s * e.z, ez = v.z - s * e.x + co * e.z, ey = v.group.position.y + e.y;
       camera.position.set(ex, ey, ez);

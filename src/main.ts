@@ -119,6 +119,7 @@ import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
 import type { CarDetail } from './vehicles/carDetail';
+import type { CockpitSteuerung } from './vehicles/cockpit';
 import type { LooseParts } from './vehicles/looseParts';
 import type { Umbrellas } from './npc/umbrellas';
 import type { OverpassScene } from './world/overpassScene';
@@ -1484,7 +1485,23 @@ function updateDriving(dt: number, v: Vehicle) {
   }
 }
 
+/** Fahrerplatz in der Ego-Ansicht (vehicles/cockpit.ts): erst geladen, wenn der Spieler zum ersten Mal so fährt. */
+let cockpit: CockpitSteuerung | null = null, cockpitLoad: Promise<void> | null = null;
+function updateCockpit(dt: number) {
+  const ego = settings.ego && !!driving && !driving.spec.kind?.match(/bike|boat|tank/) && !riding && !cineCtl.current;
+  if (ego) cockpitLoad ??= retryLoad(() => import('./vehicles/cockpit')).then((m) => { cockpit = m.createCockpit(); }).catch(() => {});
+  cockpit?.update(dt, {
+    ego, wagen: driving, ich: ownLook, karte: minimap.canvas, nacht: nightUniform.value,
+    stand: (v) => ({
+      kmh: Math.abs(v.forwardSpeed) * 3.6, top: dialTop(v.spec.maxSpeed), rpm: v.gearbox?.rpm ?? 0, gear: gearLabel(v), fuel: v.fuel, schaden: 1 - v.hp / 100,
+      links: autoBlinker.side < 0 && Math.floor(autoBlinker.t * 3.2) % 2 === 0, rechts: autoBlinker.side > 0 && Math.floor(autoBlinker.t * 3.2) % 2 === 0, licht: nightUniform.value > 0.3, bremse: keys.has('Space'),
+      uhr: formatClock(timeOfDay), sender: radio.stationName, ort: placeEl.firstChild?.textContent ?? '', weg: progress.distance,
+    }),
+    warm: (o) => warmShaders(o, scene), figur: (an) => { if (carDetail) carDetail.ohneMich = !an; document.body.classList.toggle('cockpit', !an); },
+  });
+}
 function updateCamera(dt: number) {
+  updateCockpit(dt);
   updateCameraBase(dt);
   if (shakeT > 0 || recoilT > 0) { // Explosionsbeben und Rückstoß
     const k = (shakeT * 0.6 + recoilT * 1.5) * shakeFactor(prefersReducedMotion());
@@ -3335,7 +3352,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
+  get umbrellas() { return umbrellas; }, get cockpit() { return cockpit; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },
