@@ -23,7 +23,7 @@ describe('Bonner Baustellen', () => {
   it('neben jeder Baustelle bleibt die Fahrbahn breit genug, und keine liegt auf Brücke, Rampe, im Tunnel oder Kreisel', () => {
     for (const b of alle) {
       const w = net.way(b.lane), back = (b.lane & 1) === 1; expect(w.flags & (WayFlag.bruecke | WayFlag.tunnel | WayFlag.kreisel | WayFlag.rampe), b.name).toBe(0); if (b.art === 'kehren') continue;
-      const links = -(w.w / 20) + (back ? w.pr : w.pl) / 10; expect(b.r0 - links, `${b.name} ${b.art}`).toBeGreaterThan(Math.min(FREI, 2.9) - 0.01); expect(b.r1, b.name).toBeLessThanOrEqual(b.rand); if (b.art === 'spur') expect(w.cls).toBeLessThanOrEqual(Way.schnell);
+      const links = -(w.w / 20) + (back ? w.pr : w.pl) / 10; expect(b.r0 - links, `${b.name} ${b.art}`).toBeGreaterThan(FREI - 0.01); expect(b.r1, b.name).toBeLessThanOrEqual(b.rand); if (b.art === 'spur') expect(w.cls).toBeLessThanOrEqual(Way.schnell);
     }
   });
   it('Baken und Schranken stehen im gesperrten Streifen, der Trichter wird zur Fahrbahn hin breiter', () => {

@@ -68,7 +68,8 @@ export class TaxiFares {
     for (let i = this.fares.length - 1; i >= 0; i--) {
       const f = this.fares[i], v = f.ai.vehicle, g = f.human.group;
       f.t += dt;
-      if (v.wrecked || Math.hypot(g.position.x - px, g.position.z - pz) > 140 && f.phase !== 'ride') { this.drop(f); this.fares.splice(i, 1); continue; }
+      const drin = f.phase === 'ride' || f.phase === 'halt'; // im Wagen: Die Figur steht noch, wo sie eingestiegen ist
+      if (v.wrecked || (drin ? Math.hypot(v.x - px, v.z - pz) > 220 : Math.hypot(g.position.x - px, g.position.z - pz) > 140)) { this.drop(f); this.fares.splice(i, 1); continue; }
       const step = (tx: number, tz: number, sp: number) => {
         const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz);
         if (d <= 0.2) return true;
@@ -108,7 +109,6 @@ export class TaxiFares {
             const fw = this.fwd(f.ai); void fw;
             f.phase = 'halt'; f.t = 0;
           }
-          if (Math.hypot(v.x - px, v.z - pz) > 220) { this.drop(f); this.fares.splice(i, 1); }
           break;
         }
         case 'halt': { // Taxi hält am Ziel, Fahrgast steigt aus

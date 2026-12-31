@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Taxi:** Lange Fahrten brechen nicht mehr kurz vor dem Ziel ab, der Fahrgast steigt aus und zahlt.
+- **Bonn: Kontrollstellen bleiben stehen.** Ein Überfall in der Nachbarschaft löst die Verkehrskontrolle nicht mehr auf, nur eine Fahndung nach dir oder ein Angriff auf die Beamten.
+- **Bonn: Platz an Baustellen.** Neben jeder Baustelle bleiben 3,4 m frei. Löschfahrzeuge blieben auf schmalen Straßen zwischen Baken und Bordstein hängen.
 - **Bonn: Blitzer.** An den fünf Orten, an denen die Stadt fest misst, stehen Säulen und Tunnelgeräte, dazu jeden Spieltag woanders drei Messwagen (6.30 bis 20.30 Uhr) und fünf Messanhänger. Wer nach Abzug der Toleranz zu schnell ist, wird geblitzt und zahlt den Satz aus dem Bußgeldkatalog. Im gestohlenen Wagen kommt kein Bescheid, dafür ist das Kennzeichen bekannt. Auch einzelne Raser im Verkehr werden geblitzt.
 - **Bonn: Verkehrskontrollen.** Ab und zu sperrt eine Streife eine Haltebucht ab: Ein Posten misst mit dem Laser, einer winkt mit der Kelle Wagen heraus, einer prüft am Fenster die Papiere, leuchtet nachts in den Wagen oder bittet zum Atemtest. Auch du wirst herausgewunken. Wer durchfährt oder im gestohlenen Wagen sitzt, wird gesucht.
 - **Bonn: Baustellen.** Quer durch die Stadt wird gearbeitet: Ein Bagger hebt aus, eine Walze verdichtet frischen Asphalt, Trupps verlegen Leitungen, dazu Presslufthammer, Rüttelplatte, Schaufel, Rechen und ein Einweiser mit Fahne. Abgesperrt ist mit Baken, Warnleuchten im Lauflicht, Schranken und auf Schnellstraßen mit einer Pfeiltafel. Autos fahren außen herum, umgefahrene Baken kippen um, bei Schüssen läuft der Trupp weg, und nachts ruht die Arbeit.

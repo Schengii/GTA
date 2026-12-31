@@ -22,6 +22,8 @@ import { form, stueck } from './werkzeug';
 
 /** Gewöhnlicher Pkw oder Lieferwagen ohne Dienst, der in die Haltebucht passt. */
 export const istZivil = (v: Vehicle) => v.spec.length < 5.6 && !v.spec.dienst && !v.spec.kind && !['police', 'ambulance', 'fire', 'garbage', 'armored', 'stadtbus'].includes(v.spec.style ?? '') && !v.wrecked;
+/** Lärm näher als das (m) an einem Beamten gilt ihm. */
+const DICHT = 12;
 const WEG = 330, VON = 150, BIS = 270, LEUTE_NAH = 170;
 export interface KontrollLage { px: number; pz: number; stunde: number; nacht: number; fahrzeuge: Vehicle[]; eigener: Vehicle | null; fahrer: readonly BonnDriver[] }
 export interface KontrollEnv {
@@ -53,6 +55,7 @@ export class KontrollBild {
   update(dt: number, u: KontrollLage) {
     this.uhr += dt; const { k } = this, d = Math.hypot(k.x - u.px, k.z - u.pz), b = this.streife.beacon; if (b && !this.weggenommen()) { const an = Math.floor(this.uhr * 4) % 2; b.red.color.setHex(an ? 0xff3020 : 0x400000); b.blue.color.setHex(an ? 0x000a40 : 0x3a6bff); }
     this.umfahren(dt, u); if (this.aus) return; if (!this.leute && d < LEUTE_NAH) this.antreten(); else if (this.leute && d > LEUTE_NAH + 30 && this.phase === 'frei') { for (const l of Object.values(this.leute)) l.weg(); this.leute = null; }
+    if (this.alarmT > 0) { this.alarmT -= dt; if (this.env.stars() > 0) this.aufloesen(); }
     if (!this.leute) return; const { kelle, prueft, posten } = this.leute; this.angefahren(u); if (this.aus) return;
     if (this.env.stars() > 0 && this.phase === 'frei') { for (const l of [kelle, prueft, posten]) { l.mach(l === posten ? 'messen' : 'warten'); l.update(dt, d); } return; }
     this.t += dt; this.ablauf(dt, u); for (const l of [kelle, prueft, posten]) l.update(dt, Math.hypot(l.x - u.px, l.z - u.pz));
@@ -119,11 +122,14 @@ export class KontrollBild {
   private entzogen(v: Vehicle, grund: 'durchgefahren' | 'gestohlen' | 'gesucht') {
     this.env.funk(grund === 'durchgefahren' ? `Fahrzeug hat unsere Kontrolle ${this.k.name} durchfahren, Verfolgung.` : `Kontrolle ${this.k.name}: Der angehaltene Wagen steht in der Fahndung.`); this.env.flucht(v.x, v.z, grund); this.frei(60);
   }
-  /** Schuss oder Explosion: Aus den Figuren werden echte Beamte, die Bucht löst sich auf. */
-  schreck(x: number, z: number, r: number) { if (this.aus || !this.leute || Math.hypot(this.k.x - x, this.k.z - z) > r) return; if (this.ki) this.ki.winkHalt = null; this.ki = this.spieler = null; for (const l of Object.values(this.leute)) { this.env.beamter(l.x, l.z); l.weg(); } this.leute = null; this.aus = true; }
+  /** Lärm in der Nähe (Schuss, Überfall): Die Beamten greifen ein, wenn er ihnen gilt oder daraus eine Fahndung wird, sonst geht die Kontrolle weiter. */
+  schreck(x: number, z: number, r: number) { if (this.aus || !this.leute || Math.hypot(this.k.x - x, this.k.z - z) > r) return; this.alarmT = 2.5; if (Object.values(this.leute).some((l) => Math.hypot(l.x - x, l.z - z) < DICHT)) this.aufloesen(); }
+  private alarmT = 0;
+  /** Aus den Figuren werden echte Beamte, die Bucht löst sich auf. */
+  aufloesen() { if (this.aus || !this.leute) return; if (this.ki) this.ki.winkHalt = null; this.ki = this.spieler = null; for (const l of Object.values(this.leute)) { this.env.beamter(l.x, l.z); l.weg(); } this.leute = null; this.aus = true; }
   private angefahren(u: KontrollLage) {
     const v = u.eigener; if (!v || v.speed < 2.5) return; const s = Math.sin(v.heading), c = Math.cos(v.heading);
-    for (const l of Object.values(this.leute!)) { const dx = l.x - v.x, dz = l.z - v.z; if (Math.abs(dx * s + dz * c) < v.spec.length / 2 + 0.2 && Math.abs(dx * c - dz * s) < v.spec.width / 2 + 0.25) { this.env.flucht(v.x, v.z, 'durchgefahren'); this.schreck(v.x, v.z, 60); return; } }
+    for (const l of Object.values(this.leute!)) { const dx = l.x - v.x, dz = l.z - v.z; if (Math.abs(dx * s + dz * c) < v.spec.length / 2 + 0.2 && Math.abs(dx * c - dz * s) < v.spec.width / 2 + 0.25) { this.env.flucht(v.x, v.z, 'durchgefahren'); this.aufloesen(); return; } }
   }
   private umfahren(dt: number, u: KontrollLage) {
     let neu = false; for (const [i, c] of this.kegel.entries()) {
