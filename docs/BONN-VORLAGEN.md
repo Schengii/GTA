@@ -353,3 +353,7 @@ Lage und Maße: amtliches Luftbild und Geländemodell (Geobasis NRW), Wege aus O
 - Form der Sprüche: <https://www.idf.nrw.de/kompetenzzentren/digitalfunk/digitalfunk_bos/eingebundene_dokumente/2023-02-07_2_musterausbildungsplan_sprechfunkausbildung_nrw.pdf>, <https://www.nlbk.niedersachsen.de/download/75435>.
 - „Hummel“ ist der Rufname der Polizeihubschrauber in NRW, alle anderen Rufnamen sind erfunden.
 - Wer in Bonn Ölspuren beseitigt, war nicht zu belegen: Die „Bereitschaft der Stadt“ und ihr Wagen sind angenommen.
+
+## Theaterplatz Bad Godesberg (abgerufen am 2027-01-01)
+- Bänke, Laternen, Papierkörbe und Flächen der Außengastronomie: Lageplan der Veranstaltungskoordination der Stadt Bonn, Kartenstand Mai 2024, <https://bonn.de/medien-global/amt-33/veranstaltungskoordination/4-VK_Theaterplatz.pdf>. Über die Hausecken eingepasst (2° gedreht), der Brunnen trifft auf 30 cm.
+- Öffnungszeiten der Gaststätten stehen dort nicht: 10 bis 22 Uhr ist angenommen.

@@ -12,7 +12,7 @@ import type { ChunkManager } from '../world/chunkManager';
 import { type Collider, groundHeight } from '../world/city';
 import { CHUNK_SIZE } from '../world/dims';
 import type { StallInfo } from '../gameplay/holdupWiring';
-import { type Ding, type Frei, GAERTEN, type Ort, type Platz, aueGarten, biergarten, hofgarten, markt, schultor } from './alltagsplan';
+import { type Ding, type Frei, GAERTEN, type Ort, type Platz, aueGarten, biergarten, hofgarten, markt, schultor, theaterplatz, THEATERPLATZ } from './alltagsplan';
 import { lackMat } from './bahnModell';
 import type { BonnOrtsklang } from './klang';
 import { bonnBelag, bonnFlutAt, bonnTown } from './region';
@@ -48,7 +48,7 @@ export class Alltag {
   private quellen: Quelle[]; private da: Aufbau[] = []; private takt = 0; private uhr = 0; private stunde = 12; private winterDa = false; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private s = new THREE.Vector3(); private farbe = new THREE.Color();
   constructor(private scene: THREE.Object3D, private city: Stadt, schulen: readonly Schule[], aue: readonly (readonly [number, number, number])[] = []) {
     const mitte = (ring: readonly (readonly [number, number])[]) => ({ x: ring.reduce((a, p) => a + p[0], 0) / ring.length, z: ring.reduce((a, p) => a + p[1], 0) / ring.length });
-    this.quellen = [{ x: -9956, z: -437, r: 34, bau: markt }, { x: -9775, z: -120, r: 105, jahr: GRUEN, bau: hofgarten }, { x: -7254, z: 2432, r: 20, jahr: GRUEN, bau: () => aueGarten(aue) },
+    this.quellen = [{ x: -9956, z: -437, r: 34, bau: markt }, { x: -9775, z: -120, r: 105, jahr: GRUEN, bau: hofgarten }, { x: -7254, z: 2432, r: 20, jahr: GRUEN, bau: () => aueGarten(aue) }, { x: THEATERPLATZ.x, z: THEATERPLATZ.z, r: 48, jahr: GRUEN, bau: theaterplatz },
       ...GAERTEN.map((g) => ({ ...mitte(g.ring), r: 25, jahr: GRUEN, bau: (f: Frei) => biergarten(g, f) })), ...schulen.map((s) => ({ x: s.x, z: s.z, r: 7, bau: (f: Frei) => schultor(s.x, s.z, s.ry, s.kita, f) }))];
   }
   /** Holt Plan und Modelle des Weihnachtsmarkts, sobald es das erste Mal Winter ist (setzt `alltagStart.ts`). */

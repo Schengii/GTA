@@ -13,7 +13,7 @@ import { HN, LineKind, readTile, writeTile } from '../../src/bonn/format.ts';
 import { lies, schreib } from './datei.mjs';
 
 const SIZE = 248, nur = process.argv[2] === 'pruefen', ordner = 'public/bonn/', LICHT = 4.5, zahl = { kacheln: 0, stoss: 0, anschluss: 0, offen: 0, licht: 0, eng: 0, quer: 0, trog: 0 }, orte = { trog: [], stoss: [], anschluss: [], offen: [], licht: [], eng: [] };
-const kacheln = new Map();
+const KEILBREIT = 340, kacheln = new Map();
 for (const f of fs.readdirSync(ordner).filter((n) => /^-?\d+_-?\d+\.bin$/.test(n))) { const [cx, cz] = f.slice(0, -4).split('_').map(Number), roh = lies(ordner + f); kacheln.set(`${cx},${cz}`, { f, t: readTile(new Uint8Array(roh)), ox: cx * SIZE, oz: cz * SIZE, roh }); }
 const zelle = (x, z) => kacheln.get(`${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`);
 const boden = (x, z) => { const k = zelle(x, z); if (!k) return null; const u = ((x - k.ox) / SIZE) * 64 + 1, v = ((z - k.oz) / SIZE) * 64 + 1, i = Math.min(HN - 2, Math.floor(u)), j = Math.min(HN - 2, Math.floor(v)), h = k.t.heights, a = u - i, b = v - j, q = j * HN + i; return ((h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + HN] * (1 - a) + h[q + HN + 1] * a) * b) / 100; };
@@ -91,6 +91,51 @@ for (let runde = 0; runde < 5; runde++) for (const { p, ux, uz, halb } of strass
     const x = gx * ZELLE - p[0], z = gz * ZELLE - p[2], d = x * ux + z * uz, s = Math.abs(-x * uz + z * ux); if (d < -4 || d > 9 || s > halb + 4) continue; const h = holeH(gx, gz); if (h === null) continue;
     const ziel = d < 0 ? p[1] - 0.12 : p[1] + ((y8 - p[1]) * d) / 9, k = (d < 4 ? 1 : (9 - d) / 5) * (s < halb + 1 ? 1 : (halb + 4 - s) / 3), v = (ziel - h) * k; if (Math.abs(v) > (k === 1 ? 0.04 : 0.15) && Math.abs(v) < 2) setzeH(gx, gz, h + v);
   }
+}
+/** Reststufen auf einzelnen Spuren (Messung entlang aller Brückenauffahrten): flacher Keil von der oberen Kante [x, y, z] hinunter bis zum Anschluss [x, y, z]. Ändern sich Brückenhöhen, neu messen. */
+const KEILE = [
+  [-3545.2, 26.8, 6033.46, -3543.55, 26.32, 6036.88], // cls1
+  [-3714.36, 13.3, 6153.22, -3718.07, 12.74, 6155.4], // Ferdinand-Mülhens-Straße
+  [-2456.98, 218.37, 7475.26, -2453.35, 217.93, 7476.4], // Drachenfelsstraße
+  [-5928.44, 28.2, 1034.36, -5926.15, 28.11, 1034.19], // cls1
+  [-5928.19, 28.2, 1037.95, -5925.89, 27.97, 1037.78], // cls1
+  [-13498.14, 11.33, -670.94, -13497.95, 10.33, -678.73], // An der Dransdorfer Burg
+  [-3349.74, 38.12, 5975.13, -3347.51, 37.87, 5974.59], // Ferdinand-Mülhens-Straße
+  [-4253.43, 15.66, 8162.92, -4250.37, 15.13, 8165.94], // Kunigundenstraße
+  [-13495.24, 11.3, -670.96, -13495.05, 10.34, -678.76], // An der Dransdorfer Burg
+  [-4681.11, 17.74, 3063.19, -4675.31, 17.74, 3063.03], // B 42
+  [-3533.91, 26.18, 6055.69, -3532.6, 25.87, 6058.17], // Winzerstraße
+  [-2436.13, 237.58, 7597.7, -2436.42, 237.36, 7599.99], // Drachenfelsstraße
+  [-2436.93, 233.77, 7557.23, -2437.11, 233.16, 7552.44], // Drachenfelsstraße
+  [-3543.64, 25.83, 6061.16, -3546.88, 25.42, 6060.53], // cls4
+  [-3543.74, 26.03, 6049.21, -3546.64, 25.61, 6050.77], // Ferdinand-Mülhens-Straße
+  [-3351.52, 37.98, 5973.82, -3354.21, 37.67, 5974.58], // Ferdinand-Mülhens-Straße
+  [-7312.3, 15.89, -3111.04, -7312.71, 15.66, -3113.31], // A 59
+  [-3530.37, 26.05, 6062.42, -3531.44, 25.81, 6060.39], // Winzerstraße
+  [-2457.15, 218.35, 7473.11, -2454, 217.95, 7474.1], // Drachenfelsstraße
+  [-6761.66, 17.4, 1198.57, -6759.7, 17.16, 1197.37], // cls1
+  [-6762.77, 17.4, 1196.77, -6760.83, 17.16, 1195.55], // A 562
+  [-7304.39, 16.17, -3158.71, -7304.07, 15.95, -3156.43], // cls1
+  [-3526.38, 27.48, 6039.77, -3528.84, 27.15, 6041.1], // Ferdinand-Mülhens-Straße
+  [-7308.47, 16.15, -3211.09, -7308.63, 15.95, -3213.39], // cls1
+  [-7305.98, 16.15, -3211.26, -7306.13, 15.95, -3213.56], // cls1
+  [-6763.91, 17.4, 1195.13, -6761.96, 17.16, 1193.9], // A 562
+  [-7261.37, 12.25, -2864.4, -7260.8, 12.02, -2862.17], // A 59
+  [-6382.44, 17.97, 1316.47, -6380.16, 17.73, 1316.24], // Landgrabenweg
+  [-12925.81, 123.24, 6161.57, -12926.38, 123.02, 6159.35], // A 565
+  [-10981.67, 12.94, -2299.76, -10983.78, 12.79, -2298.85], // cls1
+  [-3842.07, 16.41, 5153.3, -3841.43, 16.26, 5155.51], // B 42
+  [-3541.27, 26, 6051.62, -3543.3, 25.73, 6052.72], // Ferdinand-Mülhens-Straße
+  [-11070.01, 14.59, 815.27, -11072.07, 14.27, 817.17], // Carl-Troll-Straße
+  [-11067.55, 14.85, 816.95, -11071.09, 14.26, 820.2], // Carl-Troll-Straße
+  [-11068.16, 15.48, 813.58, -11075.01, 14.26, 819.87], // Carl-Troll-Straße
+  [-6794.71, 17.69, 1183.55, -6796.65, 17.45, 1184.8], // A 562
+  [-3525.77, 26.83, 6052.97, -3526.52, 26.55, 6055.14], // cls4
+  [-10993.01, 12.73, -2343.3, -10995.04, 12.61, -2342.21], // cls1
+];
+for (const [x, y, z, a, b, c] of KEILE) {
+  const mx = (x + a) / 2, mz = (z + c) / 2, k = zelle(mx, mz); if (!k) continue; const da = platten.some((q) => (q.d.kind & 48) === 48 && q.d.w === KEILBREIT && Math.hypot(q.p[0][0] - x, q.p[0][2] - z) < 0.05 && Math.hypot(q.p.at(-1)[0] - a, q.p.at(-1)[2] - c) < 0.05); if (da) continue;
+  zahl.keil = (zahl.keil ?? 0) + 1; dazu.push({ k, kind: 48, w: KEILBREIT, p: [[x, y, z], [a, b, c]] });
 }
 const cm = (k, p) => p.flatMap(([x, y, z]) => [Math.round((x - k.ox) * 100), Math.round(y * 100), Math.round((z - k.oz) * 100)]);
 for (const q of platten) if (q.neu) q.d.pts = cm(q.k, q.p); for (const d of dazu) d.k.t.decks.push({ kind: d.kind, w: d.w, pts: cm(d.k, d.p) });

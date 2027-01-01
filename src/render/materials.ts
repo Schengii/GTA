@@ -1733,7 +1733,7 @@ export function makeWaterMaterial() {
         gl *= pow(max(0.0, sin(uTime * (1.2 + gr.x * 2.2) + gr.y * 40.0)), 6.0) * step(0.45, gr.z) * (1.0 - smoothstep(35.0, 130.0, length(cameraPosition - vWP)));
         gl *= smoothstep(0.1, 0.7, 0.5 + 0.5 * sin(vWP.x * 0.13 + vWP.z * 0.11 + uTime * 0.25)); // großflächig mal mehr, mal weniger Glitzern
         float crest = smoothstep(1.2, 1.55, wv + 0.25 * sin(vWP.x * 1.3 + vWP.z * 0.9 + uTime * 2.4));
-        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.15 * (1.0 - uNight) + crest * 0.1);
+        diffuseColor.rgb += vec3(0.9, 0.95, 1.0) * (gl * 0.15 * (1.0 - uNight) + crest * 0.1 * (1.0 - smoothstep(90.0, 420.0, length(cameraPosition - vWP)))); // Schaumkämme fern weg: sie ergäben ein Punktgitter
         // Spiegelung: Wellennormale aus vier Sinuswellen (Ableitung exakt), Fresnel, Himmel und Sonne aus skyLook
         vec2 slope = vec2(0.0);
         ${[[0.8, 0.6, 0.23, 0.9, 0.05], [-0.4, 0.9, 0.41, 1.3, 0.03], [0.95, -0.3, 0.9, 2.1, 0.015], [-0.7, -0.7, 1.7, 2.9, 0.008]]

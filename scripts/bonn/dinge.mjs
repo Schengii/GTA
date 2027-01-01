@@ -1,7 +1,7 @@
 /** Einzelne Dinge und Linien einer Kachel: Bäume, Laternen, Möbel, Markierungen, Zäune, Gleise, Brücken. */
 import { Ground, LOW, LineKind as L, ThingKind as T } from '../../src/bonn/format.ts';
 import { blick, malForm, malNummer, malRadius } from './denkmale.mjs';
-import { JUNGE_BAEUME, MODELLMAUERN, baumDazu, baumFalsch, leuchten, moebliert } from './korrektur.mjs';
+import { JUNGE_BAEUME, MODELLMAUERN, PLATZMOEBEL, baumDazu, baumFalsch, leuchten, moebliert } from './korrektur.mjs';
 import * as F from './flaechen.mjs';
 import { BIT } from './raster.mjs';
 import { BRUECKENLICHT, getragen } from './bruecken.mjs';
@@ -126,9 +126,10 @@ export function things(c, cx, cz, drops, areas, hof = { things: [], hecken: [] }
   const belegt = (x, z) => R.at(x, z) & (BIT.haus | BIT.fahrbahn | BIT.bahn);
   const mal = (form, x, z, ry, r = 0) => { const klein = form === 'Stolperstein'; if (male.some(([a, b, f]) => Math.hypot(a - x, b - z) < (klein ? 0.12 : f === form ? 9 : malRadius(form) + malRadius(f)))) return; if (klein ? R.at(x, z) & BIT.haus : belegt(x, z)) { let q = null; if (!klein) for (let r = 1; r <= 4 && !q; r++) for (let k = 0; k < 8 && !q; k++) { const a = x + r * Math.cos(k * 0.785), b = z + r * Math.sin(k * 0.785); if (!belegt(a, b)) q = [a, b]; } if (!q) return; [x, z] = q; } if (!klein) { const q = spur.punkt(x, z, Math.min(1.6, malRadius(form)) + 0.15, 4); if (!q || (q[0] !== x && R.at(q[0], q[1]) & BIT.haus)) return; [x, z] = q; } male.push([x, z, form]); put(T.mal, x, z, ry, malNummer(form, r)); };
   for (const f of near(c.flaecheI)) if (MAL.test(`${f.t.historic};${f.t.tourism};${f.t.amenity}`)) { const q = f.r[0], x = q.reduce((s, p) => s + p[0], 0) / q.length, z = q.reduce((s, p) => s + p[1], 0) / q.length, w = Math.max(...q.map((p) => Math.hypot(p[0] - x, p[1] - z))); if (w > 9) continue; const form = malForm(f.t, w, zufall(x, z, 3)), d = towardRoad(R, x, z, 12); if (form) mal(form, x, z, d ? turn(d[0], d[1]) : 0, w); }
+  for (const { um: [a, b], laternen, koerbe, baenke } of PLATZMOEBEL) { for (const [x, z] of laternen) { lamps.push([x, z]); put(T.laterne, x, z, turn(a - x, b - z)); } for (const [x, z] of koerbe) put(T.papierkorb, x, z); for (const [x, z, dx, dz] of baenke) put(T.bank, x, z, turn(dx, dz)); }
   for (const p of near(c.punktI, 30)) {
     for (const [test, make] of POINT) if (test(p.t)) {
-      const o = make(p.t, p.x, p.z, krone); if (!o) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
+      const o = make(p.t, p.x, p.z, krone); if (!o || ((o.kind === T.laterne || o.kind === T.bank || o.kind === T.papierkorb) && PLATZMOEBEL.some(({ um: [a, b, r] }) => Math.hypot(a - p.x, b - p.z) < r))) break; let { x, z } = p, ry = Math.floor(zufall(x, z) * 256);
       if (o.kind === T.laterne) { if (getragen(x, z)) break; lamps.push([x, z]); const d = towardRoad(R, x, z, 12); if (d) ry = turn(d[0], d[1]); if (R.at(x, z) & BIT.haus) break; }
       else if (o.kind === T.laubbaum || o.kind === T.nadelbaum) { baum(o.kind, x, z, o.n, true); break; }
       else if (blick(p.t) === blick(p.t)) { const a = (blick(p.t) * Math.PI) / 180; ry = turn(Math.sin(a), -Math.cos(a)); }

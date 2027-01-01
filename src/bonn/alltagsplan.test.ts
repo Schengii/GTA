@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAERTEN, WIESE, aueGarten, biergarten, drin, hofgarten, kurve, markt, offen, schultor } from './alltagsplan';
+import { THEATERPLATZ, GAERTEN, WIESE, aueGarten, biergarten, drin, hofgarten, kurve, markt, offen, schultor, theaterplatz } from './alltagsplan';
 
 const ja = () => true;
 describe('Alltag in Bonn', () => {
@@ -17,6 +17,10 @@ describe('Alltag in Bonn', () => {
       for (const a of t) for (const b of t) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(2.7);
       expect(o.andrang(g.zeit[0] - 0.5, 0), g.name).toBe(0); expect(o.andrang(19.5, 0), g.name)[g.zeit[1] > 19.5 ? 'toBeGreaterThan' : 'toBe'](g.zeit[1] > 19.5 ? 0.5 : 0); expect(o.andrang(17.6, 1)).toBeLessThan(0.1);
     }
+  });
+  it('Theaterplatz: Tische in den Flächen des Lageplans, eigene Nummern je Gaststätte, bedient wird aus dem Haus', () => {
+    const o = theaterplatz(ja), t = o.dinge.filter((d) => d.m === 'AL-garnitur'); expect(t.length).toBeGreaterThan(7); expect(new Set(t.map((d) => d.tisch)).size).toBe(t.length); expect(o.dinge.some((d) => d.m === 'AL-ausschank')).toBe(false);
+    for (const d of t) expect(THEATERPLATZ.flaechen.some((r) => drin(r, d.x, d.z))).toBe(true); for (const p of o.plaetze) expect(t.some((d) => d.tisch === p.gruppe && Math.hypot(d.x - p.x, d.z - p.z) < 1.5)).toBe(true); expect(o.andrang(9, 0)).toBe(0); expect(o.andrang(19, 0)).toBeGreaterThan(0.9); expect(o.andrang(23, 0)).toBe(0);
   });
   it('Wer sitzt, schaut zum Tisch', () => { const w = 0.7, o = aueGarten([[10, 20, w]]); expect(o.plaetze.length).toBe(6); for (const p of o.plaetze) { const nx = p.x + Math.sin(p.ry) * 0.66, nz = p.z + Math.cos(p.ry) * 0.66; expect(Math.abs((nx - 10) * Math.sin(w) + (nz - 20) * Math.cos(w))).toBeLessThan(0.05); } });
   it('Hofgarten: Gruppen auf der Wiese, bei Regen und nachts niemand', () => { const o = hofgarten(ja); expect(o.dinge.length).toBeGreaterThan(12); for (const d of o.dinge) expect(drin(WIESE, d.x, d.z)).toBe(true); expect(o.andrang(18, 0)).toBe(1); expect(o.andrang(18, 0.5)).toBe(0); expect(o.andrang(2, 0)).toBe(0); expect(o.andrang(23, 0)).toBe(0); });

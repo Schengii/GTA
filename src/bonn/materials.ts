@@ -80,6 +80,8 @@ export const groundMat = bonnMat('bonn-ground', {
     int kind = int(vKind.x + 0.5);
     float an = vKind.y * 0.05235988, ca = cos(an), sa = sin(an);
     vec2 q = vec2(ca * p.x + sa * p.y, ca * p.y - sa * p.x); // entlang der nächsten Straße
+    // Boden unter einem Pixel (m), lange Achse: Flach gesehen ist er viel länger als ein Stein, das ergäbe Ringe (Moiré)
+    vec2 pa = dFdx(p), pb = dFdy(p), pm = dot(pa, pa) > dot(pb, pb) ? pa : pb; float px = length(pm), kp = 1.0 - smoothstep(0.05, 0.14, px);
     float big = vnoise(p * 0.06), mid = vnoise(p * 0.41 + 11.0), fine = k1 > 0.0 ? vnoise(p * 23.0) * 0.5 + vnoise(p * 51.0) * 0.5 : 0.5;
     vec3 c = vec3(0.2);
     if (kind == 0 || kind == 1 || kind == 2 || kind == 16 || kind == 21) { // Gras
@@ -132,12 +134,13 @@ export const groundMat = bonnMat('bonn-ground', {
       if (kind == 19 && z < 0.35) { c = vec3(0.15, 0.148, 0.146) * (0.84 + 0.3 * mid) * (1.0 + (fine - 0.5) * 0.4 * k1); slick = 0.9; }
       else { vec3 v = kind == 12 || kind == 22 ? herring(q, 0.1) : laid(q, vec2(0.2, 0.1), 0.5); float h = bhash(v.yz); c = kind == 22 ? vec3(0.21, 0.175, 0.16) : kind == 23 ? vec3(0.2, 0.198, 0.194) : kind == 19 && z > 0.72 ? vec3(0.26, 0.19, 0.165) : vec3(0.265, 0.255, 0.24); c *= mix(1.0, 0.76 + 0.48 * h, k2 * 0.8) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.5 * k1; c = mix(c, vec3(0.12, 0.15, 0.06), (1.0 - smoothstep(0.0, 0.012, v.x)) * smoothstep(0.6, 0.8, mid) * 0.6 * k1); slick = 0.75; }
     } else if (kind == 13 || kind == 24 || kind == 28) { // Kopfstein: gewölbte Basaltsteine; heller Granit auf Plätzen; Kleinpflaster
-      vec2 w = q + (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 19.0)) - 0.5) * 0.05; vec3 v = laid(w, kind == 28 ? vec2(0.1, 0.095) : vec2(0.13, 0.11), 0.5); float h = bhash(v.yz), dome = smoothstep(0.0, 0.04, v.x);
+      vec2 w = q + (vec2(vnoise(q * 3.0), vnoise(q * 3.0 + 19.0)) - 0.5) * 0.05; vec2 m = vec2(ca * pm.x + sa * pm.y, ca * pm.y - sa * pm.x), g = kind == 28 ? vec2(0.1, 0.095) : vec2(0.13, 0.11); float h = 0.0, dome = 0.0; int n = px > 0.025 ? 5 : 1; // mehrere Proben entlang des Pixels mitteln, weiter weg ganz glätten
+      for (int i = 0; i < n; i++) { vec3 v = laid(w + m * ((float(i) + 0.5) / float(n) - 0.5), g, 0.5); h += bhash(v.yz); dome += smoothstep(0.0, 0.04, v.x); } float kw = 1.0 - smoothstep(0.1, 0.26, px); h = mix(0.5, h / float(n), kw); dome = mix(0.58, dome / float(n), kw);
       c = (kind == 24 ? mix(vec3(0.3, 0.3, 0.295), vec3(0.42, 0.405, 0.38), h) : mix(vec3(0.15, 0.148, 0.15), vec3(0.225, 0.2, 0.18), h)) * (0.82 + 0.24 * big + 0.12 * mid); c *= mix(0.8, mix(0.35, 1.12, dome), k1); slick = 0.85;
     } else if (kind == 29 || kind == 30) { // Segmentbogenpflaster: Reihen aus Kleinpflaster in Bögen quer zur Gasse; auf den Plätzen jede neunte Reihe rötlich
-      float B = kind == 29 ? 1.3 : 1.9, R = B * 0.72, col = floor(q.y / B), u = q.y - (col + 0.5) * B, w = (q.x - sqrt(R * R - u * u)) / 0.105, r = floor(w), t = asin(clamp(u / R, -1.0, 1.0)) * R / 0.1 + 0.5 * mod(r, 2.0); vec2 f = vec2(fract(t), w - r), e = min(f, 1.0 - f); float rand = min(e.x * 0.1, e.y * 0.105), h = bhash(vec2(floor(t) + col * 37.0, r)), reihe = mod(r, 9.0);
+      float B = kind == 29 ? 1.3 : 1.9, R = B * 0.72, col = floor(q.y / B), u = q.y - (col + 0.5) * B, w = (q.x - sqrt(R * R - u * u)) / 0.105, r = floor(w), t = asin(clamp(u / R, -1.0, 1.0)) * R / 0.1 + 0.5 * mod(r, 2.0); vec2 f = vec2(fract(t), w - r), e = min(f, 1.0 - f); float rand = min(e.x * 0.1, e.y * 0.105), h = mix(0.5, bhash(vec2(floor(t) + col * 37.0, r)), 0.25 + 0.75 * kp), reihe = mod(r, 9.0);
       c = kind == 29 ? mix(vec3(0.13, 0.132, 0.14), vec3(0.215, 0.205, 0.195), h) : mix(vec3(0.14, 0.136, 0.132), vec3(0.225, 0.212, 0.196), h); if (kind == 30 && (reihe < 1.0 || abs(u) > B * 0.5 - 0.06)) c = mix(vec3(0.17, 0.125, 0.108), vec3(0.24, 0.18, 0.155), h);
-      c *= 0.84 + 0.22 * big + 0.12 * mid; c *= mix(0.85, mix(0.52, 1.06, smoothstep(0.0, 0.03, rand)), k1); c *= 1.0 + (fine - 0.5) * 0.25 * k1; slick = 0.85;
+      c *= 0.84 + 0.22 * big + 0.12 * mid; c *= mix(0.85, mix(0.52, 1.06, smoothstep(0.0, 0.03, rand)), k1 * kp); c *= 1.0 + (fine - 0.5) * 0.25 * k1; slick = 0.85;
     } else if (kind == 31) { // roter Klinker im Läuferverband quer zur Gasse
       vec3 v = laid(q.yx, vec2(0.21, 0.105), 0.5); float h = bhash(v.yz); c = mix(vec3(0.19, 0.105, 0.08), vec3(0.3, 0.18, 0.138), h); c = mix(vec3(0.245, 0.142, 0.109), c, 0.35 + 0.65 * k2) * (0.84 + 0.2 * big + 0.12 * mid); c *= 1.0 - (1.0 - smoothstep(0.002, 0.008, v.x)) * 0.5 * k1; c *= 1.0 + (fine - 0.5) * 0.25 * k1; slick = 0.75;
     } else if (kind == 32 || kind == 33) { // Betonplatten der Innenstadt, 30 × 20 cm: rote Mittelbahn, sonst dunkelgrau

@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Theaterplatz in Bad Godesberg.** Bänke, Papierkörbe und 14 Laternen nach dem Lageplan der Stadt, dazu Tische mit Schirmen und Gästen vor sechs Gaststätten (Frühling bis Herbst). Vorher war der Platz leer und nachts dunkel.
+- **Bonn: Rhein ohne grünen Fleck.** Aus der Luft schimmerte rings um die Stadt eine zweite Wasserfläche durch. Ferne Schaumkämme ergeben kein Punktmuster mehr.
+- Bonn: Kopfsteinpflaster und Segmentbögen flimmern flach gesehen nicht mehr in Ringen.
+- Bonn: Flache Keile an 36 Brückenauffahrten; die Stufen dort waren bis zu 38 cm hoch.
 - **Bonn: Kopfgeld, Unternehmen, Einbruch und Stunts.** Kopfgeldbüro an der Maxstraße mit eigenen Gesuchten, die am Gehweg stehen; Gaststätten sind kaufbar (Essen gratis), Ware holt man in Bonner Straßen; nachts lässt sich der Elektronikladen ausräumen; acht Stunt-Rampen von der Rheinaue bis Röttgen.
 - Nachts geschlossene Läden sagen jetzt, warum die Tür zu ist.
 - **Bonn: Gebäudebrände.** Wohnhäuser brennen mit ihrem echten Umriss: Flammen und Ruß nur an freien Wänden, Feuer auf der Dachschräge. Leitstelle, Löschzug und Funk kennen den Ort; wer schnell ist, holt den Bewohner aus dem Haus ($450). Flammen sind unten nicht mehr hart abgeschnitten.
