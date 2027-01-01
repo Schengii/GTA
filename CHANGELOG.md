@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: eigene Missionsreihe.** Acht Kapitel mit der Reporterin Merle Hansen gegen den Erpresser Conrad Falk, vom Hauptbahnhof über Hofgarten, Botanischen Garten und Beuel bis zum Endkampf am Bonner Bogen: fotografieren, beschatten, schleichen, liefern, jagen und einen Zeugen nach Friesdorf begleiten. Wer Falks Liste bekommt, entscheidest du, und das ändert den Schluss. Grüner Marker am Hauptbahnhof.
 - **Bonn: Straßen sind Asphalt.** Das Fahrverhalten hielt jede Bonner Straße für Gras: weniger Haftung, längerer Bremsweg, Kiesgeräusch und Grasspuren auf der Fahrbahn. Jetzt zählt der echte Belag, auch auf Brücken und in Tunneln.
 - Abschleppwagen mit Wrack am Haken springen nicht mehr über ein Hindernis, sondern rollen langsam daran vorbei.
 - Bonn: Eine geworfene Blendgranate fliegt zu Ende, auch wenn der Werfer fällt, und bleibt nicht mehr in der Luft hängen. Zwei Trupps können gleichzeitig werfen.

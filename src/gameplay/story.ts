@@ -41,7 +41,7 @@ type ObjectiveKind =
   | ({ type: 'hold'; kind: string; seconds: number; text: string; heat?: number } & Pt)
   | { type: 'fly'; text: string }
   | { type: 'altitude'; min: number; text: string }
-  | ({ type: 'steal'; tag: string; spec: CarKind; text: string; heat?: number } & Pt)
+  | ({ type: 'steal'; tag: string; spec: CarKind; text: string; heat?: number; /** Richtung des abgestellten Wagens (rad) */ h?: number } & Pt)
   | ({ type: 'deliver'; tag: string; radius: number; text: string } & Pt)
   | { type: 'escape'; text: string; heat: number }
   | ({ type: 'destroy'; tag: string; spec: CarKind; text: string } & Pt)
@@ -89,7 +89,7 @@ export interface ActorState {
 /** Befehle der Story-Engine an das Spiel. */
 export type Cmd =
   | { cmd: 'say'; lines: Line[] }
-  | { cmd: 'spawn'; tag: string; spec: CarKind; x: number; z: number }
+  | { cmd: 'spawn'; tag: string; spec: CarKind; x: number; z: number; h?: number }
   | { cmd: 'despawn'; tag: string }
   | { cmd: 'release'; tag: string }
   | { cmd: 'heat'; amount: number }
@@ -389,7 +389,7 @@ export class StoryRunner {
   private stage(o: Objective): Cmd[] {
     const gang = (list: readonly GangMember[]) => list.filter((m) => applies(m.when, this.choices));
     switch (o.type) {
-      case 'steal': case 'destroy': this.tags.add(o.tag); return [{ cmd: 'spawn', tag: o.tag, spec: o.spec, ...cellPos(o) }];
+      case 'steal': case 'destroy': this.tags.add(o.tag); return [{ cmd: 'spawn', tag: o.tag, spec: o.spec, ...cellPos(o), ...(o.type === 'steal' && o.h !== undefined ? { h: o.h } : {}) }];
       case 'escape': {
         const heat = o.heat || (this.retry ? RETRY_HEAT : 0);
         return heat > 0 ? [{ cmd: 'heat', amount: heat }] : [];

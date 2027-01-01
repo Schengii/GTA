@@ -22,12 +22,13 @@ function setup(saved: QuestSave) {
 
 describe('Zusatzfelder im Spielstand', () => {
   it('Unbekanntes und Kaputtes fällt weg', () => {
-    const empty = { fbi: 0, mids: { story: undefined, side: undefined, fbi: undefined }, choices: {} };
+    const empty = { fbi: 0, bonn: 0, mids: { story: undefined, side: undefined, fbi: undefined, bonn: undefined }, choices: {} };
     for (const raw of [undefined, null, 5, 'x', [], { fbi: -3 }, { fbi: NaN, mids: 7, choices: 'nein' }, { mids: { story: { o: 1, x: 'a', z: 2 }, side: { o: 0, x: 1, z: 1 }, fbi: { o: 99, x: 1, z: 1 } }, choices: { a: 5 } }]) expect(parseQuest(raw)).toEqual(empty);
-    expect(parseQuest({ fbi: 3.7, mids: { fbi: { o: 2, x: 5, z: 6, extra: 1 } }, choices: { rico: 'fbi' } })).toEqual({ fbi: 3, mids: { story: undefined, side: undefined, fbi: { o: 2, x: 5, z: 6 } }, choices: { rico: 'fbi' } });
+    expect(parseQuest({ fbi: 3.7, mids: { fbi: { o: 2, x: 5, z: 6, extra: 1 } }, choices: { rico: 'fbi' } })).toEqual({ fbi: 3, bonn: 0, mids: { story: undefined, side: undefined, fbi: { o: 2, x: 5, z: 6 }, bonn: undefined }, choices: { rico: 'fbi' } });
   });
   it('Rundlauf: gespeicherter Stand kommt gleich wieder heraus', () => {
     const saved: QuestSave = { story: 14, side: 30, quest: { fbi: 2, mids: { story: { o: 1, x: -119, z: 339 } }, choices: { rico: 'laufen' } } };
+    expect(setup({ story: 3, side: 5, quest: { bonn: 6, mids: { bonn: { o: 2, x: -6600, z: 5400 } } } }).q.save()).toEqual({ story: 3, side: 5, quest: { bonn: 6, mids: { bonn: { o: 2, x: -6600, z: 5400 } } } });
     expect(setup(JSON.parse(JSON.stringify(saved))).q.save()).toEqual(saved);
   });
   it('alte Spielstände bleiben unverändert klein', () => {

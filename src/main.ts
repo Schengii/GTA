@@ -644,7 +644,7 @@ const flight = createFlight({
   airHit: (x, y, z, r) => airTraffic?.hit(x, y, z, r, true) ?? null,
   player: () => player, explode: (x, y, z) => explodeGrenade(x, y, z), damage: (n) => stats.damage(n), banner,
   hint: (s) => { hintEl.textContent = s; },
-  goal: () => [quests?.story, quests?.side, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
+  goal: () => [quests?.story, quests?.side, quests?.bonn, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
   leave: () => { flying = null; player.visible = true; mouse.dragging = false; },
   arms: (a) => (a.armor && airArms ? ` · G Kanone · B Rakete ${airArms.ammo}/8` : ''),
 });
@@ -1222,6 +1222,8 @@ function updateCrouch(dt: number) {
 
 /** Auftraggeber der Story als Figuren: stehen neben dem Markierungsring (Voss im ersten Kapitel später an seiner Bar) und sehen dem Spieler nach. */
 const CONTACT_LOOKS: Record<string, Parameters<typeof createHuman>[0]> = {
+  Merle: { shirt: 0x2f6f73, pants: 0x2c3440, skin: 0xefc6a4, hair: 0x9c4a22, hairStyle: 5, female: true, scale: 1.06, top: 3, seed: 0.37 }, Demir: { shirt: 0x23272e, pants: 0x1d2026, accent: 0xe4e6e8, skin: 0xd6a078, hair: 0x17110d, hairStyle: 5, female: true, scale: 1.07, top: 3, seed: 0.62 }, // Bonner Reihe
+  Brockmann: { shirt: 0x2b2d33, pants: 0x1e2026, skin: 0xe2b18c, hair: 0x4a4036, scale: 1.14, seed: 0.8 },
   Voss: { shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12, beard: true, seed: 0.7, top: 7 },
   Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 8, scale: 1.1, girth: 0.7, top: 2, extras: { shades: true } },
   Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12, beard: true, seed: 0.2, extras: { neck: 2, watch: true } },
@@ -2356,6 +2358,7 @@ function clearView(ax: number, az: number, bx: number, bz: number) {
 }
 const questsReady = retryLoad(() => import('./gameplay/quests')).then((m) => { quests = m.createQuests({
   saved: questSaved, side: { doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN }, scene, marker: questMarker, shutter: photoShows,
+  melde: (t) => radio.melde(t),
   actorEnv: {
     scene, vehicles, world: city, player: () => (driving ? driving.group.position : player.position), playerCar: () => driving, crouched: isCrouched, groundHeight,
     blocked: (x, z) => !!city.pushOutCircle(x, z, 0.45), sees: clearView,
@@ -3329,7 +3332,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   get fireWeapon() { return gunplay!.fire.fireWeapon; }, get throwGrenade() { return gunplay!.fire.throwGrenade; },
   owned,
   taxiJob,
-  get side() { return quests?.side; }, get fbi() { return quests?.fbi; }, get quests() { return quests; },
+  get side() { return quests?.side; }, get fbi() { return quests?.fbi; }, get bonnStory() { return quests?.bonn; }, get quests() { return quests; },
   bankHeist: () => heistDir, loadHeist, blackout, ambientCrash,
   get phone() { return phoneKit!.menu; },
   get phoneEnv() { return phoneKit!.env; },

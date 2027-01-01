@@ -48,7 +48,7 @@ export function runStoryCommands(cmds: Cmd[], env: StoryExecEnv) {
     else if (c.cmd === 'actor') env.actors?.start(c.tag, c.def);
     else if (c.cmd === 'choose') env.choose(c.title, c.text, c.options, env.picked);
     else if (c.cmd === 'spawn') {
-      const spec = VEHICLE_SPECS[c.spec], v = new Vehicle({ ...spec, color: COLORS[c.spec] ?? spec.color }, c.x, c.z, 0);
+      const spec = VEHICLE_SPECS[c.spec], v = new Vehicle({ ...spec, color: COLORS[c.spec] ?? spec.color }, c.x, c.z, c.h ?? 0);
       env.scene.add(v.group);
       env.vehicles.push(v);
       env.storyVehicles.set(c.tag, v);
