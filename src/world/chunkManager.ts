@@ -126,6 +126,7 @@ export interface BonnSource {
   push(x: number, z: number, r: number, y?: number): { x: number; z: number } | null;
   hit(x: number, y: number, z: number, r: number): boolean;
   ray(r: Ray, maxT: number): number | null;
+  /** Haus für einen Brand (`bonn/brand.ts`). */ brandhaus(x: number, z: number, r: number, maxH?: number): Box | null;
 }
 /** Wildnis neben Bonn richtet sich nach dessen Gelände: erst bauen, wenn es geladen ist. */
 const terrainKnown = (cx: number, cz: number) => bonnReady() || cx * CHUNK_SIZE > BONN_EAST || [-1, 2].every((i) => [-1, 2].every((j) => bonnFade((cx + i) * CHUNK_SIZE, (cz + j) * CHUNK_SIZE) >= 1));
@@ -805,7 +806,8 @@ export class ChunkManager {
   }
 
   /** Gebäude (Grundfläche) im Umkreis r um (x, z), das den Punkt am dichtesten umschließt; `maxH` begrenzt die Höhe (Kiosk statt Hochhaus). */
-  buildingNear(x: number, z: number, r: number, maxH = Infinity) {
+  buildingNear(x: number, z: number, r: number, maxH = Infinity): Box | null {
+    if (this.bonn && x < BONN_EAST) return this.bonn.brandhaus(x, z, r, maxH);
     let best: Box | null = null, bd = r;
     for (const c of this.chunks.values()) for (const b of c.boxes) {
       if (b.h > maxH || b.y) continue;

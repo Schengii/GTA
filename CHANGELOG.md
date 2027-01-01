@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Gebäudebrände.** Wohnhäuser brennen mit ihrem echten Umriss: Flammen und Ruß nur an freien Wänden, Feuer auf der Dachschräge. Leitstelle, Löschzug und Funk kennen den Ort; wer schnell ist, holt den Bewohner aus dem Haus ($450). Flammen sind unten nicht mehr hart abgeschnitten.
+- **Bonn: Wände am Kachelrand.** Häuser, die über den Rand ihrer Kachel ragen, hatten dort keine Kollision.
 - **Bonn: Bankraub.** Nach der Bonner Missionsreihe wartet Vera in der Nordstadt (Hof an der Maxstraße). Ziele sind Banken und Juweliere der Innenstadt und in Beuel oder ein Geldtransporter. Während du drinnen bist, umstellt das SEK das Haus, und du entscheidest: Ausbruch im Rauch, Geiseln freilassen (weniger Fahndung, Waffenruhe) oder durch den Keller hinter den Block.
 - Bonn: Rauchgranaten nebeln jetzt auf Straßenhöhe statt unter dem Boden.
 - **Bonn: eigene Missionsreihe.** Acht Kapitel mit der Reporterin Merle Hansen gegen den Erpresser Conrad Falk, vom Hauptbahnhof über Hofgarten, Botanischen Garten und Beuel bis zum Endkampf am Bonner Bogen: fotografieren, beschatten, schleichen, liefern, jagen und einen Zeugen nach Friesdorf begleiten. Wer Falks Liste bekommt, entscheidest du, und das ändert den Schluss. Grüner Marker am Hauptbahnhof.

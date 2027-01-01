@@ -538,7 +538,7 @@ export class RescueService {
     if (!world) return null;
     for (const r of [32, 42, 26, 52]) for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2 + w.heading, x = w.x + Math.cos(a) * r, z = w.z + Math.sin(a) * r;
-      if (world.buildingNear(x, z, 11)) continue;
+      if (inBonn(x, z) ? world.pushOutCircle(x, z, 11) : world.buildingNear(x, z, 11)) continue; // in Bonn zählen auch Bäume und Masten
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 9)) continue;
       if (this.incidents.some((n) => n.heliOp && Math.hypot(n.heliOp.lz.x - x, n.heliOp.lz.z - z) < 40)) continue;
       return { x, z };
@@ -806,8 +806,8 @@ export class RescueService {
         else if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; r = inc.fire = this.relocate(r, r.v.spec, w, px, pz, true); } // festgefahren: an freien Platz versetzen
         this.flashLights(r);
         this.updateSupport(inc, w, dt, world);
-        const d = driveTo(r.v, r, w.x, w.z, w.site ? 14 : 10, dt, world, this.vehicles);
-        if ((d < 12 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
+        const halt = w.site ? 14 : 10, d = driveTo(r.v, r, w.x, w.z, halt, dt, world, this.vehicles);
+        if ((d < halt + 2 && r.v.speed < 1.5) || inc.t > 100) { inc.phase = 'spray'; inc.t = 0; this.hooks.sound?.('spray', w.x, w.z); }
       } else if (inc.phase === 'spray') {
         const own = inc.fire, r = own ?? (lead?.fire && !lead.fire.leaving ? lead.fire : null);
         if (own && !inc.fireCrew && !inc.sprayT) inc.fireCrew = new FireCrew(this.scene, own.v, w.site ? this.facade(w, own.v) : { x: w.x, z: w.z }, (x, z) => groundHeight(x, z), { spray: this.hooks.spray }, w.site ? 2.6 : 0.6);

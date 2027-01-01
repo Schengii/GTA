@@ -2542,6 +2542,10 @@ const buildingFireReady = retryLoad(() => import('./gameplay/buildingFire')).the
     scene, vehicles, city, particles, explosion: explodeGrenade, shake: (n) => { shakeT = Math.max(shakeT, n); },
     player: () => player.position, driving: () => driving, allowed: () => state === 'playing' && !interior && wanted.stars === 0,
     notice: (t) => banner(t),
+    retten: {
+      zuFuss: () => state === 'playing' && !driving && !interior && !riding && !flying, taste: () => keys.has('KeyE'), hinweis: (t) => { hintEl.textContent = t; }, schaden: (n) => stats.damage(n, 0.3),
+      gerettet: () => { stats.earn(450); gainXp(60); banner('BEWOHNER GERETTET  +$450'); },
+    },
   });
 });
 
@@ -2884,6 +2888,7 @@ function stepPlayer(dt: number) {
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !quests?.run.dialogue && !shopMenu);
+  buildingFire?.retten(dt, player.position.x, player.position.z);
   if (fishing.state !== 'idle') {
     if (driving || interior || riding || flying) fishing.cancel();
     else {
