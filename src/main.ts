@@ -119,6 +119,7 @@ import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
 import type { CarDetail } from './vehicles/carDetail';
+import type { CockpitSteuerung } from './vehicles/cockpit';
 import type { LooseParts } from './vehicles/looseParts';
 import type { Umbrellas } from './npc/umbrellas';
 import type { OverpassScene } from './world/overpassScene';
@@ -863,6 +864,10 @@ const radioEl = document.getElementById('radio')!;
 let crashCd = 0;
 let airHitCd = 0;
 const radio = new Radio();
+radio.lage = () => ({
+  stunde: timeOfDay * 24, regen: weather.rain, nebel: weather.fog, sand: dustNow, jahr: settings.season, flut: settings.flood, sterne: wanted.stars, sicht: !interior && !police.playerHidden && !police.searching, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei',
+  x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, ort: placeEl.firstChild?.textContent || 'am Stadtrand', v: driving, staus: bonnGate.traffic?.roads.staus?.liste ?? [], stellen: bonnGate.funk?.bild.stellen ?? null, blitzer: bonnGate.kontrolle?.blitzer?.stellen ?? [],
+});
 const sfx = new Sfx();
 /** Sichtweite der Grafikstufe (Faktor auf Nebel, Fernebene, Himmelskuppel) und Reichweite der vollen Baumform. */
 let viewScale = 1;
@@ -893,7 +898,7 @@ function syncPostFx() {
 function applySettings() {
   jahrUniform.value = settings.season; setKahl(settings.season === WINTER);
   bonnGate.flut(settings.flood, water.material as THREE.Material, () => { for (const p of [...pedestrians.peds]) if (bonnFlutAt(p.x, p.z) !== null) pedestrians.removePed(p); });
-  radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
+  radio.setVolume(settings.radio, settings.sprecher); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
   // Grafikstufe: Pixeldichte, Schattenkarte, Sichtweite (Nebel wird pro Bild in updateSky mit viewScale gesetzt)
   const qp = QUALITY[settings.quality];
@@ -979,7 +984,7 @@ input.onKeyDown((e) => {
   if (e.code === 'KeyH' && !e.repeat && state === 'playing' && !interior) helpEl.classList.toggle('on'); // H: Steuerungshilfe
 });
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
-input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
+input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') radio.next(); });
 let yaw = 0, pitch = 0.35;
 /** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
 let padLookT = 0;
@@ -1484,7 +1489,23 @@ function updateDriving(dt: number, v: Vehicle) {
   }
 }
 
+/** Fahrerplatz in der Ego-Ansicht (vehicles/cockpit.ts): erst geladen, wenn der Spieler zum ersten Mal so fährt. */
+let cockpit: CockpitSteuerung | null = null, cockpitLoad: Promise<void> | null = null;
+function updateCockpit(dt: number) {
+  const ego = settings.ego && !!driving && !driving.spec.kind?.match(/bike|boat|tank/) && !riding && !cineCtl.current;
+  if (ego) cockpitLoad ??= retryLoad(() => import('./vehicles/cockpit')).then((m) => { cockpit = m.createCockpit(); }).catch(() => {});
+  cockpit?.update(dt, {
+    ego, wagen: driving, ich: ownLook, karte: minimap.canvas, nacht: nightUniform.value,
+    stand: (v) => ({
+      kmh: Math.abs(v.forwardSpeed) * 3.6, top: dialTop(v.spec.maxSpeed), rpm: v.gearbox?.rpm ?? 0, gear: gearLabel(v), fuel: v.fuel, schaden: 1 - v.hp / 100,
+      links: autoBlinker.side < 0 && Math.floor(autoBlinker.t * 3.2) % 2 === 0, rechts: autoBlinker.side > 0 && Math.floor(autoBlinker.t * 3.2) % 2 === 0, licht: nightUniform.value > 0.3, bremse: keys.has('Space'),
+      uhr: formatClock(timeOfDay), sender: radio.titel && Math.floor(performance.now() / 5000) % 2 ? radio.titel : radio.stationName, ort: placeEl.firstChild?.textContent ?? '', weg: progress.distance,
+    }),
+    warm: (o) => warmShaders(o, scene), figur: (an) => { if (carDetail) carDetail.ohneMich = !an; document.body.classList.toggle('cockpit', !an); },
+  });
+}
 function updateCamera(dt: number) {
+  updateCockpit(dt);
   updateCameraBase(dt);
   if (shakeT > 0 || recoilT > 0) { // Explosionsbeben und Rückstoß
     const k = (shakeT * 0.6 + recoilT * 1.5) * shakeFactor(prefersReducedMotion());
@@ -1830,7 +1851,7 @@ const bankAlarm = createBankAlarm(lockupEnv);
 /** Folgen des Laden-Überfalls draußen (Passanten, Zeuge, Absperrung, Farbbeutel, Radiomeldung): gameplay/robberyAftermath.ts. */
 const aftermath = createRobberyAftermath({
   rnd: () => Math.random(),
-  banner,
+  banner, radio: (t) => radio.melde(t),
   alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n),
   witness: (x, z) => witnessHoldup(x, z, 8),
   cordon: (x, z) => { police.report(x, z, true); },
@@ -2946,6 +2967,8 @@ function stepCollisions() {
 function stepGameplay(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving || !!phoneKit?.env.music!.on());
+  radio.update(dt);
+  { const t = radio.titel ? `${radio.stationName} · ${radio.titel}` : radio.index ? radio.stationName : 'Radio aus (Q)'; if (radioEl.textContent !== t) radioEl.textContent = t; }
   radioEl.style.opacity = driving ? '1' : '0';
   hud.drive(driving && { kmh: Math.abs(driving.forwardSpeed) * 3.6, top: dialTop(driving.spec.maxSpeed), gear: gearLabel(driving), rpm: driving.gearbox?.rpm ?? 0, fuel: driving.fuel });
 }
@@ -3335,7 +3358,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
+  get umbrellas() { return umbrellas; }, get cockpit() { return cockpit; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },

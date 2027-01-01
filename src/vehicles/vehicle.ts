@@ -307,6 +307,11 @@ export class Vehicle {
     this.ladder.scale.z = 1 + k * 0.55;
   }
   private bodyMat: THREE.MeshPhongMaterial;
+  /** Lack des Wagens und das gemeinsame Material der einfarbigen Teile (für `cockpit.ts`, das beide Netze ohne altes Innenleben nachzeichnet). */
+  get lackMat(): THREE.Material { return this.bodyMat; }
+  get innenMat(): THREE.Material { return wheelHubMat; }
+  /** Auge des Fahrers in der Ego-Ansicht mit eingebautem Fahrerplatz (`cockpit.ts`), sonst `null`: dann gilt `egoEye`. `nick`: Neigung des Blicks beim Fahren. */
+  augen: { x: number; y: number; z: number; nick: number } | null = null;
   /** Tuning (nur für eigene Fahrzeuge mit eigener Spezifikation, siehe setTune). */
   tune: Tune = emptyTune();
   /** Getriebe, sobald der Spieler fährt (`DriveInput.gears`). */

@@ -46,6 +46,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Fahrzeuge** – `src/vehicles/vehicle.ts`, `vehicles/carBody.ts`
 - **Blinker des eigenen Wagens** – `vehicles/autoBlinker.ts`, `main.ts`
 - **Bauteile und sichtbarer Schaden** – `vehicles/bodyShell.ts`, `vehicles/bodyDamage.ts`, `vehicles/looseParts.ts`
+- **Fahrerplatz in der Ego-Ansicht** – `vehicles/cockpit.ts`, `vehicles/cockpitPlan.ts`, `vehicles/cockpitAnzeige.ts`, `render/cockpitMat.ts`, `scripts/blender/cockpits.py` (je Typ eine Datei in `vehicles/cockpit/`)
 - **Fahr-KI** – `traffic/pathDriver.ts` (Basis, auch für Bonn), `traffic/trafficAI.ts`, `traffic/lanePath.ts`
 - **Zweirad-Sturz** – `vehicles/bikeFall.ts`, `main.ts`
 - **Verkehr und NPCs** – `signals.ts`, `pedGraph.ts`
@@ -59,6 +60,7 @@ Alles läuft in `src/main.ts`: Es baut Renderer, Szene und Eingabe auf, hält de
 - **Läden/Interiors** – `gameplay/shops.ts`, `world/parking.ts`
 - **Große Karte** – `ui/bigMap.ts`, `gameplay/shopBuy.ts`
 - **UI** – `src/ui/minimap.ts`
+- **Radio** – `audio/radio.ts`, `audio/sendung.ts`, `audio/musik.ts`, `audio/klang.ts` (im Worker), `audio/redaktion.ts` (Meldungen), `audio/radioLage.ts`, `audio/stimme.ts` (nur lokale Stimmen)
 - **Audio/Effekte**
 - **Dachabschlüsse** – `world/crowns.ts`
 - **Brücken** – `world/overpassScene.ts`, `world/civic.ts`, `scripts/blender/bruecken.py`
