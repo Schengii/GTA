@@ -284,7 +284,7 @@ export class BonnTraffic {
     if (!inBonn(px, pz)) return; this.busse?.update(dt, px, pz, night, seen); if (target) this.raeder?.update(dt, px, pz, seen);
     const S = (this.roads.staus ??= new Staus(this.roads, makeRng(Date.now() % 1e6 | 0))); if (target) S.update(dt, px, pz, berufsverkehr(this.stunde));
     if ((this.timer -= dt) > 0 || !target) return; this.timer = 0.3; if (S.liste.length) this.fuellen(px, pz, seen, S.liste);
-    if ((this.planT -= 0.3) <= 0) { this.planT = 2; this.planen(px, pz); } const ziel = this.ziel(target), imStau = S.liste.length ? this.list.filter((d) => S.tempo(d.route.legs[0].lane, 0) !== null).length : 0; if (this.list.length - imStau - (this.raeder?.liste.length ?? 0) < ziel) this.spawn(px, pz, night, seen, ziel);
+    if ((this.planT -= 0.3) <= 0) { this.planT = 2; this.planen(px, pz); } const ziel = this.ziel(target), imStau = S.liste.length ? this.list.filter((d) => S.tempo(d.route.legs[0].lane, 0) !== null).length : 0; if (this.list.length - imStau - (this.raeder?.liste.length ?? 0) < ziel) this.spawn(px, pz, night, seen, ziel); else if (this.winter && !this.list.some((d) => d.vehicle.spec === EINSATZ.Streufahrzeug)) this.spawn(px, pz, night, seen, ziel, true);
   }
 
   /** Füllt die Staus, den nächsten zuerst, außer Sicht mit Wagen auf, Stoßstange an Stoßstange auf allen Streifen. */
@@ -329,15 +329,20 @@ export class BonnTraffic {
 
   /** Uhrzeit 0–24: Werktags sind tagsüber immer ein Müllwagen und eine Kehrmaschine in der Gegend unterwegs. */
   stunde = 12;
-  private dienst(w: MapWay): VehicleSpec | null { if (this.stunde < 6 || this.stunde >= 16 || !werktags()) return null; for (const s of [EINSATZ.Müllsammelfahrzeug, EINSATZ.Kehrmaschine]) if (w.cls >= Way.haupt && dienstBreit(w) && !this.list.some((d) => d.vehicle.spec.name === s.name)) return s; return null; }
+  /** Schnee: Räumfahrzeuge fahren rund um die Uhr (gesetzt von `winterdienst.ts`). */
+  winter = false;
+  private dienst(w: MapWay): VehicleSpec | null {
+    if (this.winter && w.cls >= Way.bundes && w.cls <= Way.sammel && dienstBreit(w) && this.list.filter((d) => d.vehicle.spec === EINSATZ.Streufahrzeug).length < 2) return EINSATZ.Streufahrzeug;
+    if (this.stunde < 6 || this.stunde >= 16 || !werktags()) return null; for (const s of [EINSATZ.Müllsammelfahrzeug, EINSATZ.Kehrmaschine]) if (w.cls >= Way.haupt && dienstBreit(w) && !this.list.some((d) => d.vehicle.spec.name === s.name)) return s; return null;
+  }
 
-  private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean, ziel: number) {
+  private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean, ziel: number, /** Räumfahrzeug auch bei vollen Straßen */ nurStreu = false) {
     const net = this.roads, f = ziel / (this.soll.reduce((a, b) => a + b, 0) || 1), fehlt = this.soll.map((n) => n * f); for (const d of this.list) { const c = net.way(d.route.legs[0].lane).cls; if (c < fehlt.length) fehlt[c]--; }
     for (let tries = 0; tries < 12; tries++) { // Straßenklasse nach Bedarf, dort eine beliebige Stelle außer Sicht
-      let r = Math.random() * fehlt.reduce((a, b) => a + Math.max(0, b), 0), cls = 0; while (cls < fehlt.length - 1 && (r -= Math.max(0, fehlt[cls])) > 0) cls++;
+      let r = Math.random() * fehlt.reduce((a, b) => a + Math.max(0, b), 0), cls = 0; while (cls < fehlt.length - 1 && (r -= Math.max(0, fehlt[cls])) > 0) cls++; if (nurStreu) cls = Way.bundes + (tries % 3);
       const orte = this.stellen[cls], ort = orte[Math.floor(Math.random() * orte.length)]; if (!ort) continue; const { lane, s: from } = ort, w = net.way(lane), at = net.at(lane, from);
       const weit = Math.hypot(at.x - px, at.z - pz); if (weit < NEAR || weit > FAR + 40 || seen(at.x, at.z, 215)) continue;
-      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => istStreife(d.vehicle.spec)).length < 2, arbeit = police ? null : this.dienst(w), base = police ? streife(Math.random()) : arbeit ?? SPECS[Math.floor(Math.random() * SPECS.length)]; if (base === EINSATZ.Kehrmaschine ? w.cls < Way.haupt : !arbeit && base.length > LONG && w.cls > Way.sammel) continue;
+      const police = Math.random() < patrolPlan(night, false).chance * 0.6 && this.list.filter((d) => istStreife(d.vehicle.spec)).length < 2, arbeit = police && !nurStreu ? null : this.dienst(w), base = police && !nurStreu ? streife(Math.random()) : arbeit ?? SPECS[Math.floor(Math.random() * SPECS.length)]; if (nurStreu && arbeit !== EINSATZ.Streufahrzeug) continue; if (base === EINSATZ.Kehrmaschine ? w.cls < Way.haupt : !arbeit && base.length > LONG && w.cls > Way.sammel) continue;
       if (this.einsetzen(base.fixedColor ? base : { ...base, color: townColor(Math.random()) }, lane, from, (v) => new BonnDriver(v, net, lane, from, undefined, base === EINSATZ.Müllsammelfahrzeug || base === EINSATZ.Kehrmaschine ? (l) => net.chooseDienst(l, Math.random) : undefined))) return;
     }
   }

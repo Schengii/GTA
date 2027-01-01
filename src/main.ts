@@ -10,11 +10,11 @@ import { createBonnGate } from './bonn/gate';
 import { BONN_EAST, bonnFlutAt, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
-import { type Jahreszeit, WINTER, jahreszeit, schneeTakt, stelleJahr } from './world/jahreszeit';
+import { type Jahreszeit, WINTER, jahreszeit, schneeTakt, schneedecke, stelleJahr } from './world/jahreszeit';
 import { TAGE, kalender, stelleUhr } from './world/wochentag';
 import { setKahl } from './world/treeData';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
-import { Vehicle, VEHICLE_SPECS, type DriveInput, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
+import { Vehicle, VEHICLE_SPECS, type DriveInput, type VehicleSpec, collideVehicles, roadConditions, transitEvents } from './vehicles/vehicle';
 import './modelsLoad';
 import { createHuman, randomLook } from './npc/human';
 import { createCine } from './gameplay/cine';
@@ -2825,7 +2825,7 @@ function stepTraffic(dt: number) {
   album.update(dt);
   if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => { bonnGate.alltag!.schreck(x, z, r); bonnGate.werktag?.schreck(x, z, r); bonnGate.kontrolle?.schreck(x, z, r); }; bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
   bonnGate.stunde = timeOfDay * 24; if (bonnGate.traffic) bonnGate.traffic.stunde = timeOfDay * 24;
-  if (bonnGate.werktag && player.position.x < BONN_EAST + 600) bonnGate.werktag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, fahrzeuge: vehicles, eigener: driving, audio: sfx.envOut, dumpf: !!interior });
+  if (bonnGate.werktag && player.position.x < BONN_EAST + 600) bonnGate.werktag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, fahrzeuge: vehicles, eigener: driving, audio: sfx.envOut, dumpf: !!interior, regen: weather.rain });
   const kontrolle = bonnGate.kontrolle; if (kontrolle && player.position.x < BONN_EAST + 600) { if (!kontrolle.blitzer) kontrolle.verbinde(kontrollEnv(), rechtSave); kontrolle.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, nacht: nightUniform.value, fahrzeuge: vehicles, eigener: driving, tag: kalender.tag, ampel: traffic.time, dunkel: powerGrid.out, jetzt: progress.playSeconds, letzter: lastDriven, gesucht: wanted.stars > 0 }); if (kontrolle.recht?.hof.length) mapTargets.push({ x: kontrolle.recht.ort.x, z: kontrolle.recht.ort.z, color: '#ff9d2e', label: `Verwahrplatz: ${kontrolle.recht.hof.length} Wagen`, r: 3 }); }
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
@@ -3033,12 +3033,18 @@ function stepSky(dt: number) {
   timeOfDay = stelleUhr(timeOfDay, timeOfDay + dt / DAY_SECONDS);
   if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = stelleUhr(timeOfDay, timeOfDay + 1 / 24); // Entwicklertaste
   applyAtmosphere();
+  { const g = inBonn(player.position.x, player.position.z) ? bonnGate.werktag?.winter.griff(player.position.x, player.position.z, weather.rain) : null; if (g) roadConditions.grip = g; } // geräumte und verschneite Straßen
   const sd = sunDirection(timeOfDay).multiplyScalar(70);
   sun.position.set(player.position.x + sd.x, sd.y, player.position.z + sd.z);
   sun.target.position.copy(player.position);
   sun.target.updateMatrixWorld();
-  updateCamera(dt);
+  updateCamera(dt); passantenReden(dt);
   sky.position.copy(camera.position);
+}
+/** Passanten in Bonn: erst nach der Kamera, sonst hinkt die Sprechblase nach. */
+function passantenReden(dt: number) {
+  const s = bonnGate.stimmen, { x, y, z } = player.position; if (!s) return; if (interior || riding || flying || cineCtl.current || bonnGate.bahn?.unten || !inBonn(x, z)) { s.still(); return; }
+  camera.updateMatrixWorld(); s.update(dt, { peds: pedestrians.peds, px: x, py: y, pz: z, sicht: police.copLos!, fuss: !driving, kamera: camera, radio: !!driving && radio.index > 0 || !!phoneKit?.env.music!.on(), laut: settings.sprecher ? settings.sfx : 0, stunde: timeOfDay * 24, tag: kalender.tag, regen: weather.rain, schnee: schneedecke() });
 }
 
 function update(dt: number) {

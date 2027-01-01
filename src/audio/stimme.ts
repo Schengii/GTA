@@ -8,6 +8,9 @@ export const sprechtext = (t: string) => t.replace(/\b110\b/g, 'eins eins null')
 export const sprechzeit = (t: string) => 0.7 + t.length * 0.062;
 const TON: readonly { pitch: number; rate: number }[] = [{ pitch: 1.04, rate: 1.06 }, { pitch: 0.96, rate: 1.02 }, { pitch: 1.12, rate: 1.12 }];
 
+/** Vornamen der männlichen Systemstimmen (Windows, macOS). */
+const MAENNER = /stefan|conrad|markus|martin|yannick|viktor|hans|male\b/i;
+
 export class Stimme {
   private stimmen: SpeechSynthesisVoice[] = []; private rest = 0; private fertig: (() => void) | null = null; private lauf = 0; private readonly syn: SpeechSynthesis | null;
   laut = 1; an = true;
@@ -16,9 +19,10 @@ export class Stimme {
     lies(); this.syn?.addEventListener?.('voiceschanged', lies);
   }
   get vorhanden() { return this.stimmen.length > 0; }
-  sage(text: string, rolle: Rolle, fertig: () => void) {
+  sage(text: string, rolle: Rolle, fertig: () => void, wer?: { frau: boolean; alt: boolean }) {
     this.stumm(); const n = ++this.lauf; this.fertig = fertig; this.rest = sprechzeit(text); if (!this.syn || !this.an || !this.vorhanden || this.laut <= 0) return;
     const u = new SpeechSynthesisUtterance(sprechtext(text)); u.voice = this.stimmen[rolle % this.stimmen.length]; u.lang = u.voice.lang; u.volume = Math.min(1, this.laut); u.pitch = TON[rolle].pitch; u.rate = TON[rolle].rate;
+    if (wer) { const v = this.stimmen.filter((q) => MAENNER.test(q.name) !== wer.frau); if (v.length) u.voice = v[0]; u.lang = u.voice.lang; u.pitch = (v.length ? 1 : wer.frau ? 1.3 : 0.7) * (wer.alt ? 0.9 : 1.05); u.rate = wer.alt ? 0.95 : 1.1; } // Passanten
     this.rest = this.rest * 2 + 3; // nur Notbremse: Das Ende meldet die Stimme selbst
     u.onend = () => { if (n === this.lauf) this.rest = Math.min(this.rest, 0.12); }; u.onerror = () => { if (n === this.lauf) this.rest = Math.min(this.rest, sprechzeit(text)); }; this.syn.speak(u);
   }

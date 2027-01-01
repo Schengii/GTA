@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 from autos import ARCH, BLACK, CHROME, FACES, HUB, LINING, SEAM, SEAT, TAU, TRIM, Car, curve, export, lerp, make, paint_preview, scene  # noqa: E402
 from karosserie import ALU, GREY, NEON, RED, RUBBER, WHITE, YELLOW, Body, Teile, chevrons, stripes, thin  # noqa: E402
 import lastwagen  # noqa: E402
-from lastwagen import CABS, STEEL, ahead, cab, chassis, fire_body, flank, fold_ladder, garbage, roof_rail, rrect, side, slab, tunnel, turntable, vehicle  # noqa: E402
+from lastwagen import CABS, STEEL, ahead, back, cab, chassis, fire_body, flank, fold_ladder, garbage, roof_rail, rrect, side, slab, tunnel, turntable, vehicle  # noqa: E402
 from nutzfahrzeuge import meta, tail_lamp, van, van_body  # noqa: E402
 import rettung  # noqa: E402
 from unterboden import underbody  # noqa: E402
@@ -518,6 +518,89 @@ def bereitschaft():
     return {**meta(b, (0.44, b.zR - 0.12)), 'raeder': raeder(b)}, b.skins, 'garbage'
 
 
+# ---------- Winterdienst ----------
+
+def streufahrzeug():
+    """Räum- und Streufahrzeug: Zweiachser mit orangem Streugutbehälter, Soletanks an den Seiten und Streuschacht am Heck. Pflug und Streuteller sind eigene Teile (`winterteile`)."""
+    L, W = 7.6, 2.5
+    cabR, zR = L / 2 - 2.12, -L / 2
+    hinten = -L * 0.24
+    p = Teile()
+    chassis(p, L, W, cabR, [hinten], 0.94, zEnd=zR + 0.3)
+    zF, hw = cabR - 0.3, W / 2 - 0.06
+    prof = [(0.34, 1.12), (0.46, 1.16), (hw - 0.04, 2.12), (hw, 2.2), (hw, 2.5), (hw - 0.05, 2.56), (0.3, 2.56)]
+    prof = prof + [(-x, y) for x, y in prof[::-1]]
+    tunnel(p, 'paint', prof, [zR + 0.62, (zR + zF) / 2, zF])
+    p.on(ALU).rbox((2 * hw + 0.06, 0.07, zF - zR - 0.56), (0, 2.58, (zF + zR + 0.62) / 2), 0.02)
+    p.on(0x5a5f63).rbox((2 * hw - 0.2, 0.05, zF - zR - 0.8), (0, 2.63, (zF + zR + 0.62) / 2), 0.015)  # Plane über dem Salz
+    for k in range(5):
+        z = lerp(zR + 0.8, zF - 0.2, k / 4)
+        p.on(ALU).tube([(-hw + 0.1, 2.62, z), (0, 2.7, z), (hw - 0.1, 2.62, z)], 0.018, seg=5)
+    for sx in (-1, 1):
+        for k in range(4):  # Stützen der schrägen Wände
+            z = lerp(zR + 0.72, zF - 0.1, k / 3)
+            p.on(GREY).tube([(sx * 0.5, 1.05, z), (sx * (hw - 0.03), 1.1, z), (sx * (hw - 0.03), 2.14, z)], 0.035, seg=5)
+        zm = (zF + zR + 0.62) / 2
+        p.on(0xe9ebe6).rbox((0.42, 0.62, 2.1), (sx * (hw - 0.24), 1.5, zm), 0.1)  # Soletank
+        p.on(BLACK).tube([(sx * (hw - 0.24), 1.8, zm + 0.6), (sx * (hw - 0.24), 1.86, zm + 0.6)], 0.09, seg=10)
+        p.on(0x2f6fae).rbox((0.012, 0.16, 0.5), (sx * (hw - 0.026), 1.5, zm - 0.55), 0.004)
+        p.text(WHITE, side(sx, hw), 'WINTERDIENST', zm, 2.29, 0.19, 0.008, -sx)
+        p.on(YELLOW).tube([(sx * 0.3, 2.52, zR + 0.56), (sx * 0.3, 0.9, zR + 0.5)], 0.018, seg=5)  # Leiter am Heck
+        with p.of('tailL' if sx > 0 else 'tailR'):
+            p.on('tail').rbox((0.12, 0.12, 0.04), (sx * 0.98, 2.36, zR + 0.6), 0.015)
+        p.on('amber').ellipsoid((sx * 0.9, 2.74, zR + 0.8), (0.08, 0.11, 0.08), 10, 6)
+        p.on(TRIM).rbox((0.2, 0.05, 0.2), (sx * 0.9, 2.65, zR + 0.8), 0.012)
+    for k in range(5):
+        p.on(ALU).tube([(-0.3, 1.1 + 0.3 * k, zR + 0.52), (0.3, 1.1 + 0.3 * k, zR + 0.52)], 0.016, seg=5)
+    q = back(zR + 0.6)
+    for k in range(8):
+        p.patch(NEON if k % 2 else RED, q, (lerp(-1.1, 1.1, k / 8), lerp(-1.1, 1.1, (k + 1) / 8), 2.2, 2.2, 2.46, 2.46), 0.012, 1, 1)
+    # Streuschacht: Förderband, Trichter, Halter des Tellers
+    p.on(GREY).rbox((0.6, 0.34, 0.5), (0, 1.02, zR + 0.44), 0.04)
+    slab(p, GREY, [(zR + 0.34, 1.0), (zR + 0.02, 1.0), (zR + 0.06, 0.52), (zR + 0.26, 0.52)], -0.24, 0.24)
+    p.on(BLACK).tube([(0, 0.54, zR + 0.16), (0, 0.44, zR + 0.16)], 0.05, seg=8)
+    flank(p, W, hinten + 0.7, cabR + 0.12)
+    # Anbauplatte für den Pflug
+    for sx in (-1, 1):
+        p.on(ORANGE).rbox((0.1, 0.42, 0.14), (sx * 0.4, 0.62, L / 2 + 0.02), 0.02)
+    p.on(ORANGE).rbox((0.9, 0.1, 0.1), (0, 0.78, L / 2 + 0.05), 0.02)
+    p.on('amber').rbox((0.7, 0.12, 0.2), (0, 2.96, cabR + 1.05), 0.04)
+    p.on(TRIM).rbox((0.8, 0.05, 0.26), (0, 2.88, cabR + 1.05), 0.015)
+    m, skins, style = vehicle(p, 'Kabine-Bonn-Müll', L, 0.92, 'garbage')
+    m['plates'][1][1] = round(zR + 0.22, 4)
+    m['raeder'] = [[W / 2 - 0.2, 0.46, round(z, 3), 1.3, 'truck'] for z in (L / 2 - 1.22, hinten)]
+    return m, skins, style
+
+
+def winterteile():
+    """Pflug (Drehpunkt an der Anbauplatte, Schneide auf dem Boden bei y = -0.62, schräg nach rechts gestellt) und Streuteller mit Schaufeln; feste Farben, weil das Spiel sie einzeln bewegt."""
+    a, n = Teile(), 14
+    schraeg = lambda x: 0.52 - 0.24 * x  # rechts (-x) weiter hinten wäre falsch herum: Der Schnee wandert nach rechts ab, also steht die linke Kante vorn
+    schild = lambda x, k: (x, -0.6 + 0.86 * math.sin(k * 1.35), schraeg(-x) + 0.3 * (1 - math.cos(k * 1.9)) - 0.1)
+    for vor in (1, -1):
+        for i in range(n):
+            x0, x1 = lerp(-1.4, 1.4, i / n), lerp(-1.4, 1.4, (i + 1) / n)
+            for j in range(6):
+                q = [schild(x0, j / 6), schild(x1, j / 6), schild(x1, (j + 1) / 6), schild(x0, (j + 1) / 6)]
+                a.on(ORANGE if vor > 0 else 0xb85a10).face([(x, y, z + 0.02 * vor) for x, y, z in q], (0, 0.3, vor))
+    a.on(BLACK).tube([(lambda t: (t[0], t[1] + 0.02, t[2]))(schild(x, 0)) for x in (-1.4, 0, 1.4)], 0.045, seg=6)  # Schürfleiste
+    a.on(ORANGE).tube([schild(x, 1) for x in (-1.4, 0, 1.4)], 0.04, seg=7)
+    for x in (-1.37, 1.37):  # Peilstangen und Warnfarben
+        t = schild(x, 1)
+        a.on(WHITE).tube([t, (t[0], t[1] + 0.3, t[2])], 0.016, seg=6)
+        a.on(RED).tube([(t[0], t[1] + 0.3, t[2]), (t[0], t[1] + 0.55, t[2])], 0.02, seg=6)
+    for sx in (-1, 1):
+        t = schild(sx * 0.7, 0.45)
+        a.on(GREY).tube([(sx * 0.4, 0, 0.02), (t[0], t[1], t[2] - 0.05)], 0.05, seg=7)
+    a.on(CHROME).tube([(0, 0.14, 0.02), (0, 0.05, 0.35)], 0.035, seg=7)
+    b = Teile()
+    b.on(0xb9bec2).tube([(0, 0, 0), (0, 0.025, 0)], 0.3, seg=20)
+    for k in range(6):
+        g = k / 6 * TAU
+        b.on(0x8d9398).tube([(0.06 * math.cos(g), 0.045, 0.06 * math.sin(g)), (0.28 * math.cos(g + 0.25), 0.045, 0.28 * math.sin(g + 0.25))], 0.022, seg=4)
+    return {'WD-pflug': a, 'WD-teller': b}
+
+
 WAGEN = {
     'Funkstreifenwagen': lambda: polizei(5.05, 2.0, 1.06, 1.95, True),
     'Streifenkombi': streifenkombi,
@@ -533,8 +616,9 @@ WAGEN = {
     'Müllsammelfahrzeug': muellwagen,
     'Kehrmaschine': kehrmaschine,
     'Bereitschaftswagen': bereitschaft,
+    'Streufahrzeug': streufahrzeug,
 }
-LACK = {'Funkstreifenwagen': SILBER, 'Streifenkombi': SILBER, 'Polizei-Gruppenwagen': SILBER, 'Taxikombi': ELFENBEIN, 'Großraumtaxi': ELFENBEIN, 'Müllsammelfahrzeug': ORANGE, 'Kehrmaschine': ORANGE, 'Bereitschaftswagen': ORANGE}
+LACK = {'Funkstreifenwagen': SILBER, 'Streifenkombi': SILBER, 'Polizei-Gruppenwagen': SILBER, 'Taxikombi': ELFENBEIN, 'Großraumtaxi': ELFENBEIN, 'Müllsammelfahrzeug': ORANGE, 'Kehrmaschine': ORANGE, 'Bereitschaftswagen': ORANGE, 'Streufahrzeug': ORANGE}
 
 
 def kabinen():
@@ -580,7 +664,7 @@ def schau(name):
     return skins
 
 
-MODELS = {n: (lambda n=n: schau(n)) for n in WAGEN}
+MODELS = {**{n: (lambda n=n: schau(n)) for n in WAGEN}, **{n: (lambda n=n: winterteile()[n].skins) for n in ('WD-pflug', 'WD-teller')}}
 
 
 def main():
@@ -588,6 +672,7 @@ def main():
     kabinen()
     leer = lambda b: ({'plates': [], 'seat': [0, 0, 0, 0], 'sign': False, 'style': ''}, b.skins)
     gebaut = {n: leer(CABS[n]) for n in ('Kabine-Bonn-Feuer', 'Kabine-Bonn-Müll')}
+    gebaut.update({n: leer(t) for n, t in winterteile().items()})
     for name, bau in WAGEN.items():
         m, skins, style = bau()
         gebaut[name] = ({**m, 'style': style}, skins)

@@ -55,7 +55,7 @@ export function changeSetting(s: Settings, key: keyof Settings, dir: number): Se
 export const settingRows = (s: Settings): { key: keyof Settings; label: string; value: string }[] => [
   { key: 'difficulty', label: 'Schwierigkeit (Schaden, Fahndung, Geldverlust)', value: DIFFICULTIES[s.difficulty].name },
   { key: 'radio', label: 'Radio-Lautstärke', value: `${Math.round(s.radio * 100)} %` },
-  { key: 'sprecher', label: 'Radiosprecher (Stimme des Rechners)', value: s.sprecher ? 'an' : 'nur Text' },
+  { key: 'sprecher', label: 'Sprecher und Passanten (Stimme des Rechners)', value: s.sprecher ? 'an' : 'nur Text' },
   { key: 'sfx', label: 'Effekte-Lautstärke (gesamt)', value: `${Math.round(s.sfx * 100)} %` },
   { key: 'motor', label: 'Motor', value: `${Math.round(s.motor * 100)} %` },
   { key: 'sirens', label: 'Sirenen und Hubschrauber', value: `${Math.round(s.sirens * 100)} %` },

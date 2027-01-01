@@ -8,6 +8,7 @@ import auslagenUrl from './auslagen.webp?url';
 import { BAY, FENSTER, SHOPS, STOREY } from './format';
 import { BRUESTUNG, KENNFARBE, LADEN, OBERLICHT, RAHMEN, feldHinten, feldVorn, kennfarbe } from './laden';
 import { PER_KIND, SIGN_COLS, SIGN_ROWS, signTexture } from './names';
+import { RAEUM_GLSL, raeumUniforms } from './raeumkarte';
 
 /** Lichtkarten aller geladenen Kacheln: 6 × 6 Schichten, Kachel (cx, cz) liegt in `lightLayer`. */
 const LAYERS = 36;
@@ -50,8 +51,8 @@ function bonnMat(key: string, extra: Extra, code: string, opt: THREE.MeshLambert
   mat.onBeforeCompile = (shader, renderer) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${extra.vert}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.assign}`);
     prev.call(mat, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('vec3 gRefl = vec3(0.0);', `vec3 gRefl = vec3(0.0);\nuniform vec4 uLochA; uniform vec3 uLochLo[2]; uniform vec3 uLochHi[2];\n${HASH}\n${extra.frag}\n${HELP}`);
-    shader.uniforms.uLight = { value: lightMap }; shader.uniforms.uLochA = loch.a; shader.uniforms.uLochLo = loch.lo; shader.uniforms.uLochHi = loch.hi; Object.assign(shader.uniforms, extra.uniforms);
+    shader.fragmentShader = shader.fragmentShader.replace('vec3 gRefl = vec3(0.0);', `vec3 gRefl = vec3(0.0);\nuniform vec4 uLochA; uniform vec3 uLochLo[2]; uniform vec3 uLochHi[2];\n${HASH}\n${RAEUM_GLSL}\n${extra.frag}\n${HELP}`);
+    shader.uniforms.uLight = { value: lightMap }; shader.uniforms.uLochA = loch.a; shader.uniforms.uLochLo = loch.lo; shader.uniforms.uLochHi = loch.hi; Object.assign(shader.uniforms, raeumUniforms, extra.uniforms);
   };
   return mat;
 }
@@ -168,7 +169,7 @@ export const groundMat = bonnMat('bonn-ground', {
     } else c = vec3(0.13, 0.115, 0.095);
     if (uJahr > 1.5 && uJahr < 2.5 && kind > 8 && kind != 25 && kind != 39) c = leafLitter(c, mod(p, 220.0), smoothstep(0.55, 0.9, vnoise(p * 0.16 + 9.0)) * (kind == 9 ? 0.12 : 0.4), k1); // Herbstlaub auf Wegen und Höfen
     if (uJahr > 3.0 && vEdge.z < 0.5 && kind != 25 && kind != 39) { // Schnee: Wiesen und Beete voll, Plätze und Gehwege geräumt, Fahrbahnen gestreut
-      float m = kind == 9 || kind == 34 || kind == 35 || kind == 43 || kind == 44 ? 0.34 : kind == 41 ? 0.6 : kind < 6 || kind == 16 || kind == 21 || kind == 45 || kind == 17 ? 1.0 : kind == 6 || kind == 7 || kind == 8 || kind == 18 || kind == 15 || kind == 27 ? 0.85 : 0.5;
+      float m = kind == 9 || kind == 34 || kind == 35 || kind == 43 || kind == 44 ? raeumMenge(vWPos.xz, 0.34) : kind == 41 ? 0.6 : kind < 6 || kind == 16 || kind == 21 || kind == 45 || kind == 17 ? 1.0 : kind == 6 || kind == 7 || kind == 8 || kind == 18 || kind == 15 || kind == 27 ? 0.85 : 0.5;
       vec3 alt = c; c = schneeAuf(c, p, m); slick *= 1.0 - 0.8 * clamp(length(c - alt) * 2.5, 0.0, 1.0);
     }
     float gLampe = vEdge.z; ${UNTEN}
@@ -182,7 +183,7 @@ export const markMat = bonnMat('bonn-marks', { vert: 'attribute vec2 aMark;\nvar
     float wear = d < 80.0 ? vnoise(p * 1.1) * 0.5 + vnoise(p * 6.3) * 0.5 : 0.5;
     vec3 c = vMark.y > 0.5 ? vec3(0.8, 0.52, 0.05) : vec3(0.8); c *= 0.74 + 0.26 * wear;
     if (d < 80.0) { float grain = bhash(floor(p * 85.0)) * 0.6 + bhash(floor(p * 31.0)) * 0.4, bare = smoothstep(0.16, -0.12, wear - 0.3 + (grain - 0.5) * 0.3 * kg); bare = max(bare, (1.0 - smoothstep(0.0, 0.03, abs(vnoise(p * 2.3 + 17.0) - 0.5))) * 0.5 * kg); c = mix(c * (1.0 - 0.2 * grain * kg), vec3(0.1, 0.105, 0.115), bare * 0.8); }
-    if (uJahr > 3.0) c = schneeAuf(c, p, 0.34);
+    if (uJahr > 3.0) c = schneeAuf(c, p, raeumMenge(vWPos.xz, 0.34));
     ${LIT}
     diffuseColor.rgb = c;
   }`, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
