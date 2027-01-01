@@ -1,8 +1,14 @@
 # Bonn: nächste Verbesserungen
 
-Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messungen. Was noch im Spiel geprüft werden muss, ist mit „prüfen“ markiert. Aufwand: klein, mittel, groß.
+Stand 2027-01-01. Alle 22 Punkte der Liste vom 2026-12-29 sind erledigt, die Befunde unten beschreiben den Zustand davor.
 
-**Wichtigster Befund:** Bonn ist als Stadt weit gebaut, aber die meisten Spielsysteme kennen es nicht. Kurierfahrten, Polizei, Rettungsdienst, Bus, Bahn und Karte funktionieren dort, vieles andere nur in der Spielstadt.
+**Danach dazugekommen (2027-01-01):** Missionen, Bankraub, Gebäudebrände, Kopfgeld, Unternehmen, Einbruch und Stunts in Bonn, Wochentage, mehrere Staus, Radfahrer, Schnee, Theaterplatz nach Lageplan. Einzelheiten im `CHANGELOG.md`.
+
+**Offen:**
+- Radfahrer fahren nur auf Straßen, nicht auf reinen Rad- und Uferwegen (`TrafficNet` kennt nur Straßen).
+- Drei Stufen von 20 bis 25 cm an Brückenköpfen: Carl-Troll-Straße, An der Dransdorfer Burg, Schultheißstraße.
+- Öffnungszeiten der Gaststätten am Theaterplatz (10 bis 22 Uhr) sind angenommen.
+- Gegner im Straßenrennen kommen je nach Verkehr sehr verschieden schnell voran (475 bis 1891 m in 87 s).
 
 ## 1. Zuerst: Lücken, die beim Spielen auffallen
 
@@ -50,10 +56,3 @@ Stand 2026-12-29. Die Befunde stammen aus dem Quelltext und den letzten Messunge
 | 20 | Straßen (**erledigt 2026-12-29**) | Buckel in der Gerhardstraße und an der Königswinterer Straße weg, Stufen über 13 cm von 49 auf 33 Stellen gesunken. Die zehn Stellen mit 20 bis 36 cm an Brückenköpfen bekamen am 2027-01-01 flache Keile (Rest: drei Stellen um 20 bis 25 cm) | klein |
 | 22 | Bahnsteige (**erledigt 2026-12-29**) | Tannenbusch Süd und Mitte, niedrige Steige in Oberkassel und am Bertha-von-Suttner-Platz, Gleishöhen vor Brücken. Ohne Wartende bleiben fünf von 145 Kanten: LVR-Klinik, zwei in Vilich, je ein Zuggleis in Hauptbahnhof und Duisdorf | mittel |
 | 21 | Kachelbau (**erledigt 2026-12-29**) | Der Vollbau dauert rund 18 Minuten und legt bis zu 60 MB in Git ab | mittel |
-
-## Empfohlene Reihenfolge
-
-1. Platz und schnelle Lücken: 1, 2, 5, 18
-2. Bonn spielbar machen: 3, 4, 9
-3. Beauftragte Punkte: 6, 7, 8
-4. Danach nach Lust: 10 bis 17

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { carModel } from '../vehicles/carData';
 import { furnish, type Furnishing } from './furnishing';
-import { GUESTS } from './interiorLayout';
+import { GUESTS } from './interiorPlan';
 
 const box = (m: Furnishing) => { const b = new THREE.Box3(); for (const p of carModel(m)!.parts) { p.g.computeBoundingBox(); b.union(p.g.boundingBox!); } return b; };
 
