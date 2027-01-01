@@ -17,6 +17,7 @@ import { lackMat } from './bahnModell';
 import type { BonnOrtsklang } from './klang';
 import { bonnBelag, bonnFlutAt, bonnTown } from './region';
 import { type Jahreszeit, WINTER, jahreszeit } from '../world/jahreszeit';
+import { ortszeit } from '../world/wochentag';
 
 /** Aufbau und Abbau eines Ortes (m bis zu seinem Rand); Menschen ab `LEUTE_NAH`, höchstens `LEUTE` auf einmal. */
 const NAH = 210, WEG = 260, LEUTE_NAH = 110, LEUTE_WEIT = 130, LEUTE = 40;
@@ -62,7 +63,7 @@ export class Alltag {
 
   /** Aufgebaute Marktstände, die nächsten zuerst (Händler, Einkauf und Überfall laufen wie auf den Märkten der Spielstadt). */
   staende(x: number, z: number, r: number): StallInfo[] {
-    const out: { s: StallInfo; d: number }[] = []; for (const a of this.da) for (const s of a.stand) { const d = Math.hypot(s.x - x, s.z - z); if (d < r && s.s.k >= 1 && this.stunde < s.bis && this.stunde >= s.von - 1) out.push({ s, d }); } return out.sort((p, q) => p.d - q.d).map((o) => o.s);
+    const out: { s: StallInfo; d: number }[] = []; for (const a of this.da) for (const s of a.stand) { const d = Math.hypot(s.x - x, s.z - z), h = ortszeit(this.stunde, a.ort.woche); if (d < r && s.s.k >= 1 && h < s.bis && h >= s.von - 1) out.push({ s, d }); } return out.sort((p, q) => p.d - q.d).map((o) => o.s);
   }
   /** Schuss oder Explosion: Wer in der Nähe ist, läuft weg. */
   schreck(x: number, z: number, r = 45) { for (const a of this.da) { if (Math.hypot(a.ort.x - x, a.ort.z - z) > a.ort.r + r) continue; a.leer = this.uhr + FLUCHT; for (const g of a.gaeste.values()) if (Math.hypot(g.human.group.position.x - x, g.human.group.position.z - z) < r) this.flieh(g, x, z); } }
@@ -84,7 +85,7 @@ export class Alltag {
       for (const q of this.quellen) if (passt(q) && Math.abs(q.x - u.px) < q.r + NAH && Math.abs(q.z - u.pz) < q.r + NAH && Math.hypot(q.x - u.px, q.z - u.pz) < q.r + NAH && !this.da.some((a) => a.quelle === q) && this.geladen(q)) { this.auf(q); break; } // je Takt ein Ort
       sofort = true;
     }
-    for (const a of this.da) { this.stelle(a, dt, u); if (sofort) this.lichter(a, u); }
+    for (const a of this.da) { const o = a.ort.woche ? { ...u, stunde: ortszeit(u.stunde, a.ort.woche) } : u; this.stelle(a, dt, o); if (sofort) this.lichter(a, o); }
     ownRandom(() => { if (sofort) this.besetze(u); for (const a of this.da) for (const g of [...a.gaeste.values()]) this.bewege(g, dt, u); });
   }
 
@@ -138,7 +139,7 @@ export class Alltag {
   private besetze(u: AlltagLage) {
     let best: { a: Aufbau; p: Platz; d: number } | null = null, fern: Gast | null = null, fd = 0;
     for (const a of this.da) {
-      const w = this.uhr < a.leer ? 0 : a.ort.andrang(u.stunde, u.regen);
+      const w = this.uhr < a.leer ? 0 : a.ort.andrang(ortszeit(u.stunde, a.ort.woche), u.regen);
       for (const g of [...a.gaeste.values()]) { const d = Math.hypot(g.human.group.position.x - u.px, g.human.group.position.z - u.pz); if (d > LEUTE_WEIT) { this.entferne(g); continue; } if (d > fd) { fd = d; fern = g; } if (g.was !== 'geht' && g.p.u >= w + 0.04) this.geh(g); }
       if (w <= 0 || Math.hypot(a.ort.x - u.px, a.ort.z - u.pz) > a.ort.r + LEUTE_NAH) continue;
       for (const p of a.ort.plaetze) { if (p.u >= w || a.gaeste.has(p)) continue; const d = Math.hypot(p.x - u.px, p.z - u.pz); if (d < LEUTE_NAH && d > 1.5 && (!best || d < best.d)) best = { a, p, d }; }

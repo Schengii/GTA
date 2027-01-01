@@ -30,7 +30,7 @@ describe('Bonner Baustellen', () => {
     for (const b of alle) { if (b.art === 'kehren') continue; const { baken, schranken } = absperrung(b); expect(schranken.length).toBe(2); for (const q of baken) { expect(q.r, b.art).toBeGreaterThan(b.r0 - 0.01); expect(q.r, b.art).toBeLessThan(b.r1); expect(q.v).toBeGreaterThanOrEqual(-b.vor); expect(q.v).toBeLessThanOrEqual(b.nach); } expect(baken[1].r).toBeLessThan(baken[0].r); }
   });
   it('rechts und voraus liegen richtig herum', () => { const b = { x: 10, z: 20, tx: 0, tz: 1 }; expect(punkt(b, 0, 5)).toEqual({ x: 10, z: 25 }); expect(punkt(b, 3, 0)).toEqual({ x: 7, z: 20 }); }); // Fahrt nach +z, rechts ist −x
-  it('gearbeitet wird tagsüber', () => { expect(arbeitet(10, 'graben')).toBe(true); expect(arbeitet(22, 'graben')).toBe(false); expect(arbeitet(6.5, 'kehren')).toBe(true); expect(arbeitet(6.5, 'decke')).toBe(false); });
+  it('gearbeitet wird tagsüber', () => { expect(arbeitet(10, 'graben', 0)).toBe(true); expect(arbeitet(10, 'graben', 5)).toBe(false); expect(arbeitet(10, 'kehren', 6)).toBe(false); expect(arbeitet(22, 'graben')).toBe(false); expect(arbeitet(6.5, 'kehren')).toBe(true); expect(arbeitet(6.5, 'decke')).toBe(false); });
 });
 
 describe('Bonner Müllabfuhr und Lärm', () => {

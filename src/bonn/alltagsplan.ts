@@ -1,7 +1,7 @@
 /**
  * Alltag in Bonn nach Uhrzeit und Ort, reiner Plan ohne Szene (Aufbau in `alltag.ts`): Wochenmarkt vor dem Alten Rathaus, Biergärten, Hofgartenwiese, Schultore.
  * Lage und Zeiten: OpenStreetMap (`amenity=marketplace`, `amenity=biergarten`, `opening_hours`), Wochenmarkt dazu Stadt Bonn (April 2026) und Luftbild; siehe `docs/BONN-VORLAGEN.md`.
- * Das Spiel kennt keine Wochentage: Es gelten die Zeiten von Montag bis Freitag. Vor Schulen und Kitas stehen nur Erwachsene (Eltern, Lehrkräfte).
+ * Die Zeiten gelten von Montag bis Freitag, Abweichungen am Wochenende stehen in `woche` (`world/wochentag.ts`). Vor Schulen und Kitas stehen nur Erwachsene (Eltern, Lehrkräfte).
  */
 type P2 = readonly [number, number];
 /** Ein aufgestelltes Modell. `von`/`bis`: Uhrzeit, zu der es aufgebaut und abgebaut wird (ohne = steht immer); `tisch`: Nummer der Tischgruppe, deren Gäste über leer oder gedeckt entscheiden; `gruppe`: steht nur, solange jemand aus dieser Gruppe da ist. */
@@ -9,7 +9,7 @@ export interface Ding { m: string; x: number; z: number; ry: number; farbe?: num
 /** Ein Platz für einen Menschen. `u`: Er ist besetzt, wenn der Andrang größer ist. `weg`: Richtung, in die jemand den Platz verlässt. */
 export interface Platz { x: number; z: number; ry: number; art: 'bank' | 'boden' | 'steht'; u: number; gruppe: number; weg: P2; /** Schlendert zwischen diesen Stellen (Ständen) umher; `mitte` ist die Gasse. */ runde?: readonly { x: number; z: number; ry: number }[]; mitte?: number }
 export interface Stand { x: number; z: number; back: 1 | -1; /** Hütte auf dem Weihnachtsmarkt */ winter?: true; /** Verkaufswagen: Händler steht drinnen */ drin?: { ab: number; hoch: number }; von: number; bis: number }
-export interface Ort { name: string; x: number; z: number; /** Halbmesser (m) */ r: number; dinge: Ding[]; plaetze: Platz[]; staende: Stand[]; /** Glühbirnen an der Lichterkette (x, Höhe, z) */ birnen: [number, number, number][]; /** Lichtflecken am Boden (ohne: unter jeder vierten Birne) */ flecken?: [number, number][]; /** Birnen leuchten auch am Tag, solange geöffnet ist. */ immerhell?: true; /** Geöffnet von, bis (Stunden, über 24 = nach Mitternacht) */ von: number; bis: number; andrang(stunde: number, regen: number): number }
+export interface Ort { name: string; /** Je Wochentag (Montag zuerst) Stunden, um die früher Schluss ist, oder `null` = zu */ woche?: readonly (number | null)[]; x: number; z: number; /** Halbmesser (m) */ r: number; dinge: Ding[]; plaetze: Platz[]; staende: Stand[]; /** Glühbirnen an der Lichterkette (x, Höhe, z) */ birnen: [number, number, number][]; /** Lichtflecken am Boden (ohne: unter jeder vierten Birne) */ flecken?: [number, number][]; /** Birnen leuchten auch am Tag, solange geöffnet ist. */ immerhell?: true; /** Geöffnet von, bis (Stunden, über 24 = nach Mitternacht) */ von: number; bis: number; andrang(stunde: number, regen: number): number }
 /** Prüft beim Aufbau, ob an einer Stelle Platz ist (Halbmesser r). */
 export type Frei = (x: number, z: number, r: number) => boolean;
 
@@ -44,7 +44,7 @@ export function markt(frei: Frei): Ort {
     }
   });
   gassen.forEach((g, i) => { if (g.length < 4) return; for (let k = 0; k < (i ? 4 : 7); k++) { const s = g[(k * 5 + 1) % g.length]; plaetze.push({ ...s, art: 'steht', u: 0.05 + (k * 0.9) / 8, gruppe: k, weg: [k % 2 ? 1 : -1, 0], runde: g, mitte: (REIHEN[i * 2][0] + REIHEN[i * 2 + 1][0]) / 2 }); } });
-  const { von, bis } = MARKT; return { name: 'Wochenmarkt', x: MARKT.x, z: MARKT.z, r: 34, dinge, staende, plaetze, birnen: [], von, bis, andrang: (h, regen) => (offen(h, von, bis) ? kurve([[8, 0.35], [10, 1], [13, 1], [15, 0.7], [18, 0.4]], h) * (1 - 0.5 * regen) : 0) };
+  const { von, bis } = MARKT; return { name: 'Wochenmarkt', woche: [0, 0, 0, 0, 0, 1, null], x: MARKT.x, z: MARKT.z, r: 34, dinge, staende, plaetze, birnen: [], von, bis, andrang: (h, regen) => (offen(h, von, bis) ? kurve([[8, 0.35], [10, 1], [13, 1], [15, 0.7], [18, 0.4]], h) * (1 - 0.5 * regen) : 0) };
 }
 
 // ---------------------------------------------------------------- Biergärten
@@ -138,5 +138,5 @@ export function schultor(x: number, z: number, ry: number, kita: boolean, frei: 
       a = x + Math.sin(w) * d, b = z + Math.cos(w) * d; if (!frei(a, b, 0.75) || plaetze.some((p) => Math.hypot(p.x - a, p.z - b) < 1.9)) continue;
     const t = h01(a, b) * 6.28, c = 0.42 * Math.sin(t), s = 0.42 * Math.cos(t); for (const e of [1, -1]) plaetze.push({ x: a + c * e, z: b + s * e, ry: t + (e > 0 ? Math.PI : 0), art: 'steht', u: 0.1 + g * 0.28, gruppe: g, weg: [c * e * 2.3, s * e * 2.3] }); g++;
   }
-  return { name: kita ? 'Kita' : 'Schule', x, z, r: 7, dinge: [], plaetze, staende: [], birnen: [], von: 7, bis: 17, andrang: (h) => kurve([[6.9, 0], [7.4, 1], [8.2, 1], [8.8, 0], [11.9, 0], [12.4, 0.9], [13.6, 0.9], [14.2, 0], [15.3, 0], [15.8, 1], [16.6, 1], [17.2, 0]], h) };
+  return { name: kita ? 'Kita' : 'Schule', woche: [0, 0, 0, 0, 0, null, null], x, z, r: 7, dinge: [], plaetze, staende: [], birnen: [], von: 7, bis: 17, andrang: (h) => kurve([[6.9, 0], [7.4, 1], [8.2, 1], [8.8, 0], [11.9, 0], [12.4, 0.9], [13.6, 0.9], [14.2, 0], [15.3, 0], [15.8, 1], [16.6, 1], [17.2, 0]], h) };
 }

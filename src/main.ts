@@ -11,6 +11,7 @@ import { BONN_EAST, bonnFlutAt, bonnTown, bonnWasser, inBonn } from './bonn/regi
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
 import { WINTER, jahrUniform } from './world/jahreszeit';
+import { TAGE, kalender, stelleUhr } from './world/wochentag';
 import { setKahl } from './world/treeData';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type DriveInput, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
@@ -1654,7 +1655,7 @@ const homeCtx: HomeCtx = {
     stats.health = stats.maxHealth;
     const cf = upgradeLevel(home, pid, 'comfort');
     if (cf > 0) stats.addArmor(25 * cf);
-    timeOfDay = 0.3;
+    timeOfDay = stelleUhr(timeOfDay, 0.3);
     const saved = saveGame();
     return (cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt.' : 'Gut geschlafen.') + (saved ? ' Spielstand gespeichert.' : ' Speichern fehlgeschlagen: Browser-Speicher voll oder gesperrt.');
   },
@@ -2011,7 +2012,7 @@ const shopCtx = (m: typeof import('./playKit')) => m.createShopCtx({
     if (left) waypoint = { x: left.x, z: left.z };
     return !!left;
   },
-  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(), restyle, dress: (i) => { setOutfit(i); newLookT = NEW_LOOK_TIME; },
+  setTimeOfDay: (t) => { timeOfDay = stelleUhr(timeOfDay, t); }, save: () => saveGame(), restyle, dress: (i) => { setOutfit(i); newLookT = NEW_LOOK_TIME; },
   addCanister: () => fuel.addCanister(),
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => fleetMgr.add(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
@@ -2761,7 +2762,7 @@ const atmosphere = createAtmosphere({
   viewScale: () => viewScale, lift: () => viewLift, weit: () => viewFar, look: () => ownLook, carDetail: () => carDetail, postFx: () => postFx,
   camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights,
   aimHeadlight: (car, night, rain) => aimHeadlight(car, night, rain, interior?.data.lamps),
-  place: updatePlace, clock: (t) => hud.clock(t),
+  place: updatePlace, clock: (t) => hud.clock(`${TAGE[kalender.tag]} ${t}`),
 });
 const applyAtmosphere = atmosphere.apply;
 
@@ -3025,8 +3026,8 @@ function stepWeather(dt: number) {
 
 /** Tageszeit, Licht, Kamera. */
 function stepSky(dt: number) {
-  timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
-  if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
+  timeOfDay = stelleUhr(timeOfDay, timeOfDay + dt / DAY_SECONDS);
+  if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = stelleUhr(timeOfDay, timeOfDay + 1 / 24); // Entwicklertaste
   applyAtmosphere();
   const sd = sunDirection(timeOfDay).multiplyScalar(70);
   sun.position.set(player.position.x + sd.x, sd.y, player.position.z + sd.z);
@@ -3065,7 +3066,7 @@ function saveGame(): boolean {
   if (!saveEnabled) return true; // im Startmenü darf der Spielstand nicht überschrieben werden
   const spot = flying ? flightSaveSpot(player.position.x, player.position.z) : player.position;
   const snap: GameSnapshot = {
-    money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
+    money: stats.money, bank: stats.bank, health: stats.health, timeOfDay, tag: kalender.tag,
     missionsCompleted: missions.completed, x: interior ? interior.cx : spot.x, z: interior ? interior.cz : spot.z, ...questState(),
     armor: stats.armor, rapid: stats.rapid,
     parken: parken ? parken.sichern() : parkSave, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
@@ -3109,7 +3110,7 @@ if (loaded) {
   if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
-  timeOfDay = saved.timeOfDay;
+  timeOfDay = saved.timeOfDay; kalender.tag = saved.tag ?? 0;
   missions.completed = saved.missionsCompleted;
   wanted.heat = saved.heat; if (saved.lethal) wanted.markLethal();
   player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
@@ -3370,7 +3371,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   radio,
   weather, rain,
   missions,
-  setTime: (t: number) => { timeOfDay = t; },
+  setTime: (t: number) => { timeOfDay = t; }, kalender,
   /** Nässe der Böden (0 trocken … 1 nass), folgt sonst langsam dem Regen. */
   wet: wetUniform,
   /** Schießstand im Waffenladen. */

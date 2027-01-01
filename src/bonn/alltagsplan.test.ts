@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ortszeit } from '../world/wochentag';
 import { THEATERPLATZ, GAERTEN, WIESE, aueGarten, biergarten, drin, hofgarten, kurve, markt, offen, schultor, theaterplatz } from './alltagsplan';
 
 const ja = () => true;
@@ -8,6 +9,7 @@ describe('Alltag in Bonn', () => {
     const m = markt(ja); expect(m.staende.length).toBeGreaterThan(22);
     for (const a of m.staende) { expect(a.von).toBeLessThan(8); expect(a.bis).toBeGreaterThan(18); for (const b of m.staende) if (a !== b) expect(Math.abs(a.x - b.x) > 5 || Math.abs(a.z - b.z) > 4.2).toBe(true); }
     for (const p of m.plaetze) for (const s of m.staende) expect(Math.abs(p.x - s.x) < 1.8 && Math.abs(p.z - s.z) < 1.2).toBe(false);
+    expect(m.andrang(ortszeit(17.5, m.woche, 0), 0)).toBeGreaterThan(0); expect(m.andrang(ortszeit(17.5, m.woche, 5), 0)).toBe(0); expect(m.andrang(ortszeit(11, m.woche, 5), 0)).toBe(1); expect(m.andrang(ortszeit(11, m.woche, 6), 0)).toBe(0); // samstags bis 17 Uhr, sonntags zu
     expect(m.andrang(11, 0)).toBe(1); expect(m.andrang(11, 1)).toBeLessThan(0.6); expect(m.andrang(21, 0)).toBe(0); expect(m.andrang(3, 0)).toBe(0);
   });
   it('Biergärten: Tische liegen im Garten, überlappen nicht, und jeder Garten hat einen Ausschank', () => {
@@ -24,5 +26,5 @@ describe('Alltag in Bonn', () => {
   });
   it('Wer sitzt, schaut zum Tisch', () => { const w = 0.7, o = aueGarten([[10, 20, w]]); expect(o.plaetze.length).toBe(6); for (const p of o.plaetze) { const nx = p.x + Math.sin(p.ry) * 0.66, nz = p.z + Math.cos(p.ry) * 0.66; expect(Math.abs((nx - 10) * Math.sin(w) + (nz - 20) * Math.cos(w))).toBeLessThan(0.05); } });
   it('Hofgarten: Gruppen auf der Wiese, bei Regen und nachts niemand', () => { const o = hofgarten(ja); expect(o.dinge.length).toBeGreaterThan(12); for (const d of o.dinge) expect(drin(WIESE, d.x, d.z)).toBe(true); expect(o.andrang(18, 0)).toBe(1); expect(o.andrang(18, 0.5)).toBe(0); expect(o.andrang(2, 0)).toBe(0); expect(o.andrang(23, 0)).toBe(0); });
-  it('Schultor: morgens und mittags Betrieb, dazwischen leer; verstellte Stellen bleiben frei', () => { const o = schultor(0, 0, 0, false, ja); expect(o.plaetze.length).toBe(6); expect(o.andrang(7.8, 0)).toBe(1); expect(o.andrang(10, 0)).toBe(0); expect(o.andrang(13, 0)).toBeGreaterThan(0.8); expect(schultor(0, 0, 0, false, () => false).plaetze.length).toBe(0); });
+  it('Schultor: morgens und mittags Betrieb, dazwischen und am Wochenende leer; verstellte Stellen bleiben frei', () => { const o = schultor(0, 0, 0, false, ja); expect(o.andrang(ortszeit(7.8, o.woche, 5), 0)).toBe(0); expect(o.andrang(ortszeit(7.8, o.woche, 4), 0)).toBe(1); expect(o.plaetze.length).toBe(6); expect(o.andrang(7.8, 0)).toBe(1); expect(o.andrang(10, 0)).toBe(0); expect(o.andrang(13, 0)).toBeGreaterThan(0.8); expect(schultor(0, 0, 0, false, () => false).plaetze.length).toBe(0); });
 });

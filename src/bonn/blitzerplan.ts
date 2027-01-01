@@ -4,6 +4,7 @@
  * Das erlaubte Tempo kommt aus der Karte.
  */
 import { makeRng } from '../world/rng';
+import { SONNTAG, kalender } from '../world/wochentag';
 import type { Lane } from './crossings';
 import { Way, WayFlag } from './mapFormat';
 import type { TrafficNet } from './trafficNet';
@@ -25,7 +26,7 @@ export const MOBIL = ['Adenauerallee', 'Alter Heerweg', 'Argelanderstraße', 'Cl
   'Sternenburgstraße', 'Theodor-Heuss-Straße', 'Ubierstraße', 'Viktoriastraße', 'Waldstraße', 'Wittelsbacherring', 'Wurzerstraße', 'Zanderstraße'] as const;
 export const WAGEN = 3, ANHAENGER = 5;
 /** Messwagen stehen nur von 6.30 bis 20.30 Uhr. */
-export const steht = (art: BlitzArt, stunde: number) => art !== 'wagen' || (stunde >= 6.5 && stunde < 20.5);
+export const steht = (art: BlitzArt, stunde: number, tag = kalender.tag) => art !== 'wagen' || (tag !== SONNTAG && stunde >= 6.5 && stunde < 20.5);
 
 function stelle(net: TrafficNet, key: string, art: BlitzArt, name: string, lane: Lane, s: number): Messstelle {
   const w = net.way(lane), back = (lane & 1) === 1, m = net.at(lane, s), rand = w.w / 20 - (back ? w.pl : w.pr) / 10; return { key, art, name, lane, ...m, heading: Math.atan2(m.tx, m.tz), rand: art === 'tunnel' || art === 'saeule' ? w.w / 20 : rand, erlaubt: w.speed, innerorts: w.cls > Way.schnell };

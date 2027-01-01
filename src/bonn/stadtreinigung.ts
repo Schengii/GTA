@@ -7,6 +7,7 @@ import { RefuseRounds, wheelieBin } from '../traffic/refuse';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
 import { type Collider, groundHeight } from '../world/city';
+import { werktags } from '../world/wochentag';
 import { Way, WayFlag } from './mapFormat';
 import { bonnBelag } from './region';
 import type { BonnDriver } from './traffic';
@@ -63,7 +64,7 @@ export class Stadtreinigung {
       this.takt = 0.5; const da = new Set<Vehicle>(); for (const d of u.fahrer) if (d.vehicle.spec.name === 'Kehrmaschine') { d.arbeit = u.stunde >= 5 && u.stunde < 21 ? KEHREN : null; if (Math.hypot(d.vehicle.x - u.px, d.vehicle.z - u.pz) < 150) da.add(d.vehicle); } if (u.eigener?.spec.name === 'Kehrmaschine') da.add(u.eigener);
       for (const v of da) if (!this.kehrer.has(v)) this.kehrer.set(v, new Kehrbild(this.scene, v)); for (const [v, k] of this.kehrer) if (!da.has(v)) { k.weg(); this.kehrer.delete(v); }
       for (const q of [...this.reihen]) if (q.group.visible && Math.hypot(q.x - u.px, q.z - u.pz) > FORT) this.raeume(q);
-      if (u.stunde >= 6 && u.stunde < 16) for (const d of muell) { if (Math.hypot(d.vehicle.x - u.px, d.vehicle.z - u.pz) > 200) continue; for (const l of d.route.legs) { if (l.s0 === Infinity || l.s0 > d.s + 130) break; tonnenPlaetze(this.net, l.lane).forEach((p, nr) => { const vor = l.s0 + p.s - d.s, key = `${l.lane}:${nr}`; if (vor < 22 || vor > 130 || this.reihen.length >= REIHEN || this.leer.has(key) || Math.hypot(p.x - u.px, p.z - u.pz) < WEIT || this.reihen.some((q) => q.key === key)) return; this.stelle(l.lane, nr, p); }); } }
+      if (werktags() && u.stunde >= 6 && u.stunde < 16) for (const d of muell) { if (Math.hypot(d.vehicle.x - u.px, d.vehicle.z - u.pz) > 200) continue; for (const l of d.route.legs) { if (l.s0 === Infinity || l.s0 > d.s + 130) break; tonnenPlaetze(this.net, l.lane).forEach((p, nr) => { const vor = l.s0 + p.s - d.s, key = `${l.lane}:${nr}`; if (vor < 22 || vor > 130 || this.reihen.length >= REIHEN || this.leer.has(key) || Math.hypot(p.x - u.px, p.z - u.pz) < WEIT || this.reihen.some((q) => q.key === key)) return; this.stelle(l.lane, nr, p); }); } }
       if (this.leer.size > 400) this.leer.clear();
     }
     this.runden.update(dt, u.px, u.pz, muell, this.leihe); for (const k of this.kehrer.values()) k.update(dt, this.uhr);

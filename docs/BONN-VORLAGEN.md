@@ -317,7 +317,7 @@ Lage und Maße: amtliches Luftbild und Geländemodell (Geobasis NRW), Wege aus O
 
 ## Alltag nach Uhrzeit (Stand Dezember 2026)
 
-- Wochenmarkt: Lage und Zeiten aus OpenStreetMap (Mo–Fr 8–18:30, Sa 8–16 Uhr) und von der Stadt Bonn (April 2026: Mo–Fr 8–18, Sa 8–17 Uhr); umgesetzt sind 8 bis 18 Uhr, weil das Spiel keine Wochentage kennt. Der freie Platz, Obelisk und Glaspavillon stammen aus dem amtlichen Luftbild (Geobasis NRW). Anordnung und Zahl der Stände sind frei gewählt, dafür gibt es keine Quelle.
+- Wochenmarkt: Lage und Zeiten aus OpenStreetMap (Mo–Fr 8–18:30, Sa 8–16 Uhr) und von der Stadt Bonn (April 2026: Mo–Fr 8–18, Sa 8–17 Uhr); umgesetzt sind die Zeiten der Stadt, sonntags ist kein Markt. Der freie Platz, Obelisk und Glaspavillon stammen aus dem amtlichen Luftbild (Geobasis NRW). Anordnung und Zahl der Stände sind frei gewählt, dafür gibt es keine Quelle.
 - Biergärten: Umrisse und Öffnungszeiten aus OpenStreetMap. Ohne Angabe gelten 12 bis 22 Uhr (Bastei, Beuel Süd, Villip, Rosental, Drachenfels, Beueler Ufer). Tische, Schirme und Ausschank sind frei angeordnet, Namen erscheinen im Spiel nicht.
 - Hofgarten: Wiese nach dem amtlichen Luftbild, das dort ebenfalls Gruppen auf Decken zeigt.
 - Schulen und Kitas: Standorte aus OpenStreetMap, Zeiten geschätzt.
