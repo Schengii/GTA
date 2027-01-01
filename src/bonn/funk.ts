@@ -52,8 +52,11 @@ export class Funk {
     if ((this.ruhe -= dt) > 0 || !this.schlange.length) return;
     const s = this.schlange.shift()!.s; this.aktiv = { s, t: 0, dauer: dauerVon(s.text) }; s.zeit = this.uhr; this.verlauf.push(s); if (this.verlauf.length > 40) this.verlauf.shift(); s.beginn?.(this.aktiv.dauer);
   }
-  /** Alles Wartende verwerfen (Festnahme, Neustart). */
-  leeren() { this.schlange = []; this.aktiv = null; }
+  /** Gespräche verwerfen, alle oder nur die auf `kanaele` (Ende der Fahndung). Was sie bewirken sollten, tritt trotzdem ein: Sonst wartete der Abschleppwagen auf eine Freigabe, die niemand mehr gibt. */
+  leeren(kanaele?: readonly Kanal[]) {
+    const weg = (s: Spruch) => !kanaele || kanaele.includes(s.kanal), l = this.schlange.filter((q) => weg(q.s)).map((q) => q.s), a = this.aktiv; this.schlange = this.schlange.filter((q) => !weg(q.s));
+    if (a && weg(a.s)) { this.aktiv = null; l.unshift(a.s); } l.forEach(folge);
+  }
 }
 /** Himmelsrichtung einer Bewegung (-z ist Norden). */
 export function richtung(dx: number, dz: number): string { return ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'][((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8]; }

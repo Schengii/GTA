@@ -26,6 +26,8 @@ export const istZivil = (v: Vehicle) => v.spec.length < 5.6 && !v.spec.dienst &&
 const DICHT = 12;
 /** Ab dieser Reichweite (m) ist ein Alarm ein Schuss, eine Explosion oder ein Überfall; ein Blechschaden (18 m) vertreibt keine Beamten. */
 const GEWALT = 30;
+/** So nah (m) greifen die Beamten der Kontrolle selbst ein, wenn nach dem Angehaltenen gefahndet wird. */
+const GREIFT = 60;
 const WEG = 330, VON = 150, BIS = 270, LEUTE_NAH = 170;
 export interface KontrollLage { px: number; pz: number; stunde: number; nacht: number; fahrzeuge: Vehicle[]; eigener: Vehicle | null; fahrer: readonly BonnDriver[] }
 export interface KontrollEnv {
@@ -59,6 +61,7 @@ export class KontrollBild {
     this.umfahren(dt, u); if (this.aus) return; if (!this.leute && d < LEUTE_NAH) this.antreten(); else if (this.leute && d > LEUTE_NAH + 30 && this.phase === 'frei') { for (const l of Object.values(this.leute)) l.weg(); this.leute = null; }
     if (this.alarmT > 0) { this.alarmT -= dt; if (this.env.stars() > 0) this.aufloesen(); }
     if (!this.leute) return; const { kelle, prueft, posten } = this.leute; this.angefahren(u); if (this.aus) return;
+    if (this.spieler && this.env.stars() > 0) { if (d < GREIFT) { this.aufloesen(); return; } this.frei(60); } // inzwischen wird er gesucht: keine Papiere mehr, sondern Festnahme
     if (this.env.stars() > 0 && this.phase === 'frei') { for (const l of [kelle, prueft, posten]) { l.mach(l === posten ? 'messen' : 'warten'); l.update(dt, d); } return; }
     this.t += dt; this.ablauf(dt, u); for (const l of [kelle, prueft, posten]) l.update(dt, Math.hypot(l.x - u.px, l.z - u.pz));
   }

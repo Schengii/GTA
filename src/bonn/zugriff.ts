@@ -19,7 +19,7 @@ export const SAMMELN_MAX = 7, FAECHER_ZEIT = 2.4, BLEND_PAUSE = 25;
 /** Fächer: Winkel zur Achse und Abstand je Platz im Trupp; 0 ist der Schildträger. */
 const FAECHER_PLATZ: readonly (readonly [winkel: number, abstand: number])[] = [[0, 5.5], [0.62, 7], [-0.62, 7], [1.15, 8.5]];
 
-export interface Trupp { art: KraftArt; phase: Phase; t: number; blend: number; leute: Officer[]; /** Ausgangspunkt (Wagen oder Landestelle) */ start: Pt; /** Achse vom Gesuchten zum Trupp, beim Auffächern festgehalten */ achse: number; wurf?: { t: number; wer: Officer; von: THREE.Vector3; nach: THREE.Vector3; y: number; los: boolean } }
+export interface Trupp { art: KraftArt; phase: Phase; t: number; blend: number; leute: Officer[]; /** Ausgangspunkt (Wagen oder Landestelle) */ start: Pt; /** Achse vom Gesuchten zum Trupp, beim Auffächern festgehalten */ achse: number; wurf?: { t: number; wer: Officer; von: THREE.Vector3; nach: THREE.Vector3; y: number; los: boolean; /** Granate in der Luft */ m?: THREE.Mesh } }
 
 /** Phasenwechsel eines Trupps; `da`: Zahl der Leute, die auf ihrem Platz stehen, `d`: Abstand des Ersten zum Gesuchten. */
 export function naechstePhase(t: Pick<Trupp, 'phase' | 't'>, da: number, leute: number, d: number, still: boolean): Phase {
@@ -119,19 +119,18 @@ export class Zugriff {
     m(n('legL'), -1.5); m(n('kneeL'), 1.52); m(n('footL'), 0); m(n('legR'), 0.12); m(n('kneeR'), 1.5); m(n('footR'), 0.9); m(n('spine'), 0.06);
   }
 
-  private wurfWeg(t: Trupp) { t.wurf = undefined; }
+  /** Der Wurf ist vorbei oder fällt aus: Die Granate verschwindet mit ihm. */
+  private wurfWeg(t: Trupp) { t.wurf?.m?.removeFromParent(); t.wurf = undefined; }
   private wirf(t: Trupp, dt: number, x: number, z: number) {
-    const w = t.wurf!, vor = w.t; w.t += dt; if (w.wer.state !== 'run') { t.wurf = undefined; return; }
+    const w = t.wurf!, vor = w.t; w.t += dt; if (!w.los && w.wer.state !== 'run') { this.wurfWeg(t); return; } // geworfen ist geworfen: Danach fliegt sie auch ohne ihn weiter
     if (vor < 0.55 && w.t >= 0.55) { const g = w.wer.human.group; w.von.set(g.position.x, g.position.y + 1.9, g.position.z); w.los = true; }
     if (!w.los) return; const f = Math.min(1, (w.t - 0.55) / 0.85);
-    if (!this.granate) { const geo = gearGeometry('Blendgranate'); this.granate = new THREE.Mesh(geo ?? flugGeo, gearMat); }
-    const m = this.granate; if (!m.parent) this.scene?.add(m); m.visible = true;
+    const m = (w.m ??= new THREE.Mesh(gearGeometry('Blendgranate') ?? flugGeo, gearMat)); if (!m.parent) this.scene?.add(m); // je Wurf eine: Zwei Trupps werfen auch gleichzeitig
     m.position.lerpVectors(w.von, w.nach, f); m.position.y = w.von.y + (w.y + 0.06 - w.von.y) * f + Math.sin(f * Math.PI) * 1.3; m.rotation.set(w.t * 14, w.t * 5, 0);
     if (f >= 1 && w.t > 1.55) {
-      m.visible = false; const b = { m: new THREE.Mesh(blitzGeo, blitzMat), rauch: new THREE.Mesh(blitzGeo, rauchMat), t: 0 }; for (const q of [b.m, b.rauch]) { q.position.copy(m.position); this.scene?.add(q); } b.rauch.position.y += 0.2; this.blitze.push(b);
-      this.onBlend?.(m.position.x, m.position.y, m.position.z, Math.hypot(m.position.x - x, m.position.z - z)); t.wurf = undefined;
+      const b = { m: new THREE.Mesh(blitzGeo, blitzMat), rauch: new THREE.Mesh(blitzGeo, rauchMat), t: 0 }; for (const q of [b.m, b.rauch]) { q.position.copy(m.position); this.scene?.add(q); } b.rauch.position.y += 0.2; this.blitze.push(b);
+      this.onBlend?.(m.position.x, m.position.y, m.position.z, Math.hypot(m.position.x - x, m.position.z - z)); this.wurfWeg(t);
     }
   }
-  private granate: THREE.Mesh | null = null;
 }
 const blitzGeo = new THREE.SphereGeometry(0.75, 12, 8);

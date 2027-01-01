@@ -41,7 +41,7 @@ export function createRoadFeel(env: RoadFeelEnv) {
       if (!v || !input || v.airborne || v.wrecked || v.flipped || v.tumble || kind === 'boat' || kind === 'tank') { marks.lift(); sound?.set(0, 0, 0); this.slip = 0; return; }
       const s = Math.sin(v.heading), c = Math.cos(v.heading), fs = v.forwardSpeed, ls = v.vx * -c + v.vz * s;
       const slip = this.slip = input.real ? v.slip : classicSlip(fs, ls, input);
-      const ground = groundKindAt(v.x, v.z, env.lawn(v.x, v.z)), loose = ground !== 'asphalt', wet = roadConditions.grip, speed = v.speed;
+      const ground = groundKindAt(v.x, v.z, env.lawn(v.x, v.z), v.group.position.y), loose = ground !== 'asphalt', wet = roadConditions.grip, speed = v.speed;
       sound?.set(loose || speed < 2 ? 0 : screech(slip, wet), loose ? gravel(speed, slip) : 0, speed);
       const k = markStrength(loose, slip, speed, wet), rearOnly = input.handbrake || (input.throttle > 0 && speed < 8 && !loose);
       const L = v.spec.length * 0.32, W = kind === 'bike' ? 0 : v.spec.width * 0.42, sides = W ? [-1, 1] : [0];

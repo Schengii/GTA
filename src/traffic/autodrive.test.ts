@@ -83,7 +83,9 @@ describe('driveTo: Festfahren', () => {
     const wall = [-9, -6, -3, 0, 3, 6, 9].map((x) => new Vehicle(VEHICLE_SPECS.sedan, x, 14, 0)), w = new Vehicle(VEHICLE_SPECS.sedan, 0, -7.2, 0);
     w.towedBy = v;
     let t = 0;
-    for (; t < 90 && v.z < 24; t += 0.05) { driveTo(v, st, 0, 100, 4, 0.05, freeWorld, undefined, [v, w, ...wall]); w.x = v.x - Math.sin(v.heading) * 7.2; w.z = v.z - Math.cos(v.heading) * 7.2; }
+    let sprung = 0, dreh = 0;
+    for (; t < 90 && v.z < 24; t += 0.05) { const x = v.x, z = v.z, h = v.heading; driveTo(v, st, 0, 100, 4, 0.05, freeWorld, undefined, [v, w, ...wall]); w.x = v.x - Math.sin(v.heading) * 7.2; w.z = v.z - Math.cos(v.heading) * 7.2; sprung = Math.max(sprung, Math.hypot(v.x - x, v.z - z)); dreh = Math.max(dreh, Math.abs(v.heading - h)); }
+    expect(sprung).toBeLessThan(1.2); expect(dreh).toBeLessThan(0.3); // Gespann und Last springen nicht
     expect(v.z).toBeGreaterThanOrEqual(24);
     expect(t).toBeGreaterThan(8); // erst nach mehreren ehrlichen Versuchen
   });

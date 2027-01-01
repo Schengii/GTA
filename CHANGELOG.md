@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Straßen sind Asphalt.** Das Fahrverhalten hielt jede Bonner Straße für Gras: weniger Haftung, längerer Bremsweg, Kiesgeräusch und Grasspuren auf der Fahrbahn. Jetzt zählt der echte Belag, auch auf Brücken und in Tunneln.
+- Abschleppwagen mit Wrack am Haken springen nicht mehr über ein Hindernis, sondern rollen langsam daran vorbei.
+- Bonn: Eine geworfene Blendgranate fliegt zu Ende, auch wenn der Werfer fällt, und bleibt nicht mehr in der Luft hängen. Zwei Trupps können gleichzeitig werfen.
+- Bonn: Endet eine Fahndung, warten Rettungsdienst, Abschleppwagen und Stadt nicht mehr auf verlorene Funksprüche. Fällt der Wagen der Stadtreinigung aus, geht die Straße trotzdem gleich wieder auf.
+- Bonn: Streifen haben eigene Funkrufnamen, die sich erst nach 26 Wagen wiederholen.
+- Bonn: Wirst du während einer Verkehrskontrolle gesucht, greifen die Beamten ein, statt weiter Papiere zu prüfen. Ihre Kelle liegt immer in der Hand.
 - **Bonn: Einsatzkräfte arbeiten zusammen.** An einer Unfallstelle greift alles ineinander: Die Streife sperrt ab und gibt die Stelle für den Rettungsdienst frei, der meldet den Verletzten in der Klinik an, die Feuerwehr übergibt an die Polizei, die bestellt den Abschleppdienst, und zum Schluss streut und fegt die Bereitschaft der Stadt den Ölfleck weg. Erst dann wird die Straße wieder frei. Jeder fährt erst los, wenn es über Funk abgesprochen ist.
 - **Bonn: Genauer Funk.** Meldungen nennen Straße und Querstraße, Richtung, Wagentyp und Farbe, aus der Nähe auch das Kennzeichen. Die Anzeige sagt, wie weit und in welcher Richtung es passiert. Neu sind Kanäle für Abschleppdienst und Stadt.
 - **Bonn: Verfolgungen.** Die Leitstelle schickt einen Wagen voraus, der dir den Weg abschneidet, und teilt nach verlorenem Sichtkontakt benannte Suchbereiche ein.

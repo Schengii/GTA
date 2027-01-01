@@ -58,6 +58,12 @@ describe('Lagebild und Absprachen', () => {
     l.rescue = []; auftrag.r = wagen(60); auftrag.phase = 'fahrt'; lauf(6); auftrag.phase = 'arbeit'; lauf(6); expect(f.handy()!.einheiten.map((e) => e.tut)).toContain('reinigt die Fahrbahn'); auftrag.phase = 'zurueck'; auftrag.sauber = true; lauf(12); expect(b.freigabe(n, 'abbau')).toBe(true); liegt = false; lauf(1); expect(f.punkte()).toHaveLength(0);
     const von = new Set(f.funk.verlauf.map((q) => q.kanal)); for (const k of ['gemeinsam', 'feuerwehr', 'rettung', 'abschlepp', 'stadt', 'polizei']) expect(von.has(k as never), k).toBe(true); expect(dauerVon('x')).toBeLessThan(2); kraefte.bonn = null;
   });
+  it('fällt der Wagen der Stadt aus, geht die Straße trotzdem gleich wieder auf; Rufnamen wiederholen sich nicht', () => {
+    const b = new Behoerden(), f = new FunkVerkehr(b), p = stelle(), n = {}, a: any = { einsatz: n, x: p.x, z: p.z, phase: 'fahrt', los: true, r: null, sauber: false }, auftraege: any[] = [a];
+    const l: any = { police: new PoliceManager(new THREE.Scene(), []), stars: 0, x: p.x, z: p.z, driving: null, sichtbar: false, medics: [], rescue: [], fall: null, notrufe: [], bau: { jobs: [], active: null }, raeum: { auftraege }, staus: [], kontrolle: null, an: true, ton: null, ende: 'frei' }, lauf = (sek: number) => { for (let i = 0; i < sek * 20; i++) f.update(0.05, l); };
+    lauf(1); expect(b.freigabe(n, 'abbau')).toBe(false); auftraege.length = 0; lauf(10); expect(b.freigabe(n, 'abbau')).toBe(true); expect(f.funk.verlauf.map((q) => q.text).join()).toContain('bauen die Absperrung ab');
+    const namen = Array.from({ length: 20 }, () => (f as any).name({}, 'Streife')); expect(new Set(namen).size).toBe(20); expect(namen).not.toContain('Bonn 14');
+  });
   it('am Handy: Filter wechselt, außerhalb Bonns gibt es keinen Funk', () => { const f = new FunkVerkehr(new Behoerden()); expect(f.handy()).toBeNull(); expect(f.anzeige.hoert(s('x', { kanal: 'stadt' }))).toBe(true); f.anzeige.filter = 1; expect(f.anzeige.hoert(s('x', { kanal: 'stadt' }))).toBe(false); expect(f.anzeige.hoert(s('x', { kanal: 'gemeinsam' }))).toBe(true); });
 });
 

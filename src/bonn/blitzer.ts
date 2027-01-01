@@ -33,7 +33,7 @@ type Stadt = Pick<ChunkManager, 'has' | 'extraColliders' | 'pushOutCircle' | 'pa
 interface Stand { m: Messstelle; geraet: THREE.Group; cols: Collider[]; wagen: Vehicle | null; wx: number; wz: number; y: number; licht: THREE.Mesh; t: number }
 
 export class Blitzer {
-  private fest: Messstelle[]; private plaetze: ReturnType<typeof mobilePlaetze>; private mobil: Messstelle[] = []; private da: Stand[] = []; private zu = new Set<string>(); private takt = 0; private uhr = -1; private zuletzt = new WeakMap<Vehicle, Messstelle>();
+  private fest: Messstelle[]; private plaetze: ReturnType<typeof mobilePlaetze>; private mobil: Messstelle[] = []; private da: Stand[] = []; private zu = new Set<string>(); private takt = 0; private uhr = -1; private zeit = 0; private zuletzt = new WeakMap<Vehicle, { m: Messstelle; bis: number }>();
   /** Bisher ausgelöst (Tests). */ fotos = 0;
   constructor(private scene: THREE.Object3D, private city: Stadt, private net: TrafficNet, private env: BlitzerEnv, public tag = Math.floor(Date.now() / 864e5) % 9973) { this.fest = festeStellen(net); this.plaetze = mobilePlaetze(net); this.neuerTag(); }
   get stellen(): readonly Messstelle[] { return [...this.fest, ...this.mobil]; }
@@ -69,6 +69,7 @@ export class Blitzer {
     const v = s.wagen; if (v && !v.wrecked && Math.hypot(v.x - s.wx, v.z - s.wz) < 1.2) { this.scene.remove(v.group); const i = wagen.indexOf(v); if (i >= 0) wagen.splice(i, 1); } else if (v) v.disposable = true;
   }
   update(dt: number, u: BlitzerLage) {
+    this.zeit += dt;
     if (this.uhr >= 0 && u.stunde < this.uhr - 12) { this.tag++; for (const s of this.da.filter((q) => q.m.key.startsWith('mobil'))) if (Math.hypot(s.m.x - u.px, s.m.z - u.pz) > 120) this.ab(s, u.fahrzeuge); this.neuerTag(); } this.uhr = u.stunde;
     if ((this.takt -= dt) <= 0) {
       this.takt = 0.5; for (const s of [...this.da]) { const d = Math.hypot(s.m.x - u.px, s.m.z - u.pz); if (d > WEG || !this.geladen(s.m) || (!steht(s.m.art, u.stunde) && d > 90)) this.ab(s, u.fahrzeuge); }
@@ -81,7 +82,7 @@ export class Blitzer {
     }
   }
   private miss(s: Stand, v: Vehicle, eigener: boolean) {
-    if (this.zuletzt.get(v) === s.m) return; const q = verstoss(v.speed * 3.6, s.m.erlaubt, s.m.innerorts); if (!q || (!eigener && q.zuviel < 6)) return; this.zuletzt.set(v, s.m); setTimeout(() => this.zuletzt.delete(v), 8000);
+    const z = this.zuletzt.get(v); if (z?.m === s.m && this.zeit < z.bis) return; const q = verstoss(v.speed * 3.6, s.m.erlaubt, s.m.innerorts); if (!q || (!eigener && q.zuviel < 6)) return; this.zuletzt.set(v, { m: s.m, bis: this.zeit + 8 });
     this.fotos++; s.t = 0; this.env.klick(s.m.x, s.m.z); if (eigener) this.env.geblitzt(q, s.m, v);
   }
 }

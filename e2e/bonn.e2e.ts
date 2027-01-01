@@ -47,3 +47,12 @@ test('Bonn: Verkehr fließt, Ampeln gelten, Autos parken, Passanten gehen', asyn
   console.log('Bonn Verkehr', JSON.stringify(r)); expect(errors).toEqual([]);
   expect(r.most).toBeGreaterThan(8); expect(r.tempo).toBeGreaterThan(3); expect(r.durch).toBe(0); expect(r.kaputt).toBeLessThan(2); expect(r.nah).toBeGreaterThan(5); expect(r.fern).toBeGreaterThan(20); expect(r.leute).toBeGreaterThan(8); expect(r.schritt).toBeGreaterThan(2);
 });
+
+test('Bonn: Straße und Brücke sind Asphalt, der Hofgarten ist Gras', async ({ page }) => {
+  test.setTimeout(120_000); await page.goto('/?seed=2&manual&norender'); await page.waitForFunction(() => !!(window as any).__game);
+  const r = await page.evaluate(async () => {
+    const g = (window as any).__game, H = await import('/src/vehicles/handling.ts' as string), C = await import('/src/world/city.ts' as string); g.ui.start(); g.step(0.05); await g.bonn.load(); const out: string[] = [];
+    for (const [x, z] of [[-8769, 1594], [-9850, -110], [-9300, -690]]) { await g.bonn.arrive(x, z); g.tp(x, z, 0); g.step(0.05); out.push(H.groundKindAt(x, z, false, C.groundHeight(x, z))); } return out;
+  });
+  expect(r).toEqual(['asphalt', 'grass', 'asphalt']);
+});

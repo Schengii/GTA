@@ -43,7 +43,8 @@ export class Beamter {
     const sp = g.getObjectByName('spine')!, kopf = g.getObjectByName('head')!; sp.rotation.x = k('lean'); sp.rotation.y = k('twist'); kopf.rotation.x = k('nick'); kopf.rotation.y = k('kopf');
     hand.visible = true; hand.position.set(k('x'), k('y'), k('z')); hand.rotation.set(k('kipp'), k('dreh'), k('roll')); g.updateWorldMatrix(true, true);
     if (name === 'VK-laser') { greife(h, 'R', hand.localToWorld(p.set(-0.13, 1.21, -0.11))); greife(h, 'L', hand.localToWorld(p.set(0.13, 1.21, -0.11))); return; }
-    greife(h, 'R', hand.getWorldPosition(p)); greife(h, 'L', g.localToWorld(p.set(k('lx'), k('ly'), k('lz'))));
+    greife(h, 'R', hand.getWorldPosition(p)); hand.position.copy(g.worldToLocal(g.getObjectByName('elbowR')!.localToWorld(p.set(0, -0.3, 0)))); // reicht der Arm je nach Ruhehaltung nicht ganz hin, folgt das Gerät der Hand
+    greife(h, 'L', g.localToWorld(p.set(k('lx'), k('ly'), k('lz'))));
   }
   weg() { this.scene.remove(this.h.group); }
 }
