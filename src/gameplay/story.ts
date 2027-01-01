@@ -27,7 +27,7 @@ export type GangMood = 'guard' | 'hostile' | 'meeting';
 export interface PropCar { spec: CarKind; x: number; z: number; /** Richtung (rad) */ h: number; color?: number }
 
 /** Entscheidung: Antwort mit Folgen (`say` läuft danach als Gespräch; `bounty` = Kopfgeld auf den Spieler). */
-export interface ChoiceOption { id: string; label: string; desc: string; money?: number; heat?: number; bounty?: number; say?: Line[] }
+export interface ChoiceOption { id: string; label: string; desc: string; money?: number; heat?: number; bounty?: number; say?: Line[]; /** Folge außerhalb der Story-Engine (Befehl `effekt`) */ effekt?: string }
 
 /**
  * Zusätze je Ziel: Funkspruch und Gespräch beim Beginn; `nav` legt den Weg zum Zielort aufs Navi; `when` überspringt das Ziel, wenn
@@ -67,6 +67,8 @@ export interface Chapter {
   objectives: Objective[];
   outro: Line[];
   reward: number;
+  /** Anteil des Lohns je nach Entscheidung (der erste passende Eintrag). */
+  anteil?: readonly { when: When; k: number }[];
   /** Beginnt nur ohne Fahndung (Aufträge des FBI). */
   clean?: boolean;
 }
@@ -95,6 +97,7 @@ export type Cmd =
   | { cmd: 'heat'; amount: number }
   | { cmd: 'money'; amount: number }
   | { cmd: 'bounty'; amount: number }
+  | { cmd: 'effekt'; id: string }
   | { cmd: 'route'; x: number; z: number }
   | { cmd: 'banner'; text: string }
   | { cmd: 'actor'; tag: string; def: ActorDef }
@@ -317,7 +320,7 @@ export class StoryRunner {
         this.waiting = false;
         if (this.phase === 'intro') { this.phase = 'play'; this.begin(0); this.skip(ch); }
         else {
-          const pay = Math.round(ch.reward * this.mult);
+          const pay = Math.round(ch.reward * this.mult * (ch.anteil?.find((a) => applies(a.when, this.choices))?.k ?? 1));
           out.push({ cmd: 'money', amount: pay }, { cmd: 'banner', text: `${ch.title.split(':')[0].toUpperCase()} ABGESCHLOSSEN  +${money(pay)}` });
           out.push(...this.cleanup(true));
           this.resume = null;
@@ -485,6 +488,7 @@ export class StoryRunner {
         if (opt.money) out.push({ cmd: 'money', amount: opt.money });
         if (opt.heat) out.push({ cmd: 'heat', amount: opt.heat });
         if (opt.bounty) out.push({ cmd: 'bounty', amount: opt.bounty });
+        if (opt.effekt) out.push({ cmd: 'effekt', id: opt.effekt });
         next();
         if (opt.say?.length) out.push({ cmd: 'say', lines: this.spoken(opt.say) });
         break;

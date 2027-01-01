@@ -19,6 +19,8 @@ export interface StoryExecEnv {
   route: (x: number, z: number) => void;
   /** Kopfgeld auf den Spieler aussetzen. */
   bounty: (amount: number) => void;
+  /** Folge einer Entscheidung (`ChoiceOption.effekt`). */
+  effekt?: (id: string) => void;
   /** Fahrzeug, in dem der Spieler gerade sitzt. */
   driving: () => Vehicle | null;
   /** Fahrende Ziele, Wachen und Gegner. */
@@ -43,6 +45,7 @@ export function runStoryCommands(cmds: Cmd[], env: StoryExecEnv) {
     else if (c.cmd === 'money') env.reward(c.amount);
     else if (c.cmd === 'heat') env.crime(c.amount * STORY_HEAT_FACTOR);
     else if (c.cmd === 'bounty') env.bounty(c.amount);
+    else if (c.cmd === 'effekt') env.effekt?.(c.id);
     else if (c.cmd === 'banner') env.banner(c.text);
     else if (c.cmd === 'route') env.route(c.x, c.z);
     else if (c.cmd === 'actor') env.actors?.start(c.tag, c.def);

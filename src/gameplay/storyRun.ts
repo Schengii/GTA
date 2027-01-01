@@ -16,6 +16,8 @@ export interface StoryRunEnv {
   /** Bankraub (nachgeladen, bis dahin `null`). */
   heist(): HeistDirector | null;
   loadHeist(): void;
+  /** Bankraub schon vor der Hauptgeschichte frei (Bonner Reihe zu Ende). */
+  heistFrei?(): boolean;
   heistMarker: THREE.Object3D;
   mapTargets: MapDot[];
   storyEl: { textContent: string | null };
@@ -94,7 +96,7 @@ export function createStoryRun(env: StoryRunEnv) {
     for (const r of runners) run(r.update(dt, { ...base, dialogueActive: !!dialogue || runners.some((o) => o !== r && isBusy(o)) }), r);
     const active = runners.find(isBusy) ?? null;
     env.setQuestBusy(!!active);
-    if (story.index >= HEIST_LOAD && !heistDir) env.loadHeist();
+    if ((story.index >= HEIST_LOAD || env.heistFrei?.()) && !heistDir) env.loadHeist();
 
     // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen alle Startmarker
     const missionRunning = env.missionActive();

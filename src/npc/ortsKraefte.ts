@@ -31,6 +31,8 @@ export interface OrtsKraefte {
   /** Auftrag des Beamten; null = er handelt wie jede Streife. */
   auftrag(o: Officer): Auftrag | null;
   schiesst(o: Officer): boolean;
+  /** Der Gesuchte sitzt in einem umstellten Haus: Niemand kommt an ihn heran. */
+  umstellt?(): boolean;
   /** Haltung nach `animate`. */
   haltung(o: Officer, dt: number): void;
   /** Zuletzt über Funk gemeldeter Ort: Dorthin fahren Wagen ohne eigene Sicht. */

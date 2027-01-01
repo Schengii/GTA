@@ -47,7 +47,7 @@ export class FunkVerkehr {
   private stand = new WeakMap<object, string>(); private freigabe = new WeakSet<object>(); private letzte = { x: 0, z: 0 }; private zug = { x: 0, z: 0 }; private fall: TaskCase | null = null; private fallPhase = '';
   private jobs = new Map<object, 'neu' | 'laeuft'>(); private staus = new Map<object, string>(); private kontrolle: object | null = null; private readonly gesucht = {}; private standT = 0; private lage: FunkLage | null = null;
 
-  constructor(private b: Behoerden, /** Welcher Abschleppwagen zum Wrack passt (`towKindFor`) */ private haken: (w: Vehicle) => keyof typeof HAKEN = () => 'normal') {
+  constructor(readonly b: Behoerden, /** Welcher Abschleppwagen zum Wrack passt (`towKindFor`) */ private haken: (w: Vehicle) => keyof typeof HAKEN = () => 'normal') {
     b.zugriff.onBlend = (_x, _y, _z, d) => { this.anzeige.blenden(d < 4 ? 1.8 : d < 9 ? 1 : 0); this.anzeige.knall(d); };
   }
 
@@ -125,8 +125,16 @@ export class FunkVerkehr {
     if (p.heliLit && p.heli) return { name: this.name(p.heli, 'Hummel'), nah: false }; const c = p.cops.map((q) => ({ q, d: Math.hypot(q.vehicle.x - l.x, q.vehicle.z - l.z) })).sort((a, b) => a.d - b.d)[0]; return { name: c ? this.rufname(c.q.vehicle) : 'Leitstelle', nah: !!c && c.d < 35 };
   }
 
+  private haus: object | null = null;
+  /** Umstelltes Haus (`raub.ts`): Absprache zwischen Einsatzleitung und SEK. */
+  private belagerung(l: FunkLage) {
+    const b = this.b.zugriff.belagert; if (b === this.haus) return; const vorher = this.haus; this.haus = b; if (!l.stars) return;
+    if (b) this.rede(this.spruch('zugriff', LEIT.zugriff, `Überfall mit Geiseln, ${this.ort(b.x, b.z)}. Gebäude umstellen, kein Zugriff. Der Verhandler ruft drinnen an.`, { an: 'SEK', rang: 2, ort: { x: b.x, z: b.z } }), this.spruch('zugriff', 'SEK', 'Verstanden. Halbkreis vor dem Eingang, Abstand elf Meter, wir halten die Tür im Blick.'));
+    else if (vorher) this.sag('zugriff', 'SEK', l.sichtbar ? 'Täter kommt heraus! Lage frei zum Zugriff!' : 'Drinnen ist niemand mehr, er muss durch den Keller sein! Umgebung absuchen!', { rang: 2 });
+  }
   private kraefte(l: FunkLage) {
-    for (const m of this.b.zugriff.meldungen.splice(0)) { const n = m.wer.car ? this.rufname(m.wer.car) : 'GSG 9 Luft', o = m.wer.human, neu = { schluessel: `trupp ${n}`, frist: 5 }; // überholte Meldungen desselben Trupps fallen weg
+    this.belagerung(l);
+    for (const m of this.b.zugriff.meldungen.splice(0)) { if (this.haus) continue; /* vor dem umstellten Haus steht niemand, den man anrufen könnte */ const n = m.wer.car ? this.rufname(m.wer.car) : 'GSG 9 Luft', o = m.wer.human, neu = { schluessel: `trupp ${n}`, frist: 5 }; // überholte Meldungen desselben Trupps fallen weg
       if (m.was === 'vor') this.sag('zugriff', n, `Trupp steht hinter dem Schild, rücken vor, ${this.kurz(l.x, l.z)}.`, { rang: 1, ...neu, antwort: this.spruch('polizei', LEIT.polizei, 'Zugriff läuft. Ring halten, Schusslinie freihalten.', { an: 'alle Wagen' }) }, o);
       else if (m.was === 'faechern') this.sag('zugriff', n, 'Polizei! Waffe weg, auf den Boden!', { rang: 1, an: 'Täter', ...neu }, o); else if (m.was === 'blend') this.sag('zugriff', n, 'Blendgranate!', { rang: 2, an: 'Trupp', ...neu }, o); else if (m.was === 'zugriff') this.sag('zugriff', n, 'Zugriff, Zugriff, Zugriff!', { rang: 2, an: 'Trupp', ...neu }, o); }
     for (const m of this.b.abseilen.meldungen.splice(0)) this.sag('zugriff', 'GSG 9 Luft', m === 'anflug' ? `Anflug auf ${this.ort(l.x, l.z)}, vier Kräfte zum Abseilen bereit.` : m === 'abseilen' ? 'Taue draußen, Abseilen beginnt.' : 'Alle vier am Boden. Hubschrauber dreht ab.', { rang: 1, frist: 6 });

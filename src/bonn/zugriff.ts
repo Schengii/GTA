@@ -12,6 +12,16 @@ import { gearGeometry, gearMat } from '../traffic/gearModels';
 
 export type Phase = 'sammeln' | 'vor' | 'faechern' | 'zugriff';
 interface Pt { x: number; z: number }
+/** Umstelltes Haus: Tür, Richtung nach draußen und freier Platz. */
+export interface Belagert extends Pt { nx: number; nz: number; frei(x: number, z: number): boolean }
+/** Abstand der Spezialkräfte und der Streifen zur Tür (m). */
+export const BELAGERN = 11, BELAGERN_RING = 19;
+/** Platz des `nr`-ten Beamten vor der umstellten Tür: im Halbkreis, abwechselnd rechts und links der Achse, sonst näher heran. */
+export function belagerPlatz(b: Belagert, nr: number, r: number): Pt {
+  const a0 = Math.atan2(b.nx, b.nz), w = (nr % 2 ? 1 : -1) * (0.16 + Math.floor((nr % 10) / 2) * 0.27), weit = r + Math.floor(nr / 10) * 2;
+  for (const k of [1, 0.85, 0.7, 0.55]) for (const q of [1, 0.6, 0.25, -0.4]) { const x = b.x + Math.sin(a0 + w * q) * weit * k, z = b.z + Math.cos(a0 + w * q) * weit * k; if (b.frei(x, z)) return { x, z }; }
+  return { x: b.x + b.nx * r * 0.6, z: b.z + b.nz * r * 0.6 };
+}
 /** Abstand der Reihe, Ende der Annäherung, Ring der Streifen und Umkreis, in dem Spezialkräfte ihn auslösen (m). */
 export const REIHE = 0.95, FAECHER = 12, RING = 21, RING_AB = 45;
 /** So lange (s) sammelt der Trupp höchstens; so lange steht der Fächer vor dem Zugriff; Pause zwischen zwei Blendgranaten. */
@@ -42,6 +52,10 @@ export class Zugriff {
   readonly meldungen: { art: KraftArt; was: Phase | 'blend'; wer: Officer }[] = [];
   /** Blendgranate zündet: Ort und Abstand zum Spieler (Ton und Bild setzt `funkverkehr.ts`). */
   onBlend: ((x: number, y: number, z: number, d: number) => void) | null = null;
+  /** Umstelltes Haus (`raub.ts`): Alle halten Abstand zur Tür, niemand stürmt oder schießt. */
+  get belagert() { return this.haus; }
+  set belagert(b: Belagert | null) { if (b === this.haus) return; this.haus = b; this.plaetze = new WeakMap(); this.zahl = [0, 0]; }
+  private haus: Belagert | null = null; private plaetze = new WeakMap<Officer, Pt>(); private zahl: [number, number] = [0, 0];
   private koerper = new WeakMap<Human, Koerper>();
   private ziel: Pt = { x: 0, z: 0 }; private still = false; private nah = false; private uhr = 0;
   private blitze: { m: THREE.Mesh; rauch: THREE.Mesh; t: number }[] = [];
@@ -60,7 +74,7 @@ export class Zugriff {
       const o = leute[0]; let t = this.trupps.get(k); this.scene ??= o.human.group.parent;
       if (!t) { this.trupps.set(k, t = { art: o.kraft!, phase: 'sammeln', t: 0, blend: 0, leute, start: o.car ? { x: o.car.x, z: o.car.z } : { x: o.x, z: o.z }, achse: 0 }); }
       t.leute = leute; t.t += dt; t.blend -= dt;
-      const d = Math.hypot(leute[0].x - x, leute[0].z - z), da = leute.filter((q, i) => { const s = this.sammelPlatz(t!, i); return Math.hypot(q.x - s.x, q.z - s.z) < 0.9; }).length, neu = naechstePhase(t, da, leute.length, d, this.still);
+      const d = Math.hypot(leute[0].x - x, leute[0].z - z), da = leute.filter((q, i) => { const s = this.sammelPlatz(t!, i); return Math.hypot(q.x - s.x, q.z - s.z) < 0.9; }).length, neu = this.haus ? (t.phase === 'sammeln' && t.t < 2 ? 'sammeln' : 'faechern') : naechstePhase(t, da, leute.length, d, this.still); if (this.haus && t.phase === 'faechern') { t.t = Math.min(t.t, 0.4); t.achse = Math.atan2(this.haus.nx, this.haus.nz); }
       if (t.phase !== 'faechern' && t.phase !== 'zugriff') t.achse = Math.atan2(leute[0].x - x, leute[0].z - z);
       if (neu !== t.phase) { t.phase = neu; t.t = 0; this.leib(leute[0].human).zeichen = 1.3; this.meldungen.push({ art: t.art, was: neu, wer: leute[0] }); }
       if (d < RING_AB) this.nah = true;
@@ -73,6 +87,10 @@ export class Zugriff {
 
   auftrag(o: Officer): Auftrag | null {
     const { x, z } = this.ziel;
+    if (this.haus) { // umstellt: fester Platz vor der Tür, Waffe im Anschlag
+      if (o.post || o.army) return null; let p = this.plaetze.get(o); if (!p) { const k = o.kraft ? 0 : 1; this.plaetze.set(o, p = belagerPlatz(this.haus, this.zahl[k]++, k ? BELAGERN_RING : BELAGERN)); }
+      const d = Math.hypot(p.x - o.x, p.z - o.z); return { ...p, halt: 0.5, tempo: d > 12 ? 4.4 : 3, zielt: d < 4 };
+    }
     if (!o.kraft) { // Streife: Ring halten, sobald die Spezialkräfte übernehmen
       if (!this.nah || o.post || o.army) return null; const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz) || 1;
       return { x: x + (dx / d) * RING, z: z + (dz / d) * RING, halt: 1.5, tempo: d > RING + 12 ? 4.6 : 3, zielt: d < RING + 3 };
@@ -89,6 +107,7 @@ export class Zugriff {
   }
   /** Es schießt nicht: wer im Ring steht, wer den Schild trägt und wer noch in der Reihe geht. */
   schiesst(o: Officer): boolean {
+    if (this.haus) return false;
     if (!o.kraft) return !this.nah; for (const t of this.trupps.values()) { const i = t.leute.indexOf(o); if (i >= 0) return i > 0 ? t.phase === 'faechern' || t.phase === 'zugriff' : t.leute.length === 1; } return true;
   }
 

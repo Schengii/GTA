@@ -78,6 +78,9 @@ export class Gear {
     return true;
   }
 
+  /** Wolke ohne eigenen Vorrat (Rauch der Crew beim Bankraub). */
+  nebel(at: Pos) { this.clouds.push({ ...at, t: SMOKE_LIFE }); }
+
   /** Steht (x, z) in einer Rauchwolke? */
   inSmoke(x: number, z: number): boolean {
     return this.clouds.some((c) => Math.hypot(c.x - x, c.z - z) < SMOKE_R);

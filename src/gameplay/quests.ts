@@ -62,7 +62,7 @@ export function createQuests(env: QuestEnv) {
     { runner: fbi, marker: mark(0x4a8cff), color: '#4a8cff', open: () => fbiOpen() },
     { runner: bonn, marker: mark(0x6fdc4f), color: '#6fdc4f', open: bonnOpen, hier: () => westen },
   ];
-  const run = createStoryRun({ ...env, strands, actors, heist: env.heist, heistMarker: mark(0xffb020) });
+  const run = createStoryRun({ ...env, strands, actors, heist: env.heist, heistMarker: mark(0xffb020), heistFrei: () => bonn.phase === 'done' });
   return {
     story, side, fbi, bonn, actors, run, choices, cellPos, cellOf,
     update(dt: number, px: number, pz: number) {
@@ -80,6 +80,7 @@ export function createQuests(env: QuestEnv) {
     /** Lauf für den Bankraub: ein Kapitel, ohne Zwischenstände. */
     heistRunner: (ch: Chapter) => new StoryRunner(0, [ch], { checkpoints: false }),
     /** Der Bankraub wird frei, sobald die erste Hälfte der Geschichte vorbei ist (auch in alten Spielständen). */
+    /** In Bonn genügt die Bonner Reihe. */
     get heistOpen() { return story.index >= HEIST_AFTER; },
     /** Tod oder Festnahme: Gespräch und laufende Aufträge enden, weiter ab dem Zwischenstand. */
     fail() { run.endDialogue(); for (const s of strands) run.run(s.runner.fail(), s.runner); },

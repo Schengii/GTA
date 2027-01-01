@@ -90,6 +90,7 @@ export class Behoerden implements OrtsKraefte {
   };
   auftrag: OrtsKraefte['auftrag'] = (o) => this.zugriff.auftrag(o);
   schiesst: OrtsKraefte['schiesst'] = (o) => this.zugriff.schiesst(o);
+  umstellt() { return this.zugriff.belagert !== null; }
   haltung: OrtsKraefte['haltung'] = (o, dt) => this.zugriff.haltung(o, dt);
   /** Eigener Sektor je Wagen um den letzten bekannten Ort, auf einer echten Straße. */
   suchpunkt(nr: number, von: number, cx: number, cz: number) {

@@ -761,14 +761,24 @@ let quests: Quests | null = null;
 const questSaved: QuestSave = (() => { const d = loadSave(); return { story: d?.story ?? 0, side: d?.side ?? 0, quest: d?.quest }; })();
 const questState = () => quests?.save() ?? questSaved;
 // Bankraub (Endspiel, gameplay/bankHeist.ts): nachgeladen, sobald die Hauptstory fertig ist
-let heistDir: HeistDirector | null = null, heistLoad: Promise<void> | null = null;
+let heistDir: HeistDirector | null = null, heistLoad: Promise<void> | null = null, raubEffekt: ((id: string) => void) | null = null;
 function loadHeist() {
-  return heistLoad ??= retryLoad(() => import('./gameplay/bankHeist')).then((m) => {
+  return heistLoad ??= Promise.all([retryLoad(() => import('./gameplay/bankHeist')), retryLoad(() => import('./bonn/raub'))]).then(([m, r]) => {
     const q = quests!; // geladen wird der Bankraub erst aus `quests` heraus
+    const frei = (x: number, z: number, w: number) => !city.pushOutCircle(x, z, w), lager = new r.Belagerung({ scene, boden: groundHeight, frei, zugriff: () => bonnGate.funk?.b.zugriff ?? null, halten: (x, z) => { wanted.unseen = 0; police.tip(x, z); } });
+    let tat: import('./bonn/raub').Tatort | null = null;
+    raubEffekt = (id) => {
+      const o = tat; if (!o) return;
+      if (id === 'durch') { for (const w of [4, 9]) { const x = o.x + o.nx * w, z = o.z + o.nz * w; gear.nebel({ x, y: groundHeight(x, z), z }); } sfx.shot('pistol'); }
+      else if (id === 'geiseln') { wanted.heat = Math.min(wanted.heat, 20); lager.freilassen(o); } // drei Sterne
+      else if (id === 'keller') { const p = r.kellerausgang(o, sidewalkPoint, (x, z) => frei(x, z, 0.5), (ax, az, bx, bz) => police.copLos!(ax, az, bx, bz)); lager.entwischt(); if (p) startCine({ kind: 'fade', done: () => { leaveShop(); player.position.set(p.x, groundHeight(p.x, p.z), p.z); police.tip(o.x, o.z); wanted.unseen = 6; } }); }
+    };
     heistDir = m.createHeistDirector({
       scene, progress: () => progress, storyDone: () => q.heistOpen,
       cellPos: q.cellPos, cellOf: q.cellOf, money, runner: q.heistRunner, proDriver: () => q.proDriver, marker: questMarker,
-      busy: () => questBusy || missions.phase === 'active',
+      busy: () => questBusy || missions.phase === 'active', boden: groundHeight,
+      orteBei: (x) => (x < BONN_EAST && bonnTown.map ? { orte: r.BONN_RAUB, offen: q.heistOpen || q.bonn.phase === 'done' } : null),
+      lage: (dt, ziel, bank) => { tat = bank && 'nx' in bank ? bank as import('./bonn/raub').Tatort : null; if (!tat && !lager.geiseln.length && !lager.aktiv) return; lager.update(dt, ziel, tat, !!interior, wanted.stars); },
       findBank: (x, z, kind = 'bank') => {
         let best: { x: number; z: number } | null = null, bd = Infinity;
         for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === kind && sh.y === undefined && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
@@ -1696,7 +1706,7 @@ function stepGear(dt: number) {
   }
   if (live && !interior && !flying && pressed.has('KeyL')) {
     const f = driving ? { x: Math.sin(driving.heading), z: Math.cos(driving.heading) } : { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) };
-    if (gear.throwSmoke({ x: px + f.x * 6, y: 0, z: pz + f.z * 6 })) { sfx.shot('pistol'); banner('RAUCHGRANATE GEWORFEN'); }
+    if (gear.throwSmoke({ x: px + f.x * 6, y: groundHeight(px + f.x * 6, pz + f.z * 6), z: pz + f.z * 6 })) { sfx.shot('pistol'); banner('RAUCHGRANATE GEWORFEN'); }
     else banner('KEINE RAUCHGRANATEN');
   }
   for (const c of gear.placed) { // blinkende Ladung
@@ -1706,7 +1716,7 @@ function stepGear(dt: number) {
   for (const c of gear.clouds) {
     const prev = smokeAcc.get(c) ?? 0, next = prev + dt * 9 * Math.min(1, c.t / 3);
     smokeAcc.set(c, next % 1);
-    for (let n = 0; n < Math.floor(next); n++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 5.5; particles.smokeScreen(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, 0.5 + Math.random() * 2.2); }
+    for (let n = 0; n < Math.floor(next); n++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 5.5; particles.smokeScreen(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y + 0.5 + Math.random() * 2.2); }
   }
 }
 function refuelHelp() {
@@ -2376,7 +2386,7 @@ const questsReady = retryLoad(() => import('./gameplay/quests')).then((m) => { q
     crime: (amount) => wanted.crime(amount),
     banner: (text) => banner(text),
     route: (x, z) => { waypoint = { x, z }; },
-    bounty: (n) => bountyRun?.place(n),
+    bounty: (n) => bountyRun?.place(n), effekt: (id) => raubEffekt?.(id),
     driving: () => driving,
     dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
     choose: (title, text, options, onPick) => {
