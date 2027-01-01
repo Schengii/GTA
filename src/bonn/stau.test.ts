@@ -4,6 +4,7 @@ import { einsatzfahrt } from './einsatzfahrt';
 import { type MapWay, Way, WayFlag } from './mapFormat';
 import { bonnTown, setBonnBase } from './region';
 import { Staus, gasseImmer, gassenMitte, gassenSeite, wellenTempo } from './stau';
+import { makeRng } from '../world/rng';
 import { bonnDatei } from './testdaten';
 import { BonnTown, bonnDrive } from './town';
 import { BonnDriver, type BonnTraffic } from './traffic';
@@ -32,6 +33,10 @@ describe('Stau', () => {
   it('liegt auf einer großen Straße, verschwindet nach seiner Dauer und meldet sich', () => {
     const S = new Staus(net, () => 0.4), l = net.good.findIndex((g, i) => !!g && net.way(i).name === 'A 565' && !(net.way(i).flags & WayFlag.rampe) && net.graph.edges[i >> 1].len > 80), p = net.at(l, 5); let neu = ''; S.onNeu = (q) => { neu = q.name; };
     const s = S.bilde(l, 300, 60)!; expect(neu).toBe('A 565'); expect(s.laenge).toBeGreaterThan(120); expect(S.tempo(l, 5)).not.toBeNull(); for (let i = 0; i < 61; i++) S.update(1, p.x, p.z); expect(S.liste.length).toBe(0); expect(S.tempo(l, 5)).toBeNull();
+  });
+  it('im Berufsverkehr stockt es an mehreren Stellen zugleich, mit Abstand und ohne gemeinsame Straßenstücke', () => {
+    const S = new Staus(net, makeRng(7)); let meist = 0, ruhig = 0; for (let i = 0; i < 2400; i++) { S.update(1, -9700, -700, 1); meist = Math.max(meist, S.liste.length); for (const a of S.liste) for (const b of S.liste) if (a !== b) { expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(200); for (const l of a.stuecke.keys()) expect(b.stuecke.has(l)).toBe(false); } }
+    const R = new Staus(net, makeRng(7)); for (let i = 0; i < 2400; i++) { R.update(1, -9700, -700, 0); ruhig = Math.max(ruhig, R.liste.length); } expect(meist).toBe(3); expect(ruhig).toBeLessThanOrEqual(2);
   });
   it('auf der Autobahn halten die Wagen im Stau die Gasse frei, der Rettungswagen kommt durch', () => {
     const l = net.good.findIndex((g, i) => !!g && net.way(i).cls === Way.autobahn && !(net.way(i).flags & (WayFlag.rampe | WayFlag.bruecke | WayFlag.tunnel)) && laneOffsets(net.way(i), (i & 1) === 1).length === 2 && net.graph.edges[i >> 1].len > 260), S = net.staus = new Staus(net, () => 0.5); expect(l).toBeGreaterThanOrEqual(0);

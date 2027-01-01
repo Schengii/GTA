@@ -1,6 +1,12 @@
-# HANDOFF (Stand 2026-12-24, `main`)
+# HANDOFF (Stand 2027-01-01)
 
-## Zuletzt erledigt (2026-12-24)
+## Zuletzt erledigt (2027-01-01, Schwerpunkt Bonn)
+- Je Thema ein Branch, aufeinander aufbauend, noch nicht in `main`: `fix/bonn-fehler-januar`, `feat/radio-und-cockpits`, `feat/bonn-missionen`, `feat/bonn-grafik-januar`, `feat/bonn-stadtleben-januar`, `chore/technik-januar`.
+- Inhalt: Bonner Missionen mit Bankraub und Bränden, Theaterplatz, Wochentage, mehrere Staus, Radfahrer, Schnee. Einzelheiten im `CHANGELOG.md`, offene Punkte in `docs/VERBESSERUNGEN-BONN.md`.
+- Startcode 824 von 900 kB: Möbel- und Gästelisten der Räume kommen erst mit den Räumen (`world/interiorPlan.ts`).
+- Wackelige Browsertests: „Bonn: Schichten…“, `bonn/traffic.test.ts:83`, Drawcalls „stadt-abend“ (384 statt höchstens 380), Nagelband, `rettungsdienst.e2e.ts` „Viele Verletzte“.
+
+## Stand 2026-12-24
 - FBI-Tatortarbeit mit Gerät aus Blender (`npc/sceneWork.ts`), neues Handy (`gameplay/phone.ts`, `ui/phone.ts`, `gameplay/phoneNews.ts`), Unterboden der Wagen, Figuren mit Zubehör, Stadttechnik, Müllabfuhr, Gefängnis. Einzelheiten im `CHANGELOG.md`.
 - Startcode von 895 auf rund 848 kB (Budget 900): `src/playKit.ts` und `render/labelArt.ts` werden nachgeladen.
 - Feuerwehrwagen blieb stehen: Ursache waren Streifenwagen am Tatort mitten auf der Straße, sie halten jetzt am Rand (`traffic/kerbPark.ts`).

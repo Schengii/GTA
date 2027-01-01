@@ -10,6 +10,7 @@ import { vehicleLightGlow, roadConditions } from '../vehicles/vehicle';
 import type { Vehicle } from '../vehicles/vehicle';
 import type { CarDetail } from '../vehicles/carDetail';
 import type { PostFx } from './post';
+import { WINTER, jahreszeit, schneedecke } from '../world/jahreszeit';
 import { biomeSky, isCityChunk } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/city';
 import { setLampNight } from '../world/chunkManager';
@@ -119,7 +120,7 @@ export function createAtmosphere(env: AtmosphereEnv) {
     if (lightning.flash > 0) for (const u of [skyUniforms.top, skyUniforms.mid, skyUniforms.horizon]) u.value.lerp(FLASH_SKY, lightning.flash * 0.75);
     (scene.background as THREE.Color).copy(skyUniforms.horizon.value);
     fog.color.copy(skyUniforms.horizon.value);
-    roadConditions.grip = 1 - 0.38 * r - 0.22 * d; // Regen und Flugsand: rutschige Straße
+    roadConditions.grip = 1 - (jahreszeit() === WINTER ? 0.46 * r + 0.08 * schneedecke() : 0.38 * r) - 0.22 * d; // Regen, Schnee und Flugsand: rutschige Straße
     fog.near = (130 - 90 * r + biomeNow.near * (1 - r)) * viewScale;
     fog.far = (340 - 170 * r + biomeNow.far * (1 - r)) * viewScale;
     const lift = env.lift?.() ?? 0;
@@ -145,7 +146,7 @@ export function createAtmosphere(env: AtmosphereEnv) {
     aimHeadlight(driving && !driving.wrecked && !interior ? driving : null, a.night, r);
     env.carDetail()?.update(vehicles, driving, camera.position, env.look());
     carLights.update(vehicles, driving, interior ? 0 : a.night, r, camera.position.x, camera.position.z);
-    wetUniform.value += (r - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
+    wetUniform.value += (r * (jahreszeit() === WINTER ? 0.4 : 1) - wetUniform.value) * 0.004; // Nässe folgt dem Regen langsam (Boden trocknet später)
     (stars.material as THREE.PointsMaterial).opacity = Math.max(0, a.night * 1.2 - 0.2) * Math.max(0, 1 - Math.max(r, f, d) * 2.5); // bei Regen, Nebel, Sandsturm bedeckt
     stars.visible = (stars.material as THREE.PointsMaterial).opacity > 0.01; // spart den Zeichenaufruf tagsüber und bei Regen
     // Sonne, Mond und Wolken im Himmel; dieselben Werte speisen die Spiegelungen der Glasfassaden

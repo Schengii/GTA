@@ -61,7 +61,7 @@ export interface PhoneDeps {
   /** Handykamera (ui/phoneCamera.ts). */
   camera?: { shoot: () => void; cycle: () => string; name: () => string; shots: string[] };
   weather?: { rain: number; fog: number; dust: number; timer: number };
-  timeOfDay?: () => number;
+  timeOfDay?: () => number; winter?: () => boolean;
   radio?: Pick<Radio, 'index' | 'next' | 'stationName'>;
   statRows?: () => [string, string][];
   prefs?: PhoneEnv['prefs'];
@@ -180,7 +180,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
     fishHint: d.fishHint,
     goals: d.goals,
     ...(d.camera && { shot: () => { d.camera!.shoot(); return 'Foto wird gespeichert (Download).'; }, cycleFilter: d.camera.cycle, filterName: d.camera.name, shots: () => d.camera!.shots }),
-    ...(d.weather && d.timeOfDay && { weather: () => ({ rain: d.weather!.rain, fog: d.weather!.fog, dust: inBonn(d.pos().x, d.pos().z) ? 0 : d.weather!.dust, next: Math.max(0, d.weather!.timer), day: d.timeOfDay!() }) }),
+    ...(d.weather && d.timeOfDay && { weather: () => ({ rain: d.weather!.rain, fog: d.weather!.fog, dust: inBonn(d.pos().x, d.pos().z) ? 0 : d.weather!.dust, next: Math.max(0, d.weather!.timer), day: d.timeOfDay!(), winter: d.winter?.() ?? false }) }),
     ...(d.radio && { music: {
       name: () => d.radio!.stationName, on: () => d.radio!.index > 0 && (music || !!d.driving()),
       toggle: () => { const r = d.radio!, on = r.index > 0 && (music || !!d.driving()); music = !on; if (on) while (r.index) r.next(); else if (!r.index) r.next(); },

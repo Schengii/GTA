@@ -5,7 +5,7 @@ import { emptyHome } from './home';
 import { emptyProgress } from './progress';
 
 const base = (): GameSnapshot => ({
-  money: 1234, bank: 500, health: 150, earned: 9000, armor: 40, rapid: true, timeOfDay: 0.42, missionsCompleted: 7,
+  money: 1234, bank: 500, health: 150, earned: 9000, armor: 40, rapid: true, timeOfDay: 0.42, tag: 3, missionsCompleted: 7,
   x: -120.5, z: 88.25, story: 3, side: 12, owned: ['sedan', 'bike'], weapons: { owned: ['pistol'], ammo: { pistol: [12, 60] } },
   progress: { ...emptyProgress(), kills: 5, xp: 400 }, home: emptyHome(), fleet: [{ kind: 'boat', x: 10, z: 20, heading: 1.5 }], canisters: 2,
   heat: 0, lethal: false, jail: 0,

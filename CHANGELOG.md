@@ -1,6 +1,34 @@
 # Changelog
 
 ## [Unreleased]
+- Bonn: Unterführungen ohne Buckel unter dem Brückenrand, unter anderem Im Meisengrund und Roisdorfer Weg.
+- **Schnee im Winter.** Mit der Jahreszeit Winter liegt Schnee auf Wiesen, Dächern, Bäumen und Möbeln, auf Gehwegen und Straßen nur fleckig. Niederschlag fällt als Flocken und lässt die Decke wachsen, danach taut sie langsam bis auf Reste. Schnee ist glatter als Regen, es blitzt nicht, und Handy und Radio melden Schneefall.
+- **Wochentage.** Das Spiel beginnt am Montag, die Uhr zeigt den Tag mit an, und wer schläft, wacht am nächsten Tag auf. In Bonn steht der Wochenmarkt samstags bis 17 Uhr und sonntags gar nicht, vor Schulen ist am Wochenende Ruhe, Baustellen und Müllabfuhr pausieren. Montags bis freitags gibt es morgens und am späten Nachmittag Berufsverkehr, sonntags sind die Straßen leerer.
+- **Bonn: Radfahrer.** Fünf verschiedene Leute auf Stadt- und Trekkingrädern fahren am rechten Rand mit, treten in die Pedale und stellen an der Ampel den Fuß ab. Autos überholen mit Abstand. Du kannst ein Rad nehmen; ein Stoß wirft Rad und Fahrer um. Im Berufsverkehr sind mehr unterwegs, bei Regen, nachts und im Winter wenige.
+- **Bonn: mehrere Staus gleichzeitig.** Zwei am Tag, im Berufsverkehr bis zu drei, jeder mit eigener Straße, Verkehrsfunk und Rettungsgasse.
+- **Bonn: Theaterplatz in Bad Godesberg.** Bänke, Papierkörbe und 14 Laternen nach dem Lageplan der Stadt, dazu Tische mit Schirmen und Gästen vor sechs Gaststätten (Frühling bis Herbst). Vorher war der Platz leer und nachts dunkel.
+- **Bonn: Rhein ohne grünen Fleck.** Aus der Luft schimmerte rings um die Stadt eine zweite Wasserfläche durch. Ferne Schaumkämme ergeben kein Punktmuster mehr.
+- Bonn: Kopfsteinpflaster und Segmentbögen flimmern flach gesehen nicht mehr in Ringen.
+- Bonn: Flache Keile an 36 Brückenauffahrten; die Stufen dort waren bis zu 38 cm hoch.
+- **Bonn: Kopfgeld, Unternehmen, Einbruch und Stunts.** Kopfgeldbüro an der Maxstraße mit eigenen Gesuchten, die am Gehweg stehen; Gaststätten sind kaufbar (Essen gratis), Ware holt man in Bonner Straßen; nachts lässt sich der Elektronikladen ausräumen; acht Stunt-Rampen von der Rheinaue bis Röttgen.
+- Nachts geschlossene Läden sagen jetzt, warum die Tür zu ist.
+- **Bonn: Gebäudebrände.** Wohnhäuser brennen mit ihrem echten Umriss: Flammen und Ruß nur an freien Wänden, Feuer auf der Dachschräge. Leitstelle, Löschzug und Funk kennen den Ort; wer schnell ist, holt den Bewohner aus dem Haus ($450). Flammen sind unten nicht mehr hart abgeschnitten.
+- **Bonn: Wände am Kachelrand.** Häuser, die über den Rand ihrer Kachel ragen, hatten dort keine Kollision.
+- **Bonn: Bankraub.** Nach der Bonner Missionsreihe wartet Vera in der Nordstadt (Hof an der Maxstraße). Ziele sind Banken und Juweliere der Innenstadt und in Beuel oder ein Geldtransporter. Während du drinnen bist, umstellt das SEK das Haus, und du entscheidest: Ausbruch im Rauch, Geiseln freilassen (weniger Fahndung, Waffenruhe) oder durch den Keller hinter den Block.
+- Bonn: Rauchgranaten nebeln jetzt auf Straßenhöhe statt unter dem Boden.
+- **Bonn: eigene Missionsreihe.** Acht Kapitel mit der Reporterin Merle Hansen gegen den Erpresser Conrad Falk, vom Hauptbahnhof über Hofgarten, Botanischen Garten und Beuel bis zum Endkampf am Bonner Bogen: fotografieren, beschatten, schleichen, liefern, jagen und einen Zeugen nach Friesdorf begleiten. Wer Falks Liste bekommt, entscheidest du, und das ändert den Schluss. Grüner Marker am Hauptbahnhof.
+- **Bonn: Straßen sind Asphalt.** Das Fahrverhalten hielt jede Bonner Straße für Gras: weniger Haftung, längerer Bremsweg, Kiesgeräusch und Grasspuren auf der Fahrbahn. Jetzt zählt der echte Belag, auch auf Brücken und in Tunneln.
+- Abschleppwagen mit Wrack am Haken springen nicht mehr über ein Hindernis, sondern rollen langsam daran vorbei.
+- Bonn: Eine geworfene Blendgranate fliegt zu Ende, auch wenn der Werfer fällt, und bleibt nicht mehr in der Luft hängen. Zwei Trupps können gleichzeitig werfen.
+- Bonn: Endet eine Fahndung, warten Rettungsdienst, Abschleppwagen und Stadt nicht mehr auf verlorene Funksprüche. Fällt der Wagen der Stadtreinigung aus, geht die Straße trotzdem gleich wieder auf.
+- Bonn: Streifen haben eigene Funkrufnamen, die sich erst nach 26 Wagen wiederholen.
+- Bonn: Wirst du während einer Verkehrskontrolle gesucht, greifen die Beamten ein, statt weiter Papiere zu prüfen. Ihre Kelle liegt immer in der Hand.
+- **Radio: sechs Sender mit richtigem Programm.** Drachenfels FM (Pop), Neon FM (Synthwave), Dusty Beats (Lo-Fi), Rock 99, Ludwig Klassik (Beethoven und Bach) und Info 24 spielen ganze Stücke mit Vers und Refrain, dazwischen Moderation, Nachrichten, Wetter, Blitzer und Werbung. Bisher waren es drei Tonschleifen.
+- **Radio: Meldungen aus dem Spiel.** Staus mit Straße und Länge, Unfälle, Brände, Sperrungen und Ölspuren in Bonn, Eilmeldungen über deine eigene Verfolgung (mit Wagen, Ort, verlorenem Sichtkontakt und Ausgang), Falschfahrerwarnung, wenn du gegen die Fahrtrichtung auf die Autobahn fährst, dazu Gewitter, Nebel und Hochwasser.
+- **Radio: Sprecher** über die deutsche Stimme des Rechners (läuft nur lokal), der Text steht mit im Bild. In den Einstellungen abschaltbar („Radiosprecher“).
+- **Ego-Ansicht: jeder Wagen hat seinen eigenen Fahrerplatz.** 21 Cockpits statt eines einzigen: vom Kleinwagen mit Kurbelfenstern und Lackleiste über Sportwagen mit Carbon und fünf Uhren, Muscle Car mit Holzlenkrad und Cabrio in braunem Leder bis zu Taxi mit Taxameter, Streifenwagen mit Funkhörer und Bedienteil, Rettungswagen, Feuerwehr, Müllwagen, Lkw, Bus und Militärfahrzeug.
+- **Ego-Ansicht: Instrumente leben.** Tacho, Drehzahl, Tank, Gang, Blinker, Uhrzeit und Kilometerstand zeigen echte Werte, der Bildschirm in der Mitte zeigt Karte, Straße und Radiosender. Nachts leuchten Anzeigen und Tasten.
+- **Ego-Ansicht: Hände und Arme** in der Kleidung der Spielfigur liegen am Lenkrad und lenken mit. Säulen und Dachhimmel sind verkleidet statt in Wagenfarbe, Transporter, Lkw und Busse haben jetzt ein richtiges Führerhaus.
 - **Bonn: Einsatzkräfte arbeiten zusammen.** An einer Unfallstelle greift alles ineinander: Die Streife sperrt ab und gibt die Stelle für den Rettungsdienst frei, der meldet den Verletzten in der Klinik an, die Feuerwehr übergibt an die Polizei, die bestellt den Abschleppdienst, und zum Schluss streut und fegt die Bereitschaft der Stadt den Ölfleck weg. Erst dann wird die Straße wieder frei. Jeder fährt erst los, wenn es über Funk abgesprochen ist.
 - **Bonn: Genauer Funk.** Meldungen nennen Straße und Querstraße, Richtung, Wagentyp und Farbe, aus der Nähe auch das Kennzeichen. Die Anzeige sagt, wie weit und in welcher Richtung es passiert. Neu sind Kanäle für Abschleppdienst und Stadt.
 - **Bonn: Verfolgungen.** Die Leitstelle schickt einen Wagen voraus, der dir den Weg abschneidet, und teilt nach verlorenem Sichtkontakt benannte Suchbereiche ein.

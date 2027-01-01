@@ -21,7 +21,8 @@ import type { BonnTown } from './town';
 import { type Gate, Route, type RoutePt, TrafficNet, dienstBreit, laneOffsets, zweiSpur } from './trafficNet';
 import type { BonnBusse } from './busse';
 import { makeRng } from '../world/rng';
-import { STAU_DICHTE, Staus, gasseImmer, gassenSeite } from './stau';
+import { berufsverkehr, verkehrsmenge, werktags } from '../world/wochentag';
+import { STAU_DICHTE, type Stau, Staus, gasseImmer, gassenSeite } from './stau';
 import { Gleisfeld, WalkNet } from './walkNet';
 import { BonnWalk } from './walkers';
 import { istStreife } from '../vehicles/ortsSpec';
@@ -39,7 +40,7 @@ const RASER = 0.04, eigenesTempo = (z: number) => (z < RASER ? 1.22 + (z / RASER
 const NEAR = 95, FAR = 270, GONE = 320;
 /** Wagen je Kilometer Fahrstreifen am Tag nach Straßenklasse (`Way`): auf den großen Straßen dicht, in Wohnstraßen einzelne. */
 const DICHTE = [11, 11, 10, 8, 5, 1.6, 0.5];
-/** Höchstens so viele Wagen im Stau (bei niedriger Grafikstufe weniger, siehe `voll`). */
+/** Höchstens so viele Wagen je Stau und in allen zusammen das Anderthalbfache (bei niedriger Grafikstufe weniger, siehe `voll`). */
 const STAU_MAX = 16;
 const right = (d: Pt): Pt => ({ x: -d.z, z: d.x });
 
@@ -133,15 +134,15 @@ export class BonnDriver extends PathDriver {
     const v = this.vehicle, { way } = this.leg, frei = (way.w - way.pl - way.pr) / 10, hinten = Math.cos(e.heading - v.heading) > 0.3 && (e.x - v.x) * Math.sin(v.heading) + (e.z - v.z) * Math.cos(v.heading) < 0;
     if (this.flucht > 0 || (hinten && frei < v.spec.width + e.spec.width + 1)) return; this.yieldT = Math.max(this.yieldT, 1.4);
   }
-  /** Arbeitsfahrt (Kehrmaschine): Tempo (m/s) und wie weit (m) er dabei rechts fährt; andere überholen ihn. */
-  arbeit: { readonly tempo: number; readonly rechts: number } | null = null;
+  /** Arbeitsfahrt (Kehrmaschine) oder Fahrrad: Tempo (m/s) und wie weit (m) er dabei rechts fährt; andere überholen ihn. */
+  arbeit: { readonly tempo: number; readonly rechts: number; /** Überholt wird er bis zu diesem Tempo (m/s), sonst bis 4. */ readonly bis?: number } | null = null;
   /** Verkehrskontrolle: Halteplatz auf dieser Spur (`s` Meter ab Kantenanfang, `r` rechts der Straßenmitte), bis die Beamten ihn weiterwinken. */
   winkHalt: { readonly lane: Lane; readonly s: number; readonly r: number } | null = null; /** Steht er dort? */ gehalten = false;
   private bucht(limit: Limit): number | null {
     const stand = this.gehalten; this.gehalten = false; const h = this.winkHalt, l = h && this.route.legs.find((q) => q.lane === h.lane); if (!h || !l) return null; const weg = l.s0 + h.s - this.s; if (weg < -4) { this.winkHalt = null; return null; }
     limit(stand || weg < 0.5 ? 0 : Math.min(7, brakeTo(weg)), 'queue', weg < 1.5); this.gehalten = stand || (weg < 1.5 && this.vehicle.speed < 0.3); return h.r;
   }
-  protected override passable(o: Vehicle) { const d = drivers.get(o); return (d instanceof BonnDriver && !!d.arbeit && o.speed < 4) || super.passable(o); }
+  protected override passable(o: Vehicle) { const d = drivers.get(o); return (d instanceof BonnDriver && !!d.arbeit && o.speed < (d.arbeit.bis ?? 4)) || super.passable(o); }
   /** Wie weit (m) er vor einer Haltestelle nach rechts rückt. */
   protected ran = 0;
   /** Haltestellen (nur Linienbusse, `busse.ts`). */
@@ -174,7 +175,7 @@ export class BonnDriver extends PathDriver {
     }
   }
   /** An geparkten Autos geht es in engen Straßen knapp vorbei. */
-  protected override berth(o: Vehicle) { return o.aiControlled || o.wrecked || o.anchored ? 0.35 : 0.12; }
+  protected override berth(o: Vehicle) { return o.spec.muskel ? 0.9 : o.aiControlled || o.wrecked || o.anchored ? 0.35 : 0.12; }
   /** Fährt er gerade bei Grün über diese Kreuzung? */
   private lit(g: Gate) { return this.hub >= 0 && g.s > this.hubAt - 2 && g.s - this.hubAt < 80; }
 
@@ -241,6 +242,8 @@ export class BonnTraffic {
   garagen: import('./garage').Garagen | null = null; muenster: import('./muenster').Muenster | null = null; halle: import('./bahnhofshalle').Bahnhofshalle | null = null; museum: import('./hdg').HausDerGeschichte | null = null;
   /** Linienbusse, sobald geladen. */
   busse: BonnBusse | null = null;
+  /** Radfahrer, sobald geladen. */
+  raeder: import('./radfahrer').Raeder | null = null;
   /** Mitte des rechten Fahrstreifens (m rechts der Straßenmitte). */
   mitte(lane: Lane) { const o = laneOffsets(this.roads.way(lane), (lane & 1) === 1); return o[o.length - 1]; }
   /** Netz des Verkehrs, einmal gebaut (rund 50 ms). */
@@ -278,15 +281,16 @@ export class BonnTraffic {
       if (away > 110 && dt < 0.03 && v.spec.length <= LONG && !seen(v.x, v.z, GONE) && !(d.rest += dt, d.rest > dt * 1.5)) continue; // fern und nicht im Bild: nur jedes zweite Mal rechnen
       d.step(Math.max(dt, d.rest), world, this.vehicles, peds, time); d.rest = 0;
     }
-    if (!inBonn(px, pz)) return; this.busse?.update(dt, px, pz, night, seen);
-    const S = (this.roads.staus ??= new Staus(this.roads, makeRng(Date.now() % 1e6 | 0))); if (target) S.update(dt, px, pz);
-    if ((this.timer -= dt) > 0 || !target) return; this.timer = 0.3; if (S.liste.length) this.fuellen(px, pz, seen, S);
-    if ((this.planT -= 0.3) <= 0) { this.planT = 2; this.planen(px, pz); } const ziel = this.ziel(target), imStau = S.liste.length ? this.list.filter((d) => S.tempo(d.route.legs[0].lane, 0) !== null).length : 0; if (this.list.length - imStau < ziel) this.spawn(px, pz, night, seen, ziel);
+    if (!inBonn(px, pz)) return; this.busse?.update(dt, px, pz, night, seen); if (target) this.raeder?.update(dt, px, pz, seen);
+    const S = (this.roads.staus ??= new Staus(this.roads, makeRng(Date.now() % 1e6 | 0))); if (target) S.update(dt, px, pz, berufsverkehr(this.stunde));
+    if ((this.timer -= dt) > 0 || !target) return; this.timer = 0.3; if (S.liste.length) this.fuellen(px, pz, seen, S.liste);
+    if ((this.planT -= 0.3) <= 0) { this.planT = 2; this.planen(px, pz); } const ziel = this.ziel(target), imStau = S.liste.length ? this.list.filter((d) => S.tempo(d.route.legs[0].lane, 0) !== null).length : 0; if (this.list.length - imStau - (this.raeder?.liste.length ?? 0) < ziel) this.spawn(px, pz, night, seen, ziel);
   }
 
-  /** Füllt den Stau außer Sicht mit Wagen auf, Stoßstange an Stoßstange auf allen Streifen. */
-  private fuellen(px: number, pz: number, seen: (x: number, z: number, far: number) => boolean, S: Staus) {
-    const net = this.roads, q = S.liste[0], drin = this.list.filter((d) => q.stuecke.has(d.route.legs[0].lane)).length, lanes = [...q.stuecke.keys()]; if (q.dauer - q.t < 40 || drin >= Math.min(STAU_MAX * this.voll, (q.laenge / 1000) * STAU_DICHTE * 2)) return;
+  /** Füllt die Staus, den nächsten zuerst, außer Sicht mit Wagen auf, Stoßstange an Stoßstange auf allen Streifen. */
+  private fuellen(px: number, pz: number, seen: (x: number, z: number, far: number) => boolean, liste: readonly Stau[]) {
+    const net = this.roads, drin = liste.map((q) => this.list.filter((d) => q.stuecke.has(d.route.legs[0].lane)).length), voll = STAU_MAX * this.voll; if (drin.reduce((a, b) => a + b, 0) >= voll * 1.5) return;
+    const offen = liste.filter((q, i) => q.dauer - q.t >= 40 && drin[i] < Math.min(voll, (q.laenge / 1000) * STAU_DICHTE * 2)).sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz)); if (!offen.length) return; const lanes = [...offen[0].stuecke.keys()];
     for (let k = 0, neu = 0; k < 14 && neu < 3; k++) {
       const lane = lanes[Math.floor(Math.random() * lanes.length)], len = net.graph.edges[lane >> 1].len, from = 2 + Math.random() * Math.max(0, len - 6), at = net.at(lane, from), d = Math.hypot(at.x - px, at.z - pz); if (len < 8 || d < 70 || d > GONE - 15 || seen(at.x, at.z, 215)) continue;
       const base = PRIVAT[Math.floor(Math.random() * PRIVAT.length)];
@@ -321,11 +325,11 @@ export class BonnTraffic {
   /** So viel mehr Wagen als der Grundwert dürfen es an großen Straßen sein (niedrige Grafikstufe: weniger). */
   voll = 1.8;
   /** Zahl der Wagen, die in der Umgebung fahren sollen; `grund` = Grundwert nach Tageszeit (20 am Tag). */
-  ziel(grund: number) { const n = this.soll.reduce((a, b) => a + b, 0); return Math.round(grund * clamp(n / 20, 1, this.voll)); }
+  ziel(grund: number) { grund *= verkehrsmenge(this.stunde); const n = this.soll.reduce((a, b) => a + b, 0); return Math.round(grund * clamp(n / 20, 1, this.voll)); }
 
-  /** Uhrzeit 0–24: Tagsüber sind immer ein Müllwagen und eine Kehrmaschine in der Gegend unterwegs. */
+  /** Uhrzeit 0–24: Werktags sind tagsüber immer ein Müllwagen und eine Kehrmaschine in der Gegend unterwegs. */
   stunde = 12;
-  private dienst(w: MapWay): VehicleSpec | null { if (this.stunde < 6 || this.stunde >= 16) return null; for (const s of [EINSATZ.Müllsammelfahrzeug, EINSATZ.Kehrmaschine]) if (w.cls >= Way.haupt && dienstBreit(w) && !this.list.some((d) => d.vehicle.spec.name === s.name)) return s; return null; }
+  private dienst(w: MapWay): VehicleSpec | null { if (this.stunde < 6 || this.stunde >= 16 || !werktags()) return null; for (const s of [EINSATZ.Müllsammelfahrzeug, EINSATZ.Kehrmaschine]) if (w.cls >= Way.haupt && dienstBreit(w) && !this.list.some((d) => d.vehicle.spec.name === s.name)) return s; return null; }
 
   private spawn(px: number, pz: number, night: number, seen: (x: number, z: number, far: number) => boolean, ziel: number) {
     const net = this.roads, f = ziel / (this.soll.reduce((a, b) => a + b, 0) || 1), fehlt = this.soll.map((n) => n * f); for (const d of this.list) { const c = net.way(d.route.legs[0].lane).cls; if (c < fehlt.length) fehlt[c]--; }

@@ -110,6 +110,11 @@ const MOEBLIERT = [...STEIGE.map((ring) => ({ an: 'Busbahnhof', ring })), ...[[4
 /** Bäume nach dem Luftbild: `weg` [x, z, r] streicht falsche oder verschobene, `dazu` [x, z, Höhe] setzt fehlende. */
 const BAEUME = [{ an: 'U-Universitaet', weg: [[-5, 1, 3.4]], dazu: [] }, { an: 'Busbahnhof', weg: [[-36.5, -17.8, 4], [-2.8, -7.8, 1], [-6.1, 10.2, 1]], dazu: [[-9.6, 12.6, 11.5], [6.4, 18.6, 11], [17.6, 11.5, 9], [25.4, 15.4, 10]] }];
 /** Junge Bäume, für die das Oberflächenmodell keine Krone kennt: Umkreis [x, z, r] und Höhe (Linden auf dem Alten Zoll). */
+/** Plätze, deren Möbel nach einem amtlichen Lageplan stehen statt nach der Karte (`um`: [x, z, r]): Laternen, Papierkörbe und Bänke [x, z, Blickrichtung]. Theaterplatz Bad Godesberg: Lageplan der Veranstaltungskoordination der Stadt Bonn, Stand Mai 2024. */
+export const PLATZMOEBEL = [{ um: [-6397.8, 5415.9, 42],
+  laternen: [[-6389.3, 5386.1], [-6377.2, 5375.9], [-6396.7, 5397.6], [-6405.4, 5405.2], [-6414.8, 5413.1], [-6427.1, 5431.5], [-6427.6, 5445.5], [-6384.4, 5396.9], [-6376.7, 5406.1], [-6376.7, 5420], [-6385.9, 5427.7], [-6394.9, 5435.9], [-6410.9, 5437.6], [-6365.3, 5365.5]],
+  koerbe: [[-6413.6, 5417], [-6396.8, 5398.4], [-6381.3, 5395.4], [-6375.4, 5422.1], [-6382.5, 5429.9], [-6410.1, 5405.9]],
+  baenke: [[-6400.5, 5413.1, -0.69, -0.72], [-6394.9, 5413.5, 0.77, -0.64], [-6400.8, 5418.4, -0.77, 0.64], [-6395.3, 5418.9, 0.64, 0.77], [-6412.3, 5406.7, 0.84, 0.54], [-6416.1, 5417.1, 1, -0.07], [-6383.4, 5393, -0.53, 0.85], [-6379.7, 5396.6, -0.68, 0.73], [-6374, 5422.8, -0.96, -0.28], [-6383.4, 5430.7, -0.7, -0.72], [-6437.7, 5441.7, 0.84, -0.54], [-6428.4, 5432.5, 0.88, -0.48]] }];
 /** Wandfarben nach Fotos für Häuser, die in keiner Denkmalliste stehen (`um`: Punkt im Haus). */
 export const WANDFARBEN = [{ um: [-6158.1, 5797.2], farbe: 0xf1f0ea }]; // weißer Flachbau neben der Stadthalle Bad Godesberg
 export const JUNGE_BAEUME = [{ um: [-9521, -337, 22], h: 6.4 }];

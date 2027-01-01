@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createHuman, type Human } from '../npc/human';
 import { clampToRoom, pushOutOfBoxes, roomOf } from '../world/interiorLayout';
+import '../world/interiorPlan'; // trägt die Möbel ein
 import { CELL_VIEW, MY_CELL, SAW_SPOT, WING_EDGE } from '../world/prisonLayout';
 import { buildPrison } from '../world/prisonRoom';
 import { createCustody, type CustodyEnv } from './custody';

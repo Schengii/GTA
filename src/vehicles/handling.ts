@@ -4,6 +4,7 @@
  * und auf Sand, Gras und bei Nässe geht alles davon früher. Rein, ohne Three.js: gilt nur für das Fahrzeug des Spielers.
  */
 import { AIRPORT, BASE, FIELD, PLANT, REST, RUNWAY_EXT, SEA_LEVEL, biomeWeights, distToCity, roadDistance, terrainHeight } from '../world/terrain';
+import { bonnBelag, bonnHeight, inBonn } from '../bonn/region';
 
 export type GroundKind = 'asphalt' | 'grass' | 'dirt' | 'sand';
 /** Untergrund: Haftung (Faktor), Rollwiderstand (1/s) und Farbe der Spur. */
@@ -16,9 +17,15 @@ export const GROUND: Record<GroundKind, { grip: number; drag: number; mark: numb
 const PAVED = [AIRPORT, RUNWAY_EXT, BASE, FIELD, PLANT, REST];
 /** Halbe Breite der Landstraßen samt befestigtem Rand (m). */
 const COUNTRY_ROAD = 6;
+/** So weit (m) über oder unter dem Gelände fährt ein Wagen auf einer Brücke oder im Tunnel. */
+const DECK_AB = 0.9;
 
-/** Untergrund außerhalb der Stadt; in der Stadt entscheidet `lawn` (Parkrasen) zwischen Gras und Asphalt. */
-export function groundKindAt(x: number, z: number, lawn = false): GroundKind {
+/**
+ * Untergrund: in der Stadt entscheidet `lawn` (Parkrasen), in Bonn der Belag der Kachel. Wer dort auf einer Brücke oder im Tunnel fährt (Höhe `y`),
+ * hat Fahrbahn unter sich, auch wenn darunter oder darüber Wiese liegt.
+ */
+export function groundKindAt(x: number, z: number, lawn = false, y?: number): GroundKind {
+  if (inBonn(x, z)) return bonnBelag(x, z) === 2 && (y === undefined || Math.abs(y - bonnHeight(x, z)) < DECK_AB) ? 'grass' : 'asphalt';
   if (distToCity(x, z) === 0) return lawn ? 'grass' : 'asphalt';
   if (roadDistance(x, z) < COUNTRY_ROAD || PAVED.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1)) return 'asphalt';
   const w = biomeWeights(x, z);

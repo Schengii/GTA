@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { buildInterior, homeDecor, ROOM } from './interior';
 import { lateShaders } from '../render/lateShaders';
-import { guestSip, roomOf } from './interiorLayout';
+import { roomOf } from './interiorLayout';
+import { guestSip } from './interiorPlan';
 
 /** Canvas-Ersatz für Node: Schilder und Texturen zeichnen ins Leere. */
 function fakeCanvas() {

@@ -13,7 +13,7 @@ describe('Statistikzeilen', () => {
     expect(m.get('Aufträge erledigt')).toBe('7');
     expect(m.get('Getötete Passanten')).toBe('3');
     expect(m.get('Level')).toMatch(/^1 /);
-    expect(m.get('Stunt-Sprünge')).toBe('2 / 20');
+    expect(m.get('Stunt-Sprünge')).toBe('2 / 28');
     expect(m.get('Weitester Sprung')).toBe('31 m');
     expect(m.get('Päckchen gefunden')).toBe('2 / 50');
     expect(m.get('Einsätze im Dienstwagen')).toBe('4');

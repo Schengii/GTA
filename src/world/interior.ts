@@ -4,7 +4,8 @@ export { bonnShopsReady, loadBonnShops } from './furnishing';
 import { createHuman, type Human, type HumanOpts, randomLook } from '../npc/human';
 import { SHOPS, type ShopKind } from '../gameplay/shops';
 import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
-import { CLERK_Z, ROOM, SALON, type Interior, GUESTS, guestSip, roomOf } from './interiorLayout';
+import { CLERK_Z, ROOM, type Interior, roomOf } from './interiorLayout';
+import { GUESTS, SALON, guestSip } from './interiorPlan';
 import { armsRack } from './armsRack';
 import { furnish } from './furnishing';
 import { extrudeZ, type Geo, merge, rod, vbox, vcyl } from '../render/vcGeo';
@@ -17,6 +18,7 @@ import { buildPrison, WARDEN, type PrisonRig } from './prisonRoom';
 import { LIFTS } from '../gameplay/floors';
 import { addEvidenceRoom, addLiftDoor, addOpsFloor, type RoomKit } from './fbiFloors';
 export * from './interiorLayout';
+export * from './interiorPlan';
 
 /** Akzentfarbe je Art: Tresen, Kleidung des Verkäufers. */
 const ACCENT: Record<ShopKind, number> = {

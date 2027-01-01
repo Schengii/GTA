@@ -5,10 +5,11 @@
  * Ab 3 Sternen ruht alles. Verdrahtung in `businessWiring.ts`.
  */
 import { randomJunction } from './missions';
+import { bonnTown, inBonn } from '../bonn/region';
 import { isCityChunk } from '../world/terrain';
 import { CHUNK_SIZE } from '../world/dims';
 
-export type BizKind = 'food' | 'kiosk' | 'garage' | 'office' | 'jewelry';
+export type BizKind = 'food' | 'kiosk' | 'garage' | 'office' | 'jewelry' | 'tavern';
 export { BIZ_KINDS } from './bizPerks';
 import { BIZ_KINDS } from './bizPerks';
 
@@ -18,6 +19,7 @@ export const BUSINESSES: Record<BizKind, BizDef> = {
   kiosk: { name: 'Tankstelle', price: 45000, perDay: 1700, perk: 'Tankrechnung und Kiosk an allen Tankstellen gratis' },
   garage: { name: 'Werkstatt', price: 60000, perDay: 2200, perk: 'Reparatur und Lack gratis, Tuning −25 %' },
   office: { name: 'Taxi-Zentrale', price: 80000, perDay: 2800, perk: 'Taxi-Schnellreise gratis, Taxifahrten +25 %' },
+  tavern: { name: 'Gaststätte', price: 38000, perDay: 1500, perk: 'Essen und Kölsch in allen Bonner Gaststätten gratis' },
   jewelry: { name: 'Juwelier', price: 150000, perDay: 5000, perk: 'Ketten gratis, Schmucktransporter fahren seltener' },
 };
 export const isBizKind = (k: string): k is BizKind => (BIZ_KINDS as readonly string[]).includes(k);
@@ -85,6 +87,7 @@ export interface BuyBizResult { ok: boolean; msg: string }
 
 /** Abholort für Ware: Kreuzung 2 bis 5 Rasterzellen (rund 250 bis 620 m) vom Laden entfernt, in der Stadt. */
 export function supplyPickup(rand: () => number, x: number, z: number): { x: number; z: number } {
+  if (inBonn(x, z) && bonnTown.map && bonnTown.spot) { const q = bonnTown.spot(bonnTown.map, x, z, 250, 650, rand); if (q) return { x: q.x, z: q.z }; } // in Bonn: eine Straße in der Nähe
   for (let i = 0; i < 12; i++) {
     const p = randomJunction(rand, x, z, 2, 5);
     if (isCityChunk(Math.floor(p.x / CHUNK_SIZE), Math.floor(p.z / CHUNK_SIZE))) return p;

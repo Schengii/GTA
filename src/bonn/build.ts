@@ -42,5 +42,5 @@ export function buildTile(bytes: Uint8Array, cx: number, cz: number, orte?: Orte
 /** Speicherblöcke, die beim Versand ans Hauptprogramm übergehen statt kopiert zu werden. */
 export function transfers(b: BonnBuilt): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>(); for (const g of [...Object.values(b.geos), ...b.far.flatMap((q) => [q.walls, q.roofs])]) { out.add(g.index.buffer as ArrayBuffer); for (const a of Object.values(g.attrs)) out.add(a.array.buffer as ArrayBuffer); }
-  for (const a of [b.light, b.h, b.raise, b.solids.ring, b.solids.at, b.solids.y, b.solids.cell, b.solids.list, b.fassaden.waende, b.fassaden.teile]) out.add(a.buffer as ArrayBuffer); return [...out];
+  for (const a of [b.light, b.h, b.raise, b.solids.ring, b.solids.at, b.solids.y, b.solids.cell, b.solids.list, b.solids.traufe!, b.fassaden.waende, b.fassaden.teile]) out.add(a.buffer as ArrayBuffer); return [...out];
 }

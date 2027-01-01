@@ -4,9 +4,17 @@ import type { ChunkManager } from '../world/chunkManager';
 import { pickHeading } from '../npc/pickHeading';
 
 /** Zustand der einfachen Zielfahrt (Ausweichseite, Zeit ohne Fortschritt, Rückwärtsfahren). */
-export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt und wo der erste war */ jams?: number; jamAt?: { x: number; z: number } }
+export interface DriveState { side: number; stuckT: number; reverseT: number; /** Rückwärts-Versuche in Folge ohne freie Fahrt und wo der erste war */ jams?: number; jamAt?: { x: number; z: number }; /** Rollt gerade langsam an diesem Platz vorbei ans Hindernis (mit Wrack am Haken statt eines Sprungs) */ vorbei?: { x: number; z: number; h: number } }
 /** So weit (m) muss ein festgefahrener Wagen vom ersten Versuch wegkommen, bis er als frei gilt: Rangieren allein zählt nicht. */
 const JAM_FREE = 16;
+/** Tempo (m/s) und Drehung (rad/s), mit denen ein Gespann am Hindernis vorbeirollt; weiter weg (m) gilt der Platz nicht mehr. */
+const VORBEI = 2.6, VORBEI_DREH = 1.1, VORBEI_MAX = 20;
+/** Ein Schritt am Hindernis vorbei, ohne Kollision mit dem Boden ringsum; wahr, solange er noch rollt. */
+function rolleVorbei(v: Vehicle, st: DriveState, dt: number): boolean {
+  const p = st.vorbei!, dx = p.x - v.x, dz = p.z - v.z, l = Math.hypot(dx, dz), w = angleDelta(v.heading, p.h); if (l > VORBEI_MAX) { st.vorbei = undefined; return false; }
+  const s = Math.min(l, VORBEI * dt), k = l > 1e-6 ? s / l : 0; v.x += dx * k; v.z += dz * k; v.heading += THREE.MathUtils.clamp(w, -VORBEI_DREH * dt, VORBEI_DREH * dt); v.vx = v.vz = 0;
+  if (l - s < 0.01 && Math.abs(w) <= VORBEI_DREH * dt) { st.vorbei = undefined; st.stuckT = 0; } v.sync(dt); return true;
+}
 
 /** Verzögerung (m/s²), mit der ein Wagen vor dem Ziel einplant. */
 export const APPROACH_DECEL = 7;
@@ -92,6 +100,7 @@ const angleDelta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.co
 export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop0: number, dt: number, world: ChunkManager | null, passSpeed?: number, others?: readonly Other[], nudgeOthers: readonly Other[] | undefined = others, steerAt?: { x: number; z: number; max: number }): number {
   if (v.staged) return Math.hypot(tx - v.x, tz - v.z); // rückt gerade aus der Wache aus
   const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+  if (st.vorbei && rolleVorbei(v, st, dt)) return d;
   const stop = others && passSpeed === undefined && d < SCENE_R ? queueStop(v, tx, tz, stop0, others) : stop0;
   let onLane = !!steerAt;
   let want = steerAt ? Math.atan2(steerAt.x - v.x, steerAt.z - v.z) : Math.atan2(dx, dz); // `steerAt`: Punkt auf der Spur, Tempo und Ankunft zählen zum Ziel
@@ -137,7 +146,8 @@ export function driveTo(v: Vehicle, st: DriveState, tx: number, tz: number, stop
           // ab dem fünften Versuch ganz am Hindernis vorbei in Richtung des Ziels: sonst rangiert er endlos vor demselben Hindernis
           const tries = st.jams >= 5 ? [[8, 0], [8, -2], [8, 2], [13, 0], [13, -2], [13, 2], [17, 0]] : [[2.5, 0]], to = st.jams >= 5 ? Math.atan2(dx, dz) : want, sn = Math.sin(to), cs = Math.cos(to);
           const spot = tries.map(([f, q]) => ({ x: v.x + sn * f - cs * q, z: v.z + cs * f + sn * q })).find((p) => !world.pushOutCircle(p.x, p.z, v.spec.width * 0.5 + 0.1, v.group.position.y) && !(nudgeOthers && !footprintFree(v, to, nudgeOthers, p.x, p.z)));
-          if (spot) { v.x = spot.x; v.z = spot.z; v.heading = to; v.sync(); st.jams = 0; st.stuckT = 0; }
+          if (spot && loaded) { st.vorbei = { ...spot, h: to }; st.jams = 0; st.stuckT = 0; } // Gespann und Last dürfen nicht springen
+          else if (spot) { v.x = spot.x; v.z = spot.z; v.heading = to; v.sync(); st.jams = 0; st.stuckT = 0; }
           else { st.reverseT = 1.4; st.stuckT = 0; }
         } else { st.reverseT = 1.4; st.stuckT = 0; }
       }

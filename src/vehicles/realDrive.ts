@@ -74,7 +74,7 @@ export function createRealDrive(env: RealDriveEnv) {
       if (st.roll || v.flipped) { tumble(v, st, input, dt); return; }
       const s = Math.sin(v.heading), c = Math.cos(v.heading);
       motion.fs = v.vx * s + v.vz * c; motion.ls = v.vx * -c + v.vz * s; motion.heading = v.heading;
-      const ground = groundKindAt(v.x, v.z, env.lawn(v.x, v.z)), loose = ground !== 'asphalt';
+      const ground = groundKindAt(v.x, v.z, env.lawn(v.x, v.z), v.group.position.y), loose = ground !== 'asphalt';
       if (canRoll(v) && dt > 0) {
         // Seitlich gegen Bordstein, Pfosten oder Wagen gerutscht (die Quergeschwindigkeit bricht in einem Bild ein) oder quer von der Straße in weichen Boden
         const tripped = Math.abs(st.prevLs) - Math.abs(motion.ls) > Math.abs(st.prevLs) * 0.6 ? st.prevLs : loose && st.ground === 'asphalt' ? motion.ls * 0.85 : 0;

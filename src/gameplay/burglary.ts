@@ -5,11 +5,11 @@ import { ROOM, backLimit, pushOutOfBoxes } from '../world/interiorLayout';
  * Einbruch bei Nacht (rein, ohne DOM): Schloss knacken (`LockPick`), leise durch den dunklen Raum, Beute einsammeln, Alarm (`Raid`).
  * Büros und Läden haben eine Alarmanlage mit Schaltkasten neben der Tür, im Wohnhaus schläft jemand. Verdrahtung: `burglaryWiring.ts`.
  */
-export type RaidKind = 'house' | 'office' | 'jewelry' | 'realtor' | 'dealer';
+export type RaidKind = 'house' | 'office' | 'jewelry' | 'realtor' | 'dealer' | 'tech';
 export interface LootSpot { label: string; /** Lage im Raum (lokal). */ x: number; z: number; /** Sekunden zum Ausräumen. */ time: number; /** Lärm je Sekunde dabei. */ noise: number; value: readonly [number, number] }
 
 /** Stifte im Schloss je Art. */
-export const PINS: Record<RaidKind, number> = { house: 2, office: 3, realtor: 3, dealer: 3, jewelry: 4 };
+export const PINS: Record<RaidKind, number> = { house: 2, office: 3, realtor: 3, dealer: 3, jewelry: 4, tech: 3 };
 const s = (label: string, x: number, z: number, time: number, noise: number, lo: number, hi: number): LootSpot => ({ label, x, z, time, noise, value: [lo, hi] });
 export const LOOT: Record<RaidKind, readonly LootSpot[]> = {
   house: [s('Schmuckkästchen im Regal', -7.5, 1.6, 2.5, 0.05, 160, 380), s('Laptop auf dem Esstisch', 0.5, -0.5, 1.8, 0.05, 140, 260), s('Handtasche auf dem Sofa', -4.5, -2.4, 2, 0.08, 60, 240), s('Armbanduhr am Bett', 5.0, -2.2, 2.5, 0.16, 250, 600)],
@@ -17,6 +17,7 @@ export const LOOT: Record<RaidKind, readonly LootSpot[]> = {
   realtor: [s('Geldkassette', 0, -1.9, 3.5, 0.14, 300, 700), s('Laptop', 4.6, 0.4, 2, 0.06, 150, 280), s('Silbernes Hausmodell', -5.2, 0.4, 2.2, 0.08, 180, 420)],
   dealer: [s('Kasse', -1.2, -1.9, 3.5, 0.15, 400, 900), s('Schlüsselkasten', 1.2, -1.9, 3, 0.12, 300, 700), s('Tablet am Konfigurator', -1.7, 4.9, 1.8, 0.05, 120, 220)],
   jewelry: [s('Vitrine: Ringe', -5.2, -0.4, 3.4, 0.24, 450, 900), s('Vitrine: Uhren', -5.2, 1.7, 3.4, 0.24, 500, 1000), s('Vitrine: Ketten', -5.2, 3.8, 3.4, 0.24, 350, 750), s('Vitrine: Armreife', 5.2, -0.4, 3.4, 0.24, 350, 750), s('Vitrine: Broschen', 5.2, 1.7, 3.4, 0.24, 300, 650), s('Vitrine: Diamanten', 5.2, 3.8, 4.2, 0.26, 700, 1500)],
+  tech: [s('Kasse', 0, -1.9, 3.5, 0.15, 250, 600), s('Vorführtisch: Handys', -3.9, 0.2, 2.6, 0.12, 320, 700), s('Vorführtisch: Laptops', 3.9, 0.2, 2.6, 0.12, 350, 760), s('Vorführtisch: Kameras', -3.9, 3.2, 2.6, 0.12, 280, 640), s('Vorführtisch: Konsolen', 3.9, 3.2, 3, 0.16, 220, 480)],
 };
 export const isRaidKind = (k: ShopKind): k is RaidKind => k in LOOT;
 

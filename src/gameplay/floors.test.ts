@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LIFTS, LIFT_REACH, LIFT_Z, groundOf, nearLift, otherFloors } from './floors';
 import { PRIVATE_KINDS, SERVICE_KINDS, SHOPS, type ShopKind } from './shops';
 import { ROOM, DOOR_Z, CLERK_Z } from '../world/interiorLayout';
-import { interiorBoxes } from '../world/interiorLayout';
+import { interiorBoxes } from '../world/interiorPlan';
 
 describe('Stockwerke', () => {
   const kinds = Object.keys(LIFTS) as ShopKind[];

@@ -4,6 +4,7 @@
  * Die Orte sind frei gewählt. Koordinaten einer Baustelle: `v` in Fahrtrichtung der gesperrten Spur, `r` rechts der Straßenmitte (m).
  */
 import { makeRng } from '../world/rng';
+import { kalender, werktags } from '../world/wochentag';
 import type { Lane } from './crossings';
 import { Way, WayFlag } from './mapFormat';
 import { type TrafficNet, laneOffsets } from './trafficNet';
@@ -54,5 +55,5 @@ export function absperrung(b: Baustelle): { baken: { r: number; v: number }[]; s
   for (let v = innen + schritt; v < b.nach - 1; v += schritt) baken.push({ r: a, v }); baken.push({ r: a, v: b.nach });
   const mitte = b.r1 - b.r0 > 2.6 ? (b.r0 + b.r1) / 2 + 0.15 : b.r1 - 1.15; return { baken, schranken: [{ r: mitte, v: innen + 1.6 }, { r: mitte, v: b.nach - 0.4 }] };
 }
-/** Arbeitszeit der Trupps. */
-export const arbeitet = (stunde: number, art: BauArt) => (art === 'kehren' ? stunde >= 6 && stunde < 15 : stunde >= 7 && stunde < 17.5);
+/** Arbeitszeit der Trupps, am Wochenende ruht die Arbeit. */
+export const arbeitet = (stunde: number, art: BauArt, tag = kalender.tag) => werktags(tag) && (art === 'kehren' ? stunde >= 6 && stunde < 15 : stunde >= 7 && stunde < 17.5);

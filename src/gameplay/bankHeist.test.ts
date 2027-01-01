@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CREW, HEIST_COOLDOWN, HEIST_HEAT, HEIST_HIDEOUT, HEIST_TAG, VAULT_SECONDS, createHeistDirector, crewCut, heistLoot, heistPayout, heistReady, makeHeistChapter, type CrewPick, type HeistEnv } from './bankHeist';
+import { CREW, HEIST_COOLDOWN, HEIST_HEAT, HEIST_HIDEOUT, HEIST_TAG, SIEGE_SECONDS, SIEGE_SHARE, VAULT_SECONDS, createHeistDirector, crewCut, heistLoot, heistPayout, heistReady, makeHeistChapter, type CrewPick, type HeistEnv, type HeistOrte } from './bankHeist';
 import { StoryRunner, cellOf, cellPos, type Chapter, type Cmd, type StoryCtx } from './story';
 import { money } from '../ui/html';
 
@@ -91,6 +91,17 @@ describe('Durchlauf auf der Story-Engine', () => {
     expect(g.cmds.some((c) => c.cmd === 'say' && c.lines[0].text.startsWith('Sauber'))).toBe(true);
     expect(g.r.phase).toBe('done');
     expect(g.cmds).toContainEqual({ cmd: 'money', amount: heistPayout(0, PROS) });
+  });
+  it('Bonn: Belagerung, Ausweg bestimmt Lohn und Rückweg', () => {
+    const orte: HeistOrte = { contact: { x: 0, z: 0 }, hideout: { x: 900, z: 0 }, car: { x: 20, z: 0, h: 1 }, van: { x: 40, z: 0 }, drop: () => ({ x: 290, z: -140 }), belagerung: true };
+    for (const [i, id] of ['durch', 'geiseln', 'keller'].entries()) {
+      const r = new StoryRunner(0, [makeHeistChapter({ bank: BANK, pick: PROS, done: 0, orte }, DEPS)], { checkpoints: false }), cmds: Cmd[] = [], ctx: StoryCtx = { px: 0, pz: 0, drivingTag: null, stars: 0, wrecked: () => false, tagPos: () => null, dialogueActive: false, interiorKind: null };
+      const tick = (dt = 0.1, n = 1) => { for (let k = 0; k < n; k++) for (const c of r.update(dt, ctx)) { cmds.push(c); if (c.cmd === 'choose') r.choose(i); } };
+      tick(0.1, 3); ctx.drivingTag = HEIST_TAG; tick(0.1, 2); ctx.px = 290; ctx.pz = -140; tick(0.1, 2); ctx.drivingTag = null; ctx.interiorKind = 'bank'; tick(0.1, 2); tick(1, VAULT_SECONDS[0]); expect(r.objectiveText).toContain('umstellt');
+      tick(1, SIEGE_SECONDS + 2); tick(0.1, 3); expect(cmds).toContainEqual({ cmd: 'effekt', id }); ctx.interiorKind = null; expect(r.objective?.type, id).toBe(id === 'keller' ? 'goto' : 'deliver');
+      if (id !== 'keller') ctx.drivingTag = HEIST_TAG; ctx.px = 900; ctx.pz = 0; tick(0.5, 8); expect(r.phase, id).toBe('done');
+      expect(cmds).toContainEqual({ cmd: 'money', amount: Math.round(heistPayout(0, PROS) * (id === 'durch' ? 1 : SIEGE_SHARE[id as 'keller'])) });
+    }
   });
   it('zerstörter Fluchtwagen lässt den Raub scheitern', () => {
     const g = play(ROOKIES);

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SkidMarks, MARK_SEGMENTS } from '../render/skidMarks';
 import { gravel, screech } from '../audio/tireSound';
+import { setBonnGround } from '../bonn/region';
+import { CHUNK_SIZE } from '../world/dims';
 import { groundKindAt, newSlide, offroad, rollLift, stepReal, tipSpeed, tripRoll, type GroundKind, type HandlingInput, type Motion } from './handling';
 import { bodyHeight, createRealDrive } from './realDrive';
 import { classicSlip, markStrength } from './roadFeel';
@@ -61,6 +63,13 @@ describe('realistisches Fahrverhalten', () => {
   it('erkennt den Untergrund in der Stadt', () => {
     expect(groundKindAt(55, 20)).toBe('asphalt');
     expect(groundKindAt(55, 20, true)).toBe('grass');
+  });
+  it('in Bonn zählt der Belag der Kachel, auf Brücken und in Tunneln die Fahrbahn', () => {
+    const cx = Math.floor(-8769 / CHUNK_SIZE), cz = Math.floor(1594 / CHUNK_SIZE), x = cx * CHUNK_SIZE + 10.2, z = cz * CHUNK_SIZE + 10.2, raise = new Uint8Array(496 * 496); raise[20 * 496 + 20] = 138; raise[20 * 496 + 24] = 12;
+    expect(groundKindAt(x, z)).toBe('asphalt'); // Kachel noch nicht geladen
+    setBonnGround(cx, cz, { h: new Float32Array(65 * 65), raise });
+    expect(groundKindAt(x, z)).toBe('grass'); expect(groundKindAt(x, z, false, 0.1)).toBe('grass'); expect(groundKindAt(x + 2, z)).toBe('asphalt'); expect(groundKindAt(x + 6, z, true)).toBe('asphalt'); // Wiese, Gehweg, Fahrbahn
+    expect(groundKindAt(x, z, false, 6)).toBe('asphalt'); expect(groundKindAt(x, z, false, -5)).toBe('asphalt'); setBonnGround(cx, cz, null);
   });
 });
 

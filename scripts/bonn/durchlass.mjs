@@ -48,7 +48,8 @@ for (const d of decks) for (let i = 1; i < d.p.length; i++) {
   for (let t = 0; t <= l + 8; t += 8) for (const s of bei(ax + (rx * Math.min(t, l)) / l, az + (rz * Math.min(t, l)) / l)) {
     if (seen.has(s)) continue; seen.add(s); const ux = s.b[0] - s.a[0], uz = s.b[1] - s.a[1], q = rx * uz - rz * ux, m = Math.hypot(ux, uz); if (Math.abs(q) < 0.35 * l * m) continue; // läuft die Brücke entlang
     const u = ((s.a[0] - ax) * uz - (s.a[1] - az) * ux) / q, v = ((s.a[0] - ax) * rz - (s.a[1] - az) * rx) / q; if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-    const x = ax + rx * u, z = az + rz * u, y = ay + (by - ay) * u, [luft, mind, steil] = ART[s.w.art], g = boden(x, z); if (g === null || y - g >= luft || trog(x, z) !== null) continue; const wo = `${wege.indexOf(s.w)},${Math.round(x / 3)},${Math.round(z / 3)}`; if (erledigt.has(wo)) continue; erledigt.add(wo);
+    const x = ax + rx * u, z = az + rz * u, y = ay + (by - ay) * u, [luft, mind, steil] = ART[s.w.art], m0 = boden(x, z); if (m0 === null) continue; let g = m0; for (let o = 2; o < Math.min(d.halb, 8) && o < m / 2; o += 2) for (const r of [o, -o]) { const px = x + (ux * r) / m, pz = z + (uz * r) / m; if (trog(px, pz) === null) g = Math.max(g, boden(px, pz) ?? g); } // ein Buckel am Brückenrand zählt auch
+    if (g === null || y - g >= luft || trog(x, z) !== null) continue; const wo = `${wege.indexOf(s.w)},${Math.round(x / 3)},${Math.round(z / 3)}`; if (erledigt.has(wo)) continue; erledigt.add(wo);
     // Weg nach beiden Seiten, bis zur nächsten Kreuzung; das Ziel ist die tiefste Stelle, die ohne steile Rampe zu erreichen ist
     const seite = (r) => {
       const out = []; let w = s.w, p = [x, z], j = r > 0 ? s.i : s.i - 1, weg = 0, dx = (r * ux) / m, dz = (r * uz) / m; while (weg <= WEIT) {

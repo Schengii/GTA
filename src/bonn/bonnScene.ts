@@ -29,6 +29,7 @@ import { BONN_ROOM } from '../gameplay/bonnShops';
 import { loadBonnShops } from '../world/furnishing';
 import { loadStrasse } from './strassenteile';
 import { bonnBase, bonnDist, bonnTown, isBonnChunk, setBonnGround } from './region';
+import { brandhaus } from './brand';
 import { solidHit, solidPush, solidRay } from './solids';
 import { carModel, loadModels } from '../vehicles/carData';
 import type { Special } from '../world/specials';
@@ -182,6 +183,8 @@ export class BonnScene {
   ray(r: Ray, maxT: number): number | null { const u = bonnTown.unten?.strahl(r, maxT) ?? null; let best = u ?? maxT, any = u !== null; for (const t of this.tiles.values()) { const h = solidRay(t.built.solids, r, best); if (h !== null) { best = h; any = true; } } return any ? best : null; }
   /** Strömung des Rheins an dieser Stelle. */
   readonly stroemung = rheinStrom;
+  /** Brennbares Haus im Umkreis (`brand.ts`). */
+  brandhaus(x: number, z: number, r: number, maxH?: number) { return brandhaus(this.around(x, z, r + 60).map((t) => t.built.solids), x, z, r, maxH); }
   /** Grundrisse einer geladenen Kachel (Karte). */
   solids(cx: number, cz: number) { return this.tiles.get(keyOf(cx, cz))?.built.solids ?? null; }
   get count() { return this.tiles.size; }

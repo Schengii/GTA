@@ -17,6 +17,8 @@ export interface BusinessEnv {
   /** Zielmarker für Lieferungen (render/markerBeam.ts); ohne: leere Gruppe (Tests). */
   marker?: THREE.Object3D;
   player: () => { x: number; z: number };
+  /** Nächster freie Platz neben (x, z): In Bonn liegt die Ladentür in jeder Richtung. */
+  platz?: (x: number, z: number) => { x: number; z: number };
   groundHeight: (x: number, z: number) => number;
   stars: () => number;
   dead: () => boolean;
@@ -60,7 +62,7 @@ export function createBusiness(env: BusinessEnv, biz = new Business()) {
       const h = createHuman({ ...randomLook(), shirt: 0x1c1c1c, pants: 0x2a2a30 });
       h.hold(weaponMesh('pistol'));
       h.setAim(true);
-      const x = b.x + side * 2.2, z = b.z + 1.5;
+      const { x, z } = env.platz?.(b.x + side * 2.2, b.z + 1.5) ?? { x: b.x + side * 2.2, z: b.z + 1.5 };
       h.group.position.set(x, env.groundHeight(x, z), z);
       env.scene.add(h.group);
       robbers.push({ h, x, z, hp: ROBBER_HP, cd: 1 + env.rnd(), downT: 0 });

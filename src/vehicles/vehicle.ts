@@ -39,6 +39,9 @@ import { ownRandom } from '../ownRandom';
 import { busShape } from './heavyBody';
 import { busGeometries, busSeats, cabGeometries, cabShape, armorParts, vanGeometries, type ServiceGeometries } from './serviceBody';
 
+/** Eigener Aufbau eines Zweirads: Netze des Fahrers und Bewegung je Bild (Tempo in m/s, Lenkwinkel, ferne Fassung). */
+export interface Zweirad { rider: THREE.Mesh[]; tritt(dt: number, tempo: number, lenk: number, far: boolean): void }
+
 export interface VehicleSpec {
   name: string;
   maxSpeed: number; // m/s
@@ -58,6 +61,10 @@ export interface VehicleSpec {
   engine?: EngineKind;
   /** Sonderkarosserie: Motorrad mit Fahrer oder Linienbus. */
   kind?: 'bike' | 'bus' | 'tank' | 'boat';
+  /** Fahrrad: kein Motor, kein Tank, geht nicht kaputt. */
+  muskel?: boolean;
+  /** Eigener Aufbau eines Zweirads (Bonner Fahrräder, `bonn/radModell.ts`) statt Motorrad oder Roller. */
+  zweirad?: (lean: THREE.Group, lack: THREE.Material) => Zweirad;
   /** Dienst, zu dem der Wagen gehört, wenn der Name es nicht sagt (Streifen, Bonner Dienstwagen). */
   dienst?: 'police' | 'ambulance' | 'fire' | 'garbage';
   /** Abweichende Dienstkleidung der Besatzung (Bonn), siehe `npc/driverLook.ts`. */
@@ -307,6 +314,11 @@ export class Vehicle {
     this.ladder.scale.z = 1 + k * 0.55;
   }
   private bodyMat: THREE.MeshPhongMaterial;
+  /** Lack des Wagens und das gemeinsame Material der einfarbigen Teile (für `cockpit.ts`, das beide Netze ohne altes Innenleben nachzeichnet). */
+  get lackMat(): THREE.Material { return this.bodyMat; }
+  get innenMat(): THREE.Material { return wheelHubMat; }
+  /** Auge des Fahrers in der Ego-Ansicht mit eingebautem Fahrerplatz (`cockpit.ts`), sonst `null`: dann gilt `egoEye`. `nick`: Neigung des Blicks beim Fahren. */
+  augen: { x: number; y: number; z: number; nick: number } | null = null;
   /** Tuning (nur für eigene Fahrzeuge mit eigener Spezifikation, siehe setTune). */
   tune: Tune = emptyTune();
   /** Getriebe, sobald der Spieler fährt (`DriveInput.gears`). */
@@ -470,6 +482,7 @@ export class Vehicle {
   muzzle: THREE.Object3D | null = null;
   /** Motorrad: Gruppe, die sich in Kurven in die Schräglage legt. */
   private lean: THREE.Group | null = null;
+  private eigen: Zweirad | null = null;
 
   constructor(readonly spec: VehicleSpec, x: number, z: number, heading: number) {
     this.x = x; this.z = z; this.heading = heading;
@@ -696,6 +709,7 @@ export class Vehicle {
   private buildBike(spec: VehicleSpec, bodyMat: THREE.MeshPhongMaterial) {
     const lean = this.lean = new THREE.Group();
     this.group.add(lean);
+    if (spec.zweirad) { this.eigen = spec.zweirad(lean, bodyMat); this.rider.push(...this.eigen.rider); return; }
     const L = spec.length;
     const helmet = new THREE.MeshLambertMaterial({ color: 0xe8e8e8 });
     for (const p of carModel(spec.name)!.parts) { // Motorrad bzw. Roller aus Blender
@@ -1011,7 +1025,7 @@ export class Vehicle {
 
   /** Schaden anrichten; gibt true zurück, wenn das Fahrzeug dadurch zum Wrack wurde. */
   damage(amount: number): boolean {
-    if (this.wrecked || amount <= 0) return false;
+    if (this.wrecked || amount <= 0 || this.spec.muskel) return false;
     amount *= this.spec.tough ?? 1;
     this.hp = Math.max(0, this.hp - amount);
     if (this.hp > 0) {
@@ -1516,6 +1530,7 @@ export class Vehicle {
     }
     const spin = (this.forwardSpeed * dt) / WHEEL_R;
     for (const w of this.spinners) w.rotation.x += spin;
+    this.eigen?.tritt(dt, this.forwardSpeed, steerVis, this.far);
   }
 }
 

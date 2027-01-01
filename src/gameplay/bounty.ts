@@ -49,4 +49,6 @@ export class Bounty {
 
 /** Gesuchte, die das Büro als Auftrag ausschreibt. */
 export const TARGET_NAMES = ['„Messer-Mike“', '„Die Ratte“ Rolf', 'Nina „Blitz“ Berger', '„Doppel-Dieter“', 'Karla Knall'];
+/** Gesuchte in Bonn (erfunden). */
+export const BONN_NAMEN = ['„Kölsch-Kurt“', '„Der Lotse“ Pützfeld', 'Rita „Tresor“ Lommerzheim', '„Schiefer Jupp“', 'Manni „Maserati“ Krings'];
 export const jobReward = (rnd: () => number) => 2000 + Math.floor(rnd() * 9) * 500;

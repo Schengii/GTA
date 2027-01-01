@@ -19,7 +19,7 @@ import { FILTER, Funkanzeige } from './funkanzeige';
 import { STATUS, type Status, anfahrt, kurzort, ortsangabe, wagenText, zahl } from './funksprache';
 import { type Einheit, Lagebild, STELLEN, type Stellenart } from './lagebild';
 import { Way } from './mapFormat';
-import type { Raeumdienst } from './raeumdienst';
+import type { Raeumdienst, RaeumAuftrag } from './raeumdienst';
 import { bonnTown, inBonn } from './region';
 import type { Stau } from './stau';
 
@@ -34,6 +34,8 @@ type Einsatz = RescueService['incidents'][number];
 type Mehr = Partial<Spruch>;
 /** Abstand (s) zwischen zwei Ortsmeldungen bei Sicht; so weit voraus (m) und so lange (s) schneidet ein Wagen den Weg ab, ab diesem Tempo (m/s). */
 export const MELDE_ABSTAND = 8, ABFANG = { sekunden: 14, nah: 110, weit: 300, dauer: 16, tempo: 4 } as const;
+/** Nummern der Streifen; 14 ist die Streife der Verkehrskontrolle (`main.ts`). */
+const STREIFEN = Array.from({ length: 29 }, (_, i) => 11 + i).filter((n) => n % 10 && n !== 14);
 const LEIT: Record<Kanal, string> = { polizei: 'Leitstelle', zugriff: 'Einsatzleitung', rettung: 'Leitstelle Rettung', feuerwehr: 'Leitstelle Feuerwehr', gemeinsam: 'Leitstelle', abschlepp: 'Abschleppdienst', stadt: 'Stadt Bonn' };
 /** Bezeichnung des bestellten Abschleppwagens. */
 const HAKEN = { small: 'ein Kleinabschlepper', normal: 'ein Wagen mit Hubbrille', emergency: 'ein Wagen für Einsatzfahrzeuge', heavy: 'der große Plateauwagen' } as const;
@@ -45,12 +47,12 @@ export class FunkVerkehr {
   private stand = new WeakMap<object, string>(); private freigabe = new WeakSet<object>(); private letzte = { x: 0, z: 0 }; private zug = { x: 0, z: 0 }; private fall: TaskCase | null = null; private fallPhase = '';
   private jobs = new Map<object, 'neu' | 'laeuft'>(); private staus = new Map<object, string>(); private kontrolle: object | null = null; private readonly gesucht = {}; private standT = 0; private lage: FunkLage | null = null;
 
-  constructor(private b: Behoerden, /** Welcher Abschleppwagen zum Wrack passt (`towKindFor`) */ private haken: (w: Vehicle) => keyof typeof HAKEN = () => 'normal') {
+  constructor(readonly b: Behoerden, /** Welcher Abschleppwagen zum Wrack passt (`towKindFor`) */ private haken: (w: Vehicle) => keyof typeof HAKEN = () => 'normal') {
     b.zugriff.onBlend = (_x, _y, _z, d) => { this.anzeige.blenden(d < 4 ? 1.8 : d < 9 ? 1 : 0); this.anzeige.knall(d); };
   }
 
   /** Fester Rufname je Wagen. */
-  private name(v: object, art: string): string { let n = this.namen.get(v); if (!n) { const k = (this.zaehler[art] = (this.zaehler[art] ?? 0) % 9 + 1); this.namen.set(v, n = art === 'Hummel' ? `Hummel ${k}` : art === 'Streife' ? `Bonn ${10 + (k > 4 ? 10 : 0) + k}` : `${art} ${k}`); } return n; }
+  private name(v: object, art: string): string { let n = this.namen.get(v); if (!n) { const k = (this.zaehler[art] = (this.zaehler[art] ?? 0) % (art === 'Streife' ? STREIFEN.length : art === 'Hummel' ? 9 : 20) + 1); this.namen.set(v, n = art === 'Streife' ? `Bonn ${STREIFEN[k - 1]}` : `${art} ${k}`); } return n; }
   private rufname(v: Vehicle) { return this.name(v, v.spec.kraft === 'gsg9' ? 'GSG 9 Boden' : v.spec.kraft === 'sek' ? 'SEK' : 'Streife'); }
   private ort(x: number, z: number) { return ortsangabe(bonnTown.map, x, z); }
   private kurz(x: number, z: number) { return kurzort(bonnTown.map, x, z); }
@@ -66,7 +68,7 @@ export class FunkVerkehr {
   update(dt: number, l: FunkLage) {
     this.lage = l; const a = this.anzeige; if (l.ton) a.ausgang = l.ton; a.laut = l.an;
     if (inBonn(l.x, l.z)) { this.fahndung(dt, l); this.kraefte(l); this.rettung(l); this.wracks(l); this.notrufe(l); this.stadt(l); this.verkehr(l); this.kripo(l); if ((this.standT -= dt) <= 0) { this.standT = 0.5; this.ordne(l); } }
-    else if (this.stars || this.bild.stellen.size) { this.stars = 0; this.sicht = false; this.funk.leeren(); this.bild.leeren(); this.b.funkOrt = null; }
+    else if (this.stars || this.bild.stellen.size) { this.stars = 0; this.sicht = false; this.funk.leeren(); this.bild.leeren(); this.b.funkOrt = this.b.abfang = null; }
     this.funk.update(dt); a.zeige(dt, this.funk.aktiv?.s ?? null, this.funk.verlauf, this.funk.uhr, l);
   }
 
@@ -74,7 +76,7 @@ export class FunkVerkehr {
   private fahndung(dt: number, l: FunkLage) {
     const p = l.police, stars = l.stars, vorher = this.stars, was = l.driving ? wagenText(l.driving, l.driving.paint, false) : 'Person zu Fuß', kurzWas = l.driving ? l.driving.spec.name : 'Person zu Fuß', wo = this.ort(l.x, l.z); this.stars = stars;
     if (!stars) {
-      if (vorher) { this.funk.leeren(); this.b.funkOrt = null; this.b.abfang = null; this.cops.clear(); this.heli = false; this.sicht = false; this.bild.stellen.delete(this.gesucht); const n = p.cops.length, schluss = l.ende === 'frei' ? 'Fahndung ergebnislos beendet. Alle Kräfte zurück in den Streifendienst.' : 'Einsatz beendet, alle Kräfte einrücken.';
+      if (vorher) { this.funk.leeren(['polizei', 'zugriff']); this.b.funkOrt = null; this.b.abfang = null; this.cops.clear(); this.heli = false; this.sicht = false; this.bild.stellen.delete(this.gesucht); const n = p.cops.length, schluss = l.ende === 'frei' ? 'Fahndung ergebnislos beendet. Alle Kräfte zurück in den Streifendienst.' : 'Einsatz beendet, alle Kräfte einrücken.';
         const ende = this.spruch('polizei', LEIT.polizei, schluss, { an: 'alle Kräfte', rang: 1 }), ja = n ? [this.spruch('polizei', this.rufname(p.cops[0].vehicle), 'Verstanden, rücken ein. Ende.')] : [];
         if (l.ende === 'gefasst') this.rede(this.spruch('polizei', this.melder(l).name, `Person festgenommen, ${wo}. Fahndung kann aufgehoben werden.`, { rang: 1 }), ende); else this.rede(ende, ...ja); }
       return;
@@ -91,7 +93,7 @@ export class FunkVerkehr {
     if (p.heli && !p.heli.leaving && !this.heli) { this.heli = true; this.sag('polizei', this.name(p.heli, 'Hummel'), 'In der Luft, im Anflug. Übernehme gleich die Sicht von oben.', { frist: 9 }); } else if (!p.heli) this.heli = false;
     for (const o of p.officers) if (o.state === 'down' && o.hp <= 0 && !this.gefallen.has(o)) { // Kollege am Boden: Notruf auf dem gemeinsamen Kanal
       this.gefallen.add(o); const zeuge = p.officers.find((q) => q.state === 'run' && !q.guard && Math.hypot(q.x - o.x, q.z - o.z) < 60);
-      this.sag('gemeinsam', zeuge?.car ? this.rufname(zeuge.car) : 'Bonn 11', `Beamter verletzt, ${this.ort(o.x, o.z)}! Brauchen sofort einen Rettungswagen.`, { rang: 2, schluessel: 'verletzt', ...this.stelle(o, 'verletzt', o.x, o.z), antwort: this.spruch('gemeinsam', LEIT.gemeinsam, 'Verstanden, Rettungswagen ist alarmiert. Stelle sichern.', { an: 'alle Kräfte' }) }, zeuge?.human);
+      this.sag('gemeinsam', zeuge?.car ? this.rufname(zeuge.car) : this.name(zeuge ?? o, 'Streife'), `Beamter verletzt, ${this.ort(o.x, o.z)}! Brauchen sofort einen Rettungswagen.`, { rang: 2, schluessel: 'verletzt', ...this.stelle(o, 'verletzt', o.x, o.z), antwort: this.spruch('gemeinsam', LEIT.gemeinsam, 'Verstanden, Rettungswagen ist alarmiert. Stelle sichern.', { an: 'alle Kräfte' }) }, zeuge?.human);
     }
     // Ort des Flüchtigen
     const jetzt = l.sichtbar; this.meldeT -= dt; this.abfangT -= dt; this.sucheT -= dt; this.ohneT = jetzt ? 0 : this.ohneT + dt;
@@ -123,8 +125,16 @@ export class FunkVerkehr {
     if (p.heliLit && p.heli) return { name: this.name(p.heli, 'Hummel'), nah: false }; const c = p.cops.map((q) => ({ q, d: Math.hypot(q.vehicle.x - l.x, q.vehicle.z - l.z) })).sort((a, b) => a.d - b.d)[0]; return { name: c ? this.rufname(c.q.vehicle) : 'Leitstelle', nah: !!c && c.d < 35 };
   }
 
+  private haus: object | null = null;
+  /** Umstelltes Haus (`raub.ts`): Absprache zwischen Einsatzleitung und SEK. */
+  private belagerung(l: FunkLage) {
+    const b = this.b.zugriff.belagert; if (b === this.haus) return; const vorher = this.haus; this.haus = b; if (!l.stars) return;
+    if (b) this.rede(this.spruch('zugriff', LEIT.zugriff, `Überfall mit Geiseln, ${this.ort(b.x, b.z)}. Gebäude umstellen, kein Zugriff. Der Verhandler ruft drinnen an.`, { an: 'SEK', rang: 2, ort: { x: b.x, z: b.z } }), this.spruch('zugriff', 'SEK', 'Verstanden. Halbkreis vor dem Eingang, Abstand elf Meter, wir halten die Tür im Blick.'));
+    else if (vorher) this.sag('zugriff', 'SEK', l.sichtbar ? 'Täter kommt heraus! Lage frei zum Zugriff!' : 'Drinnen ist niemand mehr, er muss durch den Keller sein! Umgebung absuchen!', { rang: 2 });
+  }
   private kraefte(l: FunkLage) {
-    for (const m of this.b.zugriff.meldungen.splice(0)) { const n = m.wer.car ? this.rufname(m.wer.car) : 'GSG 9 Luft', o = m.wer.human, neu = { schluessel: `trupp ${n}`, frist: 5 }; // überholte Meldungen desselben Trupps fallen weg
+    this.belagerung(l);
+    for (const m of this.b.zugriff.meldungen.splice(0)) { if (this.haus) continue; /* vor dem umstellten Haus steht niemand, den man anrufen könnte */ const n = m.wer.car ? this.rufname(m.wer.car) : 'GSG 9 Luft', o = m.wer.human, neu = { schluessel: `trupp ${n}`, frist: 5 }; // überholte Meldungen desselben Trupps fallen weg
       if (m.was === 'vor') this.sag('zugriff', n, `Trupp steht hinter dem Schild, rücken vor, ${this.kurz(l.x, l.z)}.`, { rang: 1, ...neu, antwort: this.spruch('polizei', LEIT.polizei, 'Zugriff läuft. Ring halten, Schusslinie freihalten.', { an: 'alle Wagen' }) }, o);
       else if (m.was === 'faechern') this.sag('zugriff', n, 'Polizei! Waffe weg, auf den Boden!', { rang: 1, an: 'Täter', ...neu }, o); else if (m.was === 'blend') this.sag('zugriff', n, 'Blendgranate!', { rang: 2, an: 'Trupp', ...neu }, o); else if (m.was === 'zugriff') this.sag('zugriff', n, 'Zugriff, Zugriff, Zugriff!', { rang: 2, an: 'Trupp', ...neu }, o); }
     for (const m of this.b.abseilen.meldungen.splice(0)) this.sag('zugriff', 'GSG 9 Luft', m === 'anflug' ? `Anflug auf ${this.ort(l.x, l.z)}, vier Kräfte zum Abseilen bereit.` : m === 'abseilen' ? 'Taue draußen, Abseilen beginnt.' : 'Alle vier am Boden. Hubschrauber dreht ab.', { rang: 1, frist: 6 });
@@ -151,7 +161,7 @@ export class FunkVerkehr {
   private wrack(n: Einsatz, l: FunkLage) {
     const w = n.wreck, wo = this.ort(w.x, w.z), kurz = this.kurz(w.x, w.z), was = w.spec.name, S = this.stand.get(n) ?? '';
     if (n.lead) { this.b.erteile(n, 'rettung'); this.b.erteile(n, 'abschleppen'); this.b.erteile(n, 'abbau'); if (n.phase === 'burn' && this.wechsel(n, 'brand')) this.sag('gemeinsam', LEIT.gemeinsam, `Ein weiteres Fahrzeug betroffen: ${was}, ${kurz}.`, { an: 'alle Dienste', schluessel: 'weiteres' }); return; } // gemeinsamer Unfallort: der erste Einsatz spricht für alle
-    const f = n.fire ? this.name(n.fire.v, 'Florian Bonn') : LEIT.feuerwehr, cop = n.cop ? this.name(n.cop.v, 'Streife') : this.streife.get(n) ?? 'Bonn 12', amb = n.amb ? this.name(n.amb.v, 'Rettung Bonn') : 'Rettungsdienst', tow = n.tow ? this.name(n.tow.v, 'Abschlepper') : LEIT.abschlepp;
+    const f = n.fire ? this.name(n.fire.v, 'Florian Bonn') : LEIT.feuerwehr, cop = n.cop ? this.name(n.cop.v, 'Streife') : this.streife.get(n) ?? 'Streife', amb = n.amb ? this.name(n.amb.v, 'Rettung Bonn') : 'Rettungsdienst', tow = n.tow ? this.name(n.tow.v, 'Abschlepper') : LEIT.abschlepp;
     if (n.cop) this.streife.set(n, cop);
     if (n.phase === 'burn' && !S) { this.stand.set(n, 'brand'); this.leit('gemeinsam', 'alle Dienste', `${w.site ? 'Gebäudebrand' : `Fahrzeugbrand, ${was}`}, ${wo}. Feuerwehr, Rettungsdienst und Polizei bitte anfahren.`, { rang: 1, ...this.stelle(n, 'brand', w.x, w.z) }); }
     if (n.phase === 'fireArrive' && n.fire && S === 'brand') { this.stand.set(n, 'fahrt'); this.sag('feuerwehr', f, `Einsatz übernommen, ${anfahrt(n.fire.v.x, n.fire.v.z, w.x, w.z)}.`, { frist: 8 }); }
@@ -191,10 +201,14 @@ export class FunkVerkehr {
   }
 
   // ------------------------------------------------------------ Stadt: Bereitschaft und Bautrupp
+  private raeumt = new Set<RaeumAuftrag>();
   private stadt(l: FunkLage) {
+    for (const a of this.raeumt) if (!l.raeum?.auftraege.includes(a)) { // abgebrochen (Wagen kaputt, vom Spieler übernommen, kein Durchkommen): Die Streife hält die Straße nicht länger zu
+      this.raeumt.delete(a); if (this.stand.get(a) !== 'fertig') this.rede(this.spruch('stadt', LEIT.stadt, `Unser Wagen fällt aus, Reinigung ${this.kurz(a.x, a.z)} entfällt.`, { an: 'Polizei', rang: 1 }), this.spruch('polizei', this.streife.get(a.einsatz) ?? 'Streife', 'Verstanden, wir bauen die Absperrung ab.', { an: LEIT.stadt, los: () => { this.b.erteile(a.einsatz, 'abbau'); this.bild.stellen.delete(a.einsatz); } })); }
+    for (const a of l.raeum?.auftraege ?? []) this.raeumt.add(a);
     for (const a of l.raeum?.auftraege ?? []) { const v = a.r?.v, n = v ? this.name(v, 'Bereitschaft') : LEIT.stadt;
       if (a.phase === 'fahrt' && v && this.wechsel(a, 'fahrt')) this.sag('stadt', n, `Auf Anfahrt, ${anfahrt(v.x, v.z, a.x, a.z)}.`, { an: 'Polizei', frist: 8 }); else if (a.phase === 'arbeit' && this.wechsel(a, 'da')) this.sag('stadt', n, 'Sind vor Ort, streuen ab und fegen. Dauert keine halbe Minute.', { an: 'Polizei', ort: { x: a.x, z: a.z } });
-      else if (a.sauber && a.phase === 'zurueck' && this.wechsel(a, 'fertig')) this.rede(this.spruch('stadt', n, 'Fahrbahn ist sauber und griffig, von uns aus könnt ihr aufmachen.', { an: 'Polizei', rang: 1 }), this.spruch('polizei', this.streife.get(a.einsatz) ?? 'Bonn 12', `Absperrung wird abgebaut, ${this.kurz(a.x, a.z)} ist gleich wieder frei.`, { an: 'alle Wagen', los: () => { this.b.erteile(a.einsatz, 'abbau'); this.bild.stellen.delete(a.einsatz); } })); }
+      else if (a.sauber && a.phase === 'zurueck' && this.wechsel(a, 'fertig')) this.rede(this.spruch('stadt', n, 'Fahrbahn ist sauber und griffig, von uns aus könnt ihr aufmachen.', { an: 'Polizei', rang: 1 }), this.spruch('polizei', this.streife.get(a.einsatz) ?? 'Streife', `Absperrung wird abgebaut, ${this.kurz(a.x, a.z)} ist gleich wieder frei.`, { an: 'alle Wagen', los: () => { this.b.erteile(a.einsatz, 'abbau'); this.bild.stellen.delete(a.einsatz); } })); }
     const { jobs, active } = l.bau; for (const j of jobs) if (!this.jobs.has(j) && inBonn(j.x, j.z)) { this.jobs.set(j, 'neu'); this.rede(this.spruch('stadt', LEIT.polizei, `${j.mast ? 'Mast umgefahren' : 'Straßenschaden'}, ${this.ort(j.x, j.z)}. Bitte absichern und richten.`, { an: LEIT.stadt, schluessel: 'schaden', ort: { x: j.x, z: j.z } }), this.spruch('stadt', LEIT.stadt, 'Aufgenommen, der Bautrupp ist eingeteilt.', { an: LEIT.polizei })); }
     if (active && this.jobs.get(active.job) === 'neu') { this.jobs.set(active.job, 'laeuft'); const v = active.truck.v, j = active.job; this.sag('stadt', this.name(v, 'Bautrupp'), `Unterwegs, ${anfahrt(v.x, v.z, j.x, j.z)}.`, { ...this.stelle(j, 'reinigung', j.x, j.z) }); }
     for (const [j, s] of this.jobs) if (s === 'laeuft' ? active?.job !== j : !jobs.includes(j as RepairJob) && active?.job !== j) { this.jobs.delete(j); this.bild.stellen.delete(j); if (s === 'laeuft') this.sag('stadt', 'Bautrupp', 'Mast steht wieder, Schranken sind weg. Ende.'); }

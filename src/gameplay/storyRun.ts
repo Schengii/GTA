@@ -8,7 +8,7 @@ import type { Vehicle } from '../vehicles/vehicle';
 import type { MapDot } from '../ui/minimap';
 
 /** Ein Missionsstrang mit eigenem Marker und eigener Kartenfarbe; der erste ist die Hauptgeschichte. */
-export interface Strand { runner: StoryRunner; marker: THREE.Object3D; color: string; /** noch nicht frei: ruht */ open?: () => boolean }
+export interface Strand { runner: StoryRunner; marker: THREE.Object3D; color: string; /** noch nicht frei: ruht */ open?: () => boolean; /** Ort dieses Strangs: Hier nennt die Zielzeile ihn zuerst */ hier?: () => boolean }
 
 export interface StoryRunEnv {
   strands: readonly Strand[];
@@ -16,6 +16,8 @@ export interface StoryRunEnv {
   /** Bankraub (nachgeladen, bis dahin `null`). */
   heist(): HeistDirector | null;
   loadHeist(): void;
+  /** Bankraub schon vor der Hauptgeschichte frei (Bonner Reihe zu Ende). */
+  heistFrei?(): boolean;
   heistMarker: THREE.Object3D;
   mapTargets: MapDot[];
   storyEl: { textContent: string | null };
@@ -94,7 +96,7 @@ export function createStoryRun(env: StoryRunEnv) {
     for (const r of runners) run(r.update(dt, { ...base, dialogueActive: !!dialogue || runners.some((o) => o !== r && isBusy(o)) }), r);
     const active = runners.find(isBusy) ?? null;
     env.setQuestBusy(!!active);
-    if (story.index >= HEIST_LOAD && !heistDir) env.loadHeist();
+    if ((story.index >= HEIST_LOAD || env.heistFrei?.()) && !heistDir) env.loadHeist();
 
     // Der aktive Strang zeigt Ziel und Marker; ohne aktiven Strang erscheinen alle Startmarker
     const missionRunning = env.missionActive();
@@ -103,7 +105,7 @@ export function createStoryRun(env: StoryRunEnv) {
       const m = r && !missionRunning && (!active || active === r) ? r.mark : null;
       marker.visible = !!m;
       if (!m) return;
-      marker.position.set(m.x, 0.2, m.z);
+      marker.position.set(m.x, env.groundHeight(m.x, m.z) + 0.2, m.z);
       marker.scale.set(m.radius / 4, 1, m.radius / 4);
       mapTargets.push({ x: m.x, z: m.z, color, label: m.text });
     };
@@ -112,7 +114,7 @@ export function createStoryRun(env: StoryRunEnv) {
     const offer = heistDir?.offer;
     if (offer && !missionRunning) mapTargets.push({ x: offer.x, z: offer.z, color: '#ffb020', label: 'Bankraub planen' });
     if (active) actors?.dots(mapTargets);
-    const lead = active ?? free.map((s) => s.runner).find((r) => r.phase !== 'done') ?? story;
+    const offen = free.filter((s) => s.runner.phase !== 'done'), lead = active ?? (offen.find((s) => s.hier?.()) ?? offen[0])?.runner ?? story;
     const m = lead.mark;
     const t = lead.hasTimer ? ` · ${Math.ceil(lead.time)} s` : '';
     const d = m ? ` · ${Math.round(Math.hypot(m.x - px, m.z - pz))} m` : '';

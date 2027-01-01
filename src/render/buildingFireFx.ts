@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Box } from '../world/city';
 
 /**
  * Darstellung eines Gebäudebrands (nachgeladen mit `gameplay/buildingFire.ts`):
@@ -14,6 +15,11 @@ export const CHAR_TIME = 100;
 /** Höhe eines Stockwerks (m), nach dem die Flammen an den Fensterreihen sitzen. */
 const FLOOR_H = 3.1;
 
+/** Brennendes Haus. In Bonn mit echtem Umriss: `h` reicht dann vom Boden (`sohle`) bis zur Traufe, `first` ist die Dachhöhe darüber. */
+export interface BrandHaus extends Box {
+  /** Ecken x, z, x, z … (m) */ ring?: readonly number[]; /** Wand ab Ecke i ist frei (kein Nachbarhaus davor) */ waende?: readonly boolean[]; sohle?: number; first?: number;
+  /** Wand zur Straße: Mitte und Richtung nach draußen (Löschpunkt, Eingang) */ front?: { x: number; z: number; nx: number; nz: number };
+}
 export interface FlameSpec { x: number; y: number; z: number; w: number; h: number; /** Schwelle 0..1: erlischt, wenn die Brandstärke darunter fällt */ at: number }
 export interface PuffSpec { x: number; y: number; z: number; size: number }
 export interface FirePlan { flames: FlameSpec[]; puffs: PuffSpec[] }
@@ -24,7 +30,8 @@ const hash = (a: number, b: number) => { const s = Math.sin(a * 12.9898 + b * 78
  * Wo brennt es? Wandflammen sitzen an den Fensterreihen aller vier Seiten (höhere Flammen oben), der Rest auf dem Dach; der
  * Rauch steigt über dem Dach auf. Rein und aus Haus und Startwert abgeleitet (kein Zufallsstrom).
  */
-export function firePlan(b: { x: number; z: number; w: number; d: number; h: number }, y: number, seed: number): FirePlan {
+export function firePlan(b: Pick<BrandHaus, 'x' | 'z' | 'w' | 'd' | 'h' | 'ring' | 'waende' | 'first'>, y: number, seed: number): FirePlan {
+  if (b.ring) return umrissPlan(b, b.ring, y, seed);
   const rnd = (i: number, k: number) => hash(seed * 7.13 + i * 3.7 + k, i * 1.9 + k * 5.3 + seed);
   const floors = Math.max(1, Math.floor((b.h - 0.6) / FLOOR_H)), per = 2 * (b.w + b.d), roofN = Math.round(FLAMES_PER_SITE * 0.3), wallN = FLAMES_PER_SITE - roofN;
   const flames: FlameSpec[] = [];
@@ -40,6 +47,33 @@ export function firePlan(b: { x: number; z: number; w: number; d: number; h: num
   }
   const puffs: PuffSpec[] = [];
   for (let i = 0; i < PUFFS_PER_SITE; i++) puffs.push({ x: b.x + (rnd(i, 12) - 0.5) * b.w * 0.6, y: y + b.h + 0.5, z: b.z + (rnd(i, 13) - 0.5) * b.d * 0.6, size: 3 + rnd(i, 14) * 2.5 });
+  return { flames, puffs };
+}
+
+/** Freie Wandstücke eines Umrisses mit Richtung nach draußen. */
+export function freieWaende(ring: readonly number[], waende?: readonly boolean[]) {
+  let f = 0; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) f += ring[j] * ring[i + 1] - ring[i] * ring[j + 1];
+  const s = f > 0 ? 1 : -1, out: { ax: number; az: number; bx: number; bz: number; L: number; nx: number; nz: number }[] = [];
+  for (let i = 0; i < ring.length; i += 2) { if (waende && !waende[i / 2]) continue; const ax = ring[i], az = ring[i + 1], bx = ring[(i + 2) % ring.length], bz = ring[(i + 3) % ring.length], L = Math.hypot(bx - ax, bz - az); if (L > 0.3) out.push({ ax, az, bx, bz, L, nx: (s * (bz - az)) / L, nz: (-s * (bx - ax)) / L }); }
+  return out;
+}
+/** Abstand eines Punkts vom Umriss, außen negativ. */
+function tiefe(ring: readonly number[], x: number, z: number) {
+  let on = false, d = Infinity;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { const ax = ring[j], az = ring[j + 1], dx = ring[i] - ax, dz = ring[i + 1] - az, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * k, z - az - dz * k)); if (ring[i + 1] > z !== az > z && x < ((ax - ring[i]) * (z - ring[i + 1])) / (az - ring[i + 1]) + ring[i]) on = !on; }
+  return on ? d : -d;
+}
+/** Dasselbe für einen beliebigen Umriss: Wandflammen nur an freien Wänden, Dachflammen auf der geschätzten Dachschräge. */
+function umrissPlan(b: Pick<BrandHaus, 'x' | 'z' | 'w' | 'd' | 'h' | 'waende' | 'first'>, ring: readonly number[], y: number, seed: number): FirePlan {
+  const rnd = (i: number, k: number) => hash(seed * 7.13 + i * 3.7 + k, i * 1.9 + k * 5.3 + seed), W = freieWaende(ring, b.waende), per = W.reduce((a, w) => a + w.L, 0), roofN = Math.round(FLAMES_PER_SITE * 0.3), wallN = per ? FLAMES_PER_SITE - roofN : 0;
+  const floors = Math.max(1, Math.floor((b.h - 0.6) / FLOOR_H)), flames: FlameSpec[] = [], puffs: PuffSpec[] = [], first = b.first ?? 0, halb = Math.max(1, Math.min(b.w, b.d) / 2);
+  for (let i = 0; i < wallN; i++) {
+    let t = rnd(i, 1) * per, k = 0; while (k < W.length - 1 && t > W[k].L) t -= W[k++].L; const w = W[k], u = Math.min(w.L - 0.3, Math.max(0.3, t)) / w.L, f = Math.min(floors - 1, Math.floor(rnd(i, 2) * floors)), up = floors > 1 ? f / (floors - 1) : 0;
+    flames.push({ x: w.ax + (w.bx - w.ax) * u + w.nx * 0.25, y: y + 0.9 + f * FLOOR_H + rnd(i, 3) * 0.5, z: w.az + (w.bz - w.az) * u + w.nz * 0.25, w: 1.4 + rnd(i, 4) * 0.9, h: 1.8 + rnd(i, 5) * 1.2 + up * 1.2, at: rnd(i, 6) });
+  }
+  const dach = (i: number, k: number) => { for (let q = 0; q < 12; q++) { const x = b.x + (rnd(i + q * 61, k) - 0.5) * b.w, z = b.z + (rnd(i + q * 61, k + 1) - 0.5) * b.d, d = tiefe(ring, x, z); if (d > 0.5) return { x, z, y: y + b.h + first * Math.min(1, d / halb) }; } return { x: b.x, z: b.z, y: y + b.h + first }; };
+  for (let i = flames.length; i < FLAMES_PER_SITE; i++) { const p = dach(i, 7); flames.push({ x: p.x, y: p.y - 0.2, z: p.z, w: 2 + rnd(i, 9) * 1.6, h: 3 + rnd(i, 10) * 2.6, at: 0.3 * rnd(i, 11) }); }
+  for (let i = 0; i < PUFFS_PER_SITE; i++) { const p = dach(i, 12); puffs.push({ x: p.x, y: p.y + 0.5, z: p.z, size: 3 + rnd(i, 14) * 2.5 }); }
   return { flames, puffs };
 }
 
@@ -77,7 +111,7 @@ const flameMat = () => new THREE.ShaderMaterial({
       float n = fbm(q);
       float wx = abs(vUv.x - 0.5 + (n - 0.5) * 0.55 * h) * 2.0;
       float f = (1.0 - wx * (0.62 + 0.75 * h)) * 1.15 - h * 0.95 + (n - 0.5) * 0.95 + 0.12;
-      float a = smoothstep(0.0, 0.3, f);
+      float a = smoothstep(0.0, 0.3, f) * smoothstep(0.0, 0.16, h + (n - 0.5) * 0.12);
       if (a < 0.01) discard;
       vec3 col = mix(vec3(0.5, 0.05, 0.0), vec3(1.0, 0.42, 0.04), smoothstep(0.0, 0.35, f));
       col = mix(col, vec3(1.0, 0.82, 0.3), smoothstep(0.35, 0.7, f));
@@ -150,14 +184,23 @@ const charMat = (size: THREE.Vector3) => new THREE.ShaderMaterial({
     }`,
 });
 
+/** Freie Wände eines Umrisses als Hülle im Einheitswürfel (wie der Kasten), 6 cm vor der Mauer. */
+function wandhuelle(b: Pick<BrandHaus, 'x' | 'z' | 'w' | 'd' | 'waende'>, ring: readonly number[]) {
+  const pos: number[] = [], nor: number[] = [];
+  for (const w of freieWaende(ring, b.waende)) {
+    const P = (x: number, z: number, h: number) => [(x + w.nx * 0.06 - b.x) / (b.w + 0.16), h, (z + w.nz * 0.06 - b.z) / (b.d + 0.16)], a = P(w.ax, w.az, -0.5), c = P(w.bx, w.bz, -0.5), d = P(w.bx, w.bz, 0.5), e = P(w.ax, w.az, 0.5);
+    const vorn = (w.bz - w.az) * w.nx - (w.bx - w.ax) * w.nz < 0; pos.push(...(vorn ? [a, c, d, a, d, e] : [a, d, c, a, e, d]).flat()); for (let i = 0; i < 6; i++) nor.push(w.nx, 0, w.nz);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
 /** Eine Rußhülle um ein Gebäude; `char` 0..1. */
 export class Scorch {
   readonly mesh: THREE.Mesh;
   private mat: THREE.ShaderMaterial;
-  constructor(scene: THREE.Scene, b: { x: number; z: number; w: number; d: number; h: number }, y: number) {
+  constructor(scene: THREE.Scene, b: Pick<BrandHaus, 'x' | 'z' | 'w' | 'd' | 'h' | 'ring' | 'waende'>, y: number) {
     const size = new THREE.Vector3(b.w + 0.16, b.h + 0.04, b.d + 0.16);
     this.mat = charMat(size);
-    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.mat);
+    this.mesh = new THREE.Mesh(b.ring ? wandhuelle(b, b.ring) : new THREE.BoxGeometry(1, 1, 1), this.mat);
     this.mesh.scale.copy(size);
     this.mesh.position.set(b.x, y + size.y / 2 - 0.01, b.z);
     this.mesh.renderOrder = 2;

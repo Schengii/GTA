@@ -4,14 +4,16 @@
  * Obergrenzen wie die früheren festen Zahlen (40 Passanten, 14 Autos): mehr Verkehr behindert Einsatzwagen beim Rangieren
  * (`e2e/rettung.e2e.ts`), mehr Passanten stauen sie am Unfallort (`e2e/unfallort.e2e.ts`). Die Menge schwankt daher nur nach unten.
  */
+import { kalender, werktags } from '../world/wochentag';
+
 export const PEDS_MIN = 14, PEDS_MAX = 40, CARS_MIN = 8, CARS_MAX = 14;
 
 /** Aktivität über den Tag (t: 0 Mitternacht, 0.5 Mittag): rund 0.3 nachts, 1 tagsüber, bis 1.25 im Berufsverkehr. */
-export function activityAt(t: number): number {
+export function activityAt(t: number, tag = kalender.tag): number {
   const h = (((t % 1) + 1) % 1) * 24;
   const wake = Math.min(1, Math.max(0, (h - 5) / 3)) * Math.min(1, Math.max(0, (23.5 - h) / 3.5));
   const peak = (c: number) => Math.exp(-(((h - c) / 1.2) ** 2));
-  return 0.3 + 0.7 * wake + 0.25 * (peak(8) + peak(17.5));
+  return 0.3 + 0.7 * wake + (werktags(tag) ? 0.25 * (peak(8) + peak(17.5)) : 0);
 }
 
 /** Belebte Orte in Bonn: Markt, Theaterplatz in Bad Godesberg, Konrad-Adenauer-Platz bis Obere Wilhelmstraße in Beuel, Rochusstraße in Duisdorf. */

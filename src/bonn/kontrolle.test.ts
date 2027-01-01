@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setCarData } from '../vehicles/carData';
+import { VEHICLE_SPECS, Vehicle } from '../vehicles/vehicle';
+import { KontrollBild } from './kontrolle';
 import { makeRng } from '../world/rng';
 import { Beamter, type Tat } from './beamter';
 import { HALT, KEGEL_AB, STREIFE, befund, kegel, kontrolleAuf, schritte, sucheKontrolle } from './kontrollplan';
@@ -28,8 +30,15 @@ describe('Verkehrskontrolle', () => {
   it('Befund: Fahndung vor Diebstahl vor Tempo', () => {
     expect(befund({ gesucht: true, eigener: false, schnell: true })).toBe('gesucht'); expect(befund({ gesucht: false, eigener: false, schnell: true })).toBe('gestohlen'); expect(befund({ gesucht: false, eigener: true, schnell: true })).toBe('schnell'); expect(befund({ gesucht: false, eigener: true, schnell: false })).toBe('frei');
   });
+  it('wird der Angehaltene inzwischen gesucht, greifen die Beamten ein statt Papiere zu prüfen', () => {
+    const k = Array.from({ length: 20 }, (_, i) => sucheKontrolle(net, -9500 + i * 40, 100 + i * 60, 60, 270, makeRng(i + 1))).find(Boolean)!, lauf = (weg: number) => {
+      let stars = 0, beamte = 0; const city = { has: () => true, extraColliders: [], pushOutCircle: () => null }, env = { banner() {}, stars: () => stars, erlaubt: () => true, eigener: () => true, gesucht: () => false, zahle: () => 0, flucht() {}, beamter: () => { beamte++; }, funk() {} };
+      const b = new KontrollBild(new THREE.Scene(), city as never, k, env, makeRng(3), []), v = new Vehicle(VEHICLE_SPECS.sedan, k.x, k.z, k.heading), u = { px: k.x + weg, pz: k.z, stunde: 12, nacht: 0, fahrzeuge: [], eigener: v, fahrer: [] }; b.update(0.05, u); b.spieler = v; b.phase = 'prueft'; stars = 2; b.update(0.05, u); return { b, beamte };
+    };
+    const nah = lauf(5); expect(nah.beamte).toBe(3); expect(nah.b.aus).toBe(true); const fern = lauf(90); expect(fern.beamte).toBe(0); expect(fern.b.phase).toBe('frei'); expect(fern.b.spieler).toBeNull();
+  });
   it.each<Tat>(['warten', 'anhalten', 'weiter', 'reichen', 'pruefen', 'leuchten', 'pusten', 'messen'])('%s: Hände bleiben am Gerät', (tat) => {
-    const b = new Beamter(new THREE.Scene(), 5, true), p = new THREE.Vector3(), q = new THREE.Vector3(); b.stell(-9500, 100, 0.7); b.mach(tat); let ab = 0;
-    for (let i = 0; i < 140; i++) { b.update(0.05, 5); b.h.group.updateMatrixWorld(true); b.hand.localToWorld(p.set(...(tat === 'messen' ? [-0.13, 1.21, -0.11] : [0, 0, 0]) as [number, number, number])); b.h.group.getObjectByName('elbowR')!.localToWorld(q.set(0, -0.3, 0)); ab = Math.max(ab, p.distanceTo(q)); } expect(ab).toBeLessThan(0.06);
+    let ab = 0; for (let k = 0; k < 12; k++) { const b = new Beamter(new THREE.Scene(), 5, true), p = new THREE.Vector3(), q = new THREE.Vector3(); b.stell(-9500, 100, 0.7); b.mach(tat); // jede Figur hat ihre eigene Ruhehaltung
+    for (let i = 0; i < 140; i++) { b.update(0.05, 5); b.h.group.updateMatrixWorld(true); b.hand.localToWorld(p.set(...(tat === 'messen' ? [-0.13, 1.21, -0.11] : [0, 0, 0]) as [number, number, number])); b.h.group.getObjectByName('elbowR')!.localToWorld(q.set(0, -0.3, 0)); ab = Math.max(ab, p.distanceTo(q)); } } expect(ab).toBeLessThan(0.06);
   });
 });

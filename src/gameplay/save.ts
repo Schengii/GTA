@@ -12,6 +12,8 @@ export interface SaveData {
   bank?: number;
   health: number;
   timeOfDay: number;
+  /** Wochentag, 0 = Montag (fehlt in alten Ständen). */
+  tag?: number;
   missionsCompleted: number;
   x: number;
   z: number;
@@ -131,7 +133,7 @@ export function parseSave(raw: string | null, migrations: Readonly<Record<number
     const owned = Array.isArray(o.owned) ? o.owned.filter((k): k is string => typeof k === 'string' && OWNABLE.includes(baseKey(k)) && /^[a-z]+(:\d){0,3}$/.test(k)).slice(0, MAX_OWNED) : [];
     const mc = num(o.missionsCompleted, 0, 1e6), x = num(o.x, -1e6, 1e6), z = num(o.z, -1e6, 1e6);
     if (money === null || health === null || t === null || mc === null || x === null || z === null || story === null || armor === null || side === null) return null;
-    return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}),
+    return { v: target, money: Math.floor(money), ...((num(o.bank, 0, 1e9) ?? 0) > 0 ? { bank: Math.floor(num(o.bank, 0, 1e9)!) } : {}), health, timeOfDay: t, ...(num(o.tag, 1, 6) ? { tag: Math.floor(num(o.tag, 1, 6)!) } : {}), missionsCompleted: Math.floor(mc), x, z, story: Math.floor(story), armor, rapid: o.rapid === true, side: Math.floor(side), owned, weapons: o.weapons, progress: o.progress, home: o.home, earned: num(o.earned, 0, 1e12) ?? 0, fleet: parseFleet(o.fleet), ...((num(o.canisters, 0, 3) ?? 0) > 0 ? { canisters: Math.floor(num(o.canisters, 0, 3)!) } : {}),
       ...optionalCrime(o), ...(o.business !== undefined ? { business: o.business } : {}), ...(o.bounty !== undefined ? { bounty: o.bounty } : {}), ...(o.gear !== undefined ? { gear: o.gear } : {}), ...(o.loot !== undefined ? { loot: o.loot } : {}), ...(o.quest !== undefined ? { quest: o.quest } : {}), ...(o.air !== undefined ? { air: o.air } : {}), ...(o.parken !== undefined ? { parken: o.parken } : {}), ...((num(o.savedAt, 0, 1e14) ?? 0) > 0 ? { savedAt: Math.floor(num(o.savedAt, 0, 1e14)!) } : {}) };
   } catch {
     return null;

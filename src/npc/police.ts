@@ -813,7 +813,7 @@ export class PoliceManager {
       o.shootCd -= dt;
       // Nahkampf: Schlag mit der Faust, wenn der Spieler in Reichweite ist (auch bewaffnete Polizisten schlagen aus der Nähe)
       o.meleeCd = (o.meleeCd ?? 0.6) - dt;
-      if (dist < OFFICER_PUNCH_RANGE && o.meleeCd <= 0) {
+      if (dist < OFFICER_PUNCH_RANGE && o.meleeCd <= 0 && !K?.umstellt?.()) {
         o.meleeCd = 1.2;
         o.punchT = 1;
         this.onOfficerMelee.forEach((f) => f(OFFICER_PUNCH_DAMAGE));
@@ -1346,7 +1346,7 @@ export class PoliceManager {
     this.investigations.update(dt, tx, tz, world);
     if (this.lethal && stars > 0) arresting = false; // schwere Tat: Streifenwagen verhaften nicht aus der Ferne, die Polizei schießt
     if (officerArrest) arresting = true; // ein Beamter am Wagen des stehenden Spielers holt ihn auch dann heraus
-    if (stars === 0) arresting = false; // wer nichts getan hat (Tatort, Streife am Straßenrand), wird nie verhaftet
+    if (stars === 0 || this.orts?.umstellt?.()) arresting = false; // wer nichts getan hat (Tatort, Streife am Straßenrand), wird nie verhaftet
     this.arrestTimer = arresting ? this.arrestTimer + dt : Math.max(0, this.arrestTimer - dt * 2);
     if (this.arrestTimer > 3) {
       this.arrestTimer = 0;

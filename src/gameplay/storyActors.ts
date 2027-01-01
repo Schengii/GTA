@@ -5,11 +5,12 @@
  */
 import * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
+import { aufBonn, fahre, fluchtziel, startplatz, verfolger, weiter } from '../bonn/auftrag';
 import type { ChunkManager } from '../world/chunkManager';
 import { createHuman, randomLook, type Human } from '../npc/human';
 import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from '../npc/underWheels';
 import { AIM_POSES, weaponMesh } from '../combat/models';
-import { capSpeed, driveRoute, driveTo, type RouteState } from '../traffic/autodrive';
+import { capSpeed, driveTo, type RouteState } from '../traffic/autodrive';
 import type { MapDot } from '../ui/minimap';
 import type { ActorDef, ActorState, GangMember, GangMood } from './story';
 
@@ -142,8 +143,8 @@ export function createStoryActors(env: ActorEnv) {
   function startCar(tag: string, def: Extract<ActorDef, { kind: 'car' }>): Driver {
     const aim = def.to ?? fleeGoal(def.x, def.z), dx = aim.x - def.x, dz = aim.z - def.z;
     const h = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? Math.PI / 2 : -Math.PI / 2) : dz > 0 ? 0 : Math.PI; // längs der Straße
-    const len = VEHICLE_SPECS[def.spec].length, p = laneSpot(def.x, def.z, h, len);
-    const v = spawnCar(def.spec, p.x, p.z, h, def.mode === 'escort' ? 0x3a5f8a : def.mode === 'tail' ? 0x2a2c30 : 0x7a2420);
+    const len = VEHICLE_SPECS[def.spec].length, p = aufBonn(def.x, def.z) ? startplatz(def.x, def.z, aim, (x, z) => !nearCar(x, z, len / 2 + 3) && !env.world?.pushOutCircle(x, z, 1.1)) : { ...laneSpot(def.x, def.z, h, len), h };
+    const v = spawnCar(def.spec, p.x, p.z, p.h, def.mode === 'escort' ? 0x3a5f8a : def.mode === 'tail' ? 0x2a2c30 : 0x7a2420);
     if (def.mode === 'escort') v.hp = ESCORT_HP;
     return { kind: 'car', tag, def, v, st: freshState(), waiting: true, arrived: false, out: false, alert: 0, corner: 0, goal: def.to, total: Math.hypot(dx, dz), wave: 0, raiders: [], hp: v.hp, still: 0, ref: { x: v.x, z: v.z }, person: null, yieldT: 0 };
   }
@@ -151,6 +152,7 @@ export function createStoryActors(env: ActorEnv) {
   /** Fluchtziel: Kreuzung 250 bis 420 m entfernt, vom Spieler weg, in der Stadt. */
   function fleeGoal(x: number, z: number): { x: number; z: number } {
     const p = env.player();
+    if (aufBonn(x, z)) return fluchtziel(x, z, p, env.rnd);
     let best = { x: x + 248, z }, score = -Infinity;
     for (let i = 0; i < 10; i++) {
       const a = env.rnd() * Math.PI * 2, d = 250 + env.rnd() * 170;
@@ -176,7 +178,7 @@ export function createStoryActors(env: ActorEnv) {
     else if (a.def.mode === 'escort' && d > WAIT_DIST) a.waiting = true;
     if (a.waiting) { halt(v, dt); updateRaiders(a, dt); return; }
     const to = a.def.to!;
-    const rest = driveRoute(v, a.st, to.x, to.z, 4, dt, env.world, env.vehicles);
+    const rest = fahre(v, a.st, to.x, to.z, 4, dt, env.world, env.vehicles, false);
     capSpeed(v, a.def.mode === 'tail' ? TAIL_SPEED : ESCORT_SPEED);
     unstick(a, dt, to, d);
     if (rest < 7 || (rest < 16 && a.still > 5)) { a.arrived = true; a.still = 0; }
@@ -194,7 +196,7 @@ export function createStoryActors(env: ActorEnv) {
     a.still += dt;
     if (before < 6 && a.still >= 6) { a.st.route = undefined; a.st.reverseT = 1.2; }
     if (a.still > 14 && playerDist > 55) {
-      const w = a.st.route?.[0] ?? to;
+      const w = aufBonn(a.v.x, a.v.z) ? weiter(a.v, to) : a.st.route?.[0] ?? to;
       if (!nearCar(w.x, w.z, 6, a.v)) { a.v.x = w.x; a.v.z = w.z; a.v.vx = 0; a.v.vz = 0; a.v.sync(); a.st.route = undefined; a.still = 0; a.ref = { x: w.x, z: w.z }; }
     }
   }
@@ -216,7 +218,7 @@ export function createStoryActors(env: ActorEnv) {
     if (a.waiting && d < START_DIST) a.waiting = false;
     if (a.waiting) { halt(v, dt); return; }
     if (!a.goal || Math.hypot(a.goal.x - v.x, a.goal.z - v.z) < 40) { a.goal = fleeGoal(v.x, v.z); a.st.route = undefined; }
-    driveRoute(v, a.st, a.goal.x, a.goal.z, 0, dt, env.world);
+    fahre(v, a.st, a.goal.x, a.goal.z, 0, dt, env.world, undefined, true);
     capSpeed(v, d > FLEE_EASE ? 13 : FLEE_SPEED);
     unstick(a, dt, a.goal, d);
     a.corner = v.speed < 2 && d < 11 ? a.corner + dt : 0;
@@ -226,16 +228,16 @@ export function createStoryActors(env: ActorEnv) {
   /** Verfolger: kommt aus einer Querstraße von hinten, rammt den Wagen und schießt auf den Spieler. */
   function spawnRaider(a: Driver) {
     const v = a.v, p = env.player();
-    let best: { x: number; z: number } | null = null, bd = Infinity;
+    let best: { x: number; z: number; heading?: number } | null = aufBonn(v.x, v.z) ? verfolger(v, p, (x, z) => !nearCar(x, z, 7) && !env.world?.pushOutCircle(x, z, 1.4), env.rnd) : null, bd = Infinity;
     const ci = Math.round((v.x - 55) / 62), cj = Math.round((v.z - 55) / 62);
-    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    if (!aufBonn(v.x, v.z)) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
       const x = 55 + (ci + i) * 62, z = 55 + (cj + j) * 62, d = Math.hypot(x - v.x, z - v.z), ahead = ((x - v.x) * Math.sin(v.heading) + (z - v.z) * Math.cos(v.heading)) / (d || 1);
       if (d < 75 || d > 170 || Math.hypot(x - p.x, z - p.z) < 60 || nearCar(x, z, 9) || env.world?.pushOutCircle(x, z, 2)) continue;
       const s = Math.abs(d - 100) + (ahead > 0.4 ? 60 : 0);
       if (s < bd) { bd = s; best = { x, z }; }
     }
     if (!best) return;
-    const r = spawnCar(a.raiders.length % 2 ? 'muscle' : 'suv', best.x, best.z, Math.atan2(v.x - best.x, v.z - best.z), 0x16171a);
+    const r = spawnCar(a.raiders.length % 2 ? 'muscle' : 'suv', best.x, best.z, best.heading ?? Math.atan2(v.x - best.x, v.z - best.z), 0x16171a);
     a.raiders.push({ v: r, st: freshState(), cd: 2, still: 0, ref: { x: r.x, z: r.z }, out: false });
     env.banner('VERFOLGER!');
   }
@@ -246,7 +248,7 @@ export function createStoryActors(env: ActorEnv) {
       if (r.v.wrecked || r.v.hp < 35 || env.playerCar() === r.v) { r.out = true; r.v.aiControlled = false; r.v.disposable = true; env.xp(20); continue; }
       const d = Math.hypot(v.x - r.v.x, v.z - r.v.z);
       if (a.out || a.arrived) { r.out = true; r.v.disposable = true; continue; }
-      if (d < 30) driveTo(r.v, r.st, v.x + v.vx * 0.4, v.z + v.vz * 0.4, 0, dt, env.world, 14); else driveRoute(r.v, r.st, v.x, v.z, 0, dt, env.world);
+      if (d < 30) driveTo(r.v, r.st, v.x + v.vx * 0.4, v.z + v.vz * 0.4, 0, dt, env.world, 14); else fahre(r.v, r.st, v.x, v.z, 0, dt, env.world, undefined, true);
       capSpeed(r.v, d > 40 ? 24 : 17);
       unstick(r, dt, v, Math.hypot(p.x - r.v.x, p.z - r.v.z));
       r.cd -= dt;
@@ -263,7 +265,7 @@ export function createStoryActors(env: ActorEnv) {
 
   // ---------------------------------------------------------------- Figuren
   function addMember(g: Gang, m: GangMember) {
-    const look = m.boss ? { shirt: 0xe9e4d8, pants: 0xe0dacb, skin: 0xd9a577, hair: 0x15100c, shoes: 0x3a2a18, scale: 1.06, beard: true } : { ...randomLook(), ...GUARD, ...(m.shirt === undefined ? {} : { shirt: m.shirt }) };
+    const look = m.boss ? { shirt: 0xe9e4d8, pants: 0xe0dacb, skin: 0xd9a577, hair: 0x15100c, shoes: 0x3a2a18, scale: 1.06, beard: true, ...(m.shirt === undefined ? {} : { shirt: m.shirt, pants: m.shirt, beard: false }) } : { ...randomLook(), ...GUARD, ...(m.shirt === undefined ? {} : { shirt: m.shirt }) };
     const h = createHuman(look), y = env.groundHeight(m.x, m.z), hp = m.hp ?? 80;
     h.group.position.set(m.x, y, m.z);
     if (g.mood !== 'meeting') h.hold(weaponMesh(m.weapon ?? 'pistol'));
@@ -320,6 +322,7 @@ export function createStoryActors(env: ActorEnv) {
         continue;
       }
       m.lookT -= dt;
+      if (m.lookT <= 0 && aufBonn(m.x, m.z)) { m.y = env.groundHeight(m.x, m.z); m.h.group.position.y = m.y; } // die Kachel lädt oft erst nach der Figur
       if (m.lookT <= 0) { m.lookT = 0.15; m.sees = d < (g.hostile ? FIRE_REACH : range + 2) && env.sees(m.x, m.z, p.x, p.z); }
       let speed = 0;
       if (g.mood === 'meeting') { m.h.group.rotation.y = m.face; m.h.phone(m.m.weapon === undefined && Math.sin(m.x * 7) > 0.6); m.h.animate(0, dt); continue; }

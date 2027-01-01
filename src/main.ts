@@ -10,7 +10,8 @@ import { createBonnGate } from './bonn/gate';
 import { BONN_EAST, bonnFlutAt, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
-import { WINTER, jahrUniform } from './world/jahreszeit';
+import { type Jahreszeit, WINTER, jahreszeit, schneeTakt, stelleJahr } from './world/jahreszeit';
+import { TAGE, kalender, stelleUhr } from './world/wochentag';
 import { setKahl } from './world/treeData';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
 import { Vehicle, VEHICLE_SPECS, type DriveInput, type VehicleSpec, collideVehicles, transitEvents } from './vehicles/vehicle';
@@ -119,6 +120,7 @@ import type { RailAudio } from './audio/railSound';
 import type { StationFixtures } from './world/stationFixtures';
 import type { RailScene } from './world/railScene';
 import type { CarDetail } from './vehicles/carDetail';
+import type { CockpitSteuerung } from './vehicles/cockpit';
 import type { LooseParts } from './vehicles/looseParts';
 import type { Umbrellas } from './npc/umbrellas';
 import type { OverpassScene } from './world/overpassScene';
@@ -643,7 +645,7 @@ const flight = createFlight({
   airHit: (x, y, z, r) => airTraffic?.hit(x, y, z, r, true) ?? null,
   player: () => player, explode: (x, y, z) => explodeGrenade(x, y, z), damage: (n) => stats.damage(n), banner,
   hint: (s) => { hintEl.textContent = s; },
-  goal: () => [quests?.story, quests?.side, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
+  goal: () => [quests?.story, quests?.side, quests?.bonn, heistDir?.runner].find((r) => r?.phase === 'play' && r.mark)?.mark ?? null,
   leave: () => { flying = null; player.visible = true; mouse.dragging = false; },
   arms: (a) => (a.armor && airArms ? ` · G Kanone · B Rakete ${airArms.ammo}/8` : ''),
 });
@@ -760,14 +762,24 @@ let quests: Quests | null = null;
 const questSaved: QuestSave = (() => { const d = loadSave(); return { story: d?.story ?? 0, side: d?.side ?? 0, quest: d?.quest }; })();
 const questState = () => quests?.save() ?? questSaved;
 // Bankraub (Endspiel, gameplay/bankHeist.ts): nachgeladen, sobald die Hauptstory fertig ist
-let heistDir: HeistDirector | null = null, heistLoad: Promise<void> | null = null;
+let heistDir: HeistDirector | null = null, heistLoad: Promise<void> | null = null, raubEffekt: ((id: string) => void) | null = null;
 function loadHeist() {
-  return heistLoad ??= retryLoad(() => import('./gameplay/bankHeist')).then((m) => {
+  return heistLoad ??= Promise.all([retryLoad(() => import('./gameplay/bankHeist')), retryLoad(() => import('./bonn/raub'))]).then(([m, r]) => {
     const q = quests!; // geladen wird der Bankraub erst aus `quests` heraus
+    const frei = (x: number, z: number, w: number) => !city.pushOutCircle(x, z, w), lager = new r.Belagerung({ scene, boden: groundHeight, frei, zugriff: () => bonnGate.funk?.b.zugriff ?? null, halten: (x, z) => { wanted.unseen = 0; police.tip(x, z); } });
+    let tat: import('./bonn/raub').Tatort | null = null;
+    raubEffekt = (id) => {
+      const o = tat; if (!o) return;
+      if (id === 'durch') { for (const w of [4, 9]) { const x = o.x + o.nx * w, z = o.z + o.nz * w; gear.nebel({ x, y: groundHeight(x, z), z }); } sfx.shot('pistol'); }
+      else if (id === 'geiseln') { wanted.heat = Math.min(wanted.heat, 20); lager.freilassen(o); } // drei Sterne
+      else if (id === 'keller') { const p = r.kellerausgang(o, sidewalkPoint, (x, z) => frei(x, z, 0.5), (ax, az, bx, bz) => police.copLos!(ax, az, bx, bz)); lager.entwischt(); if (p) startCine({ kind: 'fade', done: () => { leaveShop(); player.position.set(p.x, groundHeight(p.x, p.z), p.z); police.tip(o.x, o.z); wanted.unseen = 6; } }); }
+    };
     heistDir = m.createHeistDirector({
       scene, progress: () => progress, storyDone: () => q.heistOpen,
       cellPos: q.cellPos, cellOf: q.cellOf, money, runner: q.heistRunner, proDriver: () => q.proDriver, marker: questMarker,
-      busy: () => questBusy || missions.phase === 'active',
+      busy: () => questBusy || missions.phase === 'active', boden: groundHeight,
+      orteBei: (x) => (x < BONN_EAST && bonnTown.map ? { orte: r.BONN_RAUB, offen: q.heistOpen || q.bonn.phase === 'done' } : null),
+      lage: (dt, ziel, bank) => { tat = bank && 'nx' in bank ? bank as import('./bonn/raub').Tatort : null; if (!tat && !lager.geiseln.length && !lager.aktiv) return; lager.update(dt, ziel, tat, !!interior, wanted.stars); },
       findBank: (x, z, kind = 'bank') => {
         let best: { x: number; z: number } | null = null, bd = Infinity;
         for (const sh of city.shopsNear(x, z, 700)) { const d = Math.hypot(sh.x - x, sh.z - z); if (sh.kind === kind && sh.y === undefined && d > 60 && d < bd) { bd = d; best = { x: sh.x, z: sh.z }; } }
@@ -863,6 +875,10 @@ const radioEl = document.getElementById('radio')!;
 let crashCd = 0;
 let airHitCd = 0;
 const radio = new Radio();
+radio.lage = () => ({
+  stunde: timeOfDay * 24, regen: weather.rain, nebel: weather.fog, sand: dustNow, jahr: settings.season, flut: settings.flood, sterne: wanted.stars, sicht: !interior && !police.playerHidden && !police.searching, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei',
+  x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, ort: placeEl.firstChild?.textContent || 'am Stadtrand', v: driving, staus: bonnGate.traffic?.roads.staus?.liste ?? [], stellen: bonnGate.funk?.bild.stellen ?? null, blitzer: bonnGate.kontrolle?.blitzer?.stellen ?? [],
+});
 const sfx = new Sfx();
 /** Sichtweite der Grafikstufe (Faktor auf Nebel, Fernebene, Himmelskuppel) und Reichweite der vollen Baumform. */
 let viewScale = 1;
@@ -891,9 +907,9 @@ function syncPostFx() {
   }).catch(() => { /* ohne Effekte weiter */ });
 }
 function applySettings() {
-  jahrUniform.value = settings.season; setKahl(settings.season === WINTER);
+  stelleJahr(settings.season as Jahreszeit); setKahl(settings.season === WINTER);
   bonnGate.flut(settings.flood, water.material as THREE.Material, () => { for (const p of [...pedestrians.peds]) if (bonnFlutAt(p.x, p.z) !== null) pedestrians.removePed(p); });
-  radio.setVolume(settings.radio); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
+  radio.setVolume(settings.radio, settings.sprecher); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
   // Grafikstufe: Pixeldichte, Schattenkarte, Sichtweite (Nebel wird pro Bild in updateSky mit viewScale gesetzt)
   const qp = QUALITY[settings.quality];
@@ -979,7 +995,7 @@ input.onKeyDown((e) => {
   if (e.code === 'KeyH' && !e.repeat && state === 'playing' && !interior) helpEl.classList.toggle('on'); // H: Steuerungshilfe
 });
 // Radio direkt im Tastendruck schalten (Browser erlauben Audio nur nach einer Nutzeraktion)
-input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') { radio.next(); radioEl.textContent = radio.stationName; } });
+input.onKeyDown((e) => { if (e.code === 'KeyQ' && !e.repeat && driving && state === 'playing') radio.next(); });
 let yaw = 0, pitch = 0.35;
 /** Sekunden, in denen die Kamera nach einer Bewegung mit dem rechten Stick nicht von selbst nachdreht. */
 let padLookT = 0;
@@ -1217,6 +1233,8 @@ function updateCrouch(dt: number) {
 
 /** Auftraggeber der Story als Figuren: stehen neben dem Markierungsring (Voss im ersten Kapitel später an seiner Bar) und sehen dem Spieler nach. */
 const CONTACT_LOOKS: Record<string, Parameters<typeof createHuman>[0]> = {
+  Merle: { shirt: 0x2f6f73, pants: 0x2c3440, skin: 0xefc6a4, hair: 0x9c4a22, hairStyle: 5, female: true, scale: 1.06, top: 3, seed: 0.37 }, Demir: { shirt: 0x23272e, pants: 0x1d2026, accent: 0xe4e6e8, skin: 0xd6a078, hair: 0x17110d, hairStyle: 5, female: true, scale: 1.07, top: 3, seed: 0.62 }, // Bonner Reihe
+  Brockmann: { shirt: 0x2b2d33, pants: 0x1e2026, skin: 0xe2b18c, hair: 0x4a4036, scale: 1.14, seed: 0.8 },
   Voss: { shirt: 0x24262e, pants: 0x16171c, skin: 0xd9a577, hair: 0x1a1410, hairStyle: 3, scale: 1.12, beard: true, seed: 0.7, top: 7 },
   Vinnie: { shirt: 0xb3261e, pants: 0x222226, skin: 0xc99366, hair: 0x1a1410, hairStyle: 8, scale: 1.1, girth: 0.7, top: 2, extras: { shades: true } },
   Rico: { shirt: 0x2f6a3a, pants: 0x3a3a2c, skin: 0xa8714a, hairStyle: 0, shortSleeves: true, scale: 1.12, beard: true, seed: 0.2, extras: { neck: 2, watch: true } },
@@ -1436,7 +1454,7 @@ function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne || v.rolling)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
-  throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
+  if (!v.spec.muskel) throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
   const raceHold = race.countdown > 0; // Startaufstellung: alle warten auf das Los
   if (raceHold) throttle = 0;
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
@@ -1484,7 +1502,23 @@ function updateDriving(dt: number, v: Vehicle) {
   }
 }
 
+/** Fahrerplatz in der Ego-Ansicht (vehicles/cockpit.ts): erst geladen, wenn der Spieler zum ersten Mal so fährt. */
+let cockpit: CockpitSteuerung | null = null, cockpitLoad: Promise<void> | null = null;
+function updateCockpit(dt: number) {
+  const ego = settings.ego && !!driving && !driving.spec.kind?.match(/bike|boat|tank/) && !riding && !cineCtl.current;
+  if (ego) cockpitLoad ??= retryLoad(() => import('./vehicles/cockpit')).then((m) => { cockpit = m.createCockpit(); }).catch(() => {});
+  cockpit?.update(dt, {
+    ego, wagen: driving, ich: ownLook, karte: minimap.canvas, nacht: nightUniform.value,
+    stand: (v) => ({
+      kmh: Math.abs(v.forwardSpeed) * 3.6, top: dialTop(v.spec.maxSpeed), rpm: v.gearbox?.rpm ?? 0, gear: gearLabel(v), fuel: v.fuel, schaden: 1 - v.hp / 100,
+      links: autoBlinker.side < 0 && Math.floor(autoBlinker.t * 3.2) % 2 === 0, rechts: autoBlinker.side > 0 && Math.floor(autoBlinker.t * 3.2) % 2 === 0, licht: nightUniform.value > 0.3, bremse: keys.has('Space'),
+      uhr: formatClock(timeOfDay), sender: radio.titel && Math.floor(performance.now() / 5000) % 2 ? radio.titel : radio.stationName, ort: placeEl.firstChild?.textContent ?? '', weg: progress.distance,
+    }),
+    warm: (o) => warmShaders(o, scene), figur: (an) => { if (carDetail) carDetail.ohneMich = !an; document.body.classList.toggle('cockpit', !an); },
+  });
+}
 function updateCamera(dt: number) {
+  updateCockpit(dt);
   updateCameraBase(dt);
   if (shakeT > 0 || recoilT > 0) { // Explosionsbeben und Rückstoß
     const k = (shakeT * 0.6 + recoilT * 1.5) * shakeFactor(prefersReducedMotion());
@@ -1621,7 +1655,7 @@ const homeCtx: HomeCtx = {
     stats.health = stats.maxHealth;
     const cf = upgradeLevel(home, pid, 'comfort');
     if (cf > 0) stats.addArmor(25 * cf);
-    timeOfDay = 0.3;
+    timeOfDay = stelleUhr(timeOfDay, 0.3);
     const saved = saveGame();
     return (cf > 0 ? 'Gut geschlafen auf der neuen Matratze: Panzerung nachgelegt.' : 'Gut geschlafen.') + (saved ? ' Spielstand gespeichert.' : ' Speichern fehlgeschlagen: Browser-Speicher voll oder gesperrt.');
   },
@@ -1673,7 +1707,7 @@ function stepGear(dt: number) {
   }
   if (live && !interior && !flying && pressed.has('KeyL')) {
     const f = driving ? { x: Math.sin(driving.heading), z: Math.cos(driving.heading) } : { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) };
-    if (gear.throwSmoke({ x: px + f.x * 6, y: 0, z: pz + f.z * 6 })) { sfx.shot('pistol'); banner('RAUCHGRANATE GEWORFEN'); }
+    if (gear.throwSmoke({ x: px + f.x * 6, y: groundHeight(px + f.x * 6, pz + f.z * 6), z: pz + f.z * 6 })) { sfx.shot('pistol'); banner('RAUCHGRANATE GEWORFEN'); }
     else banner('KEINE RAUCHGRANATEN');
   }
   for (const c of gear.placed) { // blinkende Ladung
@@ -1683,7 +1717,7 @@ function stepGear(dt: number) {
   for (const c of gear.clouds) {
     const prev = smokeAcc.get(c) ?? 0, next = prev + dt * 9 * Math.min(1, c.t / 3);
     smokeAcc.set(c, next % 1);
-    for (let n = 0; n < Math.floor(next); n++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 5.5; particles.smokeScreen(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, 0.5 + Math.random() * 2.2); }
+    for (let n = 0; n < Math.floor(next); n++) { const a = Math.random() * Math.PI * 2, r = Math.random() * 5.5; particles.smokeScreen(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y + 0.5 + Math.random() * 2.2); }
   }
 }
 function refuelHelp() {
@@ -1830,7 +1864,7 @@ const bankAlarm = createBankAlarm(lockupEnv);
 /** Folgen des Laden-Überfalls draußen (Passanten, Zeuge, Absperrung, Farbbeutel, Radiomeldung): gameplay/robberyAftermath.ts. */
 const aftermath = createRobberyAftermath({
   rnd: () => Math.random(),
-  banner,
+  banner, radio: (t) => radio.melde(t),
   alarm: (x, z, r, n) => pedestrians.alarm(x, z, r, n),
   witness: (x, z) => witnessHoldup(x, z, 8),
   cordon: (x, z) => { police.report(x, z, true); },
@@ -1978,7 +2012,7 @@ const shopCtx = (m: typeof import('./playKit')) => m.createShopCtx({
     if (left) waypoint = { x: left.x, z: left.z };
     return !!left;
   },
-  setTimeOfDay: (t) => { timeOfDay = t; }, save: () => saveGame(), restyle, dress: (i) => { setOutfit(i); newLookT = NEW_LOOK_TIME; },
+  setTimeOfDay: (t) => { timeOfDay = stelleUhr(timeOfDay, t); }, save: () => saveGame(), restyle, dress: (i) => { setOutfit(i); newLookT = NEW_LOOK_TIME; },
   addCanister: () => fuel.addCanister(),
   addOwned: (key, x, z, h) => addOwned(key, x, z, h), addFleet: (k) => fleetMgr.add(k), gainXp: (n) => gainXp(n),
   teleport: (x, z) => { leaveShop(); player.position.set(x, groundHeight(x, z) + 0.1, z); city.update(x, z, 20); vy = 0; },
@@ -2030,7 +2064,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
     return r.text;
   },
   clock: () => formatClock(timeOfDay), banner, flash: () => flashPhoto(), ding: () => sfx.click(), earned: () => bizRun.biz.earned,
-  figure: () => (driving || riding || swimming || flying ? null : playerHuman), weather, timeOfDay: () => timeOfDay, radio, statRows: () => statNow(),
+  figure: () => (driving || riding || swimming || flying ? null : playerHuman), winter: () => jahreszeit() === WINTER, weather, timeOfDay: () => timeOfDay, radio, statRows: () => statNow(),
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   fish: castLine,
   fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
@@ -2335,6 +2369,7 @@ function clearView(ax: number, az: number, bx: number, bz: number) {
 }
 const questsReady = retryLoad(() => import('./gameplay/quests')).then((m) => { quests = m.createQuests({
   saved: questSaved, side: { doorOf: (id) => propertyPos(id).door, PIER_X, PIER_Z, PIER_LEN }, scene, marker: questMarker, shutter: photoShows,
+  melde: (t) => radio.melde(t),
   actorEnv: {
     scene, vehicles, world: city, player: () => (driving ? driving.group.position : player.position), playerCar: () => driving, crouched: isCrouched, groundHeight,
     blocked: (x, z) => !!city.pushOutCircle(x, z, 0.45), sees: clearView,
@@ -2352,7 +2387,7 @@ const questsReady = retryLoad(() => import('./gameplay/quests')).then((m) => { q
     crime: (amount) => wanted.crime(amount),
     banner: (text) => banner(text),
     route: (x, z) => { waypoint = { x, z }; },
-    bounty: (n) => bountyRun?.place(n),
+    bounty: (n) => bountyRun?.place(n), effekt: (id) => raubEffekt?.(id),
     driving: () => driving,
     dismount: (x, z) => { player.position.set(x, 0, z); player.visible = true; driving = null; },
     choose: (title, text, options, onPick) => {
@@ -2387,7 +2422,7 @@ const bizShell = createBusinessShell();
 const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'), import('./gameplay/business')])).then(([w, b]) => {
   bizShell.attach(w.createBusiness({
   scene, marker: questMarker(0x4cff8a), groundHeight: (x, z) => groundHeight(x, z, 0),
-  player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
+  player: () => (driving ? { x: driving.x, z: driving.z } : player.position), platz: (x, z) => { const p = city.pushOutCircle(x, z, 0.5); return p ? { x: x + p.x, z: z + p.z } : { x, z }; },
   stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state && cineCtl.current?.kind !== 'bust',
   hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
   sparks: (x, y, z, n) => particles.sparks(x, y, z, n), sfxShot: () => sfx.shot('pistol'),
@@ -2461,7 +2496,8 @@ void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
     stars: () => wanted.stars, canBeShot: () => state === 'playing' && !interior && !jailer.state && !flying && !riding,
     hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
     shot: (x, z) => { sfx.shot('pistol'); particles.sparks(x, groundHeight(x, z, 0) + 1.35, z, 3); },
-    blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5),
+    blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5) || (inBonn(x, z) && bonnWasser(x, z) !== null), inBonn: (x, z) => inBonn(x, z) && !!bonnTown.map && !!bonnTown.spot,
+    strasse: (x, z) => { for (let i = 0; i < 12; i++) { const q = bonnTown.spot!(bonnTown.map!, x, z, 110, 190, Math.random); if (!q) continue; const s = sidewalkPoint(q.x, q.z); if (!city.pushOutCircle(s.x, s.z, 0.5) && bonnWasser(s.x, s.z) === null) return s; } return null; },
     money: () => stats.money, pay: (n) => { stats.money -= n; saveGame(); }, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
     copKilled: (x, z) => onKill('cop', x, z), ranOver, evidence: (x, z) => plates?.evidence(x, z),
     choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },
@@ -2508,6 +2544,10 @@ const buildingFireReady = retryLoad(() => import('./gameplay/buildingFire')).the
     scene, vehicles, city, particles, explosion: explodeGrenade, shake: (n) => { shakeT = Math.max(shakeT, n); },
     player: () => player.position, driving: () => driving, allowed: () => state === 'playing' && !interior && wanted.stars === 0,
     notice: (t) => banner(t),
+    retten: {
+      zuFuss: () => state === 'playing' && !driving && !interior && !riding && !flying, taste: () => keys.has('KeyE'), hinweis: (t) => { hintEl.textContent = t; }, schaden: (n) => stats.damage(n, 0.3),
+      gerettet: () => { stats.earn(450); gainXp(60); banner('BEWOHNER GERETTET  +$450'); },
+    },
   });
 });
 
@@ -2614,7 +2654,7 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
   if (roadFeel) { roadFeel.update(dt, driving, lastDrive); if (roadFeel.slip > 0.3) gamepad?.rumble(0, roadFeel.slip * 0.35, 90); }
   if (shakeT > 0.1) gamepad?.rumble(Math.min(1, shakeT * 1.6), 0.4, 160); else if (recoilT > 0.04) gamepad?.rumble(recoilT * 3, 0.45, 80);
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
-  sfx.update(!!driving, driving ? driving.gearbox?.rpm ?? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
+  sfx.update(!!driving && !driving.spec.muskel, driving ? driving.gearbox?.rpm ?? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
   {
     const em: SirenEmitter[] = [], yawC = Math.atan2(camera.getWorldDirection(camDir).x, camDir.z);
     const add = (v: Vehicle, kind: SirenKind) => { const dx = v.x - px, dz = v.z - pz; em.push({ kind, dist: Math.hypot(dx, dz), pan: sirenPan(dx, dz, yawC) }); };
@@ -2722,7 +2762,7 @@ const atmosphere = createAtmosphere({
   viewScale: () => viewScale, lift: () => viewLift, weit: () => viewFar, look: () => ownLook, carDetail: () => carDetail, postFx: () => postFx,
   camera, player, scene, fog, sun, hemi, weather, lightning, skyUniforms, stars, vehicles, traffic, police, carLights,
   aimHeadlight: (car, night, rain) => aimHeadlight(car, night, rain, interior?.data.lamps),
-  place: updatePlace, clock: (t) => hud.clock(t),
+  place: updatePlace, clock: (t) => hud.clock(`${TAGE[kalender.tag]} ${t}`),
 });
 const applyAtmosphere = atmosphere.apply;
 
@@ -2850,6 +2890,7 @@ function stepPlayer(dt: number) {
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !quests?.run.dialogue && !shopMenu);
+  buildingFire?.retten(dt, player.position.x, player.position.z);
   if (fishing.state !== 'idle') {
     if (driving || interior || riding || flying) fishing.cancel();
     else {
@@ -2946,6 +2987,8 @@ function stepCollisions() {
 function stepGameplay(dt: number) {
   updateGameplay(dt);
   radio.setActive(!!driving || !!phoneKit?.env.music!.on());
+  radio.update(dt);
+  { const t = radio.titel ? `${radio.stationName} · ${radio.titel}` : radio.index ? radio.stationName : 'Radio aus (Q)'; if (radioEl.textContent !== t) radioEl.textContent = t; }
   radioEl.style.opacity = driving ? '1' : '0';
   hud.drive(driving && { kmh: Math.abs(driving.forwardSpeed) * 3.6, top: dialTop(driving.spec.maxSpeed), gear: gearLabel(driving), rpm: driving.gearbox?.rpm ?? 0, fuel: driving.fuel });
 }
@@ -2972,10 +3015,11 @@ function stepWeather(dt: number) {
     const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? zentrumBonn(hx, hz) : Math.hypot(hx, hz));
     pedestrians.target = c.peds; traffic.target = c.cars;
   }
-  const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
+  const winter = jahreszeit() === WINTER; schneeTakt(dt, weather.rain, !!interior || !!bonnGate.bahn?.unten);
+  const thunderIn = lightning.update(dt, interior || winter ? 0 : weather.rain);
   if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
-  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85, bonnGate.bahn?.unten ? 1e3 : rainCover(player.position.x, player.position.y + 1.7, player.position.z));
+  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85, bonnGate.bahn?.unten ? 1e3 : rainCover(player.position.x, player.position.y + 1.7, player.position.z), winter);
   if (interior) rain.mesh.visible = false;
   updateSandstorm(dt);
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße
@@ -2983,8 +3027,8 @@ function stepWeather(dt: number) {
 
 /** Tageszeit, Licht, Kamera. */
 function stepSky(dt: number) {
-  timeOfDay = (timeOfDay + dt / DAY_SECONDS) % 1;
-  if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = (timeOfDay + 1 / 24) % 1; // Entwicklertaste
+  timeOfDay = stelleUhr(timeOfDay, timeOfDay + dt / DAY_SECONDS);
+  if (import.meta.env.DEV && pressed.has('KeyT')) timeOfDay = stelleUhr(timeOfDay, timeOfDay + 1 / 24); // Entwicklertaste
   applyAtmosphere();
   const sd = sunDirection(timeOfDay).multiplyScalar(70);
   sun.position.set(player.position.x + sd.x, sd.y, player.position.z + sd.z);
@@ -3023,7 +3067,7 @@ function saveGame(): boolean {
   if (!saveEnabled) return true; // im Startmenü darf der Spielstand nicht überschrieben werden
   const spot = flying ? flightSaveSpot(player.position.x, player.position.z) : player.position;
   const snap: GameSnapshot = {
-    money: stats.money, bank: stats.bank, health: stats.health, timeOfDay,
+    money: stats.money, bank: stats.bank, health: stats.health, timeOfDay, tag: kalender.tag,
     missionsCompleted: missions.completed, x: interior ? interior.cx : spot.x, z: interior ? interior.cz : spot.z, ...questState(),
     armor: stats.armor, rapid: stats.rapid,
     parken: parken ? parken.sichern() : parkSave, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
@@ -3067,7 +3111,7 @@ if (loaded) {
   if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
   stats.armor = saved.armor;
   stats.rapid = saved.rapid;
-  timeOfDay = saved.timeOfDay;
+  timeOfDay = saved.timeOfDay; kalender.tag = saved.tag ?? 0;
   missions.completed = saved.missionsCompleted;
   wanted.heat = saved.heat; if (saved.lethal) wanted.markLethal();
   player.position.set(saved.x, groundHeight(saved.x, saved.z), saved.z);
@@ -3306,7 +3350,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   get fireWeapon() { return gunplay!.fire.fireWeapon; }, get throwGrenade() { return gunplay!.fire.throwGrenade; },
   owned,
   taxiJob,
-  get side() { return quests?.side; }, get fbi() { return quests?.fbi; }, get quests() { return quests; },
+  get side() { return quests?.side; }, get fbi() { return quests?.fbi; }, get bonnStory() { return quests?.bonn; }, get quests() { return quests; },
   bankHeist: () => heistDir, loadHeist, blackout, ambientCrash,
   get phone() { return phoneKit!.menu; },
   get phoneEnv() { return phoneKit!.env; },
@@ -3328,14 +3372,14 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   radio,
   weather, rain,
   missions,
-  setTime: (t: number) => { timeOfDay = t; },
+  setTime: (t: number) => { timeOfDay = t; }, kalender,
   /** Nässe der Böden (0 trocken … 1 nass), folgt sonst langsam dem Regen. */
   wet: wetUniform,
   /** Schießstand im Waffenladen. */
   range,
   get busPassengers() { return busPassengers!; },
   get railAudio() { return railAudio; },
-  get umbrellas() { return umbrellas; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
+  get umbrellas() { return umbrellas; }, get cockpit() { return cockpit; }, get tramPax() { return tramPax; }, get taxiFares() { return taxiFares; }, get refuse() { return refuse; }, get buildingFire() { return buildingFire; }, get signalBox() { return signalBox; }, get stationFx() { return stationFx; }, get railScene() { return railScene; }, get carDetail() { return carDetail; }, get looseParts() { return looseParts; }, get stopDecor() { return stopDecor; },
   get trains() { return trainList[0]; },
   get ringTrain() { return ringTrain!; },
   get riding() { return !!riding; },

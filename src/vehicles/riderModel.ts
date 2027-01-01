@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createHuman } from '../npc/human';
+import { createHuman, type HumanOpts } from '../npc/human';
 import { BODY, bodyMat } from '../npc/humanBody';
 
 /**
@@ -10,12 +10,11 @@ const SEAT_Y = 0.98, SEAT_Z = -0.36;
 /** Gelenkwinkel um die Querachse; negativ = nach vorn. */
 const POSE: Record<string, number> = { spine: 0.38, legL: -1.3, legR: -1.3, kneeL: 1.35, kneeR: 1.35, armL: -1.05, armR: -1.05, elbowL: -0.35, elbowR: -0.35, head: -0.25 };
 
-let cache: { body: THREE.BufferGeometry; helmet: THREE.BufferGeometry; visor: THREE.BufferGeometry } | null = null;
-
-function bake() {
-  const h = createHuman({ shirt: 0xc23b22, pants: 0x2b3a55, skin: 0xe0b48c, hair: 0x2a1c12, hairStyle: 1, shoes: 0x1a1a1a, top: 0, legs: 0 });
+/** Figur mit Gelenkwinkeln `pose` als starres Netz, Hüfte in Höhe `y` bei `z`; `head` = Mitte des Kopfs. */
+export function bakeHuman(look: HumanOpts, pose: Readonly<Record<string, number>>, y: number, z: number): { body: THREE.BufferGeometry; head: THREE.Vector3 } {
+  const h = createHuman(look);
   const g = h.group;
-  for (const [name, angle] of Object.entries(POSE)) g.getObjectByName(name)!.rotation.x = angle;
+  for (const [name, angle] of Object.entries(pose)) g.getObjectByName(name)!.rotation.x = angle;
   g.updateMatrixWorld(true);
   let skin: THREE.SkinnedMesh | null = null;
   g.traverse((o) => { if (o instanceof THREE.SkinnedMesh) skin = o; });
@@ -26,13 +25,20 @@ function bake() {
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); mesh.applyBoneTransform(i, v); p.setXYZ(i, v.x, v.y, v.z); }
   body.deleteAttribute('skinIndex'); body.deleteAttribute('skinWeight');
   body.computeVertexNormals();
-  const dy = SEAT_Y - BODY.hipY;
-  body.translate(0, dy, SEAT_Z);
+  const dy = y - BODY.hipY;
+  body.translate(0, dy, z);
   body.computeBoundingSphere();
   const head = mesh.worldToLocal(g.getObjectByName('head')!.localToWorld(new THREE.Vector3(0, BODY.headR + 0.05, 0)));
-  const helmet = new THREE.SphereGeometry(BODY.headR * 1.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.68).translate(head.x, head.y + dy + 0.01, head.z + SEAT_Z);
-  const visor = new THREE.BoxGeometry(BODY.headR * 1.7, 0.06, 0.03).translate(head.x, head.y + dy, head.z + SEAT_Z + BODY.headR * 1.2);
   mesh.geometry.dispose();
+  return { body, head: head.add(new THREE.Vector3(0, dy, z)) };
+}
+
+let cache: { body: THREE.BufferGeometry; helmet: THREE.BufferGeometry; visor: THREE.BufferGeometry } | null = null;
+
+function bake() {
+  const { body, head } = bakeHuman({ shirt: 0xc23b22, pants: 0x2b3a55, skin: 0xe0b48c, hair: 0x2a1c12, hairStyle: 1, shoes: 0x1a1a1a, top: 0, legs: 0 }, POSE, SEAT_Y, SEAT_Z);
+  const helmet = new THREE.SphereGeometry(BODY.headR * 1.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.68).translate(head.x, head.y + 0.01, head.z);
+  const visor = new THREE.BoxGeometry(BODY.headR * 1.7, 0.06, 0.03).translate(head.x, head.y, head.z + BODY.headR * 1.2);
   return { body, helmet, visor };
 }
 

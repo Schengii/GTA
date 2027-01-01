@@ -3,6 +3,7 @@ import { BonnKlang, type Kirche, type OrtsLage, zumWasser } from '../audio/bonnK
 import { LANDMARKS, frame } from './landmarks';
 import { Land, bonnGrass, bonnHeight, bonnLandTeil, inBonn } from './region';
 import { RHEIN_Y, rheinStrom } from './rhein';
+import { werktags } from '../world/wochentag';
 
 const h01 = (a: number, b: number) => { const h = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return h - Math.floor(h); };
 /** Kirchen und Kapellen unter den Wahrzeichen; Grundton nach Größe (Sichtweite des Modells). */
@@ -18,7 +19,7 @@ export class BonnOrtsklang {
     if (!da) { this.klang?.tick(dt, { ...u, ...STILL, leute: 0, unten: false, x: 1e6 }); return; } this.klang ??= new BonnKlang(audio.ctx, audio.out, KIRCHEN);
     if ((this.takt -= dt) <= 0) {
       this.takt = 0.5; const { x, z } = u, wald = bonnLandTeil(x, z, Land.wald); let gras = 0; for (let k = 0; k < 12; k++) if (bonnGrass(x + (12 + (k % 3) * 14) * Math.cos(k * 0.5236), z + (12 + (k % 3) * 14) * Math.sin(k * 0.5236))) gras++;
-      let schule = Infinity; for (const s of this.schulen) schule = Math.min(schule, Math.hypot(s.x - x, s.z - z)); this.ort = { wald, gruen: Math.min(1, Math.max(wald, gras / 12)), wasser: rheinStrom(x, z) ? zumWasser(x, z, (a, b) => bonnHeight(a, b) < RHEIN_Y) : Infinity, schule };
+      let schule = Infinity; if (werktags()) for (const s of this.schulen) schule = Math.min(schule, Math.hypot(s.x - x, s.z - z)); this.ort = { wald, gruen: Math.min(1, Math.max(wald, gras / 12)), wasser: rheinStrom(x, z) ? zumWasser(x, z, (a, b) => bonnHeight(a, b) < RHEIN_Y) : Infinity, schule };
     }
     this.klang.tick(dt, { ...u, ...this.ort });
   }

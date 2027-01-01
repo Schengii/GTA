@@ -27,7 +27,7 @@ export interface PhonePage { title: string; icon?: AppIcon; hero?: PhoneHero; it
 export interface NavTarget { label: string; x: number; z: number; dist: number }
 export interface TravelTarget extends NavTarget { group: string }
 export interface PhoneCar { name: string; /** Zustand 0..1 */ hp: number; dist: number; state: 'da' | 'garage' | 'wrack' | 'besetzt'; /** Kennzeichen */ plate?: string; /** Polizei sucht den Wagen (`plateWatch.ts`) */ hot?: boolean }
-export interface WeatherState { rain: number; fog: number; dust: number; /** Uhrzeit 0..1 */ day: number; /** Sekunden bis zum nächsten Wechsel */ next: number }
+export interface WeatherState { rain: number; fog: number; dust: number; /** Uhrzeit 0..1 */ day: number; /** Niederschlag fällt als Schnee */ winter?: boolean; /** Sekunden bis zum nächsten Wechsel */ next: number }
 export interface PhoneMessage { from: string; text: string; at: string; /** vom Spieler geschrieben */ mine?: boolean }
 export interface BankEntry { text: string; amount: number }
 
@@ -145,10 +145,11 @@ export const FETCH_FEE = 50;
 
 const fmt = (m: number) => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
 /** Lufttemperatur (°C) nach Uhrzeit und Wetter: kühlste Stunde 4 Uhr, wärmste 16 Uhr. */
-export const temperature = (w: WeatherState) => Math.round(17 - 7 * Math.cos((w.day - 1 / 6) * Math.PI * 2) - w.rain * 5 - w.fog * 3 + w.dust * 4);
+export const temperature = (w: WeatherState) => Math.round((w.winter ? 0 : 17) - (w.winter ? 3 : 7) * Math.cos((w.day - 1 / 6) * Math.PI * 2) - w.rain * (w.winter ? 1 : 5) - w.fog * 3 + w.dust * 4);
 export function weatherText(w: WeatherState): string {
   if (w.dust > 0.4) return 'Sandsturm in der Wüste';
   if (w.fog > 0.4) return 'Nebel';
+  if (w.winter && w.rain > 0.15) return w.rain > 0.6 ? 'Starker Schneefall' : 'Leichter Schneefall';
   if (w.rain > 0.6) return 'Starker Regen';
   if (w.rain > 0.15) return 'Leichter Regen';
   return w.day > 0.27 && w.day < 0.78 ? 'Sonnig' : 'Klare Nacht';
@@ -376,7 +377,7 @@ function weatherPage(env: PhoneEnv): PhonePage {
   const w = env.weather!();
   return {
     rebuild: () => weatherPage(env), title: 'Wetter', icon: 'sun', hero: { kind: 'weather', state: w, temp: temperature(w), next: `Neue Wetterlage ${hours(w.next)}` },
-    items: [{ label: 'Fahrtipp', hint: w.rain > 0.15 ? 'nasse Straße' : w.fog > 0.4 ? 'schlechte Sicht' : 'freie Fahrt', run: () => (w.rain > 0.15 ? 'Auf nasser Fahrbahn wird der Bremsweg länger.' : w.fog > 0.4 ? 'Im Nebel sieht dich auch die Polizei schlechter.' : 'Trocken und gute Sicht.') }],
+    items: [{ label: 'Fahrtipp', hint: w.rain > 0.15 ? (w.winter ? 'glatte Straße' : 'nasse Straße') : w.fog > 0.4 ? 'schlechte Sicht' : 'freie Fahrt', run: () => (w.rain > 0.15 ? (w.winter ? 'Auf Schnee wird der Bremsweg viel länger.' : 'Auf nasser Fahrbahn wird der Bremsweg länger.') : w.fog > 0.4 ? 'Im Nebel sieht dich auch die Polizei schlechter.' : 'Trocken und gute Sicht.') }],
   };
 }
 function musicPage(env: PhoneEnv): PhonePage {

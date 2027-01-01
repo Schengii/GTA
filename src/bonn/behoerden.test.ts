@@ -11,7 +11,9 @@ import { sperrOrt, sperrTeile } from './sperre';
 import { bonnTown, inBonn, setBonnBase } from './region';
 import { bonnDatei as load } from './testdaten';
 import { bonnDrive, bonnSpawn, bonnSpot, BonnTown } from './town';
-import { FAECHER, naechstePhase, platz } from './zugriff';
+import { createHuman } from '../npc/human';
+import type { Officer } from '../npc/police';
+import { FAECHER, naechstePhase, platz, Zugriff } from './zugriff';
 
 let town: BonnTown, b: Behoerden;
 beforeAll(() => { setBonnBase(load('basis')); town = new BonnTown(load('karte')); bonnTown.map = town; bonnTown.drive = bonnDrive; bonnTown.spawn = bonnSpawn; bonnTown.spot = bonnSpot; b = new Behoerden(); kraefte.bonn = b; });
@@ -43,6 +45,14 @@ describe('Zugriff', () => {
   it('Fächer: niemand steht in der Schusslinie eines anderen', () => {
     const p = [0, 1, 2, 3].map((i) => platz(i, 0.3, 0, 0)); for (const a of p) for (const c of p) if (a !== c) expect(Math.abs(Math.atan2(a.x, a.z) - Math.atan2(c.x, c.z))).toBeGreaterThan(0.4);
   });
+  it('Blendgranate: fliegt auch ohne ihren Werfer zu Ende, zwei Trupps werfen zugleich, mit der Fahndung ist sie weg', () => {
+    const scene = new THREE.Scene(), z = new Zugriff(); let knall = 0; z.onBlend = () => knall++;
+    const trupp = (x: number) => { const k = {}; return [0, 1, 2].map((i) => { const human = createHuman({ shirt: 0, pants: 0, skin: 0xe8be96, scale: 1, hair: 0 }); scene.add(human.group); human.group.position.set(x + i, 0, 8); return { kraft: 'sek', trupp: k, state: 'run', hp: 100, x: x + i, z: 8, human } as unknown as Officer; }); };
+    const a = trupp(0), c = trupp(-4), p = { officers: [...a, ...c] } as unknown as PoliceManager, lauf = (sek: number, stars = 4) => { for (let i = 0; i < sek * 20; i++) z.update(p, 0.05, stars, 0, 0, 0); }, luft = () => [...z.trupps.values()].map((t) => t.wurf?.m).filter((m) => m?.parent);
+    lauf(1.5); expect(luft()).toHaveLength(2); expect(luft()[0]).not.toBe(luft()[1]);
+    const t = [...z.trupps.values()][0], m = t.wurf!.m!; t.wurf!.wer.state = 'down'; lauf(2); expect(knall).toBe(2); expect(m.parent).toBeNull(); expect(luft()).toHaveLength(0);
+    for (const q of z.trupps.values()) q.blend = 0; for (const o of p.officers) o.state = 'run'; for (const q of z.trupps.values()) { q.phase = 'faechern'; q.t = 0.6; } lauf(0.9); const da = luft(); expect(da.length).toBeGreaterThan(0); lauf(0.1, 0); expect(da.every((q) => !q!.parent)).toBe(true);
+  });
   it('am Tau: gleitet abwärts und bremst vor dem Boden', () => { let v = 17; for (let t = 0.05; t < 8; t += 0.05) { const y = amTau(t, 17); expect(y).toBeLessThanOrEqual(v + 1e-9); expect(v - y).toBeLessThan(0.32); v = y; } expect(v).toBe(0); });
 });
 
@@ -52,6 +62,10 @@ describe('Funk', () => {
   it('Notruf unterbricht, gleiche Schlüssel ersetzen einander, volle Schlange löst die Folge trotzdem aus', () => {
     const f = new Funk(); f.sende(s('Alltag')); f.update(0.1); f.sende(s('alt', { schluessel: 'ort' })); f.sende(s('neu', { schluessel: 'ort' })); expect(f.wartend).toBe(1); f.sende(s('Beamter verletzt', { rang: 2 })); f.update(0.1); expect(f.aktiv?.s.text).toBe('Beamter verletzt');
     let n = 0; for (let i = 0; i < SCHLANGE + 3; i++) f.sende(s(`m${i}`, { los: () => n++ })); expect(n).toBeGreaterThan(0); expect(f.wartend).toBe(SCHLANGE);
+  });
+  it('Ende der Fahndung: Polizeifunk fällt weg, seine Folgen treten ein, die anderen Dienste reden weiter', () => {
+    const f = new Funk(), da: string[] = [], m = (text: string, kanal: 'polizei' | 'gemeinsam' | 'abschlepp') => ({ ...s(text, { los: () => { da.push(text); } }), kanal }); f.sende(m('spricht', 'polizei')); f.update(0.1); f.sende(m('sucht', 'polizei')); f.sende({ ...m('Auftrag', 'abschlepp'), antwort: m('fährt', 'abschlepp') });
+    f.leeren(['polizei', 'zugriff']); expect(da).toEqual(['spricht', 'sucht']); expect(f.aktiv).toBeNull(); expect(f.wartend).toBe(1); f.leeren(); expect(da).toEqual(['spricht', 'sucht', 'Auftrag', 'fährt']); expect(f.wartend).toBe(0);
   });
   it('Himmelsrichtungen', () => { expect(richtung(0, -1)).toBe('Norden'); expect(richtung(1, 0)).toBe('Osten'); expect(richtung(-1, 1)).toBe('Südwesten'); });
   it('Rettungsdienst wartet neben dem Gesuchten und fährt nach der Freigabe vor', () => {

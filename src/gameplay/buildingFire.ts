@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS, type VehicleSpec } from '../vehicles/vehicle';
 import { groundHeight, type Box } from '../world/city';
 import type { ChunkManager } from '../world/chunkManager';
+import { createHuman, randomLook, type Human } from '../npc/human';
 import type { Particles } from '../render/particles';
-import { BuildingFireFx, Scorch, charAt, firePlan } from '../render/buildingFireFx';
+import { BuildingFireFx, Scorch, charAt, firePlan, type BrandHaus } from '../render/buildingFireFx';
 
 /**
  * Tankstellen-Explosion und Gebäudebrände.
@@ -30,17 +31,21 @@ export interface BuildingFireEnv {
   /** Darf zufällig ein Haus brennen (Spiel läuft, kein Innenraum, keine Fahndung)? */
   allowed: () => boolean;
   notice?: (text: string) => void;
+  /** Bewohner retten (nur Häuser mit bekannter Straßenseite, also Bonn). */
+  retten?: { zuFuss: () => boolean; taste: () => boolean; hinweis: (t: string) => void; schaden: (n: number) => void; gerettet: () => void };
 }
 
 const FUSE = 2.4, GAP = 0.45, POOL_TIME = 50, STATION_R = 14, HIT_R = 1.7;
 const BURN = 600;
+/** So lange (s) dauert es, den Bewohner zu holen; so nah (m) muss man am Eingang stehen; danach (s) ist es zu spät und er hat sich selbst gerettet. */
+export const RETTEN = { dauer: 3.5, nah: 3.2, frist: 90, schaden: 7 } as const;
 const RANDOM_EVERY = 20, RANDOM_CHANCE = 0.05;
 const hash = (a: number, b: number) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 const key = (c: { x: number; z: number }) => `${Math.round(c.x * 2)},${Math.round(c.z * 2)}`;
 
 interface Fuse { x: number; z: number; t: number; byPlayer: boolean; last: boolean; cx: number; cz: number }
 interface Pool { x: number; z: number; t: number }
-interface Site { v: Vehicle; box: Box; y: number; out: number; /** Sekunden seit dem Ausbruch */ age: number; slot: number | null; scorch: Scorch }
+interface Site { v: Vehicle; box: BrandHaus; y: number; out: number; /** Sekunden seit dem Ausbruch */ age: number; slot: number | null; scorch: Scorch; /** Bewohner im Haus (s, die der Spieler schon drin ist), danach auf der Flucht */ bewohner: number | null; figur?: { h: Human; x: number; z: number; t: number } }
 
 export function createBuildingFire(env: BuildingFireEnv) {
   const { scene, vehicles, particles } = env;
@@ -68,13 +73,13 @@ export function createBuildingFire(env: BuildingFireEnv) {
   }
 
   /** Platzhalter für ein brennendes Gebäude anlegen (Einsatzdienst übernimmt). */
-  function startFire(b: Box): boolean {
+  function startFire(b: BrandHaus): boolean {
     if (sites.some((s) => s.box === b || Math.hypot(s.box.x - b.x, s.box.z - b.z) < 6)) return false;
-    const y = groundHeight(b.x, b.z);
-    const v = new Vehicle(VEHICLE_SPECS.sedan, b.x, b.z, 0);
-    (v as { spec: VehicleSpec }).spec = { ...VEHICLE_SPECS.sedan, name: 'Gebäudebrand', width: b.w, length: b.d };
+    const y = b.sohle ?? groundHeight(b.x, b.z), f = b.front, vx = f ? f.x - f.nx : b.x, vz = f ? f.z - f.nz : b.z; // in Bonn liegt der Einsatzort gleich hinter der Wand zur Straße
+    const v = new Vehicle(VEHICLE_SPECS.sedan, vx, vz, 0);
+    (v as { spec: VehicleSpec }).spec = { ...VEHICLE_SPECS.sedan, name: 'Gebäudebrand', width: f ? 2 : b.w, length: f ? 2 : b.d };
     v.site = true; v.siteH = b.h; v.wrecked = true; v.burn = BURN; v.anchored = true; v.disposable = false; v.aiControlled = false;
-    v.group.visible = false; v.group.position.set(b.x, y, b.z);
+    v.group.visible = false; v.group.position.set(vx, y, vz);
     scene.add(v.group); vehicles.push(v);
     fx ??= new BuildingFireFx(scene);
     let held = scorches.find((c) => Math.hypot(c.box.x - b.x, c.box.z - b.z) < 1);
@@ -82,7 +87,7 @@ export function createBuildingFire(env: BuildingFireEnv) {
       held = { box: b, scorch: new Scorch(scene, b, y) }; scorches.push(held);
       if (scorches.length > 12) scorches.shift()!.scorch.dispose();
     }
-    sites.push({ v, box: b, y, out: 0, age: 0, slot: fx.allocate(firePlan(b, y, Math.round(b.x * 3.1 + b.z * 1.7))), scorch: held.scorch });
+    sites.push({ v, box: b, y, out: 0, age: 0, slot: fx.allocate(firePlan(b, y, Math.round(b.x * 3.1 + b.z * 1.7))), scorch: held.scorch, bewohner: b.front && env.retten ? 0 : null });
     return true;
   }
 
@@ -168,19 +173,33 @@ export function createBuildingFire(env: BuildingFireEnv) {
     }
   }
 
+  /** Bewohner: erst im Haus, dann mit dem Spieler heraus und ein Stück die Straße hinunter. */
+  function bewohner(s: Site, dt: number, px: number, pz: number) {
+    const f = s.box.front, R = env.retten; if (!f || !R) return;
+    if (s.figur) {
+      const g = s.figur, v = g.t < 4 ? 2.4 : 0; g.t += dt; g.x += (f.nx * 0.6 - f.nz * 0.8) * v * dt; g.z += (f.nz * 0.6 + f.nx * 0.8) * v * dt; g.h.group.position.set(g.x, groundHeight(g.x, g.z), g.z);
+      g.h.group.rotation.y = v ? Math.atan2(f.nx * 0.6 - f.nz * 0.8, f.nz * 0.6 + f.nx * 0.8) : Math.atan2(f.x - g.x, f.z - g.z); g.h.animate(v, dt); if (g.t > 40) { scene.remove(g.h.group); s.figur = undefined; } return;
+    }
+    if (s.bewohner === null) return; if (s.age > RETTEN.frist || s.v.burn <= 0) { s.bewohner = null; return; }
+    if (!R.zuFuss() || Math.hypot(px - f.x - f.nx, pz - f.z - f.nz) > RETTEN.nah) { s.bewohner = 0; return; }
+    R.hinweis(s.bewohner ? `Im Rauch: ${Math.ceil(RETTEN.dauer - s.bewohner)} s` : 'E halten: Bewohner herausholen'); if (!R.taste()) { s.bewohner = 0; return; }
+    R.schaden(RETTEN.schaden * dt); if ((s.bewohner += dt) < RETTEN.dauer) return;
+    const h = createHuman(randomLook()); h.group.position.set(f.x + f.nx, groundHeight(f.x + f.nx, f.z + f.nz), f.z + f.nz); scene.add(h.group); s.figur = { h, x: f.x + f.nx, z: f.z + f.nz, t: 0 }; s.bewohner = null; R.gerettet();
+  }
+
   function update(dt: number, px: number, pz: number) {
     clock += dt;
     updateStations(dt, px, pz);
     fx?.update(dt);
     for (let i = sites.length - 1; i >= 0; i--) {
       const s = sites[i];
-      if (!vehicles.includes(s.v)) { if (s.slot !== null) fx!.release(s.slot); sites.splice(i, 1); continue; } // Einsatzdienst hat den Platzhalter nach Ende entfernt
+      if (!vehicles.includes(s.v)) { if (s.figur) scene.remove(s.figur.h.group); if (s.slot !== null) fx!.release(s.slot); sites.splice(i, 1); continue; } // Einsatzdienst hat den Platzhalter nach Ende entfernt
       if (s.v.burn <= 0) s.out += dt;
       s.age += dt;
       if (s.v.burn > 0) s.scorch.char = charAt(s.age);
       drawFire(s, px, pz);
       if (Math.hypot(s.box.x - px, s.box.z - pz) > 380) { // weit weg: Platzhalter aufgeben
-        scene.remove(s.v.group); const k = vehicles.indexOf(s.v); if (k >= 0) vehicles.splice(k, 1); if (s.slot !== null) fx!.release(s.slot); sites.splice(i, 1);
+        if (s.figur) scene.remove(s.figur.h.group); scene.remove(s.v.group); const k = vehicles.indexOf(s.v); if (k >= 0) vehicles.splice(k, 1); if (s.slot !== null) fx!.release(s.slot); sites.splice(i, 1);
       }
     }
     if ((randomT -= dt) <= 0) { // seltener Zufallsbrand in der Nähe
@@ -193,6 +212,8 @@ export function createBuildingFire(env: BuildingFireEnv) {
     }
   }
 
-  return { update, shotAt, ignite, startFire, get sites() { return sites; }, get fuses() { return fuses; }, get pools() { return pools; } };
+  return {
+    /** Bewohner retten; nach dem Schritt des Spielers aufrufen, sonst überschreibt dieser den Hinweis. */
+    retten(dt: number, px: number, pz: number) { for (const s of sites) bewohner(s, dt, px, pz); }, update, shotAt, ignite, startFire, get sites() { return sites; }, get fuses() { return fuses; }, get pools() { return pools; } };
 }
 export type BuildingFire = ReturnType<typeof createBuildingFire>;
