@@ -23,7 +23,7 @@ const TRACHT = {
 } satisfies Record<string, VehicleSpec['tracht']>;
 const POLIZEI = { style: 'police', dienst: 'police', tracht: TRACHT.police, maxSpeed: 32, accel: 10 } as const, RETTUNG = { style: 'ambulance', dienst: 'ambulance', tracht: TRACHT.rettung } as const, LOESCH: Partial<VehicleSpec> = { width: 2.5, color: ROT, dienst: 'fire', tracht: TRACHT.fire };
 type Art = (typeof DIENST_ARTEN)[number];
-export const EINSATZ: Record<Art | 'Bereitschaftswagen', VehicleSpec> = {
+export const EINSATZ: Record<Art | 'Bereitschaftswagen' | 'Streufahrzeug', VehicleSpec> = {
   Funkstreifenwagen: kasten('Funkstreifenwagen', 5.05, 2, 1.06, 1.95, SILBER, POLIZEI),
   Streifenkombi: { ...S.wagon, name: 'Streifenkombi', color: SILBER, fixedColor: true, ...POLIZEI, maxSpeed: 38 },
   'Polizei-Gruppenwagen': kasten('Polizei-Gruppenwagen', 6, 2.04, 1.12, 2.4, SILBER, POLIZEI),
@@ -38,6 +38,8 @@ export const EINSATZ: Record<Art | 'Bereitschaftswagen', VehicleSpec> = {
   Müllsammelfahrzeug: { ...S.garbage, name: 'Müllsammelfahrzeug', length: 9.6, width: 2.5, color: ORANGE, dienst: 'garbage', tracht: TRACHT.stadt },
   Bereitschaftswagen: kasten('Bereitschaftswagen', 5.9, 2.04, 1.1, 2.32, ORANGE, { style: 'garbage', dienst: 'garbage', tracht: TRACHT.stadt }),
   Kehrmaschine: { ...S.garbage, name: 'Kehrmaschine', length: 4.4, width: 1.5, color: ORANGE, tracht: TRACHT.stadt, maxSpeed: 9, accel: 3, steerMax: 0.6 },
+  /** Winterdienst (`winterdienst.ts`) */
+  Streufahrzeug: { ...S.garbage, name: 'Streufahrzeug', length: 7.6, width: 2.5, color: ORANGE, tracht: TRACHT.stadt },
 };
 const E = EINSATZ;
 /** Taxis und Stadtreinigung im Alltagsverkehr. */
