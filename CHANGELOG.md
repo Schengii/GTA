@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Bonn: Gegner im Straßenrennen überholen auch fahrende Autos und geben mehr Gas. Sie kommen gleichmäßiger voran (750 bis 1030 statt 475 bis 1891 m in 87 s).
+- Bonn: A 59 über der Stadtbahn bei Vilich-Müldorf ohne Kanten in der Fahrbahn; Carl-Troll-Straße, An der Dransdorfer Burg und Schultheißstraße ohne Stufen am Brückenkopf.
 - Bonn: Unterführungen ohne Buckel unter dem Brückenrand, unter anderem Im Meisengrund und Roisdorfer Weg.
 - **Schnee im Winter.** Mit der Jahreszeit Winter liegt Schnee auf Wiesen, Dächern, Bäumen und Möbeln, auf Gehwegen und Straßen nur fleckig. Niederschlag fällt als Flocken und lässt die Decke wachsen, danach taut sie langsam bis auf Reste. Schnee ist glatter als Regen, es blitzt nicht, und Handy und Radio melden Schneefall.
 - **Wochentage.** Das Spiel beginnt am Montag, die Uhr zeigt den Tag mit an, und wer schläft, wacht am nächsten Tag auf. In Bonn steht der Wochenmarkt samstags bis 17 Uhr und sonntags gar nicht, vor Schulen ist am Wochenende Ruhe, Baustellen und Müllabfuhr pausieren. Montags bis freitags gibt es morgens und am späten Nachmittag Berufsverkehr, sonntags sind die Straßen leerer.

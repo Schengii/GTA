@@ -100,6 +100,8 @@ export abstract class PathDriver {
     } else this.blockT = Math.max(0, this.blockT - dt * 2);
   }
 
+  /** Größte Beschleunigung (m/s²); im Rennen mehr. */
+  protected zug = 3;
   /** Festgefahren? Steht ohne Grund: vor einem Auto nach 5 s kurz drängeln; drückt gegen etwas Festes: nach 2,5 s zurücksetzen, sonst warten. Nach langer Zeit aufgeben. */
   protected unstick(desired: number) {
     const v = this.vehicle, wall = desired > 1;
@@ -116,7 +118,7 @@ export abstract class PathDriver {
     this.desiredNow = desired; this.holdNow = hold;
     const k = Math.min(p.n - 1, Math.round(lookahead(fs, spec.length) / STEP)), sh = shiftAt(this.shift, this.goal, k * STEP);
     const steer = steerTo(v, fs, p.x[k] - p.tz[k] * sh, p.z[k] + p.tx[k] * sh), err = desired - fs;
-    let throttle = err >= 0 ? Math.min(1, Math.min(err * 1.4, long ? 1.7 : 3) / spec.accel) : -Math.min(1, Math.min(-err * 4, desired < 0.5 || -err > 2.5 ? 12 : 5.5) / spec.brake);
+    let throttle = err >= 0 ? Math.min(1, Math.min(err * 1.4, long ? 1.7 : this.zug) / spec.accel) : -Math.min(1, Math.min(-err * 4, desired < 0.5 || -err > 2.5 ? 12 : 5.5) / spec.brake);
     if (throttle < 0 && fs < 0.5) throttle = 0;
     v.update(dt, { throttle, steer, handbrake: desired < 0.1 && fs < 1 }, world);
   }
