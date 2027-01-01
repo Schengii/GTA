@@ -10,7 +10,7 @@ import { KNOCK_TIME, RUN_OVER_DAMAGE, thrown, underWheels } from '../npc/underWh
 import { weaponMesh } from '../combat/models';
 import { money } from '../ui/html';
 import type { MapDot } from '../ui/minimap';
-import { Bounty, BOUNTY_PER_COP, TARGET_NAMES, jobReward } from './bounty';
+import { BONN_NAMEN, Bounty, BOUNTY_PER_COP, TARGET_NAMES, jobReward } from './bounty';
 
 export const HUNTER_HP = 80, HUNTER_HIT = 0.3, HUNTER_DMG = 8, HUNTER_RANGE = 26;
 const HUNTER_STOP = 11, HUNTER_SPEED = 3.6, HUNTER_LOST = 110;
@@ -37,12 +37,17 @@ export interface BountyEnv extends Omit<TaskForceEnv, 'announce' | 'killed'> {
   targets: MapDot[];
   goalLine: (t: string) => void;
   rnd: () => number;
+  /** Straßenrand 110 bis 190 m um (x, z) in Bonn; null: alte Karte, dort zählt jeder freie Platz. */
+  strasse?: (x: number, z: number) => { x: number; z: number } | null;
+  inBonn?: (x: number, z: number) => boolean;
 }
 
 interface Gunman { h: Human; x: number; z: number; y: number; hp: number; cd: number; downT: number; stun?: number; target?: { name: string; reward: number; alert: boolean } }
 
 /** Tür der Polizeiwache, die dem Stadtkern am nächsten liegt (fest eingetragen, der Test vergleicht mit der Stadt: Suchen kostete beim Start 1,3 s). */
 export const OFFICE_DOOR = { x: 160, z: -86.2 };
+/** Zweites Büro in Bonn: Hauswand an der Maxstraße (Mitte der Wand, Richtung nach draußen, Bodenhöhe); `bounty.test.ts` prüft sie an der Kachel. */
+export const BONN_BUERO = { x: -10523.54, z: -801.81, nx: 0.578, nz: 0.816, y: 8.73 };
 
 function signTexture(lines: string[], w: number, h: number, bg: string, fg: string): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
@@ -75,31 +80,35 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   // ---------------------------------------------------------------- Büro
   const office = { x: OFFICE_DOOR.x + 3.6, z: OFFICE_DOOR.z + 0.4 };
   const boardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  {
-    const g = new THREE.Group(), wall = office.z - 1.12, y = env.groundHeight(office.x, office.z);
+  /** Vorderseite an einer Wand: `x`, `z` Wandfläche, `h` Richtung nach draußen. */
+  const front = (x: number, y: number, z: number, h: number, gross = 1) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = h; g.scale.setScalar(gross);
     const wood = new THREE.MeshLambertMaterial({ color: 0x5a3d22 });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.55), new THREE.MeshBasicMaterial({ map: signTexture(['KOPFGELDBÜRO'], 512, 100, '#2a1a0c', '#ffcf4a'), color: 0xffffff }));
-    sign.position.set(office.x, y + 2.75, wall);
+    sign.position.set(0, 2.75, 0);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 0.08), wood);
-    frame.position.set(office.x - 0.55, y + 1.55, wall - 0.03);
+    frame.position.set(-0.55, 1.55, -0.03);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.05), boardMat);
-    board.position.set(office.x - 0.55, y + 1.55, wall + 0.02);
+    board.position.set(-0.55, 1.55, 0.02);
     const jamb = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.3, 0.08), wood); // Eingangstür
-    jamb.position.set(office.x + 0.85, y + 1.15, wall - 0.02);
+    jamb.position.set(0.85, 1.15, -0.02);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 0.1), new THREE.MeshLambertMaterial({ color: 0x2a1a0c }));
-    leaf.position.set(office.x + 0.85, y + 1.05, wall);
+    leaf.position.set(0.85, 1.05, 0);
     const awning = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.9), new THREE.MeshLambertMaterial({ color: 0x7a1f1a }));
-    awning.position.set(office.x, y + 2.35, wall + 0.35);
+    awning.position.set(0, 2.35, 0.35);
     g.add(sign, frame, board, jamb, leaf, awning);
     env.scene.add(g);
     void loadGear().then(() => { // Front aus Blender; die Tafel zeichnet weiter das Spiel
       const fine = gearGeometry('Kopfgeldbuero');
       if (!fine) return;
       const m = new THREE.Mesh(fine, gearMat);
-      m.position.set(office.x, y, wall); m.castShadow = m.receiveShadow = true;
-      g.clear(); board.position.z = wall + 0.045; g.add(m, board);
+      m.castShadow = m.receiveShadow = true;
+      g.clear(); board.position.z = 0.045; g.add(m, board);
     });
-  }
+  };
+  const B = BONN_BUERO, tueren = [{ x: office.x + 0.85, z: office.z }, { x: B.x + B.nz * 0.85 + B.nx * 1.12, z: B.z - B.nx * 0.85 + B.nz * 1.12 }];
+  front(office.x, env.groundHeight(office.x, office.z), office.z - 1.12, 0); front(B.x, B.y, B.z, Math.atan2(B.nx, B.nz), 1.1); // etwas größer: verdeckt die Fensterbögen dahinter
+  const tuer = (x: number, z: number) => tueren.find((t) => Math.hypot(t.x - x, t.z - z) < OFFICE_RANGE) ?? null;
   function drawBoard() {
     const tex = signTexture(bounty.active ? ['GESUCHT', 'DU', money(bounty.amount)] : ['GESUCHT', TARGET_NAMES[0], 'Auftrag am Tresen'], 320, 260, '#d9c38f', '#3a1d0a');
     boardMat.map?.dispose();
@@ -268,12 +277,12 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   /** Schüsse auf Jäger und Gesuchte sind keine Straftat. */
   const selfDefense = (x: number, z: number) => gunmen.some((m) => alive(m) && Math.hypot(m.x - x, m.z - z) < 60);
 
-  const near = (x: number, z: number) => Math.hypot(office.x + 0.85 - x, office.z - z) < OFFICE_RANGE;
+  const near = (x: number, z: number) => tuer(x, z) !== null;
 
   function startJob(): boolean {
-    const p = env.player(), s = freeSpot(p.x, p.z, 110, 190);
+    const p = env.player(), bonn = !!env.inBonn?.(p.x, p.z), s = bonn ? env.strasse!(p.x, p.z) : freeSpot(p.x, p.z, 110, 190), namen = bonn ? BONN_NAMEN : TARGET_NAMES;
     if (!s) return false;
-    const name = TARGET_NAMES[Math.floor(env.rnd() * TARGET_NAMES.length)];
+    const name = namen[Math.floor(env.rnd() * namen.length)];
     spawnGunman(s.x, s.z, { name, reward: jobReward(env.rnd), alert: false });
     env.banner(`AUFTRAG: ${name}`);
     return true;
@@ -301,10 +310,10 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
   }
 
   return {
-    bounty, taskForce, office, /** Standplatz vor der Tür. */ entrance: office ? { x: office.x + 0.85, z: office.z } : null, update, officerKilled, place, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
+    bounty, taskForce, office, /** Standplatz vor der nächsten Tür (alte Karte oder Bonn). */ get entrance() { const p = env.player(); return tuer(p.x, p.z) ?? tueren[0]; }, update, officerKilled, place, crimeScene, caught, foes, selfDefense, openOffice, near, ambush,
     save: () => bounty.toJSON(),
     /** Büro auf Minikarte und großer Karte. */
-    mapDots: (): MapDot[] => [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }],
+    mapDots: (): MapDot[] => [{ x: office.x, z: office.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }, { x: B.x, z: B.z, color: '#ffcf4a', r: 4, ring: '#7a1f1a' }],
     /** Nach dem Laden eines Spielstands. */
     load: (data: unknown) => { caught(); Object.assign(bounty, Bounty.parse(data)); drawBoard(); },
     get gunmen() { return gunmen; },

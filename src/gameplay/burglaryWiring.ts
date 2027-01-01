@@ -116,7 +116,7 @@ export function createBurglary(env: BurglaryEnv, saved?: unknown) {
     door(d: RaidDoor) {
       const k = key(d.x, d.z), now = env.playSeconds();
       atDoor = true;
-      if (!isRaidKind(d.kind)) return;
+      if (!isRaidKind(d.kind)) { env.hint.textContent = `${SHOPS[d.kind].name}: nachts geschlossen (22 bis 6 Uhr)`; return; }
       const kind = d.kind;
       if (now - (emptied.get(k) ?? -1e9) < RAID_COOLDOWN) { env.hint.textContent = 'Hier ist nichts mehr zu holen'; return; }
       if (pick?.k !== k) pick = null;

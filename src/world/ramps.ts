@@ -19,6 +19,7 @@ export interface Ramp {
   goal: number;
 }
 
+/** Rampen der alten Karte; so viele zählen für den Gesamtfortschritt, die Bonner kommen dazu. */
 export const RAMP_COUNT = 20;
 /** Suchrichtungen rund um die Stadt; nicht jede liefert eine passende Stelle. */
 const DIRECTIONS = 24;
@@ -78,9 +79,16 @@ function place(): Ramp[] {
   return out;
 }
 
+/** Rampen auf freien Wiesen und Feldern in Bonn: x, z, Richtung, Bodenhöhe. Gemessen an den Kacheln (`ramps.test.ts` prüft Gefälle, Häuser, Bäume und Straßen), die Nummern schließen an die der alten Karte an. */
+const BONN_RAMPEN: readonly (readonly [number, number, number, number])[] = [
+  [-6665, 2666, 4.712, 7.74], [-7223, 1116, 4.712, 12.05], // Rheinaue, beide Ufer
+  [-7781, -3503, 3.142, 11.46], [-12338, 186, 3.534, 23.62], [-14415, -2821, 5.498, 10.38], // Geislar, Endenich, Grünzug Nord
+  [-13361, 4836, 5.105, 114.85], [-10602, 5642, 4.712, 130.39], [-5797, -186, 5.105, 101.54], // Brüser Berg, Röttgen, Küdinghoven
+];
+
 let cache: Ramp[] | null = null;
-/** Alle Rampen (einmal berechnet). */
-export function ramps(): readonly Ramp[] { return cache ??= place(); }
+/** Alle Rampen (einmal berechnet); die Nummer ist die Stelle in der Liste. */
+export function ramps(): readonly Ramp[] { return cache ??= [...place(), ...BONN_RAMPEN.map(([x, z, heading, base], i) => ({ id: RAMP_COUNT + i, x, z, heading, base, goal: 24 }))]; }
 
 /** Rampe an (x, z) und der Anteil entlang der Rampe (0 Anfang, 1 Absprung), sonst null. */
 export function rampAt(x: number, z: number): { ramp: Ramp; t: number } | null {

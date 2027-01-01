@@ -6,7 +6,7 @@ import { foundCount, COLLECTIBLE_COUNT } from '../world/collectibles';
 import { stuntCount } from './stunts';
 import { RAMP_COUNT } from '../world/ramps';
 import { PHOTO_KINDS, photoCount } from './photo';
-import { BIZ_KINDS } from './bizPerks';
+import { BIZ_ZIEL } from './bizPerks';
 import { CITY_PROPERTIES } from './home';
 import type { ProgressData } from './progress';
 
@@ -33,8 +33,8 @@ export function completionParts(c: CompletionInput): CompletionPart[] {
   return [
     { key: 'story', label: 'Story-Kapitel', done: Math.min(c.story, c.storyTotal), total: c.storyTotal, weight: w.story },
     { key: 'packages', label: 'Päckchen', done: foundCount(c.progress.pkgA, c.progress.pkgB), total: COLLECTIBLE_COUNT, weight: w.packages },
-    { key: 'stunts', label: 'Stunt-Sprünge', done: stuntCount(c.progress.stuntMask), total: RAMP_COUNT, weight: w.stunts },
-    { key: 'business', label: 'Unternehmen', done: Math.min(c.businessKinds, BIZ_KINDS.length), total: BIZ_KINDS.length, weight: w.business },
+    { key: 'stunts', label: 'Stunt-Sprünge', done: Math.min(stuntCount(c.progress.stuntMask), RAMP_COUNT), total: RAMP_COUNT, weight: w.stunts },
+    { key: 'business', label: 'Unternehmen', done: Math.min(c.businessKinds, BIZ_ZIEL), total: BIZ_ZIEL, weight: w.business },
     { key: 'property', label: 'Immobilien', done: c.properties.filter((p) => BUYABLE_PROPERTIES.includes(p)).length, total: BUYABLE_PROPERTIES.length, weight: w.property },
     { key: 'photos', label: 'Tierfotos', done: photoCount(c.progress.photoMask), total: PHOTO_KINDS.length, weight: w.photos },
   ];

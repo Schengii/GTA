@@ -10,7 +10,7 @@ describe('Stunt-Rampen', () => {
   const list = ramps();
 
   it(`liegen ${RAMP_COUNT} mal im Umland, mit Abstand zueinander und über dem Meer`, () => {
-    expect(list.length).toBe(RAMP_COUNT);
+    expect(list.length).toBe(RAMP_COUNT + 8); // dazu acht in Bonn (`bonn/treiben.test.ts`)
     list.forEach((r, i) => {
       expect(r.id).toBe(i);
       expect(isCityChunk(Math.floor(r.x / CHUNK_SIZE), Math.floor(r.z / CHUNK_SIZE))).toBe(false);

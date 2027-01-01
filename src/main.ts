@@ -2421,7 +2421,7 @@ const bizShell = createBusinessShell();
 const bizReady = retryLoad(() => Promise.all([import('./gameplay/businessWiring'), import('./gameplay/business')])).then(([w, b]) => {
   bizShell.attach(w.createBusiness({
   scene, marker: questMarker(0x4cff8a), groundHeight: (x, z) => groundHeight(x, z, 0),
-  player: () => (driving ? { x: driving.x, z: driving.z } : player.position),
+  player: () => (driving ? { x: driving.x, z: driving.z } : player.position), platz: (x, z) => { const p = city.pushOutCircle(x, z, 0.5); return p ? { x: x + p.x, z: z + p.z } : { x, z }; },
   stars: () => wanted.stars, dead: () => stats.dead, canBeShot: () => !interior && !jailer.state && cineCtl.current?.kind !== 'bust',
   hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
   sparks: (x, y, z, n) => particles.sparks(x, y, z, n), sfxShot: () => sfx.shot('pistol'),
@@ -2495,7 +2495,8 @@ void retryLoad(() => import('./gameplay/bountyWiring')).then((mod) => {
     stars: () => wanted.stars, canBeShot: () => state === 'playing' && !interior && !jailer.state && !flying && !riding,
     hurt: (dmg) => { stats.damage(dmg, 0.3); hurtEl.style.opacity = '1'; hurtT = 0.3; },
     shot: (x, z) => { sfx.shot('pistol'); particles.sparks(x, groundHeight(x, z, 0) + 1.35, z, 3); },
-    blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5),
+    blocked: (x, z) => !!city.pushOutCircle(x, z, 0.5) || (inBonn(x, z) && bonnWasser(x, z) !== null), inBonn: (x, z) => inBonn(x, z) && !!bonnTown.map && !!bonnTown.spot,
+    strasse: (x, z) => { for (let i = 0; i < 12; i++) { const q = bonnTown.spot!(bonnTown.map!, x, z, 110, 190, Math.random); if (!q) continue; const s = sidewalkPoint(q.x, q.z); if (!city.pushOutCircle(s.x, s.z, 0.5) && bonnWasser(s.x, s.z) === null) return s; } return null; },
     money: () => stats.money, pay: (n) => { stats.money -= n; saveGame(); }, earn: (n) => stats.earn(n), xp: (n) => gainXp(n),
     copKilled: (x, z) => onKill('cop', x, z), ranOver, evidence: (x, z) => plates?.evidence(x, z),
     choose: (title, sub, options, onPick, onCancel) => { if (state === 'playing') setState('pause'); menus.showChoices(title, sub, options, onPick, onCancel); },

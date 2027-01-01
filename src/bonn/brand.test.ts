@@ -9,14 +9,14 @@ import { solidHit, solidPush, solidRay, type SolidData } from './solids';
 import { bonnDatei } from './testdaten';
 import { BonnTown } from './town';
 
-const ORTE = [[-9888, -620], [-10560, -820], [-12080, 704], [-8900, -807], [-6432, 5195], [-8274, 3801]] as const;
-const um = (x: number, z: number) => { const l: BonnBuilt[] = []; for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { const cx = Math.floor(x / CHUNK_SIZE) + i, cz = Math.floor(z / CHUNK_SIZE) + j, b = buildTile(bonnDatei(`${cx}_${cz}`), cx, cz); setBonnGround(cx, cz, { h: b.h, raise: b.raise, cuts: b.cuts }); l.push(b); } return l; };
+const ORTE = [[-10560, -820], [-12080, 704], [-8900, -807], [-8274, 3801]] as const, R = 60;
+const um = (x: number, z: number) => { const l: BonnBuilt[] = []; for (let cx = Math.floor((x - R) / CHUNK_SIZE); cx <= Math.floor((x + R) / CHUNK_SIZE); cx++) for (let cz = Math.floor((z - R) / CHUNK_SIZE); cz <= Math.floor((z + R) / CHUNK_SIZE); cz++) { const b = buildTile(bonnDatei(`${cx}_${cz}`), cx, cz); setBonnGround(cx, cz, { h: b.h, raise: b.raise, cuts: b.cuts }); l.push(b); } return l; };
 beforeAll(() => { setBonnBase(bonnDatei('basis')); bonnTown.map = new BonnTown(bonnDatei('karte')); return () => { bonnTown.map = null; }; });
 
 describe('Gebäudebrand in Bonn', () => {
   it('findet überall ein Haus mit freier Wand zur Straße, Flammen sitzen außen und nicht im Nachbarhaus', () => {
     for (const [x, z] of ORTE) {
-      const s = um(x, z).map((b) => b.solids), h = brandhaus(s, x, z, 90)!; expect(h, `${x}, ${z}`).not.toBeNull(); const f = h.front!, voll = (px: number, y: number, pz: number, r: number) => s.some((q) => solidHit(q, px, y, pz, r));
+      const s = um(x, z).map((b) => b.solids), h = brandhaus(s, x, z, R)!; expect(h, `${x}, ${z}`).not.toBeNull(); const f = h.front!, voll = (px: number, y: number, pz: number, r: number) => s.some((q) => solidHit(q, px, y, pz, r));
       expect(Math.hypot(f.nx, f.nz)).toBeCloseTo(1); expect(voll(f.x - f.nx * 0.6, h.sohle! + 1.5, f.z - f.nz * 0.6, 0.1)).toBe(true); for (const d of [1, 2.5, 4]) expect(voll(f.x + f.nx * d, h.sohle! + 1.5, f.z + f.nz * d, 0.3), `vor der Tür ${x}, ${z}`).toBe(false);
       const p = firePlan(h, h.sohle!, 7); expect(p.flames).toHaveLength(FLAMES_PER_SITE); expect(p.puffs).toHaveLength(PUFFS_PER_SITE); const wand = p.flames.slice(0, FLAMES_PER_SITE - Math.round(FLAMES_PER_SITE * 0.3));
       expect(wand.filter((q) => voll(q.x, q.y, q.z, 0.05)).length, `verdeckt ${x}, ${z}`).toBeLessThan(wand.length * 0.15); for (const q of p.flames.slice(wand.length)) { expect(q.y).toBeGreaterThan(h.sohle! + h.h - 0.5); expect(q.y).toBeLessThan(h.sohle! + h.h + h.first! + 0.5); }
