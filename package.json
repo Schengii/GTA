@@ -22,11 +22,11 @@
     "check": "npm run typecheck && npm test && npm run build && npm run size"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@vitest/coverage-v8": "^5.1.2",
     "clipper-lib": "^6.4.2",
     "typescript": "^7.1.2",
