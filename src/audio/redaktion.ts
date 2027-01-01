@@ -53,7 +53,7 @@ export class Redaktion {
     for (const v of l.vorfaelle) { jetzt.add(v.k); const q = this.da.get(v.k); if (q) { q.t += dt; q.v = v; } else this.da.set(v.k, { t: 0, gemeldet: false, v }); }
     for (const [k, q] of this.da) if (!jetzt.has(k)) { this.da.delete(k); if (q.gemeldet && !this.frei.includes(q.v.name)) this.frei.push(q.v.name); }
     this.fahndung(dt, l);
-    const art = l.sand > 0.6 ? 'sand' : l.regen > 0.85 ? 'gewitter' : l.nebel > 0.6 ? 'nebel' : ''; if (art !== this.wetter.art) { this.wetter.art = art; this.wetter.t = 0; } else this.wetter.t += dt; if (!art && this.wetter.t > 60) this.wetter.gewarnt = '';
+    const art = l.sand > 0.6 ? 'sand' : l.regen > 0.85 ? (l.jahr === 3 ? 'schnee' : 'gewitter') : l.nebel > 0.6 ? 'nebel' : ''; if (art !== this.wetter.art) { this.wetter.art = art; this.wetter.t = 0; } else this.wetter.t += dt; if (!art && this.wetter.t > 60) this.wetter.gewarnt = '';
     if (!l.flut) this.flut = false;
     const f = this.falsch; if (l.falsch) { if (f.name !== l.falsch) { f.name = l.falsch; f.t = 0; } f.t += dt; f.weg = 0; } else if (f.name) { f.weg += dt; if (f.weg > 2 && !f.gemeldet) f.name = ''; }
   }
@@ -84,7 +84,7 @@ export class Redaktion {
     }
     if (this.schluss) { const s = this.schluss; this.schluss = null; return s; }
     if (l.flut && !this.flut) { this.flut = true; return { art: 'warnung', rang: 1, saetze: ['Hochwasserwarnung für Bonn.', 'Der Rhein ist über die Ufer getreten, die Wege und Straßen am Wasser sind überflutet.', 'Fahren Sie nicht in überflutete Straßen und stellen Sie keine Autos am Ufer ab.'] }; }
-    const w = this.wetter; if (w.art && w.t > FRIST.wetter && w.gewarnt !== w.art) { w.gewarnt = w.art; return { art: 'warnung', rang: 1, saetze: w.art === 'gewitter' ? ['Unwetterwarnung.', `Über ${STADT(l)} zieht ein kräftiges Gewitter. Es drohen Starkregen und Aquaplaning.`, 'Nehmen Sie Tempo raus und stellen Sie sich nicht unter Bäume.'] : w.art === 'nebel' ? ['Vorsicht, dichter Nebel.', 'Die Sicht liegt stellenweise unter hundert Metern. Licht an, Abstand halten, runter vom Gas.'] : ['Warnung vor einem Sandsturm.', 'Halten Sie Fenster geschlossen und fahren Sie nur, wenn es sein muss.'] }; }
+    const w = this.wetter; if (w.art && w.t > FRIST.wetter && w.gewarnt !== w.art) { w.gewarnt = w.art; return { art: 'warnung', rang: 1, saetze: w.art === 'gewitter' ? ['Unwetterwarnung.', `Über ${STADT(l)} zieht ein kräftiges Gewitter. Es drohen Starkregen und Aquaplaning.`, 'Nehmen Sie Tempo raus und stellen Sie sich nicht unter Bäume.'] : w.art === 'schnee' ? ['Achtung, Autofahrer.', `In ${STADT(l)} schneit es kräftig, auf den Straßen ist es glatt.`, 'Bremsen Sie früh, und lassen Sie Platz für den Winterdienst.'] : w.art === 'nebel' ? ['Vorsicht, dichter Nebel.', 'Die Sicht liegt stellenweise unter hundert Metern. Licht an, Abstand halten, runter vom Gas.'] : ['Warnung vor einem Sandsturm.', 'Halten Sie Fenster geschlossen und fahren Sie nur, wenn es sein muss.'] }; }
     if (this.eigen.length) return this.eigen.shift()!;
     if (this.uhr - this.verkehrT > FRIST.verkehr && ([...this.da.values()].some((q) => !q.gemeldet && q.t > FRIST.vorfall) || this.frei.length)) return this.verkehr(true);
     return null;
@@ -102,7 +102,7 @@ export class Redaktion {
   blitzer(): Beitrag | null { const l = this.l; if (!l?.blitzer.length) return null; const n = [...new Set(l.blitzer)], i = Math.floor(this.rnd() * n.length), dran = [0, 1, 2, 3].slice(0, n.length).map((k) => n[(i + k) % n.length]); return { art: 'blitzer', rang: 0, saetze: ['Geblitzt wird heute unter anderem hier:', `${dran.length > 1 ? `${dran.slice(0, -1).join(', ')} und ${dran[dran.length - 1]}` : dran[0]}.`, 'Fuß vom Gas, dann gibt es auch kein Foto.'] }; }
   wetterbericht(): Beitrag {
     const l = this.l!, tag = l.stunde > 7 && l.stunde < 20, basis = [12, 24, 11, 2][l.jahr] ?? 12, grad = Math.round(basis + (tag ? 3 : -4) - l.regen * 3 - l.nebel * 2), kalt = l.jahr === 3 && grad < 2;
-    const jetzt = l.sand > 0.5 ? 'Sandsturm, die Luft ist voller Staub' : l.regen > 0.85 ? 'Gewitter mit kräftigem Regen' : l.regen > 0.6 ? 'Regen, zeitweise stark' : l.regen > 0.15 ? 'leichter Regen' : l.nebel > 0.4 ? 'neblig und trüb' : tag ? 'trocken und meist sonnig' : 'klar und trocken';
+    const jetzt = l.sand > 0.5 ? 'Sandsturm, die Luft ist voller Staub' : l.jahr === 3 && l.regen > 0.15 ? (l.regen > 0.6 ? 'kräftiger Schneefall' : 'leichter Schneefall') : l.regen > 0.85 ? 'Gewitter mit kräftigem Regen' : l.regen > 0.6 ? 'Regen, zeitweise stark' : l.regen > 0.15 ? 'leichter Regen' : l.nebel > 0.4 ? 'neblig und trüb' : tag ? 'trocken und meist sonnig' : 'klar und trocken';
     return { art: 'wetter', rang: 0, saetze: [`Das Wetter für ${l.bonn ? 'Bonn und den Rhein-Sieg-Kreis' : 'die Stadt'}: ${jetzt}.`, `Wir messen ${Math.abs(grad)} Grad${grad < 0 ? ' unter null' : ''}. ${kalt ? 'Rechnen Sie mit glatten Straßen.' : l.regen > 0.15 ? 'Die Straßen sind nass, halten Sie mehr Abstand.' : l.flut ? 'Am Rhein bleibt es beim Hochwasser.' : 'Es bleibt vorerst so.'}`] };
   }
   nachrichten(sender: string): Beitrag {

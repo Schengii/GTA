@@ -165,6 +165,9 @@ export function patchBushMaterial(mat: THREE.MeshLambertMaterial) {
   return mat;
 }
 
+/** Schnee auf waagerechten Flächen je Material: Dächer voll, Gehwege geräumt, Fahrbahnen gestreut. Wiesen färbt `jahrGruen`. */
+const SCHNEE_TEIL = '(vKind.y > 14.5 && vKind.y < 15.5 || vKind.y > 0.5 && vKind.y < 2.5 ? 0.0 : 0.9)'; // Glas, Leuchten und Wasser bleiben frei
+const SCHNEE_AUF: Record<string, string> = { 'gta-facade': SCHNEE_TEIL, 'gta-facade-grow': SCHNEE_TEIL, 'gta-facade-batch': SCHNEE_TEIL, 'gta-building-5': '0.95', 'gta-roof-tiles': '0.95', 'gta-roofbox': '0.9', 'gta-gable-wall': '0.9', 'gta-sidewalk': '0.5', 'gta-paving-0': '0.5', 'gta-paving-1': '0.5', 'gta-paving-2': '0.5', 'gta-asphalt': '0.34', 'gta-marking': '0.34', 'gta-rail': '0.7', 'gta-prop': '0.85' };
 export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnippet: string) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -310,6 +313,12 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
           vec2 m = mix(l.xz, l.yw, f.x);
           return mix(m.x, m.y, f.y);
         }
+        // Schnee auf einer Fläche: menge = Anteil bei voller Decke, fleckig, solange er dünn liegt
+        vec3 schneeAuf(vec3 c, vec2 p, float menge) {
+          float s = schneeDecke() * menge; if (s < 0.01) return c;
+          float n = vnoise(p * 0.31) * 0.4 + vnoise(p * 1.7) * 0.35 + vnoise(p * 6.1) * 0.25;
+          return mix(c, SCHNEE * (0.9 + 0.16 * vnoise(p * 0.8 + 7.0)), smoothstep(n - 0.14, n + 0.14, s * 1.3 - 0.14) * 0.96);
+        }
         // Laub am Boden: gedrehte kleine Ellipsen je 22-cm-Feld, Anteil amount, nur in der Nähe (near)
         vec3 leafLitter(vec3 c, vec2 p, float amount, float near) {
           if (near <= 0.0 || amount <= 0.0) return c;
@@ -322,7 +331,7 @@ export function patch(mat: THREE.MeshLambertMaterial, key: string, fragmentSnipp
         vec3 gRefl = vec3(0.0); // Spiegelung (Glas): Himmel, Gegenbebauung, Sonnenglanz
         ${SKY_REFLECT_GLSL}`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_FOG\n#define HORIZON_C fogColor\n#else\n#define HORIZON_C vec3(0.55, 0.6, 0.66)\n#endif\n${fragmentSnippet}${SCHNEE_AUF[key] ? `\nif (uJahr > 3.0) diffuseColor.rgb = schneeAuf(diffuseColor.rgb, vWPos.xz, ${SCHNEE_AUF[key]} * smoothstep(0.35, 0.75, vWN.y));` : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * uNight * uPower * 0.72 + gWet + gRefl;');
     shader.uniforms.uHour = hourUniform;
     shader.uniforms.uNight = nightUniform;

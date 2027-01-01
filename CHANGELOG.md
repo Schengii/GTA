@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Schnee im Winter.** Mit der Jahreszeit Winter liegt Schnee auf Wiesen, Dächern, Bäumen und Möbeln, auf Gehwegen und Straßen nur fleckig. Niederschlag fällt als Flocken und lässt die Decke wachsen, danach taut sie langsam bis auf Reste. Schnee ist glatter als Regen, es blitzt nicht, und Handy und Radio melden Schneefall.
 - **Wochentage.** Das Spiel beginnt am Montag, die Uhr zeigt den Tag mit an, und wer schläft, wacht am nächsten Tag auf. In Bonn steht der Wochenmarkt samstags bis 17 Uhr und sonntags gar nicht, vor Schulen ist am Wochenende Ruhe, Baustellen und Müllabfuhr pausieren. Montags bis freitags gibt es morgens und am späten Nachmittag Berufsverkehr, sonntags sind die Straßen leerer.
 - **Bonn: Radfahrer.** Fünf verschiedene Leute auf Stadt- und Trekkingrädern fahren am rechten Rand mit, treten in die Pedale und stellen an der Ampel den Fuß ab. Autos überholen mit Abstand. Du kannst ein Rad nehmen; ein Stoß wirft Rad und Fahrer um. Im Berufsverkehr sind mehr unterwegs, bei Regen, nachts und im Winter wenige.
 - **Bonn: mehrere Staus gleichzeitig.** Zwei am Tag, im Berufsverkehr bis zu drei, jeder mit eigener Straße, Verkehrsfunk und Rettungsgasse.

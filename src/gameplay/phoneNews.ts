@@ -40,7 +40,7 @@ export function createNews(inbox: Inbox, src: NewsSources) {
       for (const n of names) if (!won.has(n)) { won.add(n); inbox.add('Erfolge', `Freigeschaltet: ${n}.`); }
       for (const n of dead) if (!wrecks.has(n)) inbox.add('Versicherung', `Dein ${n} ist ein Totalschaden. Ersatz gibt es im Autohaus.`);
       wrecks = new Set(dead);
-      if (now !== sky) { sky = now; if (now) inbox.add('Wetterdienst', now === 'rain' ? 'Warnung: Starkregen. Der Bremsweg wird länger.' : now === 'fog' ? 'Warnung: dichter Nebel. Fahr langsam.' : 'Warnung: Sandsturm in der Wüste. Kaum Sicht.'); }
+      if (now !== sky) { sky = now; if (now) inbox.add('Wetterdienst', now === 'rain' ? src.weather().winter ? 'Warnung: starker Schneefall. Es ist glatt.' : 'Warnung: Starkregen. Der Bremsweg wird länger.' : now === 'fog' ? 'Warnung: dichter Nebel. Fahr langsam.' : 'Warnung: Sandsturm in der Wüste. Kaum Sicht.'); }
       const got = src.earned() - earned;
       if (got > 0 && since >= STATEMENT_GAP) { inbox.add('Bank', `Einnahmen deiner Unternehmen: +${money(got)}.`); earned += got; since = 0; } else if (got < 0) earned = src.earned(); // neuer Spielstand
     },

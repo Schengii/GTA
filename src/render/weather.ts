@@ -93,7 +93,7 @@ export class Rain {
   readonly mesh: THREE.InstancedMesh;
   private static N = 4500;
   private static SPLASH = 700;
-  private uniforms = { uTime: { value: 0 }, uInt: { value: 0 }, uGround: { value: 0 }, uLight: { value: new THREE.Color() }, uWind: { value: new THREE.Vector2(1.6, 0.7) }, uCover: { value: 0 }, uCoverR: { value: 16 } };
+  private uniforms = { uTime: { value: 0 }, uInt: { value: 0 }, uGround: { value: 0 }, uLight: { value: new THREE.Color() }, uWind: { value: new THREE.Vector2(1.6, 0.7) }, uSchnee: { value: 0 }, uCover: { value: 0 }, uCoverR: { value: 16 } };
   /** Geglättete Überdachung 0..1 (unter Brücken und im Tunnel fällt kein Regen). */
   private cover = 0;
 
@@ -110,13 +110,23 @@ export class Rain {
       uniforms: this.uniforms, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
         attribute vec4 aSeed;
-        uniform float uTime, uInt, uGround, uCover, uCoverR; uniform vec2 uWind;
+        uniform float uTime, uSchnee, uInt, uGround, uCover, uCoverR; uniform vec2 uWind;
         #define uCam cameraPosition
-        varying float vA; varying float vSide;
+        varying float vA; varying float vSide; varying float vHoch;
         vec3 wrap(vec2 s, float r) { return vec3(uCam.x - r + mod(s.x * 2.0 * r - uCam.x + r, 2.0 * r), 0.0, uCam.z - r + mod(s.y * 2.0 * r - uCam.z + r, 2.0 * r)); }
         void main() {
-          vSide = position.x; vA = 0.0;
+          vSide = position.x; vA = 0.0; vHoch = 0.0;
           vec4 s = aSeed;
+          if (uSchnee > 0.5) { // Flocken: weich, langsam, pendeln im Wind; keine Spritzer
+            if (s.w < 0.0 || fract(s.w * 7.31) > uInt) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            float t = uTime * (0.7 + 0.6 * s.w) + s.x * 40.0; vec3 q = wrap(fract(s.xz + uTime * uWind / 28.0 * 0.6), 14.0);
+            q.y = uCam.y - 5.0 + mod(s.y * 12.0 - uTime * (1.3 + 0.9 * s.w), 12.0); q.xz += 0.35 * vec2(sin(t), cos(t * 0.83));
+            float weit = length(uCam - q); vec4 c = projectionMatrix * viewMatrix * vec4(q, 1.0); if (c.w < 0.3) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            float r = max((0.014 + 0.018 * fract(s.w * 3.7)) * projectionMatrix[1][1], 0.0022 * c.w); vHoch = position.y * 2.0 - 1.0;
+            c.xy += vec2(position.x * projectionMatrix[0][0] / projectionMatrix[1][1], vHoch) * r;
+            vA = 0.95 * smoothstep(0.6, 1.8, weit) * (1.0 - smoothstep(10.0, 14.0, weit)) * (1.0 - uCover * (1.0 - smoothstep(uCoverR * 0.7, uCoverR, length(q.xz - uCam.xz))));
+            gl_Position = c; return;
+          }
           vec3 p, d; float len, w, a;
           if (s.w >= 0.0) { // fallender Tropfen
             if (fract(s.w * 7.31) > uInt) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -151,8 +161,8 @@ export class Rain {
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uLight;
-        varying float vA; varying float vSide;
-        void main() { gl_FragColor = vec4(uLight, vA * (1.0 - vSide * vSide)); }`,
+        varying float vA; varying float vSide; varying float vHoch;
+        void main() { gl_FragColor = vec4(uLight, vA * max(0.0, 1.0 - vSide * vSide - vHoch * vHoch)); }`,
     });
     this.mesh = new THREE.InstancedMesh(g, m, n + Rain.SPLASH); // Matrizen bleiben Einheit, die Lage kommt aus aSeed
     this.mesh.frustumCulled = false; // Quader um die Kamera
@@ -161,15 +171,15 @@ export class Rain {
   }
 
   /** `cy`/`ground`: Kamerahöhe und Boden darunter (für die Spritzer), `bright` 0..1 Tageslicht. Der Quader folgt im Shader der Kamera. */
-  update(dt: number, intensity: number, cy: number, ground = cy - 2, bright = 1, coverR = 0) {
+  update(dt: number, intensity: number, cy: number, ground = cy - 2, bright = 1, coverR = 0, schnee = false) {
     this.mesh.visible = intensity > 0.03;
     if (!this.mesh.visible) return;
     const u = this.uniforms;
     u.uTime.value = (u.uTime.value + dt) % 900; // begrenzt, sonst ruckeln die Tropfen nach Stunden (Float-Genauigkeit)
-    u.uInt.value = intensity; u.uGround.value = ground;
+    u.uSchnee.value = schnee ? 1 : 0; u.uInt.value = intensity; u.uGround.value = ground;
     if (coverR > 0) u.uCoverR.value = coverR;
     this.cover += ((coverR > 0 ? 1 : 0) - this.cover) * Math.min(1, dt * 4);
     u.uCover.value = this.cover;
-    u.uLight.value.setRGB(0.32 + 0.5 * bright, 0.36 + 0.5 * bright, 0.42 + 0.52 * bright);
+    u.uLight.value.setRGB(0.32 + 0.5 * bright, 0.36 + 0.5 * bright, 0.42 + 0.52 * bright); if (schnee) u.uLight.value.multiplyScalar(1.05);
   }
 }

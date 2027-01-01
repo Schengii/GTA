@@ -10,7 +10,7 @@ import { createBonnGate } from './bonn/gate';
 import { BONN_EAST, bonnFlutAt, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
-import { WINTER, jahrUniform } from './world/jahreszeit';
+import { type Jahreszeit, WINTER, jahreszeit, schneeTakt, stelleJahr } from './world/jahreszeit';
 import { TAGE, kalender, stelleUhr } from './world/wochentag';
 import { setKahl } from './world/treeData';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -907,7 +907,7 @@ function syncPostFx() {
   }).catch(() => { /* ohne Effekte weiter */ });
 }
 function applySettings() {
-  jahrUniform.value = settings.season; setKahl(settings.season === WINTER);
+  stelleJahr(settings.season as Jahreszeit); setKahl(settings.season === WINTER);
   bonnGate.flut(settings.flood, water.material as THREE.Material, () => { for (const p of [...pedestrians.peds]) if (bonnFlutAt(p.x, p.z) !== null) pedestrians.removePed(p); });
   radio.setVolume(settings.radio, settings.sprecher); sfx.setVolume(settings.sfx); sfx.setBusVolumes({ motor: settings.motor, siren: settings.sirens, env: settings.ambient });
   sun.castShadow = settings.shadows;
@@ -2064,7 +2064,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
     return r.text;
   },
   clock: () => formatClock(timeOfDay), banner, flash: () => flashPhoto(), ding: () => sfx.click(), earned: () => bizRun.biz.earned,
-  figure: () => (driving || riding || swimming || flying ? null : playerHuman), weather, timeOfDay: () => timeOfDay, radio, statRows: () => statNow(),
+  figure: () => (driving || riding || swimming || flying ? null : playerHuman), winter: () => jahreszeit() === WINTER, weather, timeOfDay: () => timeOfDay, radio, statRows: () => statNow(),
   photoHint: () => `Tierfotos ${photoCount(progress.photoMask)}/${PHOTO_KINDS.length}`,
   fish: castLine,
   fishHint: () => `Arten ${fishCount(progress.fishMask)}/${FISH.length}`,
@@ -3015,10 +3015,11 @@ function stepWeather(dt: number) {
     const { x: hx, z: hz } = player.position, c = crowdTargets(timeOfDay, weather.rain, inBonn(hx, hz) ? zentrumBonn(hx, hz) : Math.hypot(hx, hz));
     pedestrians.target = c.peds; traffic.target = c.cars;
   }
-  const thunderIn = lightning.update(dt, interior ? 0 : weather.rain);
+  const winter = jahreszeit() === WINTER; schneeTakt(dt, weather.rain, !!interior || !!bonnGate.bahn?.unten);
+  const thunderIn = lightning.update(dt, interior || winter ? 0 : weather.rain);
   if (thunderIn !== null) setTimeout(() => sfx.thunder(thunderIn), thunderIn * 1000);
   if (import.meta.env.DEV && pressed.has('KeyR')) weather.toggle(); // Entwicklertaste
-  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85, bonnGate.bahn?.unten ? 1e3 : rainCover(player.position.x, player.position.y + 1.7, player.position.z));
+  rain.update(dt, weather.rain, camera.position.y, groundHeight(camera.position.x, camera.position.z, camera.position.y), 1 - nightUniform.value * 0.85, bonnGate.bahn?.unten ? 1e3 : rainCover(player.position.x, player.position.y + 1.7, player.position.z), winter);
   if (interior) rain.mesh.visible = false;
   updateSandstorm(dt);
   spray.update(dt, interior ? [] : vehicles, wetUniform.value, (x, z) => groundHeight(x, z), camera.position.x, camera.position.z); // Gischt hinter Autos auf nasser Straße

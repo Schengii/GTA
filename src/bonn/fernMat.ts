@@ -46,7 +46,7 @@ fernMat.onBeforeCompile = (s) => {
       if (vArt.x > 7.5) diffuseColor.rgb = jahrGruen(vWand) * (0.82 + 0.24 * frausch(vOrt.xz * 0.11) + 0.12 * frausch(vOrt.xz * 0.45));
       else {
         vec3 wn = inverseTransformDirection(normal, viewMatrix); float zufall = vArt.y / 255.0; vec3 c = vWand * (0.9 + 0.14 * zufall);
-        if (wn.y > 0.28) c = vDach * (0.88 + 0.24 * zufall);
+        if (wn.y > 0.28) c = mix(vDach * (0.88 + 0.24 * zufall), SCHNEE, schneeDecke() * 0.9);
         else if (vArt.x > 0.5 && vHaus.y > vHaus.x + 2.0) { // Fensterraster; wird es feiner als ein Pixel, bleibt der Mittelwert
           float hoch = vHaus.y - vHaus.x, reihen = max(1.0, floor(hoch / 3.15 + 0.35)); vec2 g = vec2((abs(wn.x) > abs(wn.z) ? vOrt.z : vOrt.x) / 2.6 + zufall * 7.0, (vOrt.y - vHaus.x) / hoch * reihen), f = fract(g), w = vec2(fwidth(g.x), fwidth(g.y)) * 0.5 + 0.02;
           vec2 mass = vArt.x < 1.5 ? vec2(0.22, 0.24) : vArt.x < 2.5 ? vec2(0.46, 0.27) : vec2(0.47, 0.42), r = smoothstep(mass + w, mass - w, abs(f - vec2(0.5, 0.54)));
