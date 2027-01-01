@@ -30,6 +30,14 @@ for (const g of STEGE) {
 /** Buckel in einer Straßenplatte, die sich nicht aus den Daten ergeben: Plattenpunkt (x, z) und richtige Höhe. A 59 bei Vilich-Müldorf: kleine Unterführung, die Fahrbahn darüber ist eben. */
 const EBEN = [[-7248.4, -2835.6, 11.72], [-7247.9, -2833.7, 11.7], [-7247.3, -2831.8, 11.62], [-7246.6, -2828.9, 11.45]];
 for (const [x, z, y] of EBEN) for (const q of platten) if (q.art === 0) for (const v of q.p) if (Math.hypot(v[0] - x, v[2] - z) < 0.3 && Math.abs(v[1] - y) > 0.02) { v[1] = y; q.neu = true; }
+/** Brücken, deren Platten nicht zusammenpassen oder zu steil fallen: gemeinsames Längsprofil [x oder z, Höhe] für alle Fahrbahnplatten im Umkreis `um` [x, z, r]. */
+const PROFIL = [
+  { achse: 2, um: [-7310, -3139, 46], y: [[-3178, 15.94], [-3160, 15.95], [-3140, 15.86], [-3125, 15.74], [-3100, 15.54]] }, // A 59 über der Stadtbahn bei Vilich-Müldorf
+  { achse: 0, um: [-7669, -2264, 22], y: [[-7688.3, 8.98], [-7685.4, 9.25], [-7679.4, 10.2], [-7667.6, 12.4], [-7659.6, 13.85], [-7656.9, 14.2], [-7653, 13.95], [-7649, 13.72]] }, // Schultheißstraße, fiel mit 40 %
+];
+for (const { achse, um: [x, z, r], y } of PROFIL) for (const q of platten) if (q.art === 0 && q.p.every((v) => Math.hypot(v[0] - x, v[2] - z) < r)) for (const v of q.p) { const s = v[achse], i = s <= y[0][0] ? 1 : Math.max(1, y.findIndex((o) => o[0] >= s)), o = y[s > y.at(-1)[0] ? y.length - 1 : i], a = y[y.indexOf(o) - 1], k = Math.max(0, Math.min(1, (s - a[0]) / (o[0] - a[0]))), h = a[1] + (o[1] - a[1]) * k; if (Math.abs(v[1] - h) > 0.015) { v[1] = h; q.neu = true; } }
+/** Derselbe Keil mehrfach (frühere Läufe erkannten einen verbreiterten nicht wieder): nur der breiteste bleibt. */
+for (const q of platten.filter((o) => (o.d.kind & 48) === 48)) { const o = platten.find((o) => o !== q && o.k === q.k && o.d.kind === q.d.kind && o.p.length === q.p.length && o.p.every((v, i) => Math.hypot(v[0] - q.p[i][0], v[1] - q.p[i][1], v[2] - q.p[i][2]) < 0.03)); if (!o || o.d.w < q.d.w) continue; platten.splice(platten.indexOf(q), 1); q.k.t.decks.splice(q.k.t.decks.indexOf(q.d), 1); zahl.doppelt = (zahl.doppelt ?? 0) + 1; }
 const enden = platten.filter((q) => q.p.length > 1 && [0, 1, 3, 4].includes(q.art)).flatMap((q) => [{ q, vorn: true }, { q, vorn: false }]), punkt = (e) => (e.vorn ? e.q.p[0] : e.q.p.at(-1));
 const gitter = new Map(), feld = (p) => `${Math.round(p[0] / 4)},${Math.round(p[2] / 4)}`; for (const e of enden) { const k = feld(punkt(e)); if (!gitter.has(k)) gitter.set(k, []); gitter.get(k).push(e); }
 const nahe = (p, r) => { const l = [], a = Math.round(p[0] / 4), b = Math.round(p[2] / 4); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of gitter.get(`${a + i},${b + j}`) ?? []) if (Math.hypot(punkt(e)[0] - p[0], punkt(e)[2] - p[2]) < r) l.push(e); return l; };
@@ -92,17 +100,21 @@ for (let runde = 0; runde < 5; runde++) for (const { p, ux, uz, halb } of strass
     const ziel = d < 0 ? p[1] - 0.12 : p[1] + ((y8 - p[1]) * d) / 9, k = (d < 4 ? 1 : (9 - d) / 5) * (s < halb + 1 ? 1 : (halb + 4 - s) / 3), v = (ziel - h) * k; if (Math.abs(v) > (k === 1 ? 0.04 : 0.15) && Math.abs(v) < 2) setzeH(gx, gz, h + v);
   }
 }
+/** Gelände an Brücken auf eine Höhe zwischen `von` und `bis` begrenzen [x, z, Umkreis, von, bis]: Es ragt durch die Platte oder lässt daneben ein Loch. */
+const GELAENDE = [[-7304.4, -3157.5, 6.5, 0, 15.3], [-7308.3, -3115.5, 1.5, 15.62, 99], [-7308.3, -3119.4, 1.5, 15.62, 99]]; // A 59: Insel zwischen den Auffahrten, Mittelstreifen am Brückenkopf
+for (const [x, z, r, von, bis] of GELAENDE) for (let gx = Math.floor((x - r) / ZELLE); gx <= Math.ceil((x + r) / ZELLE); gx++) for (let gz = Math.floor((z - r) / ZELLE); gz <= Math.ceil((z + r) / ZELLE); gz++) if (Math.hypot(gx * ZELLE - x, gz * ZELLE - z) < r) { const h = holeH(gx, gz); if (h !== null && (h > bis + 0.005 || h < von - 0.005)) setzeH(gx, gz, Math.max(von, Math.min(bis, h))); }
 /** Reststufen auf einzelnen Spuren (Messung entlang aller Brückenauffahrten): flacher Keil von der oberen Kante [x, y, z] hinunter bis zum Anschluss [x, y, z]. Ändern sich Brückenhöhen, neu messen. */
 const KEILE = [
+  [-7297.2, 15.85, -3138.2, -7295.4, 15.76, -3125.2], [-7295.4, 15.76, -3125.2, -7294.2, 15.48, -3115], [-7298.7, 15.75, -3124.8, -7297.6, 15.57, -3116], [-7302, 15.75, -3124.8, -7301.1, 15.64, -3118], // A 59, Ostrand der Brücke
+  [-11063.7, 15.95, 812.7, -11075.5, 14.28, 823.6], [-11062.1, 15.97, 814.4, -11073.9, 14.28, 825.3], [-11065.3, 15.93, 811, -11077.1, 14.28, 821.9], // Carl-Troll-Straße
+  [-13498.9, 11.6, -670.5, -13498.7, 10.42, -680], [-13496.7, 11.58, -670.5, -13496.5, 10.42, -680], [-13494.6, 11.56, -670.5, -13494.4, 10.42, -680], // An der Dransdorfer Burg
   [-3545.2, 26.8, 6033.46, -3543.55, 26.32, 6036.88], // cls1
   [-3714.36, 13.3, 6153.22, -3718.07, 12.74, 6155.4], // Ferdinand-Mülhens-Straße
   [-2456.98, 218.37, 7475.26, -2453.35, 217.93, 7476.4], // Drachenfelsstraße
   [-5928.44, 28.2, 1034.36, -5926.15, 28.11, 1034.19], // cls1
   [-5928.19, 28.2, 1037.95, -5925.89, 27.97, 1037.78], // cls1
-  [-13498.14, 11.33, -670.94, -13497.95, 10.33, -678.73], // An der Dransdorfer Burg
   [-3349.74, 38.12, 5975.13, -3347.51, 37.87, 5974.59], // Ferdinand-Mülhens-Straße
   [-4253.43, 15.66, 8162.92, -4250.37, 15.13, 8165.94], // Kunigundenstraße
-  [-13495.24, 11.3, -670.96, -13495.05, 10.34, -678.76], // An der Dransdorfer Burg
   [-4681.11, 17.74, 3063.19, -4675.31, 17.74, 3063.03], // B 42
   [-3533.91, 26.18, 6055.69, -3532.6, 25.87, 6058.17], // Winzerstraße
   [-2436.13, 237.58, 7597.7, -2436.42, 237.36, 7599.99], // Drachenfelsstraße
@@ -110,12 +122,10 @@ const KEILE = [
   [-3543.64, 25.83, 6061.16, -3546.88, 25.42, 6060.53], // cls4
   [-3543.74, 26.03, 6049.21, -3546.64, 25.61, 6050.77], // Ferdinand-Mülhens-Straße
   [-3351.52, 37.98, 5973.82, -3354.21, 37.67, 5974.58], // Ferdinand-Mülhens-Straße
-  [-7312.3, 15.89, -3111.04, -7312.71, 15.66, -3113.31], // A 59
   [-3530.37, 26.05, 6062.42, -3531.44, 25.81, 6060.39], // Winzerstraße
   [-2457.15, 218.35, 7473.11, -2454, 217.95, 7474.1], // Drachenfelsstraße
   [-6761.66, 17.4, 1198.57, -6759.7, 17.16, 1197.37], // cls1
   [-6762.77, 17.4, 1196.77, -6760.83, 17.16, 1195.55], // A 562
-  [-7304.39, 16.17, -3158.71, -7304.07, 15.95, -3156.43], // cls1
   [-3526.38, 27.48, 6039.77, -3528.84, 27.15, 6041.1], // Ferdinand-Mülhens-Straße
   [-7308.47, 16.15, -3211.09, -7308.63, 15.95, -3213.39], // cls1
   [-7305.98, 16.15, -3211.26, -7306.13, 15.95, -3213.56], // cls1
@@ -126,15 +136,12 @@ const KEILE = [
   [-10981.67, 12.94, -2299.76, -10983.78, 12.79, -2298.85], // cls1
   [-3842.07, 16.41, 5153.3, -3841.43, 16.26, 5155.51], // B 42
   [-3541.27, 26, 6051.62, -3543.3, 25.73, 6052.72], // Ferdinand-Mülhens-Straße
-  [-11070.01, 14.59, 815.27, -11072.07, 14.27, 817.17], // Carl-Troll-Straße
-  [-11067.55, 14.85, 816.95, -11071.09, 14.26, 820.2], // Carl-Troll-Straße
-  [-11068.16, 15.48, 813.58, -11075.01, 14.26, 819.87], // Carl-Troll-Straße
   [-6794.71, 17.69, 1183.55, -6796.65, 17.45, 1184.8], // A 562
   [-3525.77, 26.83, 6052.97, -3526.52, 26.55, 6055.14], // cls4
   [-10993.01, 12.73, -2343.3, -10995.04, 12.61, -2342.21], // cls1
 ];
 for (const [x, y, z, a, b, c] of KEILE) {
-  const mx = (x + a) / 2, mz = (z + c) / 2, k = zelle(mx, mz); if (!k) continue; const da = platten.some((q) => (q.d.kind & 48) === 48 && q.d.w === KEILBREIT && Math.hypot(q.p[0][0] - x, q.p[0][2] - z) < 0.05 && Math.hypot(q.p.at(-1)[0] - a, q.p.at(-1)[2] - c) < 0.05); if (da) continue;
+  const mx = (x + a) / 2, mz = (z + c) / 2, k = zelle(mx, mz); if (!k) continue; const da = platten.some((q) => (q.d.kind & 48) === 48 && /* `bahnbruecken.mjs` verbreitert Keile */ q.d.w >= KEILBREIT && Math.hypot(q.p[0][0] - x, q.p[0][2] - z) < 0.05 && Math.hypot(q.p.at(-1)[0] - a, q.p.at(-1)[2] - c) < 0.05); if (da) continue;
   zahl.keil = (zahl.keil ?? 0) + 1; dazu.push({ k, kind: 48, w: KEILBREIT, p: [[x, y, z], [a, b, c]] });
 }
 const cm = (k, p) => p.flatMap(([x, y, z]) => [Math.round((x - k.ox) * 100), Math.round(y * 100), Math.round((z - k.oz) * 100)]);

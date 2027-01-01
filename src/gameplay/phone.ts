@@ -46,6 +46,8 @@ export interface PhoneEnv {
   /** Eigenen Wagen an den Bordstein holen (ohne Nummer: den zuletzt gefahrenen). */
   fetchCar: (i?: number) => string;
   cars?: () => PhoneCar[];
+  /** Punkte in Flensburg, Fahrverbot, abgeschleppte Wagen (Bonn) */
+  licence?: () => string | null;
   /** Wagen auf der Karte markieren. */
   locateCar?: (i: number) => string;
   deposit: (amount: number | 'all') => string;
@@ -231,7 +233,7 @@ function taxiPage(env: PhoneEnv): PhonePage {
 
 const CAR_STATE = { da: '', garage: 'in der Garage', wrack: 'Totalschaden', besetzt: 'du sitzt drin' } as const;
 function carsPage(env: PhoneEnv): PhonePage {
-  const cars = env.cars?.() ?? [];
+  const cars = env.cars?.() ?? [], licence = env.licence?.();
   return {
     rebuild: () => carsPage(env),
     title: 'Garage', icon: 'car',
@@ -239,6 +241,7 @@ function carsPage(env: PhoneEnv): PhonePage {
     items: [
       ...(cars.length ? [{ label: 'Letzten Wagen holen', hint: money(FETCH_FEE), run: () => env.fetchCar() }] : []),
       ...cars.map((c, i): PhoneItem => ({ group: 'Deine Fahrzeuge', label: c.name, hint: `${c.hot ? 'gesucht! ' : ''}${CAR_STATE[c.state] || `${fmt(c.dist)} entfernt`}`, bar: c.hp, run: () => carPage(env, i) })),
+      ...(licence ? [{ group: 'Führerschein', label: 'Punkte und Verbote', hint: licence, run: () => licence }] : []),
     ],
   };
 }

@@ -68,13 +68,21 @@ export class EinsatzFahrer extends PathDriver {
   }
 
   /** An stehenden Wagen geht es vorbei, auch wenn sie nur warten; am Einsatzort reiht er sich hinter den anderen Einsatzwagen ein. */
-  protected override passable(o: Vehicle): boolean { return o.speed < 0.8 && !(this.reihe && (o.anchored || o.careful) && Math.hypot(o.x - this.ziel.x, o.z - this.ziel.z) < ORT); }
+  protected override passable(o: Vehicle): boolean { return this.langsamer(o) || o.speed < 0.8 && !(this.reihe && (o.anchored || o.careful) && Math.hypot(o.x - this.ziel.x, o.z - this.ziel.z) < ORT); }
   private reihe = false;
+  /** Straßenrennen: Er überholt auch fahrende Autos. Der Wagen neben ihm und sein Wunschtempo ohne Vordermann. */
+  private rennt = false; private ueber: Vehicle | null = null; private wunsch = 0;
+  private langsamer(o: Vehicle) { return this.rennt && o.aiControlled && !o.careful && o.speed < this.wunsch - 3 && Math.cos(o.heading - this.vehicle.heading) > 0.8; }
+  protected override avoid(...a: Parameters<PathDriver['avoid']>) {
+    const o = this.ueber; if (o && this.around) { const l = o.spec.length / 2; this.around = { x: o.x + Math.sin(o.heading) * l, z: o.z + Math.cos(o.heading) * l }; } // die Stelle, hinter der er wieder einschert, fährt mit
+    super.avoid(...a); this.ueber = this.around ? (this.blocker && this.blocker.speed >= 0.8 ? this.blocker : this.ueber) : null;
+  }
+  protected override passing(dt: number, fs: number, limit: Limit) { super.passing(dt, fs, this.ueber && !this.obst ? () => {} : limit); }
   protected override berth(o: Vehicle) { return o.aiControlled || o.wrecked || o.anchored ? 0.22 : 0.12; }
 
   /** Ein Schritt; liefert den Abstand zum Ziel, `stop` heißt angekommen (näher kommt er auf der Straße nicht heran). */
-  fahre(dt: number, world: ChunkManager | null, alle: readonly Vehicle[], stop: number, jagd = false): number {
-    const v = this.vehicle, fs = v.forwardSpeed, front = v.spec.length / 2, p = this.path, z = this.ziel;
+  fahre(dt: number, world: ChunkManager | null, alle: readonly Vehicle[], stop: number, jagd = false, rennt = false): number {
+    this.rennt = rennt; this.zug = rennt ? 6.5 : 3; const v = this.vehicle, fs = v.forwardSpeed, front = v.spec.length / 2, p = this.path, z = this.ziel;
     if (v.ghostT > 0) v.ghostT -= dt; this.alter += dt;
     this.advance(); p.build(v.x, v.z, this.prev, this.route.pts, this.flow, Math.ceil((front + 9 + Math.max(0, fs) * 2.4 + (this.stuckCount > 1 ? 18 : 0)) / STEP) + 1); if (this.neu) { this.neu = false; this.shift = this.seite; }
     const d = Math.hypot(z.x - v.x, z.z - v.z), halt = this.ende - (this.quer < stop ? Math.sqrt(stop * stop - this.quer * this.quer) : 0), rest = halt - this.s;
@@ -96,7 +104,7 @@ export class EinsatzFahrer extends PathDriver {
     lim.max = Math.max(0, lim.max - (lane & 1 ? way.pl : way.pr) / 10 + rand); lim.min = Math.min(0, lim.min + (lane & 1 ? way.pr : way.pl) / 10 - rand); if (way.flags & WayFlag.einbahn || this.klemmt > 1.5) lim.soft = -Infinity;
     // Rettungsgasse: Stockt es vor ihm auf mehreren Streifen, fährt er zwischen dem linken und dem nächsten hindurch
     if ((this.gasseT -= dt) <= 0) { this.gasseT = 0.4; const f = this.flow, m = legs[1] && legs[1].s0 - this.s < 14 ? gassenMitte(legs[1].way, (legs[1].lane & 1) === 1) : gassenMitte(way, (lane & 1) === 1); this.gasse = m && others.some((o) => { if (!o.aiControlled || o.careful || o.speed > 7) return false; const dx = o.x - v.x, dz = o.z - v.z, l = dx * f.dx + dz * f.dz; return l > -4 && l < 60 && Math.abs(dx * f.dz - dz * f.dx) < 5.5 && Math.sin(o.heading) * f.dx + Math.cos(o.heading) * f.dz > 0.7; }) ? m : 0; }
-    this.avoid(dt, world, others, [], lim, this.gasse, off, half, fs); this.passing(dt, fs, limit); if (this.around) desired = Math.max(desired, Math.min(rest > 1 ? 4 : 1, aus(rest)));
+    this.wunsch = desired; this.avoid(dt, world, others, [], lim, this.gasse, off, half, fs); this.passing(dt, fs, limit); if (this.around) desired = Math.max(desired, Math.min(rest > 1 ? 4 : 1, aus(rest)));
     this.follow(dt, others, [], front, fs, limit);
     this.raeumen(dt, fs, others); this.schieben(dt, fs, world, others);
 
@@ -138,7 +146,7 @@ export class EinsatzFahrer extends PathDriver {
 
   /** Bögen: schneller als der übrige Verkehr. */
   private bogen(limit: Limit) {
-    const p = this.path, a = (this.vehicle.spec.length > 6 ? 2.6 : 4.2) * roadConditions.grip;
+    const p = this.path, a = (this.vehicle.spec.length > 6 ? 2.6 : this.rennt ? 5.6 : 4.2) * roadConditions.grip;
     for (const [span, min] of [[4, 0.12], [12, 0.05]]) for (let k = 0; k + span < p.n; k++) { const b = Math.abs(p.tx[k] * p.tz[k + span] - p.tz[k] * p.tx[k + span]); if (b > min) limit(aus(k * STEP, Math.sqrt((a * STEP * span) / b))); }
   }
   /** Geschlossene Schranke: auch mit Blaulicht warten. */
@@ -201,7 +209,7 @@ export function einsatzfahrt(verkehr: BonnTraffic) {
     if (y !== undefined && y < bonnSurface(x, z, 1e6) - 2.5) { const u = unten.find((q) => Math.hypot(q.x - x, q.z - z) < 20); if (u) u.t = performance.now(); else unten.push({ x, z, y, t: performance.now() }); } return y;
   };
   bonnTown.ebene = (x, z) => { for (let i = unten.length - 1; i >= 0; i--) { const u = unten[i]; if (performance.now() - u.t > 90_000) unten.splice(i, 1); else if (Math.abs(u.x - x) < 45 && Math.abs(u.z - z) < 45) return u.y + 1.5; } return Infinity; };
-  return (v: Vehicle, st: { aligned?: boolean }, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, jagd = false): number | null => {
+  return (v: Vehicle, st: { aligned?: boolean }, tx: number, tz: number, stop: number, dt: number, world: ChunkManager | null, jagd = false, rennt = false): number | null => {
     if (!inBonn(tx, tz)) return null; let f = fahrer.get(v);
     const alt = f, zu = !!f && f.zu > 2.5, sperre = zu ? f!.route.legs[0].lane : -1;
     if (!f || zu || (Math.hypot(f.ziel.x - tx, f.ziel.z - tz) > NEU && (!jagd || f.alter > 1.2)) || (f.daneben > VERLOREN && v.speed > 0.5 && f.alter > 3)) {
@@ -209,6 +217,6 @@ export function einsatzfahrt(verkehr: BonnTraffic) {
       f = new EinsatzFahrer(v, verkehr.roads, weg.lanes, weg.from, { x: tx, z: tz }, (o) => verkehr.raeume(o), (o) => !!verkehr.spieler && Math.hypot(o.x - verkehr.spieler.x, o.z - verkehr.spieler.z) < 2.5); if (alt && zu) { f.versuche = alt.versuche + 1; f.fremd = alt.fremd; } fahrer.set(v, f);
       if (frei && Math.abs(Math.sin((f.start - v.heading) / 2)) > 0.5 && footprintFree(v, f.start, verkehr.vehicles)) { v.heading = f.start; v.sync(); } st.aligned = true;
     }
-    return f.fahre(dt, world, verkehr.vehicles, stop, jagd);
+    return f.fahre(dt, world, verkehr.vehicles, stop, jagd, rennt);
   };
 }

@@ -28,11 +28,11 @@ describe('Verkehrskontrolle', () => {
     const t = (n: boolean, p: boolean) => schritte(n, p, null).map((s) => s.tat); expect(t(false, false)).toEqual(['ansprechen', 'reichen', 'pruefen', 'ansprechen']); expect(t(true, false)).toContain('leuchten'); expect(t(false, true)).toContain('pusten'); expect(schritte(false, false, 23)[0].sagt).toContain('23 KM/H');
   });
   it('Befund: Fahndung vor Diebstahl vor Tempo', () => {
-    expect(befund({ gesucht: true, eigener: false, schnell: true })).toBe('gesucht'); expect(befund({ gesucht: false, eigener: false, schnell: true })).toBe('gestohlen'); expect(befund({ gesucht: false, eigener: true, schnell: true })).toBe('schnell'); expect(befund({ gesucht: false, eigener: true, schnell: false })).toBe('frei');
+    expect(befund({ gesucht: true, eigener: false, schnell: true })).toBe('gesucht'); expect(befund({ gesucht: false, eigener: false, schnell: true })).toBe('gestohlen'); expect(befund({ gesucht: false, eigener: true, schnell: true, schein: false })).toBe('ohneSchein'); expect(befund({ gesucht: false, eigener: true, schnell: true })).toBe('schnell'); expect(befund({ gesucht: false, eigener: true, schnell: false })).toBe('frei');
   });
   it('wird der Angehaltene inzwischen gesucht, greifen die Beamten ein statt Papiere zu prüfen', () => {
     const k = Array.from({ length: 20 }, (_, i) => sucheKontrolle(net, -9500 + i * 40, 100 + i * 60, 60, 270, makeRng(i + 1))).find(Boolean)!, lauf = (weg: number) => {
-      let stars = 0, beamte = 0; const city = { has: () => true, extraColliders: [], pushOutCircle: () => null }, env = { banner() {}, stars: () => stars, erlaubt: () => true, eigener: () => true, gesucht: () => false, zahle: () => 0, flucht() {}, beamter: () => { beamte++; }, funk() {} };
+      let stars = 0, beamte = 0; const city = { has: () => true, extraColliders: [], pushOutCircle: () => null }, env = { banner() {}, stars: () => stars, erlaubt: () => true, eigener: () => true, gesucht: () => false, ahnde() {}, schein: () => true, flucht() {}, beamter: () => { beamte++; }, funk() {} };
       const b = new KontrollBild(new THREE.Scene(), city as never, k, env, makeRng(3), []), v = new Vehicle(VEHICLE_SPECS.sedan, k.x, k.z, k.heading), u = { px: k.x + weg, pz: k.z, stunde: 12, nacht: 0, fahrzeuge: [], eigener: v, fahrer: [] }; b.update(0.05, u); b.spieler = v; b.phase = 'prueft'; stars = 2; b.update(0.05, u); return { b, beamte };
     };
     const nah = lauf(5); expect(nah.beamte).toBe(3); expect(nah.b.aus).toBe(true); const fern = lauf(90); expect(fern.beamte).toBe(0); expect(fern.b.phase).toBe('frei'); expect(fern.b.spieler).toBeNull();

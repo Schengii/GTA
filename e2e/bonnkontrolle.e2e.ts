@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 const los = async (page: Page) => {
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/?seed=3&manual&norender'); await page.waitForFunction(() => !!(window as any).__game);
   await page.evaluate(async () => {
-    const w = window as any, g = w.__game; g.ui.start(); g.step(0.05); g.ui.setTestMode(false); await g.bonn.load(); for (let k = 0; k < 900 && !g.bonn.kontrolle; k++) await new Promise((ok) => setTimeout(ok, 50)); await g.bonn.arrive(-9500, 100); g.tp(-9500, 100); g.step(0.05);
+    const w = window as any, g = w.__game; g.ui.start(); g.step(0.05); g.ui.setTestMode(false); await g.bonn.load(); for (let k = 0; k < 900 && !g.bonn.kontrolle; k++) await new Promise((ok) => setTimeout(ok, 50)); await g.bonn.arrive(-9500, 100); g.tp(-9500, 100); g.step(0.05); g.step(0.05); g.bonn.kontrolle.recht.stoss = () => {}; // versetzte Wagen stoßen hier an andere
     w.__lauf = async (s: number) => { for (let k = 0; k < s * 20; k++) { g.setTime(0.45); g.step(0.05); g.stats.health = 200; if (k % 20 === 0) await new Promise((ok) => setTimeout(ok, 10)); } };
     /** Setzt den Spieler in einen eigenen Wagen bei (x, z). */
     w.__wagen = async (x: number, z: number, h: number) => {

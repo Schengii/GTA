@@ -54,8 +54,8 @@ export function rennen(t: BonnTown) {
       };
       for (const m of [-12, -22, -32, 9, 19, 29, 39, 49, 59, 69, 79]) { const p = stelle(m); if (p && free(p.x, p.z) && out.push(p) === 2) break; } return out;
     },
-    /** Ein Fahrschritt auf der Fahrspur, zügig und ohne auf Ampeln zu achten; null = kein Weg. */
-    fahre: (v: Vehicle, st: { aligned?: boolean }, x: number, z: number, stop: number, dt: number, world: ChunkManager | null) => bonnTown.einsatz?.(v, st, x, z, stop, dt, world, true) ?? null,
+    /** Ein Fahrschritt auf der Fahrspur, zügig, ohne auf Ampeln zu achten, und an langsameren Autos vorbei; null = kein Weg. */
+    fahre: (v: Vehicle, st: { aligned?: boolean }, x: number, z: number, stop: number, dt: number, world: ChunkManager | null) => bonnTown.einsatz?.(v, st, x, z, stop, dt, world, true, true) ?? null,
   };
 }
 export type BonnRennen = ReturnType<typeof rennen>;

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { type Verstoss, verstoss } from '../gameplay/bussgeld';
+import { type Ahndung, OHNE_SCHEIN, tempoFolgen } from '../gameplay/fahreignung';
 import { roadHazards } from '../traffic/obstacleAvoid';
 import { Vehicle } from '../vehicles/vehicle';
 import type { ChunkManager } from '../world/chunkManager';
@@ -34,7 +35,7 @@ export interface KontrollEnv {
   banner(t: string): void; stars(): number;
   /** Darf der Spieler gerade angehalten werden (kein Auftrag, kein Dienst mit Blaulicht)? */ erlaubt(v: Vehicle): boolean;
   /** Eigener Wagen oder Wagen eines Auftrags? */ eigener(v: Vehicle): boolean; /** Kennzeichen in der Fahndung? */ gesucht(v: Vehicle): boolean;
-  zahle(betrag: number): number; /** Fahndung auslösen. */ flucht(x: number, z: number, grund: 'durchgefahren' | 'gestohlen' | 'gesucht'): void;
+  /** Bußgeld, Punkte und Fahrverbot; `tempo` = Überschreitung in km/h. */ ahnde(was: string, f: Ahndung, tempo?: number): void; /** Darf der Spieler fahren (kein Fahrverbot, nicht entzogen)? */ schein(): boolean; /** Fahndung auslösen. */ flucht(x: number, z: number, grund: 'durchgefahren' | 'gestohlen' | 'gesucht'): void;
   /** Ein echter Beamter übernimmt hier. */ beamter(x: number, z: number): void; funk(text: string): void;
 }
 type Stadt = Pick<ChunkManager, 'has' | 'extraColliders' | 'pushOutCircle'>;
@@ -107,9 +108,9 @@ export class KontrollBild {
   }
   private ergebnis() {
     const v = this.spieler; this.fertig++; if (v) {
-      const e: Befund = befund({ gesucht: this.env.gesucht(v), eigener: this.env.eigener(v), schnell: !!this.schnell });
+      const e: Befund = befund({ gesucht: this.env.gesucht(v), eigener: this.env.eigener(v), schnell: !!this.schnell, schein: this.env.schein() });
       if (e === 'gesucht' || e === 'gestohlen') { this.entzogen(v, e); return; }
-      if (e === 'schnell') { const n = this.env.zahle(this.schnell!.betrag); this.env.banner(`${this.schnell!.zuviel} KM/H ZU SCHNELL  -$${n}`); } else this.env.banner('ALLES IN ORDNUNG. GUTE FAHRT');
+      if (e === 'ohneSchein') this.env.ahnde('FAHREN OHNE FAHRERLAUBNIS', OHNE_SCHEIN); else if (e === 'schnell') { const { zuviel, betrag } = this.schnell!; this.env.ahnde(`${zuviel} KM/H ZU SCHNELL`, { betrag, ...tempoFolgen(zuviel, true) }, zuviel); } else this.env.banner('ALLES IN ORDNUNG. GUTE FAHRT');
     }
     this.zurueck(); this.wechsle('faehrt');
   }

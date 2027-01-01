@@ -2049,7 +2049,7 @@ const phoneReady = retryLoad(() => import('./ui/phoneKit')).then((mod) => { phon
   stats, wanted, dispatch, vehicles, owned, city, missions, progress, playerStart: PLAYER_START,
   home: () => home, pos: phonePos, blocked: phoneBlock, indoors: () => !!interior, driving: () => driving, riding: () => !!riding,
   lastDriven: () => lastDriven, hotCar: (v) => !!plates?.level(v), questBusy: () => questBusy, waypoint: () => waypoint, setWaypoint: (w) => { waypoint = w; },
-  funk: () => bonnGate.funk?.handy() ?? null,
+  funk: () => bonnGate.funk?.handy() ?? null, licence: () => bonnGate.kontrolle?.recht ? bonnGate.kontrolle.text(progress.playSeconds) : null,
   setSmsJob: (c) => { smsJob = c; },
   freeTaxi: () => bizRun.owns('office'),
   photo: () => {
@@ -2705,6 +2705,7 @@ function updatePolice(dt: number, px: number, pz: number) {
   wanted.update(dt, police.seesPlayer(px, pz), police.nearest(px, pz) > 120 && police.heliDistance(px, pz) > 160, police.playerHidden);
   // KI-Unfall unmittelbar vor dem Schadenssystem: `Vehicle.update` setzt `lastImpact` zurück, es muss im selben Bild verbraucht werden
   if (settings.crashes && saveEnabled && !interior && !flying) ambientCrash.update(dt, traffic.aiVehicles, player.position.x, player.position.z);
+  if (driving && !interior) bonnGate.kontrolle?.recht?.stoss(driving); // auch vor dem Schadenssystem
   vehicleDamage.update(dt);
   if (stats.dead) triggerDeath('GESTORBEN', DEATH_PENALTY);
 }
@@ -2825,7 +2826,7 @@ function stepTraffic(dt: number) {
   if (bonnGate.alltag && player.position.x < BONN_EAST + 600) { pedestrians.onAlarm ??= (x, z, r) => { bonnGate.alltag!.schreck(x, z, r); bonnGate.werktag?.schreck(x, z, r); bonnGate.kontrolle?.schreck(x, z, r); }; bonnGate.alltag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, regen: weather.rain, nacht: nightUniform.value, wagen: driving }); }
   bonnGate.stunde = timeOfDay * 24; if (bonnGate.traffic) bonnGate.traffic.stunde = timeOfDay * 24;
   if (bonnGate.werktag && player.position.x < BONN_EAST + 600) bonnGate.werktag.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, fahrzeuge: vehicles, eigener: driving, audio: sfx.envOut, dumpf: !!interior });
-  const kontrolle = bonnGate.kontrolle; if (kontrolle && player.position.x < BONN_EAST + 600) { if (!kontrolle.blitzer) kontrolle.verbinde(kontrollEnv()); kontrolle.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, nacht: nightUniform.value, fahrzeuge: vehicles, eigener: driving }); }
+  const kontrolle = bonnGate.kontrolle; if (kontrolle && player.position.x < BONN_EAST + 600) { if (!kontrolle.blitzer) kontrolle.verbinde(kontrollEnv(), rechtSave); kontrolle.update(dt, { px: player.position.x, pz: player.position.z, stunde: timeOfDay * 24, nacht: nightUniform.value, fahrzeuge: vehicles, eigener: driving, tag: kalender.tag, ampel: traffic.time, dunkel: powerGrid.out, jetzt: progress.playSeconds, letzter: lastDriven, gesucht: wanted.stars > 0 }); if (kontrolle.recht?.hof.length) mapTargets.push({ x: kontrolle.recht.ort.x, z: kontrolle.recht.ort.z, color: '#ff9d2e', label: `Verwahrplatz: ${kontrolle.recht.hof.length} Wagen`, r: 3 }); }
   beachLife?.update(dt, player.position.x, player.position.z, Math.min(PEOPLE_REACH, city.treeReach), (x, z, r) => city.peopleNear(x, z, r));
   wildlife?.update(dt, player.position.x, player.position.z, [
     ...(driving || interior ? [] : [{ x: player.position.x, z: player.position.z, speed: 1 }]),
@@ -2837,12 +2838,14 @@ function stepTraffic(dt: number) {
 function kontrollEnv(): Parameters<NonNullable<typeof bonnGate.kontrolle>['verbinde']>[0] {
   const eigen = (v: Vehicle) => owned.some((o) => o.v === v) || isStoryVehicle(v) || dutyRun.owns(v), zahle = (n: number) => { const z = Math.min(n, stats.money); if (z > 0) stats.earn(-z); return z; };
   return {
-    banner, zahle, eigener: eigen, stars: () => wanted.stars, gesucht: (v) => plates?.level(v) === 2, erlaubt: (v) => !questBusy && !race.active && !dutyRun.owns(v) && !v.spec.dienst,
+    banner, zahle, eigener: eigen, stars: () => wanted.stars, gesucht: (v) => plates?.level(v) === 2, erlaubt: (v) => !questBusy && !race.active && !dutyRun.owns(v) && !v.spec.dienst && !v.spec.muskel && v.spec.kind !== 'tank',
     sperre: (id) => parkedCars.sperre(id), klick: (x, z) => { if (Math.hypot(x - player.position.x, z - player.position.z) < 45) sfx.click(); },
     geblitzt: (q, m, v) => {
-      flashPhoto(); if (v.spec.dienst && dutyRun.on) return; // im Dienst mit Sonderrechten
-      if (eigen(v)) banner(`GEBLITZT: ${q.kmh} STATT ${m.erlaubt} KM/H  -$${zahle(q.betrag)}`); else { banner(`GEBLITZT: ${q.kmh} STATT ${m.erlaubt} KM/H IM GESTOHLENEN WAGEN`); plates?.reported(v.x, v.z, 'camera'); }
+      flashPhoto(); if (v.spec.dienst && dutyRun.on) return false; // im Dienst mit Sonderrechten
+      if (eigen(v)) return true; banner(`GEBLITZT: ${q.kmh} STATT ${m.erlaubt} KM/H IM GESTOHLENEN WAGEN`); plates?.reported(v.x, v.z, 'camera'); return false;
     },
+    vehicles, owned, geld: () => stats.money, jetzt: () => progress.playSeconds, parkt: (v) => !!parken?.haelt(v), gesehen: (x, z) => police.spots(x, z, 60),
+    notiert: (x, z, v) => plates?.reported(x, z, 'police', v), unfallflucht: (x, z, v) => { wanted.offense(1, { x, z, r: 60, heard: true }); plates?.reported(x, z, 'witness', v); },
     flucht: (x, z, grund) => { wanted.atLeast(COP_MIN_HEAT); police.tip(x, z); banner(grund === 'durchgefahren' ? 'KONTROLLE MISSACHTET: DIE POLIZEI VERFOLGT DICH' : grund === 'gestohlen' ? 'DER WAGEN IST ALS GESTOHLEN GEMELDET' : 'DAS KENNZEICHEN STEHT IN DER FAHNDUNG'); },
     beamter: (x, z) => { police.spawnOfficerAt(x, z, true); }, funk: (text) => bonnGate.funk?.funk.sende({ kanal: 'polizei', von: 'Bonn 14', an: 'Leitstelle', text }),
   };
@@ -3055,6 +3058,8 @@ function update(dt: number) {
 
 // Spielstand: beim Start laden, alle 10 s und beim Schließen speichern (Taste N: neues Spiel)
 /** Parkscheine der Bonner Parkhäuser (bonn/parken.ts); bis das Modul da ist, warten sie hier. */
+/** Führerschein und Verwahrplatz aus dem Spielstand, bis `bonn/kontrollStart.ts` da ist. */
+let rechtSave: { akte?: unknown; hof?: unknown } | null = null;
 let parkSave: Parkschein[] = [], parken: Parken | null = null, parkLoad = false;
 function updateParken() {
   if (parken) { parken.update(); if (inBonn(player.position.x, player.position.z)) for (const o of parken.orte()) mapTargets.push({ x: o.x, z: o.z, color: '#6fa8ff', label: `Geparkt: ${o.name}`, r: 3 }); return; }
@@ -3070,7 +3075,7 @@ function saveGame(): boolean {
     money: stats.money, bank: stats.bank, health: stats.health, timeOfDay, tag: kalender.tag,
     missionsCompleted: missions.completed, x: interior ? interior.cx : spot.x, z: interior ? interior.cz : spot.z, ...questState(),
     armor: stats.armor, rapid: stats.rapid,
-    parken: parken ? parken.sichern() : parkSave, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
+    parken: parken ? parken.sichern() : parkSave, recht: bonnGate.kontrolle?.recht ? bonnGate.kontrolle.sichern() : rechtSave ?? undefined, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
@@ -3106,7 +3111,7 @@ if (loaded) {
   bountyRun?.load(saved.bounty);
   lootSave = saved.loot;
   burglary?.load(saved.loot);
-  airSave = saved.air; parkSave = saved.parken ?? [];
+  airSave = saved.air; parkSave = saved.parken ?? []; rechtSave = saved.recht ?? null;
   airOps?.load(saved.air);
   if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
   stats.armor = saved.armor;

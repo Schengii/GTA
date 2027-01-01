@@ -22,8 +22,8 @@ export class Beamter {
   readonly h: Human; readonly hand = new THREE.Group(); private geraet = new Map<string, THREE.Mesh>(); private far = false;
   x = 0; z = 0; ry = 0; t = 0; tat: Tat = 'warten'; private ziel: { x: number; z: number; ry: number } | null = null;
   /** `kelle` = hält auch beim Warten die Kelle. */
-  constructor(private scene: THREE.Object3D, saat: number, readonly kelle: boolean) {
-    this.h = ownRandom(() => createHuman({ ...LOOKS.police, ...uniformTraits(saat), ...EINSATZ.Funkstreifenwagen.tracht, vest: 0xd4e81c })); this.hand.rotation.order = 'YXZ'; this.h.group.add(this.hand); this.t = (saat * 3.7) % 5; scene.add(this.h.group);
+  constructor(private scene: THREE.Object3D, saat: number, readonly kelle: boolean, /** Ordnungsamt: ohne Dienstmütze, Schutz- und Warnweste */ amt = false) {
+    this.h = ownRandom(() => createHuman({ ...LOOKS.police, ...uniformTraits(saat), ...EINSATZ.Funkstreifenwagen.tracht, ...(amt ? { vest: undefined, shirt: 0x2a4470, hair: 0x4a3424, hairStyle: 1 } : { vest: 0xd4e81c }) })); this.hand.rotation.order = 'YXZ'; this.h.group.add(this.hand); this.t = (saat * 3.7) % 5; scene.add(this.h.group);
   }
   stell(x: number, z: number, ry: number) { this.x = x; this.z = z; this.ry = ry; this.ziel = null; }
   geh(x: number, z: number, ry: number) { this.ziel = { x, z, ry }; }

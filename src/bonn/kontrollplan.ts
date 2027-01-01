@@ -33,5 +33,5 @@ export function schritte(nacht: boolean, pusten: boolean, schnell: number | null
   ];
 }
 /** Ergebnis für den Spieler. */
-export type Befund = 'frei' | 'schnell' | 'gestohlen' | 'gesucht';
-export const befund = (l: { gesucht: boolean; eigener: boolean; schnell: boolean }): Befund => (l.gesucht ? 'gesucht' : !l.eigener ? 'gestohlen' : l.schnell ? 'schnell' : 'frei');
+export type Befund = 'frei' | 'schnell' | 'ohneSchein' | 'gestohlen' | 'gesucht';
+export const befund = (l: { gesucht: boolean; eigener: boolean; schnell: boolean; schein?: boolean }): Befund => (l.gesucht ? 'gesucht' : !l.eigener ? 'gestohlen' : l.schein === false ? 'ohneSchein' : l.schnell ? 'schnell' : 'frei');
