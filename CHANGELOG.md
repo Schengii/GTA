@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Bonn: Punkte in Flensburg.** Zu schnelles Fahren und rote Ampeln bringen neben dem Bußgeld Punkte und Fahrverbote nach der Bußgeldkatalog-Verordnung: Ermahnung bei vier, Verwarnung bei sechs, Entzug des Führerscheins bei acht Punkten. Ein Monat dauert einen Spieltag. Wer trotzdem fährt und in eine Kontrolle kommt, zahlt kräftig. Den Stand zeigt das Handy unter „Garage“. Rote Ampeln zählen, wenn eine Streife zusieht.
+- **Bonn: Unfall und Unfallflucht.** Nach einem Blechschaden hält das andere Auto an. Wer stehen bleibt, tauscht Daten aus und zahlt nur eine Selbstbeteiligung (nichts, wenn der andere aufgefahren ist). Wer wegfährt, begeht Unfallflucht: zwei Punkte, und Zeugen melden ihn.
+- **Bonn: Ordnungsamt.** Eigene Wagen auf dem Gehweg, mitten auf der Fahrbahn oder vor einer Feuerwehrzufahrt bekommen ein Knöllchen. Wer den Weg versperrt, wird abgeschleppt und holt den Wagen gegen Gebühr am Verwahrplatz in der Maarstraße in Beuel ab.
 - Bonn: Gegner im Straßenrennen überholen auch fahrende Autos und geben mehr Gas. Sie kommen gleichmäßiger voran (750 bis 1030 statt 475 bis 1891 m in 87 s).
 - Bonn: A 59 über der Stadtbahn bei Vilich-Müldorf ohne Kanten in der Fahrbahn; Carl-Troll-Straße, An der Dransdorfer Burg und Schultheißstraße ohne Stufen am Brückenkopf.
 - Bonn: Unterführungen ohne Buckel unter dem Brückenrand, unter anderem Im Meisengrund und Roisdorfer Weg.

@@ -27,6 +27,8 @@ export interface PhoneDeps {
   dispatch: Pick<DispatchService, 'calls' | 'active' | 'busy' | 'call' | 'release' | 'update'>;
   vehicles: Vehicle[];
   owned: { v: Vehicle }[];
+  /** Punkte in Flensburg und Verbote (Bonn) */
+  licence?: () => string | null;
   city: ChunkManager;
   missions: MissionManager;
   progress: ProgressData;
@@ -111,6 +113,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       return w ? taxiTo(w.x, w.z) : 'Setze erst eine Markierung (Karte M oder Navi).';
     },
     taxiTo, taxiPrice,
+    licence: () => d.licence?.() ?? null,
     cars: () => d.owned.map(({ v }) => ({ name: v.spec.name, hp: v.wrecked ? 0 : Math.max(0, Math.min(1, v.hp / 100)), dist: distTo(v), state: carState(v), plate: plateText(v.tag, v.spec.style).trim(), hot: !!d.hotCar?.(v) })),
     locateCar: (i) => {
       const v = d.owned[i]?.v, st = v && carState(v);
