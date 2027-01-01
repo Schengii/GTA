@@ -1454,7 +1454,7 @@ function updateDriving(dt: number, v: Vehicle) {
   let throttle = gamepad?.analog.throttle || (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   if (pressed.has('KeyF') && (v.speed >= EXIT_SPEED || v.airborne || v.rolling)) exitPending = exitPending === v ? null : v;
   if (exitPending === v) throttle = v.speed > 0.3 ? -1 : 0; // zum Aussteigen bremsen
-  throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
+  if (!v.spec.muskel) throttle = fuel.consume(dt, v, throttle); // Spritverbrauch: bei leerem Tank geht der Motor aus
   const raceHold = race.countdown > 0; // Startaufstellung: alle warten auf das Los
   if (raceHold) throttle = 0;
   const steer = gamepad?.analog.moveX ? -gamepad.analog.moveX : (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
@@ -2654,7 +2654,7 @@ function updateVehicleEffects(dt: number, px: number, pz: number) {
   if (roadFeel) { roadFeel.update(dt, driving, lastDrive); if (roadFeel.slip > 0.3) gamepad?.rumble(0, roadFeel.slip * 0.35, 90); }
   if (shakeT > 0.1) gamepad?.rumble(Math.min(1, shakeT * 1.6), 0.4, 160); else if (recoilT > 0.04) gamepad?.rumble(recoilT * 3, 0.45, 80);
   const throttle = driving ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
-  sfx.update(!!driving, driving ? driving.gearbox?.rpm ?? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
+  sfx.update(!!driving && !driving.spec.muskel, driving ? driving.gearbox?.rpm ?? Math.abs(driving.forwardSpeed) / driving.spec.maxSpeed : 0, throttle, Infinity, 0, police.heli ? police.heli.distTo(px, pz) : Infinity);
   {
     const em: SirenEmitter[] = [], yawC = Math.atan2(camera.getWorldDirection(camDir).x, camDir.z);
     const add = (v: Vehicle, kind: SirenKind) => { const dx = v.x - px, dz = v.z - pz; em.push({ kind, dist: Math.hypot(dx, dz), pan: sirenPan(dx, dz, yawC) }); };

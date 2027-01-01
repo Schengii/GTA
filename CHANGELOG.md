@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 - **Wochentage.** Das Spiel beginnt am Montag, die Uhr zeigt den Tag mit an, und wer schläft, wacht am nächsten Tag auf. In Bonn steht der Wochenmarkt samstags bis 17 Uhr und sonntags gar nicht, vor Schulen ist am Wochenende Ruhe, Baustellen und Müllabfuhr pausieren. Montags bis freitags gibt es morgens und am späten Nachmittag Berufsverkehr, sonntags sind die Straßen leerer.
+- **Bonn: Radfahrer.** Fünf verschiedene Leute auf Stadt- und Trekkingrädern fahren am rechten Rand mit, treten in die Pedale und stellen an der Ampel den Fuß ab. Autos überholen mit Abstand. Du kannst ein Rad nehmen; ein Stoß wirft Rad und Fahrer um. Im Berufsverkehr sind mehr unterwegs, bei Regen, nachts und im Winter wenige.
 - **Bonn: mehrere Staus gleichzeitig.** Zwei am Tag, im Berufsverkehr bis zu drei, jeder mit eigener Straße, Verkehrsfunk und Rettungsgasse.
 - **Bonn: Theaterplatz in Bad Godesberg.** Bänke, Papierkörbe und 14 Laternen nach dem Lageplan der Stadt, dazu Tische mit Schirmen und Gästen vor sechs Gaststätten (Frühling bis Herbst). Vorher war der Platz leer und nachts dunkel.
 - **Bonn: Rhein ohne grünen Fleck.** Aus der Luft schimmerte rings um die Stadt eine zweite Wasserfläche durch. Ferne Schaumkämme ergeben kein Punktmuster mehr.
