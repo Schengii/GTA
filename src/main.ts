@@ -10,7 +10,7 @@ import { createBonnGate } from './bonn/gate';
 import { BONN_EAST, bonnFlutAt, bonnTown, bonnWasser, inBonn } from './bonn/region';
 import { ChunkManager, PEOPLE_REACH, sampleChunkMeshes, setStreetPower, slowShaderMeshes } from './world/chunkManager';
 import { BLOCK, ROAD, PRISON_BLOCK, groundHeight, deckNear, CHUNK_SIZE } from './world/city';
-import { type Jahreszeit, WINTER, jahreszeit, schneeTakt, stelleJahr } from './world/jahreszeit';
+import { type Jahreszeit, WINTER, jahreszeit, schneeTakt, schneedecke, stelleJahr } from './world/jahreszeit';
 import { TAGE, kalender, stelleUhr } from './world/wochentag';
 import { setKahl } from './world/treeData';
 import { DEFAULT_SETTINGS, QUALITY, SETTINGS_KEY, changeSetting, parseSettings, pixelRatioFor, settingRows, type Settings } from './ui/settings';
@@ -3037,8 +3037,13 @@ function stepSky(dt: number) {
   sun.position.set(player.position.x + sd.x, sd.y, player.position.z + sd.z);
   sun.target.position.copy(player.position);
   sun.target.updateMatrixWorld();
-  updateCamera(dt);
+  updateCamera(dt); passantenReden(dt);
   sky.position.copy(camera.position);
+}
+/** Passanten in Bonn: erst nach der Kamera, sonst hinkt die Sprechblase nach. */
+function passantenReden(dt: number) {
+  const s = bonnGate.stimmen, { x, y, z } = player.position; if (!s) return; if (interior || riding || flying || cineCtl.current || bonnGate.bahn?.unten || !inBonn(x, z)) { s.still(); return; }
+  camera.updateMatrixWorld(); s.update(dt, { peds: pedestrians.peds, px: x, py: y, pz: z, sicht: police.copLos!, fuss: !driving, kamera: camera, radio: !!driving && radio.index > 0 || !!phoneKit?.env.music!.on(), laut: settings.sprecher ? settings.sfx : 0, stunde: timeOfDay * 24, tag: kalender.tag, regen: weather.rain, schnee: schneedecke() });
 }
 
 function update(dt: number) {
