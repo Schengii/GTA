@@ -7,6 +7,7 @@ Stand 2027-01-01. Alle 22 Punkte der Liste vom 2026-12-29 sind erledigt, die Bef
 **Offen:**
 - Radfahrer fahren nur auf Straßen, nicht auf reinen Rad- und Uferwegen (`TrafficNet` kennt nur Straßen).
 - Drei Stufen von 20 bis 25 cm an Brückenköpfen: Carl-Troll-Straße, An der Dransdorfer Burg, Schultheißstraße.
+- A 59 über der Stadtbahn bei Vilich-Müldorf (-7316, -3119): flach überlappende Fahrbahnplatten sind als Kanten zu sehen.
 - Öffnungszeiten der Gaststätten am Theaterplatz (10 bis 22 Uhr) sind angenommen.
 - Gegner im Straßenrennen kommen je nach Verkehr sehr verschieden schnell voran (475 bis 1891 m in 87 s).
 
