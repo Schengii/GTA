@@ -101,6 +101,7 @@ const HOEHEN = [{ an: 'Kaskade', y: 10.1, ring: [[25.5, 3], [25.5, -7.3], [20.3,
   { an: 'Redoute', y: 22.62, ring: [[-9.5, -26], [-7, -33.5], [7, -33.5], [9.5, -26]] }, // Vorfahrt unter der Terrasse des Gartensaals
   { an: 'Redoute', y: 20.9, ring: [[-6, 27.7], [-3.6, 23.6], [1.6, 21.9], [6.8, 23.6], [9.2, 27.7], [6.8, 31.8], [1.6, 33.5], [-3.6, 31.8]] }, // ebenes Beet um das Becken
   { an: 'Busbahnhof', ebene: EBENE, rand: 2.5, ring: UMRISS },
+  { um: [-5152.95, 4721.95], y: 9.1, fest: true, ring: [[-1.9, 9.8], [-7, -6.9], [1.6, -9.6], [7, 7]] }, // Terrasse des Biergartens Bastei am Rhein, sonst schräg zwischen Uferstraße und Uferweg
   { an: 'U-Elsaesser', y: 12.3, fest: true, ring: [[-10, -5], [-6, -6], [6, -6], [6, 1], [16, 1], [16, 4.5], [-10, 4.5]] }, // Vorplatz am Fuß des Bahndamms
   { an: 'U-Loebestrasse', y: 17.62, ring: [[0, -6], [18, -6], [18, 4], [0, 4]] }, { an: 'U-Deutsche-Bahn', y: 17.78, ring: [[0, -4], [17, -4], [17, 6], [0, 6]] }, // Das Geländemodell zeigt hier halbe Schächte
   ...KLAERHOF.map((k) => { const m = [0, 1].map((i) => k.ring.reduce((t, p) => t + p[i] / k.ring.length, 0)); return { um: m, y: k.rand, ring: k.ring.map((p) => [(p[0] - m[0]) * 1.14, (p[1] - m[1]) * 1.14]) }; }), // Kronen der Mauern um die Höfe (bis zum nächsten Rasterpunkt dahinter), der Boden darin ist ein Einschnitt

@@ -5,11 +5,14 @@
  * Dreiecke die Fahrbahn berühren, liegen genau auf dieser Fläche, dahinter läuft sie auf das gemessene Gelände aus.
  */
 import { GEBIET } from '../../src/bonn/gebiet.ts';
-import { RANK } from './strassen.mjs';
+import { rheinStrom } from '../../src/bonn/rhein.ts';
+import { TREPPEN } from '../../src/bonn/unterwege.ts';
+import { RANK, isBridge, isTunnel, pathWidth } from './strassen.mjs';
 
 const SIZE = 248, G = SIZE / 64, X0 = GEBIET.cx0 * 64 - 2, Z0 = GEBIET.cz0 * 64 - 2, NX = (GEBIET.cx1 - GEBIET.cx0 + 1) * 64 + 5, NZ = (GEBIET.cz1 - GEBIET.cz0 + 1) * 64 + 5, hyp = Math.hypot;
-/** Je Klasse: Wellen kürzer als `glatt` m verschwinden, `rang` entscheidet an Kreuzungen. Die letzten beiden: Bahn, Straßenbahn. */
-const KLASSE = [[140, 9], [110, 7], [85, 6], [75, 5], [65, 4], [50, 3], [42, 2], [30, 0.7], [150, 12], [70, 5]];
+/** Je Klasse: Wellen kürzer als `glatt` m verschwinden, `rang` entscheidet an Kreuzungen. Danach Bahn, Straßenbahn und die Wege am Rhein. */
+const KLASSE = [[140, 9], [110, 7], [85, 6], [75, 5], [65, 4], [50, 3], [42, 2], [30, 0.7], [150, 12], [70, 5], [26, 0.6]], WEG = 10;
+const gleis = (k) => k === 8 || k === 9;
 const SCHRITT = 4, SAUM = 1, AUSLAUF = 6, QUER = 0.05;
 const pk = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 
@@ -31,11 +34,28 @@ export function verengen(strassen, gleise, H, tunnel) {
   for (const [, , b, w] of out) w.w = b; return out.map((q) => q.slice(0, 3));
 }
 /**
- * `strassen`: Fahrbahnen mit Breite `w`, `gleise`: oberirdische Gleise, `deckWege`: Brücken mit Höhen `d`, `cuts`: Einschnitte mit eigener Fahrbahn,
- * `roh`: gemessene Höhe. Rückgabe: Versatz (cm) je Rasterpunkt als geteilter Speicher, zu lesen mit `versatz`.
+ * Wege am Rheinufer: Sie liegen auf Ufermauern und Terrassen zwischen Böschungen, das Raster zöge sie sonst mit in die Schräge (bis 50 Grad). Überall sonst
+ * folgen Fußwege dem Gelände. Gehwege neben Fahrbahnen, Treppen, Brücken und Tunnel gehören nicht dazu.
  */
-export function planum({ strassen, gleise, deckWege, cuts, roh }) {
-  const wege = [...strassen.map((w) => ({ id: w.id, p: w.p, halb: w.w / 2, k: RANK[w.t.highway] })), ...gleise.map((w) => ({ id: w.id, p: w.p, halb: 1.7, k: w.t.railway === 'tram' ? 9 : 8 }))].filter((w) => w.p.length > 1);
+export function uferwege(wege, H) {
+  return wege.filter((w) => w.p.length > 1 && w.t.highway !== 'steps' && w.t.highway !== 'corridor' && w.t.highway !== 'platform' && w.t.area !== 'yes' && !/^(sidewalk|crossing)$/.test(w.t.footway ?? '') && w.t.path !== 'crossing' && !isTunnel(w.t) && !isBridge(w.t) && w.p.some(([x, z]) => rheinStrom(x, z) && H(x, z) < UFERHOCH))
+    .flatMap((w) => abseits(w.p).map((p) => ({ id: w.id, p, halb: Math.max(1, pathWidth(w.t) / 2), k: WEG })));
+}
+/** Zerlegt einen Weg in die Stücke, die Abstand zu den Treppen und Rampen der Unterführungen halten: Deren Höhe ist fest (`unterwege.ts`). */
+function abseits(p) {
+  const nah = (a, b) => TREPPEN.some((t) => [t.zu, [t.zu[0] - t.u[0] * t.l, t.zu[1] - t.u[1] * t.l]].some(([x, z]) => { const dx = b[0] - a[0], dz = b[1] - a[1], q = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * q - x, a[1] + dz * q - z) < TREPPENFREI; })), aus = []; let teil = [];
+  for (let i = 1; i < p.length; i++) { if (nah(p[i - 1], p[i])) { if (teil.length) aus.push(teil); teil = []; } else { if (!teil.length) teil.push(p[i - 1]); teil.push(p[i]); } }
+  if (teil.length) aus.push(teil); return aus;
+}
+const TREPPENFREI = 20;
+/** Bis zu dieser Höhe (m über y = 0) gehört ein Weg zum Ufer. */
+const UFERHOCH = 12;
+/**
+ * `strassen`: Fahrbahnen mit Breite `w`, `gleise`: oberirdische Gleise, `deckWege`: Brücken mit Höhen `d`, `cuts`: Einschnitte mit eigener Fahrbahn,
+ * `roh`: gemessene Höhe, `ufer`: Wege aus `uferwege`. Rückgabe: Versatz (cm) je Rasterpunkt als geteilter Speicher, zu lesen mit `versatz`.
+ */
+export function planum({ strassen, gleise, deckWege, cuts, roh, ufer = [] }) {
+  const wege = [...strassen.map((w) => ({ id: w.id, p: w.p, halb: w.w / 2, k: RANK[w.t.highway] })), ...gleise.map((w) => ({ id: w.id, p: w.p, halb: 1.7, k: w.t.railway === 'tram' ? 9 : 8 })), ...ufer].filter((w) => w.p.length > 1);
   // Netz: Kreuzungen und Enden sind gemeinsame Punkte, dazwischen alle 4 m einer
   const zahl = new Map(); for (const w of wege) w.p.forEach((p, i) => { const k = pk(p); zahl.set(k, (zahl.get(k) ?? 0) + (i && i < w.p.length - 1 ? 1 : 2)); });
   const X = [], Z = [], knoten = new Map(), enden = new Map(), neu = (x, z) => { X.push(x); Z.push(z); return X.length - 1; }, fest = (p) => { const k = pk(p); if (!knoten.has(k)) knoten.set(k, neu(p[0], p[1])); return knoten.get(k); };
@@ -53,7 +73,7 @@ export function planum({ strassen, gleise, deckWege, cuts, roh }) {
     if (w.s.length > 1) for (const [a, b] of [[w.s[0], w.s[1]], [w.s.at(-1), w.s.at(-2)]]) { if (!enden.has(a)) enden.set(a, []); enden.get(a).push([b, w.k]); }
   }
   for (const [m, l] of enden) for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) { // Wege, die geradeaus ineinander übergehen
-    const [a, ka] = l[i], [b, kb] = l[j]; if (ka > 7 !== kb > 7) continue; const ax = X[a] - X[m], az = Z[a] - Z[m], bx = X[b] - X[m], bz = Z[b] - Z[m], la = hyp(ax, az) || 1, lb = hyp(bx, bz) || 1; if ((ax * bx + az * bz) / (la * lb) < -0.8) glieder.push([a, m, b, Math.max(1.5, la), Math.max(1.5, lb), Math.min(steif(ka), steif(kb))]);
+    const [a, ka] = l[i], [b, kb] = l[j]; if (gleis(ka) !== gleis(kb)) continue; const ax = X[a] - X[m], az = Z[a] - Z[m], bx = X[b] - X[m], bz = Z[b] - Z[m], la = hyp(ax, az) || 1, lb = hyp(bx, bz) || 1; if ((ax * bx + az * bz) / (la * lb) < -0.8) glieder.push([a, m, b, Math.max(1.5, la), Math.max(1.5, lb), Math.min(steif(ka), steif(kb))]);
   }
   const n = X.length, y = new Float64Array(n), soll = new Float64Array(n), q = new Float32Array(n), halb = new Float32Array(n).fill(1.5), rx = new Float32Array(n), rz = new Float32Array(n), laenge = new Float32Array(n), starr = new Uint8Array(n), rang = new Float32Array(n);
   for (const w of wege) for (let i = 0; i < w.s.length; i++) { const a = w.s[Math.max(0, i - 1)], b = w.s[Math.min(w.s.length - 1, i + 1)], m = w.s[i], l = hyp(X[b] - X[a], Z[b] - Z[a]) || 1; laenge[m] += Math.min(6, l / 2); if (KLASSE[w.k][1] <= rang[m]) continue; rang[m] = KLASSE[w.k][1]; halb[m] = w.halb; rx[m] = -(Z[b] - Z[a]) / l; rz[m] = (X[b] - X[a]) / l; }
@@ -81,7 +101,7 @@ export function planum({ strassen, gleise, deckWege, cuts, roh }) {
   const muss = new Uint8Array(NX * NZ), eck = (x, z) => { const a = x / G - X0, b = z / G - Z0, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i >= NX - 1 || j >= NZ - 1) return; const k = j * NX + i; if (a - i + b - j <= 1) muss[k] = 1; else muss[k + NX + 1] = 1; muss[k + 1] = muss[k + NX] = 1; };
   const sw = new Float32Array(NX * NZ), st = new Float32Array(NX * NZ), sf = new Float32Array(NX * NZ), vorn = new Float32Array(NX * NZ).fill(1e6), vorh = new Float32Array(NX * NZ), wem = new Int32Array(NX * NZ), streit = new Map(), alle = []; // `streit`: Wege verschiedener Höhe, die sich im Raster einen Punkt teilen
   for (const w of wege) {
-    const s = w.s, best = new Map(), Q = s.map((v, i) => { if (w.k > 7) return 0; let a = 0, c = 0; for (let k = -4; k <= 4; k++) { const o = s[i + k]; if (o === undefined || starr[o]) continue; const f = 5 - Math.abs(k); let e = q[o]; if (rx[o] * rx[v] + rz[o] * rz[v] < 0) e = -e; a += Math.max(-0.08, Math.min(0.08, e)) * f; c += f; } return c ? Math.max(-QUER, Math.min(QUER, a / c)) : 0; });
+    const s = w.s, best = new Map(), Q = s.map((v, i) => { if (gleis(w.k)) return 0; let a = 0, c = 0; for (let k = -4; k <= 4; k++) { const o = s[i + k]; if (o === undefined || starr[o]) continue; const f = 5 - Math.abs(k); let e = q[o]; if (rx[o] * rx[v] + rz[o] * rz[v] < 0) e = -e; a += Math.max(-0.08, Math.min(0.08, e)) * f; c += f; } return c ? Math.max(-QUER, Math.min(QUER, a / c)) : 0; });
     for (let i = 1; i < s.length; i++) {
       const a = s[i - 1], b = s[i]; if (starr[a] && starr[b]) continue; const ex = X[b] - X[a], ez = Z[b] - Z[a], l = hyp(ex, ez) || 1, nx = -ez / l, nz = ex / l, reich = w.halb + SAUM + AUSLAUF;
       const qa = Q[i - 1] * Math.sign(rx[a] * nx + rz[a] * nz || 1), qb = Q[i] * Math.sign(rx[b] * nx + rz[b] * nz || 1), quer = Math.max(2, Math.ceil(w.halb / 1.2)); for (let t = 0; t < l; t += 1) for (let v = -quer; v <= quer; v++) { const d = (v / quer) * w.halb; eck(X[a] + (ex * t) / l + nx * d, Z[a] + (ez * t) / l + nz * d); }
@@ -90,8 +110,8 @@ export function planum({ strassen, gleise, deckWege, cuts, roh }) {
         const v = Math.max(-w.halb - 1, Math.min(w.halb + 1, x * nx + z * nz)), ueber = t - u * l; best.set(k, [d, y[a] + (y[b] - y[a]) * u + (qa + (qb - qa) * u) * v + ((y[b] - y[a]) / l) * Math.max(-4, Math.min(4, ueber)), Math.abs(ueber)]);
       }
     }
-    // Wer einem Punkt am nächsten liegt, bestimmt seine Höhe; Gleise treten hinter Straßen zurück
-    alle.push(best); for (const [k, [d, h, ueber]] of best) { const e = d - w.halb + (w.k > 7 ? 1.5 : 0) + (ueber > 0.5 ? 3 : 0); if (e < vorn[k]) { vorn[k] = e; vorh[k] = h; wem[k] = w.id; } }
+    // Wer einem Punkt am nächsten liegt, bestimmt seine Höhe; Gleise und Wege treten hinter Straßen zurück
+    alle.push(best); for (const [k, [d, h, ueber]] of best) { const e = d - w.halb + (gleis(w.k) ? 1.5 : w.k === WEG ? 0.9 : 0) + (ueber > 0.5 ? 3 : 0); if (e < vorn[k]) { vorn[k] = e; vorh[k] = h; wem[k] = w.id; } }
   }
   wege.forEach((w, i) => { const rg = KLASSE[w.k][1];
     for (const [k, [d, h, ueber]] of alle[i] ?? []) { const dh = Math.abs(h - vorh[k]); if (d < w.halb + 3 && ueber < 0.5) { if (dh > 1) { const n = [wem[k], w.id].sort((a, b) => a - b).join('/'), v = streit.get(n) ?? [0, 0, 0, 0]; v[0]++; v[1] = Math.max(v[1], dh); v[2] = Math.round((X0 + (k % NX)) * G); v[3] = Math.round((Z0 + Math.floor(k / NX)) * G); streit.set(n, v); } } const e = Math.max(0, d - w.halb), f = (rg / (0.3 + e) ** 2) * (ueber > 0.5 ? 0.1 : 1) * Math.max(0, Math.min(1, 1.5 - dh)); if (!f) continue; sw[k] += f; st[k] += f * h; const t = Math.max(0, Math.min(1, (e - SAUM) / AUSLAUF)); sf[k] = Math.max(sf[k], 1 - t * t * (3 - 2 * t)); }

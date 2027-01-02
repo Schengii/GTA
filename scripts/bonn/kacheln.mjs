@@ -35,7 +35,7 @@ import { RANK, isBridge, isPath, isRoad, isTunnel, isZahn, landWidth, parkreihen
 import { bahnsteige, fahrleitung } from './bahnbau.mjs';
 import { bahnlinien } from './linien.mjs';
 import { deckel, unterfuehrungen } from './tunnel.mjs';
-import { planum, verengen, versatz } from './planum.mjs';
+import { planum, uferwege, verengen, versatz } from './planum.mjs';
 import { umland } from './umland.mjs';
 import { verkehrszeichen } from './zeichen.mjs';
 import { bodenzeichen } from './bodenzeichen.mjs';
@@ -210,7 +210,7 @@ if (isMainThread) {
   fs.writeFileSync(speicher, v8.serialize(V.deckWege.map((w) => Object.fromEntries([['id', w.id], ...FELDER.map((k) => [k, w[k]])]))));
   }
   // Straßen und Gleise ebnen, erst danach enden die Tröge der Unterführungen und stehen die Bahnsteige auf der endgültigen Höhe
-  const H = heightFn(g, R), rohe = { hoehe: H, unter: V.unter }, eben = planum({ strassen: V.strassen.filter((w) => !isTunnel(w.t) && !isBridge(w.t)), gleise: D.wege.filter(ebenesGleis), deckWege: V.deckWege, cuts: [...einschnitte.filter((e) => !e.unterBruecke), ...V.unter.cuts], roh: (x, z) => rohHoehe(rohe, x, z) }); V.planum = eben.feld; log(`Planum: ${JSON.stringify(eben.info)}; zu dicht für ihren Höhenunterschied: ${eben.streit.slice(0, 12).map(([k, v]) => `${k} (${v[2]}/${v[3]}: ${v[0]} Punkte, ${v[1].toFixed(1)} m)`).join(', ')}`);
+  const H = heightFn(g, R), rohe = { hoehe: H, unter: V.unter }, eben = planum({ strassen: V.strassen.filter((w) => !isTunnel(w.t) && !isBridge(w.t)), gleise: D.wege.filter(ebenesGleis), deckWege: V.deckWege, cuts: [...einschnitte.filter((e) => !e.unterBruecke), ...V.unter.cuts], roh: (x, z) => rohHoehe(rohe, x, z), ufer: uferwege(V.wege, H) }); V.planum = eben.feld; log(`Planum: ${JSON.stringify(eben.info)}; zu dicht für ihren Höhenunterschied: ${eben.streit.slice(0, 12).map(([k, v]) => `${k} (${v[2]}/${v[3]}: ${v[0]} Punkte, ${v[1].toFixed(1)} m)`).join(', ')}`);
   const boden = bodenFn(H, V.unter, V.planum); unterfuehrungen(V.strassen, D.wege, H, boden).cuts.forEach((q, i) => { V.unter.cuts[i].line = q.line; }); V.steige = bahnsteige(D, boden); log('Tröge und Bahnsteige angeschlossen');
   if (only === 'planum') { fs.writeFileSync(path.join(dir, 'planum.v8'), v8.serialize({ breiten: new Map(V.strassen.map((w) => [w.id, w.w])), feld: new Int16Array(V.planum), cuts: V.unter.cuts.map((q) => ({ ring: q.ring, line: q.line, art: q.art, name: q.name, dach: q.dach, tore: q.tore })) })); process.exit(0); }
   log(`${V.strassen.length} Straßen, ${V.deckWege.length} Brückenstücke, ${V.mark.length} Markierungen, ${V.ampeln.length} Ampeln, ${bekannt.length} Häuser mit Baujahr`);
