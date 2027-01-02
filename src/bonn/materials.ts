@@ -167,6 +167,13 @@ export const groundMat = bonnMat('bonn-ground', {
     } else if (kind == 41) { // Rinne: zwei Reihen Kleinpflaster
       float u = vEdge.x / 80.0, w = vEdge.y / 255.0; float a = abs(fract(w * 2.0) - 0.5), b = abs(fract(u / 0.16 + floor(w * 2.0) * 0.5) - 0.5); c = vec3(0.17, 0.165, 0.16) * (0.75 + 0.5 * bhash(vec2(floor(u / 0.16 + floor(w * 2.0) * 0.5), floor(w * 2.0) + floor(p.x * 0.3)))); c *= 1.0 - 0.5 * max(smoothstep(0.4, 0.47, a), smoothstep(0.42, 0.48, b)) * k1; c = mix(c, vec3(0.07, 0.06, 0.05), 0.3 * mid); slick = 0.9;
     } else c = vec3(0.13, 0.115, 0.095);
+    // Steht ein befestigter Belag steiler als rund 35 Grad, ist es in Wirklichkeit eine Ufer- oder Stützmauer: Bruchstein in Lagen statt Platten, unten feucht, in den Fugen Moos
+    vec3 gN = normalize(cross(dFdx(vWPos), dFdy(vWPos))); float wand = 1.0 - smoothstep(0.76, 0.84, abs(gN.y));
+    if (wand > 0.0 && vEdge.z < 0.5 && kind > 8 && kind < 39 && kind != 15 && kind != 16 && kind != 17 && kind != 18 && kind != 21 && kind != 25 && kind != 26 && kind != 27 && kind != 34) {
+      vec2 w = vec2(abs(gN.x) > abs(gN.z) ? p.y : p.x, vWPos.y); w += (vec2(vnoise(w * 2.1), vnoise(w * 2.1 + 17.0)) - 0.5) * 0.08; vec3 v = laid(w, vec2(0.58, 0.27), 0.42); float h = bhash(v.yz);
+      vec3 m = mix(vec3(0.2, 0.185, 0.165), vec3(0.34, 0.31, 0.265), h) * (0.8 + 0.3 * mid) * (1.0 + (fine - 0.5) * 0.4 * k1); m *= 1.0 - (1.0 - smoothstep(0.008, 0.026, v.x)) * 0.55 * k2;
+      m = mix(m, vec3(0.1, 0.125, 0.05), smoothstep(0.58, 0.85, vnoise(w * 0.9 + 5.0)) * 0.5); c = mix(c, m, wand); slick = mix(slick, 0.2, wand);
+    }
     if (uJahr > 1.5 && uJahr < 2.5 && kind > 8 && kind != 25 && kind != 39) c = leafLitter(c, mod(p, 220.0), smoothstep(0.55, 0.9, vnoise(p * 0.16 + 9.0)) * (kind == 9 ? 0.12 : 0.4), k1); // Herbstlaub auf Wegen und Höfen
     if (uJahr > 3.0 && vEdge.z < 0.5 && kind != 25 && kind != 39) { // Schnee: Wiesen und Beete voll, Plätze und Gehwege geräumt, Fahrbahnen gestreut
       float m = kind == 9 || kind == 34 || kind == 35 || kind == 43 || kind == 44 ? raeumMenge(vWPos.xz, 0.34) : kind == 41 ? 0.6 : kind < 6 || kind == 16 || kind == 21 || kind == 45 || kind == 17 ? 1.0 : kind == 6 || kind == 7 || kind == 8 || kind == 18 || kind == 15 || kind == 27 ? 0.85 : 0.5;

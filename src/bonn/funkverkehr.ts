@@ -14,9 +14,11 @@ import type { RepairCrew, RepairJob } from '../traffic/repairCrew';
 import type { RescueService } from '../traffic/rescue';
 import type { Vehicle } from '../vehicles/vehicle';
 import { type Behoerden, sektor } from './behoerden';
-import { Funk, gespraech, richtung, type Kanal, type Spruch } from './funk';
+import { Funk, gespraech, LEIT, richtung, type Kanal, type Spruch } from './funk';
 import { FILTER, Funkanzeige } from './funkanzeige';
-import { STATUS, type Status, anfahrt, kurzort, ortsangabe, wagenText, zahl } from './funksprache';
+import { Funklage, klinikName } from './funklage';
+import { STATUS, type Status, anfahrt, anfahrtszeit, kurzort, ortsangabe, wagenText, zahl } from './funksprache';
+import { KLINIKEN, naechsterOrt } from './aufwachen';
 import { type Einheit, Lagebild, STELLEN, type Stellenart } from './lagebild';
 import { Way } from './mapFormat';
 import type { Raeumdienst, RaeumAuftrag } from './raeumdienst';
@@ -28,6 +30,8 @@ export interface FunkLage {
   medics: readonly MedicIncident[]; rescue: RescueService['incidents']; fall: TaskCase | null;
   /** Notrufe des Spielers, Schäden für den Bautrupp, Bereitschaft der Stadt, Staus, laufende Verkehrskontrolle. */
   notrufe: DispatchService['calls']; bau: { readonly jobs: readonly RepairJob[]; readonly active: RepairCrew['active'] }; raeum: Raeumdienst | null; staus: readonly Stau[]; kontrolle: { k: { x: number; z: number; name: string }; aus: unknown } | null;
+  /** Großschadenslage (Mitte), Regen 0..1, glatte Straßen, eigener Wagen des Spielers. */ gross: { x: number; z: number } | null; regen: number; glatt: boolean; eigen: boolean;
+  /** Stimme des Rechners liest den Funk vor. */ vorlesen: boolean;
   /** Einstellung „Funk mithören“, Ton aus (Innenraum) und Ausgang für Geräusche. */ an: boolean; ton: { ctx: AudioContext; out: AudioNode } | null; ende: 'frei' | 'gefasst' | 'tot';
 }
 type Einsatz = RescueService['incidents'][number];
@@ -36,12 +40,11 @@ type Mehr = Partial<Spruch>;
 export const MELDE_ABSTAND = 8, ABFANG = { sekunden: 14, nah: 110, weit: 300, dauer: 16, tempo: 4 } as const;
 /** Nummern der Streifen; 14 ist die Streife der Verkehrskontrolle (`main.ts`). */
 const STREIFEN = Array.from({ length: 29 }, (_, i) => 11 + i).filter((n) => n % 10 && n !== 14);
-const LEIT: Record<Kanal, string> = { polizei: 'Leitstelle', zugriff: 'Einsatzleitung', rettung: 'Leitstelle Rettung', feuerwehr: 'Leitstelle Feuerwehr', gemeinsam: 'Leitstelle', abschlepp: 'Abschleppdienst', stadt: 'Stadt Bonn' };
 /** Bezeichnung des bestellten Abschleppwagens. */
 const HAKEN = { small: 'ein Kleinabschlepper', normal: 'ein Wagen mit Hubbrille', emergency: 'ein Wagen für Einsatzfahrzeuge', heavy: 'der große Plateauwagen' } as const;
 
 export class FunkVerkehr {
-  readonly funk = new Funk(); readonly bild = new Lagebild(); readonly anzeige = new Funkanzeige();
+  readonly funk = new Funk(); readonly bild = new Lagebild(); readonly anzeige = new Funkanzeige(); readonly mehr = new Funklage(this);
   private namen = new WeakMap<object, string>(); private zaehler: Record<string, number> = {};
   private stars = 0; private sicht = false; private meldeT = 0; private ohneT = 0; private abfangT = 0; private sucheT = 0; private cops = new Set<object>(); private sperren = new Set<object>(); private gefallen = new WeakSet<object>(); private heli = false;
   private stand = new WeakMap<object, string>(); private freigabe = new WeakSet<object>(); private letzte = { x: 0, z: 0 }; private zug = { x: 0, z: 0 }; private fall: TaskCase | null = null; private fallPhase = '';
@@ -52,23 +55,23 @@ export class FunkVerkehr {
   }
 
   /** Fester Rufname je Wagen. */
-  private name(v: object, art: string): string { let n = this.namen.get(v); if (!n) { const k = (this.zaehler[art] = (this.zaehler[art] ?? 0) % (art === 'Streife' ? STREIFEN.length : art === 'Hummel' ? 9 : 20) + 1); this.namen.set(v, n = art === 'Streife' ? `Bonn ${STREIFEN[k - 1]}` : `${art} ${k}`); } return n; }
+  name(v: object, art: string): string { let n = this.namen.get(v); if (!n) { const k = (this.zaehler[art] = (this.zaehler[art] ?? 0) % (art === 'Streife' ? STREIFEN.length : art === 'Hummel' ? 9 : 20) + 1); this.namen.set(v, n = art === 'Streife' ? `Bonn ${STREIFEN[k - 1]}` : `${art} ${k}`); } return n; }
   private rufname(v: Vehicle) { return this.name(v, v.spec.kraft === 'gsg9' ? 'GSG 9 Boden' : v.spec.kraft === 'sek' ? 'SEK' : 'Streife'); }
-  private ort(x: number, z: number) { return ortsangabe(bonnTown.map, x, z); }
-  private kurz(x: number, z: number) { return kurzort(bonnTown.map, x, z); }
-  private spruch(kanal: Kanal, von: string, text: string, m: Mehr = {}, wer?: Human): Spruch { return { kanal, von, an: LEIT[kanal], text, ...m, beginn: (d) => { m.beginn?.(d); if (wer) this.b.zugriff.sprich(wer, d); if (this.anzeige.hoert({ kanal } as Spruch)) this.anzeige.rauschen(d); } }; }
-  private sag(kanal: Kanal, von: string, text: string, m: Mehr = {}, wer?: Human) { this.funk.sende(this.spruch(kanal, von, text, m, wer)); }
-  private leit(kanal: Kanal, an: string, text: string, m: Mehr = {}) { this.sag(kanal, LEIT[kanal], text, { an, ...m }); }
-  private rede(...l: Spruch[]) { this.funk.sende(gespraech(...l)); }
+  ort(x: number, z: number) { return ortsangabe(bonnTown.map, x, z); }
+  kurz(x: number, z: number) { return kurzort(bonnTown.map, x, z); }
+  spruch(kanal: Kanal, von: string, text: string, m: Mehr = {}, wer?: Human): Spruch { return { kanal, von, an: LEIT[kanal], text, ...m, beginn: (d) => { m.beginn?.(d); if (wer) this.b.zugriff.sprich(wer, d); if (this.anzeige.hoert({ kanal } as Spruch)) this.anzeige.sprich(this.funk.aktiv?.s ?? null, d); } }; }
+  sag(kanal: Kanal, von: string, text: string, m: Mehr = {}, wer?: Human) { this.funk.sende(this.spruch(kanal, von, text, m, wer)); }
+  leit(kanal: Kanal, an: string, text: string, m: Mehr = {}) { this.sag(kanal, LEIT[kanal], text, { an, ...m }); }
+  rede(...l: Spruch[]) { this.funk.sende(gespraech(...l)); }
   /** Statuswechsel eines Einsatzes genau einmal melden. */
   private wechsel(k: object, stand: string): boolean { if (this.stand.get(k) === stand) return false; this.stand.set(k, stand); return true; }
   /** Trägt eine Stelle ins Lagebild ein, sobald davon die Rede ist. */
-  private stelle(k: object, art: Stellenart, x: number, z: number): Mehr { return { ort: { x, z }, beginn: () => this.bild.melde(k, art, x, z, this.kurz(x, z), this.funk.uhr) }; }
+  stelle(k: object, art: Stellenart, x: number, z: number): Mehr { return { ort: { x, z }, beginn: () => this.bild.melde(k, art, x, z, this.kurz(x, z), this.funk.uhr) }; }
 
   update(dt: number, l: FunkLage) {
-    this.lage = l; const a = this.anzeige; if (l.ton) a.ausgang = l.ton; a.laut = l.an;
-    if (inBonn(l.x, l.z)) { this.fahndung(dt, l); this.kraefte(l); this.rettung(l); this.wracks(l); this.notrufe(l); this.stadt(l); this.verkehr(l); this.kripo(l); if ((this.standT -= dt) <= 0) { this.standT = 0.5; this.ordne(l); } }
-    else if (this.stars || this.bild.stellen.size) { this.stars = 0; this.sicht = false; this.funk.leeren(); this.bild.leeren(); this.b.funkOrt = this.b.abfang = null; }
+    this.lage = l; const a = this.anzeige; if (l.ton) a.ausgang = l.ton; a.laut = l.an; a.vorlesen = l.vorlesen; this.funk.redet ??= () => a.redet;
+    if (inBonn(l.x, l.z)) { this.fahndung(dt, l); this.kraefte(l); this.rettung(l); this.wracks(l); this.notrufe(l); this.stadt(l); this.verkehr(l); this.kripo(l); this.mehr.update(dt, l); if ((this.standT -= dt) <= 0) { this.standT = 0.5; this.ordne(l); } }
+    else if (this.stars || this.bild.stellen.size) { this.stars = 0; this.sicht = false; this.funk.leeren(); this.bild.leeren(); this.mehr.leeren(); this.b.funkOrt = this.b.abfang = null; }
     this.funk.update(dt); a.zeige(dt, this.funk.aktiv?.s ?? null, this.funk.verlauf, this.funk.uhr, l);
   }
 
@@ -120,7 +123,7 @@ export class FunkVerkehr {
     this.rede(auftrag, this.spruch('polizei', this.rufname(c.v), 'Verstanden, fahren vor.', { rang: 1 }));
   }
   /** Wer den Flüchtigen sieht und meldet: der nächste Beamte oder Wagen, sonst der Hubschrauber. */
-  private melder(l: FunkLage): { name: string; h?: Human; nah: boolean } {
+  melder(l: FunkLage): { name: string; h?: Human; nah: boolean } {
     const p = l.police, o = p.officers.filter((q) => q.state === 'run' && !q.guard && !q.soldier).map((q) => ({ q, d: Math.hypot(q.x - l.x, q.z - l.z) })).sort((a, b) => a.d - b.d)[0]; if (o && o.d < 40) return { name: o.q.car ? this.rufname(o.q.car) : o.q.kraft === 'gsg9' ? 'GSG 9 Luft' : this.name(o.q, 'Streife'), h: o.q.human, nah: true };
     if (p.heliLit && p.heli) return { name: this.name(p.heli, 'Hummel'), nah: false }; const c = p.cops.map((q) => ({ q, d: Math.hypot(q.vehicle.x - l.x, q.vehicle.z - l.z) })).sort((a, b) => a.d - b.d)[0]; return { name: c ? this.rufname(c.q.vehicle) : 'Leitstelle', nah: !!c && c.d < 35 };
   }
@@ -151,10 +154,11 @@ export class FunkVerkehr {
         if (w.sicher && w.t > 4 && !this.freigabe.has(m)) { this.freigabe.add(m); this.rede(this.spruch('gemeinsam', this.melder(l).name, 'Stelle ist gesichert, Rettungsdienst kann vorrücken.', { rang: 1, an: n, los: () => { w.frei = true; } }), this.spruch('gemeinsam', n, 'Verstanden, rücken vor.', { an: 'Polizei' })); }
       } else if (m.phase === 'drive' && w?.frei && !this.freigabe.has(m)) { this.freigabe.add(m); this.sag('gemeinsam', n, 'Rücken unter Polizeischutz vor.', { an: 'Polizei' }); }
       else if (m.phase === 'crew') { if (this.wechsel(m, 'da')) this.sag('rettung', n, m.dead ? 'Am Einsatzort. Keine Lebenszeichen, übergeben an die Polizei.' : `Am Einsatzort, versorgen ${zahl(viele, 'Person', 'Personen')}.`, { ort: { x, z } }); }
-      else if (m.phase === 'transport') { if (this.wechsel(m, 'klinik')) this.voranmeldung(n, Math.max(1, m.rescued ?? 1)); }
+      else if (m.phase === 'transport') { if (this.wechsel(m, 'klinik')) this.voranmeldung(n, Math.max(1, m.rescued ?? 1), m.amb.v); }
     }
   }
-  private voranmeldung(n: string, k: number) { this.rede(this.spruch('rettung', n, `Voranmeldung: ${zahl(k, 'verletzte Person', 'verletzte Personen')}, versorgt und transportfähig. Fahren los.`, { an: 'Klinik' }), this.spruch('rettung', 'Klinik', 'Verstanden, Team steht an der Rampe.', { an: n })); }
+  /** Erst fragt der Rettungswagen die Leitstelle nach einem freien Bett, dann meldet er sich in der Klinik an. */
+  private voranmeldung(n: string, k: number, o: { x: number; z: number }) { const klinik = klinikName(o.x, o.z); this.rede(this.spruch('rettung', n, `Haben ${zahl(k, 'verletzte Person', 'verletzte Personen')} an Bord, transportfähig. Wer hat Platz?`, { frist: 30 }), this.spruch('rettung', LEIT.rettung, `${klinik} ist die nächste mit freiem Bett.`, { an: n }), this.spruch('rettung', n, `Voranmeldung: ${zahl(k, 'verletzte Person', 'verletzte Personen')}, ${anfahrtZeit(o)}.`, { an: klinik }), this.spruch('rettung', klinik, 'Verstanden, Team steht an der Rampe.', { an: n })); }
 
   // ------------------------------------------------------------ Wracks: Feuerwehr, Polizei, Rettungsdienst, Abschleppdienst, Stadt
   private wracks(l: FunkLage) { for (const n of l.rescue) if (inBonn(n.wreck.x, n.wreck.z)) this.wrack(n, l); }
@@ -174,7 +178,7 @@ export class FunkVerkehr {
     if (n.copState === 'scene' && !n.cordon && !n.cop) this.b.erteile(n, 'rettung');
     if (n.phase === 'spray' && (S === 'brand' || S === 'fahrt')) { this.stand.set(n, 'loescht'); this.sag('feuerwehr', f, `Lage: ${w.site ? 'Gebäude brennt' : `${was} in Vollbrand`}${n.injured && !n.dead ? ', eine Person verletzt' : ''}. Ein Trupp unter Atemschutz löscht.`, { ort: { x: w.x, z: w.z } }); }
     if (n.ambState === 'treat' && n.amb && this.wechsel(n.amb, 'da')) this.sag('rettung', amb, n.dead ? 'Fahrer ist verstorben. Übergeben an die Polizei.' : 'Sind am Patienten. Straße bitte noch dichthalten.', { an: cop, ort: { x: w.x, z: w.z } });
-    const rtw = this.behandelt.get(n); if (n.amb && n.ambState === 'treat' && !n.dead) this.behandelt.set(n, amb); else if (rtw && n.ambState === 'done') { this.behandelt.delete(n); this.voranmeldung(rtw, 1); }
+    const rtw = this.behandelt.get(n); if (n.amb && n.ambState === 'treat' && !n.dead) this.behandelt.set(n, amb); else if (rtw && n.ambState === 'done') { this.behandelt.delete(n); this.voranmeldung(rtw, 1, w); }
     if (n.phase === 'towWait' && S !== 'aus') {
       this.stand.set(n, 'aus'); const aus = this.spruch('gemeinsam', f, w.site ? 'Feuer aus, keine Glutnester. Einsatzstelle geht an die Polizei.' : 'Feuer aus, Betriebsstoffe laufen aus. Stelle geht an die Polizei.', { an: cop, rang: 1 }); if (w.site) { this.b.erteile(n, 'abbau'); this.funk.sende(aus); return; }
       const mehr = l.rescue.filter((q) => q !== n && q.lead === n).length; this.rede(aus, this.spruch('abschlepp', cop, `Bitte abholen: ${was}, ausgebrannt, ${wo}${mehr ? `, dazu ${zahl(mehr, 'weiteres Wrack', 'weitere Wracks').replace('eine ', 'ein ')}` : ''}.`, { ...this.stelle(n, 'unfall', w.x, w.z) }), this.spruch('abschlepp', LEIT.abschlepp, `Verstanden, ${HAKEN[this.haken(w)]} fährt los, sobald ihr die Stelle freigebt.`, { an: cop, los: () => this.b.erteile(n, 'abschleppen') }));
@@ -236,7 +240,7 @@ export class FunkVerkehr {
     for (const a of l.raeum?.auftraege ?? []) { da.add(a.einsatz); if (a.r) rein(a.r.v, this.name(a.r.v, 'Bereitschaft'), 'stadt', a.phase === 'fahrt' ? 3 : 4, a.phase === 'fahrt' ? undefined : 'reinigt die Fahrbahn'); }
     if (l.bau.active) { da.add(l.bau.active.job); const v = l.bau.active.truck.v; if (inBonn(v.x, v.z)) rein(v, this.name(v, 'Bautrupp'), 'stadt', l.bau.active.phase === 'drive' ? 3 : 4); }
     for (const c of l.notrufe) { const pol = c.kind === 'police'; if (c.phase !== 'leave') da.add(c); rein(c.r.v, pol ? this.rufname(c.r.v) : this.name(c.r.v, c.kind === 'fire' ? 'Florian Bonn' : 'Rettung Bonn'), pol ? 'polizei' : c.kind === 'fire' ? 'feuerwehr' : 'rettung', c.phase === 'drive' ? 3 : c.phase === 'serve' ? 4 : 1); }
-    for (const s of l.staus) da.add(s); if (this.kontrolle) da.add(this.kontrolle); if (this.fall) da.add(this.fall);
+    for (const p of this.mehr.plaetze()) da.add(p); if (this.mehr.grossStelle) da.add(this.mehr.grossStelle); for (const s of l.staus) da.add(s); if (this.kontrolle) da.add(this.kontrolle); if (this.fall) da.add(this.fall);
     this.bild.einheiten = E; this.bild.raeume((k) => da.has(k));
   }
   /** Punkte für die Karten: nur, wer mithört, weiß davon. */
@@ -252,4 +256,6 @@ export class FunkVerkehr {
     };
   }
 }
+/** „sind in etwa drei Minuten da“ nach der Entfernung zur Klinik. */
+function anfahrtZeit(o: { x: number; z: number }) { const q = naechsterOrt(KLINIKEN, o.x, o.z), m = Math.max(1, Math.round(anfahrtszeit(Math.hypot(q.x - o.x, q.z - o.z)) / 60)); return `sind in etwa ${m === 1 ? 'einer Minute' : `${m} Minuten`} da`; }
 export type FunkHandy = NonNullable<ReturnType<FunkVerkehr['handy']>>;

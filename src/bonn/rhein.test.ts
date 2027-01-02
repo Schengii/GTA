@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CHUNK_SIZE } from '../world/dims';
+import { terrainHeight } from '../world/terrain';
 import { deckAt } from './buildParts';
 import { type BonnBuilt, buildTile } from './build';
-import { bonnCoarse, setBonnBase } from './region';
+import { bonnCoarse, setBonnBase, setBonnGround } from './region';
 import { RHEINUFER, RHEIN_LANG, RHEIN_Y, Rheinschiffe, rheinPunkt } from './rhein';
 import { solidPush } from './solids';
 import { bonnDatei } from './testdaten';
@@ -12,6 +13,8 @@ const load = (n: string) => bonnDatei(n);
 const built = new Map<string, BonnBuilt>(), tile = (x: number, z: number) => { const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE), k = `${cx}_${cz}`; let b = built.get(k); if (!b) built.set(k, b = buildTile(load(k), cx, cz)); return b; };
 beforeAll(() => { setBonnBase(load('basis')); });
 
+/** Name, Punkt auf dem Weg, Richtung; vorher 31 bis 56 % Querneigung. */
+const WEGE: [string, number, number, number, number][] = [['An der Gierponte', -9172.25, -922.2, 0.1, 1], ['Wilhelm-Spiritus-Ufer', -8671.75, 1087.85, 0.73, 0.68], ['Gronau', -8864.55, 894.85, 0.69, 0.72], ['Von-Sandt-Ufer', -5413.4, 3635.4, 0.29, 0.96], ['Plittersdorf', -5356.45, 4025, 0.91, -0.41], ['Zweite Fährgasse', -9299.75, 264.15, 0.38, 0.92]];
 describe('Rheinufer', () => {
   it('jedes Modell steht in rhein.bin', () => {
     const b = Uint8Array.from(fs.readFileSync('src/bonn/rhein.bin')), kopf = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + new DataView(b.buffer).getUint32(0, true)))), w = new Rheinschiffe(), da = new Set(RHEINUFER.map((l) => l.model));
@@ -20,6 +23,9 @@ describe('Rheinufer', () => {
   });
   it('die Fahrspuren liegen im tiefen Wasser', () => {
     for (let s = 100; s < RHEIN_LANG - 100; s += 60) for (const q of [-46, -34, 34, 46]) { const p = rheinPunkt(s, q); expect(bonnCoarse(p.x, p.z), `${s}/${q}`).toBeLessThan(RHEIN_Y - 0.8); }
+  });
+  it('Wege am Ufer liegen quer fast eben, statt mit der Böschung zu kippen (ohne Bordsteine)', () => {
+    for (const [n, x, z, dx, dz] of WEGE) { const l = Math.hypot(dx, dz), q = (s: number) => { const px = x - (dz / l) * s, pz = z + (dx / l) * s, b = tile(px, pz); setBonnGround(b.cx, b.cz, { h: b.h, raise: b.raise.slice().fill(0) }); const h = terrainHeight(px, pz); setBonnGround(b.cx, b.cz, null); return h; }; expect(Math.abs(q(0.8) - q(-0.8)) / 1.6, n).toBeLessThan(0.08); }
   });
   it('Schiffe fahren mit dem Bug voran, rechts und stetig; ihr Rumpf schiebt', () => {
     const w = new Rheinschiffe(), p = rheinPunkt(RHEIN_LANG / 2); w.update(0, p.x, p.z);

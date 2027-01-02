@@ -2999,7 +2999,7 @@ function stepGameplay(dt: number) {
 /** Welt um den Spieler nachziehen, Wasser, Wetter. */
 function stepWorld(dt: number) {
   bonnGate.update(player.position.x, player.position.z, 1, dt);
-  bonnGate.funk?.update(dt, { police, stars: wanted.stars, x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, driving, sichtbar: wanted.stars > 0 && !interior && !police.playerHidden && !police.searching, medics: medics.incidents, rescue: rescue.incidents, fall: bountyRun?.taskForce.current ?? null, notrufe: dispatch.calls, bau: repairCrew, raeum: bonnGate.werktag?.raeum ?? null, staus: bonnGate.traffic?.roads.staus?.liste ?? [], kontrolle: bonnGate.kontrolle?.stellen?.da ?? null, an: settings.funk, ton: sfx.envOut, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei' });
+  bonnGate.funk?.update(dt, { police, stars: wanted.stars, x: driving?.x ?? player.position.x, z: driving?.z ?? player.position.z, driving, sichtbar: wanted.stars > 0 && !interior && !police.playerHidden && !police.searching, medics: medics.incidents, rescue: rescue.incidents, fall: bountyRun?.taskForce.current ?? null, notrufe: dispatch.calls, bau: repairCrew, raeum: bonnGate.werktag?.raeum ?? null, staus: bonnGate.traffic?.roads.staus?.liste ?? [], kontrolle: bonnGate.kontrolle?.stellen?.da ?? null, gross: rescue.service?.major.active ? rescue.service.major : null, regen: weather.rain, glatt: schneedecke() > 0.3, eigen: !!driving && owned.some((o) => o.v === driving), vorlesen: settings.sprecher && !(!!driving && radio.index > 0 || !!phoneKit?.env.music!.on()), an: settings.funk, ton: sfx.envOut, ende: jailer.state ? 'gefasst' : stats.dead ? 'tot' : 'frei' });
   city.update(player.position.x, player.position.z);
   bridgeArches.update(player.position.x, player.position.z); rampDetail.update(player.position.x, player.position.z);
   updateSiteDecor(player.position.x, player.position.z, dt);
@@ -3044,7 +3044,7 @@ function stepSky(dt: number) {
 /** Passanten in Bonn: erst nach der Kamera, sonst hinkt die Sprechblase nach. */
 function passantenReden(dt: number) {
   const s = bonnGate.stimmen, { x, y, z } = player.position; if (!s) return; if (interior || riding || flying || cineCtl.current || bonnGate.bahn?.unten || !inBonn(x, z)) { s.still(); return; }
-  camera.updateMatrixWorld(); s.update(dt, { peds: pedestrians.peds, px: x, py: y, pz: z, sicht: police.copLos!, fuss: !driving, kamera: camera, radio: !!driving && radio.index > 0 || !!phoneKit?.env.music!.on(), laut: settings.sprecher ? settings.sfx : 0, stunde: timeOfDay * 24, tag: kalender.tag, regen: weather.rain, schnee: schneedecke() });
+  camera.updateMatrixWorld(); s.update(dt, { peds: pedestrians.peds, px: x, py: y, pz: z, sicht: police.copLos!, fuss: !driving, kamera: camera, radio: !!driving && radio.index > 0 || !!phoneKit?.env.music!.on() || !!bonnGate.funk?.anzeige.redet, laut: settings.sprecher ? settings.sfx : 0, stunde: timeOfDay * 24, tag: kalender.tag, regen: weather.rain, schnee: schneedecke() });
 }
 
 function update(dt: number) {

@@ -37,7 +37,7 @@ describe('Alltag in Bonn auf echten Kacheln', () => {
   it('In jedem Biergarten stehen Tische, abends sitzen Gäste daran', () => {
     for (const g of GAERTEN) {
       const x = g.ring.reduce((s, p) => s + p[0], 0) / g.ring.length, z = g.ring.reduce((s, p) => s + p[1], 0) / g.ring.length; lade(x, z, 45); const c = stadt(), a = new Alltag(new THREE.Scene(), c, []); for (let i = 0; i < 60; i++) a.update(0.1, lage(x, z, { stunde: Math.min(19.5, g.zeit[1] - 1) }));
-      const m = (n: string) => a.orte[0].ort.dinge.filter((d) => d.m === n).length; expect(m('AL-ausschank'), g.name).toBe(1); expect(m('AL-garnitur'), g.name).toBeGreaterThan(g.name === 'Bastei' ? 0 : 3); expect(a.leute, g.name).toBeGreaterThan(5);
+      const m = (n: string) => a.orte[0].ort.dinge.filter((d) => d.m === n).length; expect(m('AL-ausschank'), g.name).toBe(1); expect(m('AL-garnitur'), g.name).toBeGreaterThan(g.name === 'Bastei' ? 1 : 3); expect(a.leute, g.name).toBeGreaterThan(5);
     }
   });
   it('Hofgarten und Rheinaue sind belebt, an Schulen warten Eltern', () => {

@@ -6,12 +6,13 @@ import type { MapDot } from '../ui/minimap';
 import { KANAL, type Kanal } from './funk';
 import type { Status } from './funksprache';
 
-export type Stellenart = 'brand' | 'unfall' | 'verletzt' | 'sperre' | 'stau' | 'kontrolle' | 'reinigung' | 'gesucht' | 'notruf' | 'tatort';
+export type Stellenart = 'brand' | 'unfall' | 'verletzt' | 'sperre' | 'stau' | 'kontrolle' | 'reinigung' | 'gesucht' | 'notruf' | 'tatort' | 'landeplatz' | 'gross';
 /** Name, Buchstabe auf der Karte und Kanal je Art. */
 export const STELLEN: Record<Stellenart, { name: string; glyph: string; kanal: Kanal }> = {
   brand: { name: 'Fahrzeugbrand', glyph: 'F', kanal: 'feuerwehr' }, unfall: { name: 'Bergung', glyph: 'A', kanal: 'abschlepp' }, verletzt: { name: 'Rettungseinsatz', glyph: 'R', kanal: 'rettung' },
   sperre: { name: 'Straßensperre', glyph: 'X', kanal: 'polizei' }, stau: { name: 'Stau', glyph: 'S', kanal: 'gemeinsam' }, kontrolle: { name: 'Verkehrskontrolle', glyph: 'K', kanal: 'polizei' },
   reinigung: { name: 'Straße wird gereinigt', glyph: 'B', kanal: 'stadt' }, gesucht: { name: 'Hier vermutet dich die Polizei', glyph: '?', kanal: 'zugriff' }, notruf: { name: 'Dein Notruf', glyph: 'N', kanal: 'gemeinsam' }, tatort: { name: 'Tatort', glyph: 'T', kanal: 'polizei' },
+  landeplatz: { name: 'Landeplatz Rettungshubschrauber', glyph: 'H', kanal: 'rettung' }, gross: { name: 'Großschadenslage', glyph: '!', kanal: 'gemeinsam' },
 };
 export interface Stelle { art: Stellenart; x: number; z: number; ort: string; seit: number }
 export interface Einheit { name: string; status: Status; x: number; z: number; kanal: Kanal; tut: string }

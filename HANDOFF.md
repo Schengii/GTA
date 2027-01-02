@@ -1,4 +1,4 @@
-# HANDOFF (Stand 2027-01-01)
+# HANDOFF (Stand 2027-01-02)
 
 ## Ziel
 Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Restmängel, Verkehrsrecht und Ordnungsamt, Passanten mit Stimme, Winterdienst, Feste im Jahreslauf, Fahrkartenkontrolle; weitere Ideen: Radwege und E-Scooter, Autobahn, Elektroautos.
@@ -6,8 +6,9 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 ## Erledigt
 - In `main`: Restmängel (Renngegner, A 59, drei Brückenköpfe), Punkte in Flensburg, Unfallflucht, Ordnungsamt, Verwahrplatz.
 - Ebenfalls in `main`: Passanten mit Stimme (`src/bonn/stimmen.ts`, `sprueche.ts`) und Winterdienst (`src/bonn/winterdienst.ts`, `raeumkarte.ts`, Wagen in `scripts/blender/bonn_einsatz.py`).
-- `npm run check` grün (2506 Tests, Start 825,5 von 900 kB), betroffene Bonner Browsertests grün; die ganze E2E-Reihe lief lokal nicht.
+- Typen, 2512 Tests und Build grün (Start 825,8 von 900 kB), 46 von 47 Bonner Browserszenarien grün; die Szenarien außerhalb Bonns liefen nicht.
 - Obsidian-Ablage für alle Etappen nachgetragen.
+- Branch `feat/bonn-rheinwege` (nicht in `main`): ebene Wege am Rhein, erweiterter Funk (`src/bonn/funklage.ts`) mit Stimme.
 
 ## Entscheidungen
 - Rotlicht zählt nur vor einer Streife: Für Bonn ist kein fester Rotlichtblitzer belegt.
@@ -16,8 +17,11 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 
 ## Offene Punkte
 - CI auf `main` war zuletzt rot durch `e2e/bonntreiben.e2e.ts` (Zeuge ruft beim Einbruch die Polizei); Korrektur `a28c9c90` ist mitgemergt, Ergebnis prüfen. `e2e/bonnwerktag.e2e.ts:12` bestand dort erst im zweiten Versuch, Ursache offen.
-- Klang der Passantenstimmen nicht angehört; Abschleppen ist nicht zu sehen; A 59 mit leichten dunklen Flecken; Krankenhauszufahrten und einzelne Buslinien ohne eigene Räumstufe.
+- Klang von Passanten- und Funkstimmen nicht angehört; am Rhein noch 150 Stellen über 30 % quer (`scripts/bonn/ufermessen.mjs`); Abschleppen ist nicht zu sehen; A 59 mit leichten dunklen Flecken; Krankenhauszufahrten und einzelne Buslinien ohne eigene Räumstufe.
 - `AGENTS.md` (Codex-Fassung von `CLAUDE.md`) um die neuen Module ergänzen.
+- `e2e/bonnmissionen.e2e.ts` „Lenz“ ist wackelig, auch auf `main` (1 von 4 Läufen): Die Fahrt braucht je nach Verkehr 260 bis über 400 s, mehr als der Test abwartet.
+- Funde im Spieltest vom 2027-01-02: Beträge in Dollar statt Euro; Navi und Taxi nennen in Bonn zuerst Ziele der alten Stadt; Kartenlegende zeigt dort das FBI.
+- Die Spurprüfung (`sperren.mjs`) meldet drei alte Hindernisse (Rampen A 562 und Nordbrücke: Schutzplanke in der Spur, Am Boeselagerhof: Hauskante). Sperren an diesen Stellen trennen das Netz zu stark (`traffic.test.ts`), deshalb nicht übernommen.
 - Ältere offene Punkte: `docs/VERBESSERUNGEN-BONN.md`; Nagelband (Streifenwagen erscheint ohne Anfahrt, Wurf beim Abbiegen daneben) in `src/npc/spikeCrew.ts`.
 
 ## Nächster Schritt

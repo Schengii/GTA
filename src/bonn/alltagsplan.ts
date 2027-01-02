@@ -82,9 +82,16 @@ function sitze(x: number, z: number, w: number, tisch: number): Platz[] {
   for (const e of [-1, 1]) for (const q of [-0.68, 0, 0.68]) { const lx = q, lz = e * 0.66; out.push({ x: x + lx * c + lz * s, z: z - lx * s + lz * c, ry: w + (e > 0 ? Math.PI : 0), art: 'bank', gruppe: tisch, u: 0.12 + 0.7 * voll + 0.3 * h01(x + q * 9, z + e * 7), weg: [q < 0 ? -c : c, q < 0 ? s : -s] }); }
   return out;
 }
-export function biergarten({ name, zeit: [von, bis], ring, creme, bedient }: (typeof GAERTEN)[number] & { bedient?: true }, frei: Frei): Ort {
+type Garten = (typeof GAERTEN)[number] & { bedient?: true };
+const tischzahl = (o: Ort) => o.dinge.filter((d) => d.m === 'AL-garnitur').length;
+/** Auf schmalen Terrassen (Bastei) passt das Raster aus der Mitte kaum: Dann zählt die Verschiebung mit den meisten Tischen. */
+export function biergarten(g: Garten, frei: Frei): Ort {
+  let best = gartenRaster(g, frei, 0, 0); if (g.bedient || tischzahl(best) > 3) return best;
+  for (const a of [0, 0.25, 0.5, 0.75]) for (const b of [0, 0.25, 0.5, 0.75]) { const o = gartenRaster(g, frei, a * LAENGS, b * QUER); if (o.dinge.some((d) => d.m === 'AL-ausschank') && tischzahl(o) > tischzahl(best)) best = o; } return best;
+}
+function gartenRaster({ name, zeit: [von, bis], ring, creme, bedient }: Garten, frei: Frei, va: number, vb: number): Ort {
   let lang = 0, w = 0, mx = 0, mz = 0; ring.forEach(([x, z], i) => { const [bx, bz] = ring[(i + 1) % ring.length], l = Math.hypot(bx - x, bz - z); mx += x / ring.length; mz += z / ring.length; if (l > lang) { lang = l; w = -Math.atan2(bz - z, bx - x); } });
-  const c = Math.cos(w), s = Math.sin(w), an = (a: number, b: number): P2 => [mx + a * c + b * s, mz - a * s + b * c], r = Math.max(...ring.map(([x, z]) => Math.hypot(x - mx, z - mz))), geht = (x: number, z: number, luft: number) => drin(ring, x, z) && rand(ring, x, z) > luft && frei(x, z, luft);
+  const c = Math.cos(w), s = Math.sin(w), an = (a: number, b: number): P2 => [mx + (a + va) * c + (b + vb) * s, mz - (a + va) * s + (b + vb) * c], r = Math.max(...ring.map(([x, z]) => Math.hypot(x - mx, z - mz))), geht = (x: number, z: number, luft: number) => drin(ring, x, z) && rand(ring, x, z) > luft && frei(x, z, luft);
   const dinge: Ding[] = [], plaetze: Platz[] = [], birnen: Ort['birnen'] = []; let tische = 0, schank = bedient ?? false; const na = Math.ceil(r / LAENGS), nb = Math.ceil(r / QUER), reihen = new Map<number, number[]>();
   const zellen: [number, number][] = []; for (let j = -nb; j <= nb; j++) for (let i = -na; i <= na; i++) zellen.push([i, j]); zellen.sort((p, q) => Math.hypot(p[0] * LAENGS, p[1] * QUER) - Math.hypot(q[0] * LAENGS, q[1] * QUER));
   for (let k = zellen.length - 1; k >= 0 && !schank; k--) { // Ausschank am Rand, Theke zur Mitte
