@@ -64,7 +64,7 @@ export function kripo(getoetet: boolean): Kripo {
 
 /** So nah (m) an der Einsatzstelle gilt der Gesuchte als Gefahr; Wartepunkt des Rettungsdiensts und längste Wartezeit (s). */
 /** So lange (s) wartet ein Schritt höchstens auf die Absprache. */
-export const FRIST: Record<Schritt, number> = { rettung: 20, abschleppen: 30, abbau: 80 };
+export const FRIST: Record<Schritt, number> = { rettung: 20, abschleppen: 30, abbau: 80, landung: 25 };
 export const GEFAHR_R = 45, BEREIT_R = 45, BEREIT_MAX = 40;
 
 /** Mitte des Sektors, den Wagen `nr` von `von` um (cx, cz) absucht. */
@@ -107,6 +107,8 @@ export class Behoerden implements OrtsKraefte {
   freigabe(e: object, s: Schritt) { const a = this.schritt(e, s); return a.frei || this.uhr - a.seit > FRIST[s]; }
   /** Über Funk abgesprochen. */
   erteile(e: object, s: Schritt) { this.schritt(e, s).frei = true; }
+  /** Feststeckende Wagen, die die Leitstelle ablöst (`funklage.ts`). */ readonly umleitung = new Set<object>();
+  umleiten(w: object) { return this.umleitung.delete(w); }
   abfangOrt(w: object) { const a = this.abfang; return a && a.wagen === w && this.uhr < a.bis ? a : null; }
   bereitstellung(einsatz: object, x: number, z: number) {
     let w = this.wartend.get(einsatz);

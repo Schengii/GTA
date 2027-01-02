@@ -37,6 +37,13 @@ export function farbname(c: number): string {
 export function wagenText(v: Pick<Vehicle, 'spec' | 'tag'>, farbe: number, kennzeichen: boolean): string {
   return `${v.spec.name}, Farbe ${farbname(farbe)}${kennzeichen && v.spec.kind !== 'boat' ? `, Kennzeichen ${plateText(v.tag, v.spec.style).trim()}` : ''}`;
 }
+/** Kennzeichen ohne Füllzeichen. */
+export const kennzeichen = (v: Pick<Vehicle, 'spec' | 'tag'>) => plateText(v.tag, v.spec.style).trim();
+/** Buchstabiertafel, wie sie im Funk noch üblich ist; „zwo“, damit es nicht wie „drei“ klingt. */
+const TAFEL: Record<string, string> = { A: 'Anton', B: 'Berta', C: 'Cäsar', D: 'Dora', E: 'Emil', F: 'Friedrich', G: 'Gustav', H: 'Heinrich', I: 'Ida', J: 'Julius', K: 'Kaufmann', L: 'Ludwig', M: 'Martha', N: 'Nordpol', O: 'Otto', P: 'Paula', Q: 'Quelle', R: 'Richard', S: 'Samuel', T: 'Theodor', U: 'Ulrich', V: 'Viktor', W: 'Wilhelm', X: 'Xanthippe', Y: 'Ypsilon', Z: 'Zacharias' };
+const ZIFFER = ['null', 'eins', 'zwo', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
+/** „BN-K 123“ → „Berta Nordpol, Kaufmann, eins zwo drei“. */
+export const buchstabiert = (k: string) => k.split(/[-\s]+/).filter(Boolean).map((t) => [...t].map((c) => TAFEL[c] ?? ZIFFER[+c] ?? c).join(' ')).join(', ');
 /** Entfernung in Worten, auf 10, 50 oder 100 m gerundet. */
 export function meter(d: number): string { const r = d < 100 ? 10 : d < 400 ? 50 : 100, m = Math.max(10, Math.round(d / r) * r); return m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} Kilometer` : `${m} Meter`; }
 /** Tempo (m/s), mit dem eine Einsatzfahrt im Schnitt vorankommt, und Umweg gegenüber der Luftlinie. */

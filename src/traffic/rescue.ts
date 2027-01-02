@@ -360,6 +360,8 @@ export class RescueService {
   }
   /** Absprache der Dienste vor Ort (Bonn: über Funk); anderswo gibt es keine. */
   private frei(einsatz: object, x: number, z: number, s: Schritt) { return kraefteHier(x, z)?.freigabe(einsatz, s) ?? true; }
+  /** Steckt fest und wurde über Funk abgelöst (Bonn): Ein anderer Wagen übernimmt sofort, nicht erst nach `RELOCATE_AFTER`. */
+  private abgeloest(r: Responder) { return kraefteHier(r.v.x, r.v.z)?.umleiten?.(r.v) ?? false; }
   private lingerCordon(inc: Incident) {
     if (!inc.cordon) return;
     inc.cordon.aid.stop(inc.cordon.officers[0]);
@@ -605,7 +607,7 @@ export class RescueService {
       } else op.cop.v.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
     }
     if (op.cordon) { op.cordon.officers.forEach((o, k) => op.cordon!.build.drive(k as 0 | 1, o, dt, this.cordonWalk)); op.cordon.build.update(dt); }
-    const ready = op.copState === 'scene' && (op.cordon?.build.done ?? true);
+    const ready = op.copState === 'scene' && (op.cordon?.build.done ?? true) && this.frei(inc, op.lz.x, op.lz.z, 'landung');
     op.heli.update(dt, ready);
     if (op.heli.done || op.t > 420) {
       const ok = op.heli.done;
@@ -634,8 +636,8 @@ export class RescueService {
       inc.cop = this.spawnResponder(SCENE_CAR, w, px, pz, true);
       if (!inc.cop) { inc.copState = 'scene'; this.setupCordon(inc); }
     }
-    if (inc.cop && inc.copState === 'drive' && inc.age > RELOCATE_AFTER && !inc.copMoved) { inc.copMoved = true; inc.cop = this.relocate(inc.cop, SCENE_CAR, w, px, pz); }
-    if (inc.amb && inc.ambState === 'drive' && inc.age > RELOCATE_AFTER && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, VEHICLE_SPECS.ambulance, w, px, pz); }
+    if (inc.cop && inc.copState === 'drive' && (inc.age > RELOCATE_AFTER || this.abgeloest(inc.cop)) && !inc.copMoved) { inc.copMoved = true; inc.cop = this.relocate(inc.cop, SCENE_CAR, w, px, pz); }
+    if (inc.amb && inc.ambState === 'drive' && (inc.age > RELOCATE_AFTER || this.abgeloest(inc.amb)) && !inc.ambMoved) { inc.ambMoved = true; inc.amb = this.relocate(inc.amb, VEHICLE_SPECS.ambulance, w, px, pz); }
     if (inc.cop) {
       const r = inc.cop;
       this.flashLights(r);
@@ -802,7 +804,7 @@ export class RescueService {
         w.burn = BURN_UNTIL_EXTINGUISHED;
         let r = inc.fire;
         if (!r) { inc.phase = 'burn'; inc.t = 0; continue; }
-        if (inc.t > FIRE_RELOCATE_AFTER && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, r.v.spec, w, px, pz); }
+        if ((inc.t > FIRE_RELOCATE_AFTER || this.abgeloest(r)) && !inc.fireMoved) { inc.fireMoved = true; r = inc.fire = this.relocate(r, r.v.spec, w, px, pz); }
         else if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; r = inc.fire = this.relocate(r, r.v.spec, w, px, pz, true); } // festgefahren: an freien Platz versetzen
         this.flashLights(r);
         this.updateSupport(inc, w, dt, world);
@@ -863,7 +865,7 @@ export class RescueService {
       } else if (inc.phase === 'towArrive') {
         const r = inc.tow;
         if (!r) { inc.phase = 'towWait'; inc.t = 0; continue; }
-        if ((r.jams ?? 0) >= 3 && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
+        if (((r.jams ?? 0) >= 3 || this.abgeloest(r)) && (inc.jamMoves ?? 0) < 3) { inc.jamMoves = (inc.jamMoves ?? 0) + 1; inc.tow = this.relocate(r, r.v.spec, w, px, pz, true); continue; } // festgefahren: versetzen
         this.flashLights(r);
         const heavy = !!inc.heavy;
         const d = driveTo(r.v, r, w.x, w.z, heavy ? 11 : 6.6, dt, world, this.vehicles);

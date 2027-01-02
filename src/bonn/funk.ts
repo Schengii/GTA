@@ -10,6 +10,8 @@ export const KANAL: Record<Kanal, { name: string; farbe: string }> = {
   feuerwehr: { name: 'FEUERWEHR', farbe: '#ff6a55' }, gemeinsam: { name: 'ZUSAMMENARBEIT', farbe: '#f0d060' },
   abschlepp: { name: 'ABSCHLEPPDIENST', farbe: '#e8c200' }, stadt: { name: 'STADT BONN', farbe: '#ffa64a' },
 };
+/** Gegenstelle je Kanal. */
+export const LEIT: Record<Kanal, string> = { polizei: 'Leitstelle', zugriff: 'Einsatzleitung', rettung: 'Leitstelle Rettung', feuerwehr: 'Leitstelle Feuerwehr', gemeinsam: 'Leitstelle', abschlepp: 'Abschleppdienst', stadt: 'Stadt Bonn' };
 export interface Spruch {
   kanal: Kanal; von: string; an: string; text: string;
   /** 0 Alltag, 1 wichtig, 2 Notruf (unterbricht). */ rang?: 0 | 1 | 2;
@@ -29,9 +31,11 @@ export function folge(s: Spruch) { for (let q: Spruch | undefined = s; q; q = q.
 /** Verkettet Sprüche zu einem Gespräch. */
 export function gespraech(...l: Spruch[]): Spruch { for (let i = l.length - 2; i >= 0; i--) l[i].antwort = l[i + 1]; return l[0]; }
 /** Wer einem Gespräch zuhört, hört auch die Antwort: Vorrang vor allem außer Notrufen. */
-const ANTWORT = 1.5;
+const ANTWORT = 1.5, LAENGER = 2.2;
 
 export class Funk {
+  /** Spricht die Stimme des Rechners noch? Dann wartet der nächste Spruch, höchstens bis zum `LAENGER`-Fachen der geschätzten Zeit. */
+  redet: (() => boolean) | null = null;
   aktiv: { s: Spruch; t: number; dauer: number } | null = null;
   readonly verlauf: Spruch[] = []; uhr = 0;
   private schlange: { s: Spruch; t: number; vor: number }[] = []; private ruhe = 0;
@@ -48,7 +52,7 @@ export class Funk {
   update(dt: number) {
     this.uhr += dt;
     for (let i = this.schlange.length - 1; i >= 0; i--) { const q = this.schlange[i]; q.t += dt; if (q.t > (q.s.frist ?? 14)) { this.schlange.splice(i, 1); folge(q.s); } }
-    if (this.aktiv) { if ((this.aktiv.t += dt) >= this.aktiv.dauer) this.fertig(); return; }
+    if (this.aktiv) { const a = this.aktiv; if ((a.t += dt) >= a.dauer && !(a.t < a.dauer * LAENGER && this.redet?.())) this.fertig(); return; }
     if ((this.ruhe -= dt) > 0 || !this.schlange.length) return;
     const s = this.schlange.shift()!.s; this.aktiv = { s, t: 0, dauer: dauerVon(s.text) }; s.zeit = this.uhr; this.verlauf.push(s); if (this.verlauf.length > 40) this.verlauf.shift(); s.beginn?.(this.aktiv.dauer);
   }
