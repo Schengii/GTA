@@ -54,6 +54,8 @@ export interface FootActionsEnv {
   trainList: readonly TrainSystem[];
   findTrainCar(): typeof boardableCar | null;
   trams(): Pick<TramSystem, 'boardable'> | null;
+  /** Fahrkarten (`fahrkartenWiring.ts`): gültige Karte, Einsteigen mit oder ohne neuen Fahrschein */
+  fahrkarten?(): { gilt(): 'abo' | 'einzel' | null; einsteigen(gekauft: boolean): void } | null;
   ringPrompt(x: number, z: number): { hint: string; car: RingCar | null } | null;
   nearestVehicle(): Vehicle | null;
   nearestAircraft(): Aircraft | null;
@@ -100,6 +102,7 @@ export function createFootActions(env: FootActionsEnv) {
     hintEl.textContent = door ? (forSale ? `E: ${forSale.name} kaufen (${money(forSale.price)})` : door.kind === 'home' ? `E: ${PROPERTIES[door.prop ?? 'home']?.name ?? 'Zuhause'} betreten` : `E: ${door.name ?? SHOPS[door.kind].name} betreten`) : near ? `F: ${near.spec.name} einsteigen${bus === near ? ` · B: mitfahren (${money(BUS_FARE)})` : ''}` : bus ? `B: im Bus mitfahren (${money(BUS_FARE)})` : trainCar ? `B: mit dem Zug fahren (${TRAIN_FARE}) · ${env.trainList[trainCar.track].service.code} → ${serviceDest(env.trainList[trainCar.track].service, env.trainList[trainCar.track].dir)}` : tramCar ? `B: mit ${tramCar.tram.label ? `der ${tramCar.tram.label}` : 'der Straßenbahn'} fahren (${money(tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE)})` : '';
     const ringStop = !door && !near && !bus && !trainCar && !tramCar ? env.ringPrompt(p.x, p.z) : null;
     if (ringStop) hintEl.textContent = ringStop.hint;
+    if (!door && env.fahrkarten?.() && (bus || trainCar || tramCar || ringStop?.car)) hintEl.textContent += env.fahrkarten()!.gilt() ? ' · deine Fahrkarte gilt' : ' · Umschalt+B: ohne Fahrschein';
     if (env.farHint().t > 0 && !near && !door) hintEl.textContent = env.farHint().text;
     return { near, plane, bus, trainCar, tramCar, ringCar: ringStop?.car ?? null, door, forSale };
   }
@@ -185,8 +188,10 @@ export function createFootActions(env: FootActionsEnv) {
   /** Einsteigen: Bus, Zug, Flugzeug, Fahrzeug. */
   function board({ near, plane, bus, trainCar, tramCar, ringCar, door }: Targets) {
     const ride = (r: Boardable, fare: number, ticket: string, msg: string) => {
+      const karten = env.fahrkarten?.() ?? null, gilt = karten?.gilt() ?? null, ohne = !!karten && !gilt && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      if (gilt || ohne) { fare = 0; msg = ohne ? 'OHNE FAHRSCHEIN EINGESTIEGEN' : gilt === 'abo' ? 'DEUTSCHLANDTICKET GILT' : 'FAHRSCHEIN GILT NOCH'; }
       if (stats.money < fare) { env.banner(`${ticket} ${fare} € – ZU WENIG GELD`); return false; }
-      stats.earn(-fare); env.banner(msg); env.setRiding(r); env.player().visible = false; env.mouse.dragging = false; return true;
+      if (fare) stats.earn(-fare); karten?.einsteigen(fare > 0); env.banner(msg); env.setRiding(r); env.player().visible = false; env.mouse.dragging = false; return true;
     };
     if (ringCar && pressed.has('KeyB') && ride(ringCar, TRAIN_FARE, 'FAHRKARTE', `FAHRKARTE -${TRAIN_FARE} €`)) return;
     if (bus && pressed.has('KeyB') && ride(bus, BUS_FARE, 'FAHRSCHEIN', `FAHRSCHEIN -${BUS_FARE} €`)) return;

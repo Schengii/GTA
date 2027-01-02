@@ -34,6 +34,8 @@ export function createRiding(env: RidingEnv) {
   let lastNextAnnounced = '';
   /** Fensterblick (V): Kamera sitzt im Wagen. */
   let windowView = false;
+  /** Hält das Fahrzeug gerade an einer Haltestelle? (für die Fahrkartenkontrolle) */
+  let steht = true;
   const checkWindow = () => { if (pressed.has('KeyV')) windowView = !windowView; };
   /** Aussteigen an (x, z) mit Blickrichtung. */
   const getOut = (x: number, z: number, heading: number, y = groundHeight(x, z)) => {
@@ -62,7 +64,7 @@ export function createRiding(env: RidingEnv) {
     checkWindow();
     env.player().position.set(car.x, RAIL_H, car.z);
     const trains = env.trains[car.track];
-    const at = trains.atStation, nx = trains.nextStop;
+    const at = trains.atStation, nx = trains.nextStop; steht = !!at;
     // Schnellreise (1-3): sofort zum Bahnsteig eines Bahnhofs
     for (let n = 0; n < STATIONS.length; n++) {
       if (!pressed.has(`Digit${n + 1}`)) continue;
@@ -91,7 +93,7 @@ export function createRiding(env: RidingEnv) {
   function tram(car: TramCar) {
     checkWindow();
     env.player().position.set(car.x, car.tram.sys ? car.group.position.y : 0.3, car.z);
-    const trams: TramSys = car.tram.sys ?? env.trams, at = trams.atStop(car), nx = trams.nextStop(car), name = nx.name ?? stopName(nx.x, nx.z), ende = !!trams.letzter?.(car);
+    const trams: TramSys = car.tram.sys ?? env.trams, at = trams.atStop(car), nx = trams.nextStop(car), name = nx.name ?? stopName(nx.x, nx.z), ende = !!trams.letzter?.(car); steht = !!at;
     if (at) {
       const key = `tram ${Math.round(nx.x)},${Math.round(nx.z)}`;
       if (key !== lastStopAnnounced) { lastStopAnnounced = key; env.banner('HALTESTELLE ' + name.toUpperCase()); }
@@ -109,11 +111,12 @@ export function createRiding(env: RidingEnv) {
     env.player().position.set(b.x, b.group.position.y, b.z);
     const aussteigen = () => { const s = Math.sin(b.heading), c = Math.cos(b.heading); getOut(b.x - c * (b.spec.width / 2 + 1.5), b.z + s * (b.spec.width / 2 + 1.5), b.heading); }, linie = env.buslinie?.(b); // Türen rechts
     if (linie) {
+      steht = linie.steht;
       if (linie.name !== lastNextAnnounced && !linie.steht && linie.d < 180) { lastNextAnnounced = linie.name; env.banner(`${linie.letzter ? 'ENDSTATION' : 'NÄCHSTE HALTESTELLE'} ${linie.name.toUpperCase()}`); }
       env.hint(`${linie.steht ? `${linie.letzter ? 'Endstation – ' : ''}B: aussteigen (${linie.name})` : `${linie.label} – ${linie.letzter ? 'letzter' : 'nächster'} Halt ${linie.name} in ${Math.round(linie.d)} m${b.speed < 3 ? ' · B: aussteigen' : ''}`} · Y: Zeitraffer (halten) · V: Fensterblick`);
       if ((pressed.has('KeyB') || linie.ende) && b.speed < 3) aussteigen(); return; // an der Endstation müssen alle aussteigen
     }
-    const stop = nextBusStop(b);
+    const stop = nextBusStop(b); steht = !!stop && stop.d < 9 && b.speed < 1.5;
     const stopTxt = stop ? ` · Haltestelle ${stopName(stop.x, stop.z)} in ${Math.round(stop.d)} m` : '';
     if (stop && stop.d >= 9 && stop.d < 150) { // Ansage vor der Haltestelle
       const key = `${Math.round(stop.x)},${Math.round(stop.z)}`;
@@ -150,7 +153,7 @@ export function createRiding(env: RidingEnv) {
     checkWindow();
     const rt = car.train;
     env.player().position.set(car.x, car.group.position.y, car.z);
-    const at = rt.atStation, nx = rt.nextStop;
+    const at = rt.atStation, nx = rt.nextStop; steht = !!at;
     env.hint((at ? `B: aussteigen (${at.name})` : `In der ${rt.label} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · 1-${rt.stations.length}: Schnellreise (10 €) · Y: Zeitraffer (halten) · V: Fensterblick`);
     for (let n = 0; n < rt.stations.length; n++) { // Schnellreise: sofort zum Aufgang eines Halts dieser Linie
       if (!pressed.has(`Digit${n + 1}`)) continue;
@@ -169,5 +172,5 @@ export function createRiding(env: RidingEnv) {
     }
   }
 
-  return { train, tram, bus, nextBusStop, ring, ringPrompt, get windowView() { return windowView; }, set windowView(v: boolean) { windowView = v; } };
+  return { train, tram, bus, nextBusStop, ring, ringPrompt, get steht() { return steht; }, get windowView() { return windowView; }, set windowView(v: boolean) { windowView = v; } };
 }

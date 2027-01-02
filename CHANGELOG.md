@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Fahrkartenkontrolle in Bus und Bahn.** Ein Fahrschein gilt jetzt auch zum Umsteigen, unterwegs gibt es mit E das Deutschlandticket (63 €, 30 Spieltage). Umschalt+B steigt ohne Fahrschein ein. Steigen Kontrolleure zu, kostet das 60 €, beim dritten Mal kommen Anzeige und Geldstrafe dazu; fehlendes Geld wird als Rechnung nachgefordert. Wer am Halt wegläuft, wird zu Fuß verfolgt.
 - **Polizei und Gegner nutzen das Gelände.** Zu Fuß klettern sie dir über Mauern und Zäune nach, etwas langsamer als du. Schießt du, gehen Streifenbeamte hinter Autos und niedrigen Mauern in Deckung, tauchen zum Schießen auf und rücken nach einer Weile vor; Gegner in Aufträgen ebenso.
 - **Deckung.** C kurz antippen: Die Figur lehnt sich an Hauswand, Mauer, Baum oder Auto und geht daran entlang. Aus der Deckung zielen heißt aufstehen oder sich um die Ecke lehnen. Schüsse und Blicke von der anderen Seite kommen nicht durch, von hinten schon. C halten duckt wie bisher.
 - **Klettern.** Die Leertaste vor einer Mauer, einem Zaun oder einem stehenden Auto klettert darüber, bis rund 2,3 m Höhe.

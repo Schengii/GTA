@@ -25,6 +25,7 @@ npm run dev
 | J | Taxi- oder Einsatzdienst | Auto |
 | V | Ego-Ansicht am Steuer ein/aus | Auto |
 | B | mitfahren/aussteigen | Bus |
+| Umschalt+B | ohne Fahrschein einsteigen | Bus |
 | Z | gedrückt: Zeitraffer | Bus |
 | V | beim Mitfahren: Fensterblick ein/aus | Bus |
 | G | zielen/schießen (im Auto: G vorn, Y links, C rechts) | Kampf |

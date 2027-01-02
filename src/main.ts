@@ -1217,6 +1217,15 @@ void kitLoad.then((m) => { ride = m.createRiding({
   stop: () => { player.visible = true; riding = null; }, buslinie: (v) => bonnGate.traffic?.busse?.info(v) ?? null,
 }); }).catch(() => {});
 
+/** Fahrkarten und Kontrollen in Bus und Bahn (gameplay/fahrkartenWiring.ts). */
+let fahrkarten: import('./gameplay/fahrkartenWiring').FahrkartenSpiel | null = null, fahrkartenSave: unknown, kontrollStimme: import('./audio/stimme').Stimme | null = null;
+void kitLoad.then((m) => { fahrkarten = m.createFahrkarten({
+  scene, player: () => player, jetzt: () => progress.playSeconds, geld: () => stats.money, zahle: (n) => stats.earn(-n), banner, hinweis: hintEl, pressed,
+  raus: (x, z, r, y) => { const q = city.pushOutCircle(x, z, r, y); return q && { x: x + q.x, z: z + q.z }; }, boden: groundHeight, zuFuss: () => !driving && !flying && !riding && !interior, wagen: () => riding?.group ?? null,
+  angriff: (x, z) => { if (wanted.offense(1.3, { x, z, r: 30 }) === 'police') wanted.atLeast(3); }, sichern: () => saveGame(),
+  sage: (t, frau) => { if (!settings.sprecher || settings.sfx <= 0) return; void import('./audio/stimme').then((s) => { kontrollStimme ??= new s.Stimme(); kontrollStimme.laut = settings.sfx; kontrollStimme.sage(t, 0, () => {}, { frau, alt: false }); }).catch(() => {}); },
+}, fahrkartenSave); }).catch(() => {});
+
 /** Deckung und Klettern (gameplay/parkour.ts). */
 let parkour: import('./gameplay/parkour').Parkour | null = null;
 void kitLoad.then((m) => { parkour = m.createParkour({
@@ -1322,7 +1331,7 @@ let footActions: ReturnType<typeof import('./playKit').createFootActions> | null
 void kitLoad.then((m) => { footActions = m.createFootActions({
   city, player: () => player, vehicles, stats, wanted, police, pedestrians, loadout, progress, keys, pressed, hintEl, mouse, sfx, banner, gainXp, aiming, gunDown,
   driving: () => driving, interior: () => interior, home: () => home, trainList, findTrainCar: () => findTrainCar, trams: () => (bonnGate.bahn && inBonn(player.position.x, player.position.z) ? bonnGate.bahn : trams),
-  ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null) ?? bonnGate.bahn?.prompt(x, z) ?? bonnGate.traffic?.busse?.prompt(x, z) ?? null,
+  fahrkarten: () => fahrkarten, ringPrompt: (x, z) => (ringTrain && ride ? ride.ringPrompt(railRiders(), x, z) : null) ?? bonnGate.bahn?.prompt(x, z) ?? bonnGate.traffic?.busse?.prompt(x, z) ?? null,
   nearestVehicle, nearestAircraft, nearestBus, boardTargets, farHint: () => farHint, setFarHint: (h) => { farHint = h; },
   setRiding: (r) => { riding = r; }, setFlying: (a) => { flying = a; }, boardVehicle, startCine, enterShop, doorFor: (k, p) => doorFor(k, p), burglary: () => burglary, saveGame,
   shopMenu: () => shopMenu, openMenu: (k) => { shopMenu = k; if (!k) renderShopMenu(); }, resetMenu: () => { homePage = 'main'; homeMsg = ''; renderShopMenu(); },
@@ -2292,7 +2301,7 @@ const kitReady = kitLoad.then((m) => {
  * Trifft den nächsten Menschen im Halbkreis (±60°) in Reichweite; der Spieler setzt dabei leicht nach.
  */
 /** Alle Figuren außer Passanten und Polizei, die man treffen kann. */
-function allFoes(): Foe[] { return [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? []), ...(powerWorks?.foes() ?? []), ...(quests?.actors.foes() ?? [])]; }
+function allFoes(): Foe[] { return [...bizRun.foes(), ...(bountyRun?.foes() ?? []), ...(streetRun?.foes() ?? []), ...(powerWorks?.foes() ?? []), ...(quests?.actors.foes() ?? []), ...(fahrkarten?.foes() ?? [])]; }
 /** Jemand wurde umgefahren. */
 function ranOver(x: number, y: number, z: number, v: Vehicle) { blood(x, y + 1.1, z); sfx.crash(v === driving ? 6 : 3); if (v === driving) hitMarker(true); }
 function melee() {
@@ -2901,6 +2910,7 @@ function stepHousekeeping(dt: number) {
 function stepPlayer(dt: number) {
   if (!driving && blinkCar) updateBlinker(dt, null);
   if (cineCtl.current) updateCine(dt); else if (flying) updateFlying(dt, flying); else if (driving) updateDriving(dt, driving); else if (riding && ride) { if (isTrainCar(riding)) ride.train(riding); else if (isTramCar(riding)) ride.tram(riding); else if (isRingCar(riding)) ride.ring(riding); else ride.bus(riding); } else updateOnFoot(dt);
+  { const r = riding; fahrkarten?.update(dt, r && ride ? ride.steht : null, !(r && isTrainCar(r) && trainList[r.track].manual)); kontrollStimme?.update(dt); }
   updateFuelStation();
   updateContacts(dt);
   heistDir?.update(dt, player.position.x, player.position.z, pressed.has('KeyE'), !driving && !interior && !riding && !flying && !quests?.run.dialogue && !shopMenu);
@@ -3092,7 +3102,7 @@ function saveGame(): boolean {
     money: stats.money, bank: stats.bank, health: stats.health, timeOfDay, tag: kalender.tag,
     missionsCompleted: missions.completed, x: interior ? interior.cx : spot.x, z: interior ? interior.cz : spot.z, ...questState(),
     armor: stats.armor, rapid: stats.rapid,
-    parken: parken ? parken.sichern() : parkSave, recht: bonnGate.kontrolle?.recht ? bonnGate.kontrolle.sichern() : rechtSave ?? undefined, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
+    parken: parken ? parken.sichern() : parkSave, recht: bonnGate.kontrolle?.recht ? bonnGate.kontrolle.sichern() : rechtSave ?? undefined, fahrkarten: fahrkarten ? fahrkarten.sichern() : fahrkartenSave, owned: owned.filter((o) => !o.v.wrecked && !parken?.haelt(o.v)).map((o) => encodeVehicle(o.key, o.v.tune)),
     weapons: loadout.toJSON(),
     progress, earned: stats.earned, home, fleet: fleetMgr.save(), canisters: fuel.canisters,
     heat: wanted.heat, lethal: wanted.lethal, jail: jailer.state?.t ?? pendingJail,
@@ -3128,7 +3138,7 @@ if (loaded) {
   bountyRun?.load(saved.bounty);
   lootSave = saved.loot;
   burglary?.load(saved.loot);
-  airSave = saved.air; parkSave = saved.parken ?? []; rechtSave = saved.recht ?? null;
+  airSave = saved.air; parkSave = saved.parken ?? []; rechtSave = saved.recht ?? null; fahrkartenSave = saved.fahrkarten; (fahrkarten as import('./gameplay/fahrkartenWiring').FahrkartenSpiel | null)?.lade(fahrkartenSave);
   airOps?.load(saved.air);
   if (home.outfit > 0 || home.hair) setOutfit(home.outfit);
   stats.armor = saved.armor;
@@ -3413,7 +3423,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   medics,
   get player() { return player; },
   /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
-  get playerHuman() { return playerHuman; }, get parkour() { return parkour; },
+  get playerHuman() { return playerHuman; }, get parkour() { return parkour; }, get fahrkarten() { return fahrkarten; },
   get trams() { return trams; },
   vehicles,
   traffic,

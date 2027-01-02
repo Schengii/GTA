@@ -4,6 +4,7 @@
  */
 export { createBulletHits } from './combat/bulletWiring';
 export { createPlayerFire } from './combat/playerFire';
+export { createFahrkarten } from './gameplay/fahrkartenWiring';
 export { createFootActions } from './gameplay/footActions';
 export { interiorStep } from './gameplay/interiorActions';
 export { createParkour } from './gameplay/parkour';

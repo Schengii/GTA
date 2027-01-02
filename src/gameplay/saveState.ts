@@ -28,6 +28,7 @@ export interface GameSnapshot {
   parken?: Parkschein[];
   /** Punkte, Fahrverbot und abgeschleppte Wagen in Bonn */
   recht?: { akte?: unknown; hof?: unknown };
+  fahrkarten?: unknown;
   gear?: unknown;
   /** Einbruchsbeute (`LootSave`), ungeprüft durchgereicht wie das Kopfgeld. */
   loot?: unknown;
@@ -48,7 +49,7 @@ export function snapshotToSave(s: GameSnapshot): Omit<SaveData, 'v'> {
     ...(s.heat > 0 ? { heat: s.heat, ...(s.lethal ? { lethal: true } : {}) } : {}), ...(s.jail > 0 ? { jail: s.jail } : {}),
     ...(s.business.owned.length || s.business.earned || s.business.defended ? { business: s.business } : {}),
     ...(s.bounty ? { bounty: s.bounty } : {}),
-    ...(s.air ? { air: s.air } : {}), ...(s.parken?.length ? { parken: s.parken } : {}), ...(s.recht ? { recht: s.recht } : {}),
+    ...(s.air ? { air: s.air } : {}), ...(s.parken?.length ? { parken: s.parken } : {}), ...(s.recht ? { recht: s.recht } : {}), ...(s.fahrkarten ? { fahrkarten: s.fahrkarten } : {}),
     ...(s.gear ? { gear: s.gear } : {}),
     ...(s.loot ? { loot: s.loot } : {}),
     ...(s.quest ? { quest: s.quest } : {}),
@@ -94,7 +95,7 @@ export function saveToState(d: SaveData): RestoredState {
     owned: d.owned, weapons: d.weapons, progress, home: parseHome(d.home), fleet: parseFleet(d.fleet), canisters: d.canisters ?? 0,
     heat: d.heat ?? 0, lethal: d.lethal === true, jail: d.jail ?? 0,
     business: (d.business && typeof d.business === 'object' ? d.business : { owned: [], earned: 0, defended: 0 }) as BusinessSave, // geprüft wird beim Laden (`Business.parse`)
-    bounty: d.bounty, air: d.air, ...(d.recht && typeof d.recht === 'object' ? { recht: d.recht } : {}), ...(d.parken ? { parken: parseScheine(d.parken, progress.playSeconds) } : {}), gear: d.gear, loot: d.loot, quest: d.quest,
+    bounty: d.bounty, air: d.air, ...(d.recht && typeof d.recht === 'object' ? { recht: d.recht } : {}), ...(d.fahrkarten ? { fahrkarten: d.fahrkarten } : {}), ...(d.parken ? { parken: parseScheine(d.parken, progress.playSeconds) } : {}), gear: d.gear, loot: d.loot, quest: d.quest,
     maxHealth: maxHealthFor(levelOf(progress.xp)) + fitnessBonus(progress),
   };
 }
