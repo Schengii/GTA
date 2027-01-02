@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Euro statt Dollar.** Alle Beträge im Spiel stehen jetzt in deutscher Schreibweise da (1.200 €). Die Zahlen selbst sind gleich geblieben.
+- **Bonn: Navi und Taxi kennen die Stadt.** In Bonn stehen die nächste Polizeiwache, das nächste Krankenhaus, der Hauptbahnhof und die nächsten Sehenswürdigkeiten oben, „Alle Orte“ beginnt mit Bonn. Das Taxi setzt dich nicht mehr in einem Haus ab.
+- **Bonn: Karte ohne FBI.** Die Legende zeigt nur, was es in der jeweiligen Stadt gibt; Wachen und Krankenhäuser sind in Bonn eingezeichnet.
 - **Bonn: Wege am Rhein liegen eben.** Rad- und Fußwege am Ufer kippten bisher mit der Böschung zum Wasser. Jetzt liegen sie waagerecht, die Böschung beginnt daneben, und steile Kanten sind Mauern aus Bruchstein.
 - **Bonn: Alle Dienste sprechen sich genauer ab.** Der Rettungshubschrauber landet erst, wenn die Streife den Platz gesperrt hat; die Leitstelle nennt die Klinik mit freiem Bett, ruft bei mehreren Unfällen die Großschadenslage aus und warnt Feuerwehr und Rettungsdienst vor Bewaffneten. Wer im Stau steckt, meldet das und wird abgelöst; antwortet ein Wagen nicht mehr, rückt Ersatz aus. Bei Verfolgungen fragt die Streife den Halter ab und buchstabiert dein Kennzeichen.
 - **Bonn: Funk zum Hören.** Die Stimme des Rechners liest den Funk vor, jeder Rufname klingt anders (Einstellung „Sprecher, Funk und Passanten“; bei laufendem Radio nur Text).

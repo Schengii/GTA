@@ -1,7 +1,7 @@
 /**
  * Angeln (rein): Handy → Angeln am Wasser auswerfen, warten, bei „Biss!“ mit E einholen (kurzes Zeitfenster).
  * Acht Arten (je ein Bit in `ProgressData.fishMask`), seltene Arten zahlen mehr. Weggehen bricht ab.
- * Balance (2026-12-09): Erwartungswert rund 19 $ je Fang, bei rund 10 s je Wurf etwa 6.800 $ pro Stunde, etwa wie die Tagesziele.
+ * Balance (2026-12-09): Erwartungswert rund 19 € je Fang, bei rund 10 s je Wurf etwa 6.800 € pro Stunde, etwa wie die Tagesziele.
  */
 export interface FishKind { name: string; value: number; weight: number }
 export const FISH: readonly FishKind[] = [
@@ -49,7 +49,7 @@ export function createFishing(rng: () => number = Math.random) {
       if (reel) {
         stop();
         const i = pickFish(rng()), f = FISH[i], isNew = !((mask >> i) & 1);
-        return { msg: `${f.name} gefangen! +$${f.value}${isNew ? ' (neue Art)' : ''}`, money: f.value, mask: mask | (1 << i), fish: i };
+        return { msg: `${f.name} gefangen! +${f.value} €${isNew ? ' (neue Art)' : ''}`, money: f.value, mask: mask | (1 << i), fish: i };
       }
       t -= dt;
       if (t <= 0) { stop(); return { msg: 'Der Fisch ist entkommen.' }; }

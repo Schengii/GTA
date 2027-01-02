@@ -192,3 +192,20 @@ describe('Garage, Orte und Musik', () => {
     m.toggle(); expect([m.on(), radio.index]).toEqual([false, 0]);
   });
 });
+
+describe('Navi in der Hauptstadt', () => {
+  const bonn = { pos: () => ({ x: -9905, z: -404 }) };
+  it('nennt Bonner Ziele, keine aus der alten Stadt', () => {
+    const t = setup(bonn).env.navTargets(), labels = t.map((x) => x.label);
+    for (const l of ['Krankenhaus', 'Polizeiwache', 'Bonn Hauptbahnhof']) expect(labels).toContain(l);
+    expect(labels.join()).not.toMatch(/FBI|Militär|flughafen/i);
+    expect(t.every((x) => x.label === 'Tankstelle' || x.dist < 1500)).toBe(true);
+    expect(t.map((x) => x.dist)).toEqual(t.map((x) => x.dist).sort((a, b) => a - b));
+  });
+  it('alle Orte: die Gruppe der Stadt, in der man steht, kommt zuerst', () => {
+    expect(setup(bonn).env.places!()[0].group).toBe('Hauptstadt Bonn');
+    const alt = setup().env.places!();
+    expect(alt[0].group).toBe('Stadt');
+    expect(alt.at(-1)!.group).toBe('Hauptstadt Bonn');
+  });
+});

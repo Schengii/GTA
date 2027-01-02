@@ -109,7 +109,7 @@ export function createAirOps(env: AirOpsEnv, saved: unknown) {
   function open() {
     env.choose('Fliegerhorst: Einsätze', record.best ? `Bestzeit im Zielflug: ${record.best.toFixed(1)} s · gestoppte Konvois: ${record.convoys}` : `Gestoppte Konvois: ${record.convoys}`, [
       { label: 'Konvoi stoppen', desc: `Drei bewaffnete Lastwagen auf der Autobahn, ${money(CONVOY_REWARD)}` },
-      { label: 'Zielflug', desc: 'Acht Scheiben in der Wüste auf Zeit, bis $2.000' },
+      { label: 'Zielflug', desc: 'Acht Scheiben in der Wüste auf Zeit, bis 2.000 €' },
     ], (i) => {
       env.closeChoice();
       if (!env.pardon()) { env.banner('ERST DIE FAHNDUNG LOSWERDEN'); return; }

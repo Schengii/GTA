@@ -304,7 +304,7 @@ export function createBounty(env: BountyEnv, saved?: unknown) {
     const j = job();
     options.push(j && alive(j)
       ? { label: 'Auftrag abbrechen', desc: `${j.target!.name} läuft dann wieder frei`, run: () => remove([j]) }
-      : { label: 'Kopfgeldauftrag annehmen', desc: 'Gesuchten finden und ausschalten, Prämie $2.000 bis $6.000', run: () => { if (j) remove([j]); if (!startJob()) env.banner('GERADE KEIN AUFTRAG'); } });
+      : { label: 'Kopfgeldauftrag annehmen', desc: 'Gesuchten finden und ausschalten, Prämie 2.000 € bis 6.000 €', run: () => { if (j) remove([j]); if (!startJob()) env.banner('GERADE KEIN AUFTRAG'); } });
     env.choose('Kopfgeldbüro', bounty.active ? `Auf dich sind ${money(bounty.amount)} ausgesetzt.` : 'Auf dich ist nichts ausgesetzt.', options,
       (i) => { env.closeChoice(); options[i]?.run(); }, () => env.closeChoice());
   }

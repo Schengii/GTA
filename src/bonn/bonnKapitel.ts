@@ -124,7 +124,7 @@ export const BONN_KAPITEL: readonly Chapter[] = [
         options: [
           { id: 'presse', label: 'Merle: alles veröffentlichen', desc: 'Falk verliert seine Freunde, aber nicht seine Leute', say: [{ who: 'Merle', text: 'Morgen früh steht es überall. Passen Sie auf sich auf, bis dahin.' }] },
           { id: 'bka', label: 'Demir: dem BKA geben', desc: 'Das BKA hält dir am Ende den Rücken frei, keine Fahndung nach dem letzten Kampf', say: [{ who: 'Demir', text: 'Danke. Ich habe ein gutes Gedächtnis, in beide Richtungen.' }] },
-          { id: 'falk', label: 'Falk: die Liste verkaufen', desc: '$15.000 sofort, aber beide wenden sich ab', money: 15000, say: [{ who: 'Falk', text: 'Vernünftig. Holen Sie sich den Rest am Bonner Bogen ab.' }, { who: 'Merle', text: 'Ich dachte, Sie wären anders.' }] },
+          { id: 'falk', label: 'Falk: die Liste verkaufen', desc: '15.000 € sofort, aber beide wenden sich ab', money: 15000, say: [{ who: 'Falk', text: 'Vernünftig. Holen Sie sich den Rest am Bonner Bogen ab.' }, { who: 'Merle', text: 'Ich dachte, Sie wären anders.' }] },
         ],
       },
     ],

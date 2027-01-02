@@ -240,7 +240,7 @@ function addPoliceRoom(group: THREE.Group) {
       const x = 12 + k * 80;
       g.fillStyle = k % 2 ? '#f2e6c8' : '#e8dcb0'; g.fillRect(x, 40, 70, 112);
       g.fillStyle = '#6a5a48'; g.beginPath(); g.arc(x + 35, 76, 17, 0, 7); g.fill(); g.fillRect(x + 12, 94, 46, 28);
-      g.fillStyle = '#7a1f1a'; g.font = '700 12px sans-serif'; g.fillText(['$ 5.000', '$ 12.000', '$ 2.500', '$ 20.000', '$ 8.000'][k], x + 35, 142, 64);
+      g.fillStyle = '#7a1f1a'; g.font = '700 12px sans-serif'; g.fillText(['5.000 €', '12.000 €', '2.500 €', '20.000 €', '8.000 €'][k], x + 35, 142, 64);
     }
   }, 5.4, 2.4, -hz + 0.06, { basic: true }));
   f.put('Erfassungstisch', 5.2, -hz + 0.5);
@@ -537,10 +537,10 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
   p.push(vcyl(0.16, 0.2, 0.14, hx - 0.7, h - 0.3, hz - 0.7, dark, 12), vcyl(0.05, 0.05, 0.1, hx - 0.7, h - 0.36, hz - 0.7, 0x111418, 8), vcyl(0.1, 0.1, 0.04, -hx + 1.0, h - 0.04, 1.0, white, 12));
   group.add(glowBox(0.05, 0.05, 0.05, 0xff2a1a, hx - 0.7, h - 0.2, hz - 0.84));
   if (kind === 'kiosk') {
-    board(1.0, 1.0, -4.4, 2.1, 'LOTTO · RUBBELLOSE', ['Heute: 12 Mio. Jackpot', 'Rubbellose ab 2 $', 'Spielen ab 18 Jahren', 'Spielsucht kann süchtig machen'], '#c8281c');
+    board(1.0, 1.0, -4.4, 2.1, 'LOTTO · RUBBELLOSE', ['Heute: 12 Mio. Jackpot', 'Rubbellose ab 2 €', 'Spielen ab 18 Jahren', 'Spielsucht kann süchtig machen'], '#c8281c');
     board(1.0, 0.8, 4.6, 2.1, 'PREPAID · TICKETS', ['Handy-Guthaben 10/20/50', 'Busfahrkarten', 'Briefmarken'], '#2f6fd0');
   } else if (kind === 'food') {
-    board(1.0, 1.0, -4.4, 2.1, 'FRÜHSTÜCK', ['Kaffee + Croissant $4', 'Rührei-Brötchen $5', 'Saft frisch $3', 'bis 11 Uhr'], '#c8321f');
+    board(1.0, 1.0, -4.4, 2.1, 'FRÜHSTÜCK', ['Kaffee + Croissant 4 €', 'Rührei-Brötchen 5 €', 'Saft frisch 3 €', 'bis 11 Uhr'], '#c8321f');
     group.add(canvasPlane(1.1, 0.5, 110, 50, (g) => { g.fillStyle = '#10141a'; g.fillRect(0, 0, 110, 50); g.strokeStyle = '#ff3a6a'; g.lineWidth = 4; g.strokeRect(6, 6, 98, 38); g.fillStyle = '#ff5a8a'; g.font = '700 28px sans-serif'; g.textAlign = 'center'; g.fillText('OPEN', 55, 36); }, 4.6, 2.3, fz, { rotY: Math.PI }));
     group.add(glowBox(1.0, 0.03, 0.03, 0xff3a6a, 4.6, 2.03, fz - 0.03));
     for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) f.put('Pendelleuchte', sx * 5.8, z, 0, red, 1, h - 0.1);
@@ -571,7 +571,7 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     p.push(vbox(0.2, 0.22, 0.16, 2.2, 1.2, CLERK_Z + 1.5, dark), vbox(0.12, 0.02, 0.1, 2.2, 1.32, CLERK_Z + 1.46, 0x3aff7a));
     group.add(glowBox(0.1, 0.1, 0.01, 0x3aff7a, 2.2, 1.28, CLERK_Z + 1.4));
   } else if (kind === 'garage') {
-    board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Ölwechsel ab $49', 'Reifenwechsel $39', 'Bremsen prüfen $29', 'Inspektion $149'], '#1f5fbf');
+    board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Ölwechsel ab 49 €', 'Reifenwechsel 39 €', 'Bremsen prüfen 29 €', 'Inspektion 149 €'], '#1f5fbf');
     board(1.0, 0.8, 4.6, 2.1, 'SICHERHEIT', ['Schutzbrille tragen', 'Kein Zutritt im', 'Arbeitsbereich'], '#e0a21f', '#f4f1e6', '#2a2c30');
     p.push(vcyl(0.3, 0.3, 0.14, hx - 1.6, h - 0.34, -1.0, 0x2f6fd0, 14), vcyl(0.12, 0.12, 0.04, hx - 1.6, h - 0.38, -1.0, dark, 10), vbox(0.02, 0.6, 0.02, hx - 1.6, h - 0.95, -1.0, 0x1a1a1a)); // Schlauchaufroller
     for (const [x, z] of [[-4.0, -4.6], [2.6, -4.7], [-1.0, 2.4]] as const) group.add(canvasPlane(1.1, 0.7, 64, 40, (g) => { g.fillStyle = '#1a1c1f'; g.beginPath(); g.ellipse(32, 20, 28, 14, 0.3, 0, 7); g.fill(); g.fillStyle = '#2a2c30'; g.beginPath(); g.ellipse(24, 16, 12, 6, 0.2, 0, 7); g.fill(); }, x, 0.125, z, { rotX: -Math.PI / 2 })); // Ölflecken
@@ -596,10 +596,10 @@ function addShopExtras(group: THREE.Group, kind: ShopKind) {
     board(1.0, 1.0, -4.4, 2.1, 'ZERTIFIKATE', ['Alle Steine geprüft', 'Gold 585 / 750', 'Gravur kostenlos', 'Trauringe auf Wunsch'], '#8a6a1a');
     board(1.0, 0.8, 4.6, 2.1, 'ANKAUF', ['Gold · Silber · Uhren', 'Faire Schätzung', 'Bargeld sofort'], '#2a1a14');
   } else if (kind === 'barber') {
-    board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Waschen + Schneiden $35', 'Rasur $15', 'Färben ab $60', 'Bart formen $35'], '#1b2a44');
-    board(1.0, 0.8, 4.6, 2.1, 'OHNE TERMIN', ['Einfach hereinkommen', 'Kinderschnitt $18', 'Heute: Haarkur gratis'], '#a8324a');
+    board(1.0, 1.0, -4.4, 2.1, 'PREISE', ['Waschen + Schneiden 35 €', 'Rasur 15 €', 'Färben ab 60 €', 'Bart formen 35 €'], '#1b2a44');
+    board(1.0, 0.8, 4.6, 2.1, 'OHNE TERMIN', ['Einfach hereinkommen', 'Kinderschnitt 18 €', 'Heute: Haarkur gratis'], '#a8324a');
   } else if (kind === 'realtor') {
-    board(1.0, 1.0, -4.4, 2.1, 'ANGEBOTE', ['Loft · 2 Zi · $ 280.000', 'Penthouse · 4 Zi', 'Villa mit Garten', 'Besichtigung täglich'], '#e8c64a', '#f4f1e6', '#2a2c30');
+    board(1.0, 1.0, -4.4, 2.1, 'ANGEBOTE', ['Loft · 2 Zi · 280.000 €', 'Penthouse · 4 Zi', 'Villa mit Garten', 'Besichtigung täglich'], '#e8c64a', '#f4f1e6', '#2a2c30');
     board(1.0, 0.8, 4.6, 2.1, 'ENERGIEAUSWEIS', ['Klasse A bis C', 'Alle Daten im Exposé'], '#2e9e5b');
   }
   group.add(new THREE.Mesh(merge(p.filter(Boolean)), vcMat));
@@ -881,8 +881,8 @@ function addFoodRoom(group: THREE.Group) {
     g.font = '700 17px sans-serif'; g.textAlign = 'left';
     lines.forEach(([n, pr], i) => { g.fillStyle = '#f4f0e4'; g.fillText(n, 14, 52 + i * 24); g.textAlign = 'right'; g.fillStyle = '#ffb347'; g.fillText(pr, 242, 52 + i * 24); g.textAlign = 'left'; });
   };
-  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Burger', '$9'], ['Doppelburger', '$14'], ['Pommes', '$5'], ['Cola', '$4']], 'MENÜ'), -5.1, 2.8, -hz + 0.06, { basic: true }));
-  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Wrap', '$8'], ['Milchshake', '$6'], ['Nuggets', '$7'], ['Eis', '$3']], 'ANGEBOT'), 5.1, 2.8, -hz + 0.06, { basic: true }));
+  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Burger', '9 €'], ['Doppelburger', '14 €'], ['Pommes', '5 €'], ['Cola', '4 €']], 'MENÜ'), -5.1, 2.8, -hz + 0.06, { basic: true }));
+  group.add(canvasPlane(2.8, 1.4, 256, 128, menu([['Wrap', '8 €'], ['Milchshake', '6 €'], ['Nuggets', '7 €'], ['Eis', '3 €']], 'ANGEBOT'), 5.1, 2.8, -hz + 0.06, { basic: true }));
   // Sitzecken (zwei je Seite): Tisch, Bänke
   for (const sx of [-1, 1]) for (const z of [0.4, 3.0]) {
     f.put('Dinertisch', sx * 5.8, z);

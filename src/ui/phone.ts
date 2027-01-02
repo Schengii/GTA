@@ -104,7 +104,7 @@ const skyBack = (w: WeatherState) => (w.dust > 0.4 ? '#7a5a2c,#c49a5a' : w.rain 
 
 function heroHtml(h: PhoneHero): string {
   switch (h.kind) {
-    case 'bank': return `<div class="ph-card"><p>Kontostand</p><strong>${esc(h.bank)}</strong><p>Bargeld ${esc(h.cash)}</p></div>${h.log.map((e) => `<div class="ph-log${e.amount > 0 ? ' in' : ''}"><span>${esc(e.text)}</span><span>${e.amount > 0 ? '+' : '−'}$${esc(Math.abs(e.amount).toLocaleString('de-DE'))}</span></div>`).join('')}`;
+    case 'bank': return `<div class="ph-card"><p>Kontostand</p><strong>${esc(h.bank)}</strong><p>Bargeld ${esc(h.cash)}</p></div>${h.log.map((e) => `<div class="ph-log${e.amount > 0 ? ' in' : ''}"><span>${esc(e.text)}</span><span>${e.amount > 0 ? '+' : '−'}${esc(Math.abs(e.amount).toLocaleString('de-DE'))} €</span></div>`).join('')}`;
     case 'weather': return `<div class="ph-sky" style="background:linear-gradient(${skyBack(h.state)})"><div><strong>${esc(String(h.temp))}°</strong><p>${esc(weatherText(h.state))}</p><p>${esc(h.next)}</p></div>${skyIcon(h.state)}</div>`;
     case 'chat': return `<div class="ph-chat">${h.msgs.map((m) => `<div${m.mine ? ' class="me"' : ''}>${esc(m.text)}<small>${esc(m.at)}</small></div>`).join('') || '<div>Noch keine Nachrichten.</div>'}</div>`;
     case 'route': return `<div class="ph-card" style="background:linear-gradient(130deg,#123a74,#1f74d1)"><p>Route zu</p><strong style="font-size:19px">${esc(h.label)}</strong><p>${esc(h.dist)} · ${esc(h.time)}</p></div>`;

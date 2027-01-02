@@ -124,8 +124,8 @@ describe('Menüposten', () => {
     const { run, log } = setup({}, biz);
     let cash = 0;
     const items = run.shopItems('food', 100, 100, () => cash, (n) => { cash -= n; });
-    expect(items[0].label).toMatch(/Kasse leeren \(\$700 von \$/);
-    expect(items[0].run()).toBe('+$700 aus der Kasse.');
+    expect(items[0].label).toMatch(/Kasse leeren \(700 € von /);
+    expect(items[0].run()).toBe('+700 € aus der Kasse.');
     expect(log.earn).toEqual([700]);
     expect(items[0].run()).toBe('Die Kasse ist leer.');
     const up = items[1];

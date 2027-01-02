@@ -59,7 +59,7 @@ describe('Stunt-Sprünge: Wertung', () => {
   it('zählt Bits und schreibt die Meldung', () => {
     expect(stuntCount(0)).toBe(0);
     expect(stuntCount(2 ** 0 + 2 ** 5 + 2 ** 19)).toBe(3);
-    expect(stuntMessage({ rampId: 2, dist: 33.6, height: 2, air: 1.55, first: true, reward: 400 }, 4, 20)).toBe('EINZIGARTIGER SPRUNG 4/20 · 34 m · 1,6 s Luft · +$400');
+    expect(stuntMessage({ rampId: 2, dist: 33.6, height: 2, air: 1.55, first: true, reward: 400 }, 4, 20)).toBe('EINZIGARTIGER SPRUNG 4/20 · 34 m · 1,6 s Luft · +400 €');
     expect(stuntMessage({ rampId: null, dist: 9, height: 0.5, air: 0.7, first: false, reward: 0 }, 0, 20)).toBe('STUNT-SPRUNG · 9 m · 0,7 s Luft');
   });
 });

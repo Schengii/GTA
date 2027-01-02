@@ -60,7 +60,7 @@ describe('Spielerzustand', () => {
     expect(s.dead).toBe(true);
     expect(s.penalty(0.1)).toBe(50);
     s.money = 500;
-    expect(s.penalty(0.05, 300, 150)).toBe(17); // erste 150 $ geschützt
+    expect(s.penalty(0.05, 300, 150)).toBe(17); // erste 150 € geschützt
     s.money = 100;
     expect(s.penalty(0.5, 300, 150)).toBe(0);
     s.money = 10000;

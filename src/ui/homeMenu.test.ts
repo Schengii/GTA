@@ -50,7 +50,7 @@ describe('Zuhause-Menü (homeItems)', () => {
     home.properties.push('loft'); home.rent.loft = 120;
     const items = homeItems('main', { ...c, prop: 'loft' });
     const rent = items.find((i) => i.label.startsWith('Miete'));
-    expect(rent?.label).toContain('$120');
+    expect(rent?.label).toContain('120 €');
     const money = c.stats.money;
     rent!.run();
     expect(c.stats.money).toBe(money + 120);

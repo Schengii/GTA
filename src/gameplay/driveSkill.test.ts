@@ -46,7 +46,7 @@ describe('Fahrkunst', () => {
     for (let t = 0; t < COMBO_IDLE + 0.2; t += 0.05) ev.push(...sk.update(0.05, car, [], 'none', 0));
     const pay = ev.find((e) => e.type === 'payout');
     expect(pay).toMatchObject({ money: 75, near: 2 });
-    expect(payoutMessage(pay as Extract<typeof pay, { type: 'payout' }>)).toBe('FAHRKUNST  +$75  ·  2× BEINAHE-UNFALL');
+    expect(payoutMessage(pay as Extract<typeof pay, { type: 'payout' }>)).toBe('FAHRKUNST  +75 €  ·  2× BEINAHE-UNFALL');
     expect(sk.active).toBe(false);
 
     const crash = new DriveSkill();

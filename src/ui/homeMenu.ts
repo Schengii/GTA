@@ -92,9 +92,9 @@ export function homeItems(page: HomePage, c: HomeCtx): HomeItem[] {
   } else if (page === 'wardrobe') {
     OUTFITS.forEach((o, i) => items.push({ label: `${i === home.outfit ? '✓ ' : ''}${o.name}`, run: () => { c.setOutfit(i); return 'Umgezogen.'; } }));
   } else if (page === 'vault') {
-    items.push({ label: 'Einzahlen $500', run: () => deposit(home, pid, stats, 500).msg });
+    items.push({ label: 'Einzahlen 500 €', run: () => deposit(home, pid, stats, 500).msg });
     items.push({ label: 'Alles einzahlen', run: () => deposit(home, pid, stats, stats.money).msg });
-    items.push({ label: 'Abheben $500', run: () => withdraw(home, pid, stats, 500).msg });
+    items.push({ label: 'Abheben 500 €', run: () => withdraw(home, pid, stats, 500).msg });
     items.push({ label: 'Alles abheben', run: () => withdraw(home, pid, stats, st.vault).msg });
   } else {
     const hier = (id: string) => !PROPERTIES[id].bonn === !PROPERTIES[pid].bonn; // die Liste hat neun Zeilen: zuerst, was in derselben Stadt liegt

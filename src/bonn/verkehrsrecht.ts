@@ -98,7 +98,7 @@ export class Verkehrsrecht {
     if (!q.fahrer.gehalten) { const l = q.fahrer.route.legs[0]; q.lane = l.lane; q.s = q.fahrer.s - l.s0 + 0.4; } // der Haltepunkt wandert mit, bis er steht
     q.fahrer.winkHalt = { lane: q.lane, s: q.s, r: q.r }; const d = Math.hypot(u.px - q.o.x, u.pz - q.o.z);
     if (d < 20 && (!u.eigener || u.eigener.speed < 0.6)) {
-      if ((q.steht += dt) >= TAUSCH) { const n = q.schuld ? this.env.zahle(Math.round(Math.min(400, 40 + q.stoss * 22) / 10) * 10) : 0; this.env.banner(q.schuld ? `DATEN AUSGETAUSCHT · SELBSTBETEILIGUNG -$${n}` : 'DATEN AUSGETAUSCHT · DIE ANDERE VERSICHERUNG ZAHLT'); ende(); }
+      if ((q.steht += dt) >= TAUSCH) { const n = q.schuld ? this.env.zahle(Math.round(Math.min(400, 40 + q.stoss * 22) / 10) * 10) : 0; this.env.banner(q.schuld ? `DATEN AUSGETAUSCHT · SELBSTBETEILIGUNG -${n} €` : 'DATEN AUSGETAUSCHT · DIE ANDERE VERSICHERUNG ZAHLT'); ende(); }
     } else if (d > WEG || q.t > 40) { ende(); if (!q.schuld) return; if (this.env.eigener(q.v)) this.env.ahnde('UNFALLFLUCHT', { betrag: 0, punkte: 2, monate: 0 }); else this.env.banner('UNFALLFLUCHT'); this.env.unfallflucht(q.x, q.z, q.v); }
   }
 
@@ -136,8 +136,8 @@ export class Verkehrsrecht {
   /** Zu Fuß am Verwahrplatz: gegen Geld kommt der älteste Wagen heraus. */
   private stepHof(u: RechtLage) {
     const d = Math.hypot(u.px - HOF.x, u.pz - HOF.z); if (d > 30) this.arm = true; const q = this.hof[0]; if (!q || u.eigener || d > 9 || !this.arm) return; const { env } = this, n = verwahrkosten(u.jetzt - q.seit);
-    if (env.geld() < n) { this.arm = false; env.banner(`VERWAHRPLATZ: DIE HERAUSGABE KOSTET $${n}`); return; } const ort = this.ausfahrt(); if (!ort) return; env.zahle(n); this.hof.shift();
-    const { key, tune } = decodeVehicle(q.wagen), v = new Vehicle({ ...SPECS[key], color: q.farbe }, ort.x, ort.z, ort.h); if (isTuned(tune)) v.setTune(tune); v.hp = q.hp; v.group.position.y = groundHeight(ort.x, ort.z); v.sync(); v.disposable = false; env.scene.add(v.group); env.vehicles.push(v); env.owned.push({ key: key as OwnedVehicle, v }); env.banner(`WAGEN ABGEHOLT · ABSCHLEPPEN UND GEBÜHREN -$${n}`);
+    if (env.geld() < n) { this.arm = false; env.banner(`VERWAHRPLATZ: DIE HERAUSGABE KOSTET ${n} €`); return; } const ort = this.ausfahrt(); if (!ort) return; env.zahle(n); this.hof.shift();
+    const { key, tune } = decodeVehicle(q.wagen), v = new Vehicle({ ...SPECS[key], color: q.farbe }, ort.x, ort.z, ort.h); if (isTuned(tune)) v.setTune(tune); v.hp = q.hp; v.group.position.y = groundHeight(ort.x, ort.z); v.sync(); v.disposable = false; env.scene.add(v.group); env.vehicles.push(v); env.owned.push({ key: key as OwnedVehicle, v }); env.banner(`WAGEN ABGEHOLT · ABSCHLEPPEN UND GEBÜHREN -${n} €`);
   }
   /** Freier Platz am Fahrbahnrand vor dem Verwahrplatz. */
   private ausfahrt(): { x: number; z: number; h: number } | null {

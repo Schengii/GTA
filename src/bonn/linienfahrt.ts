@@ -56,7 +56,7 @@ export class Linienfahrt {
   text(d: number): string {
     const v = this.verspaetung, plan = v === null ? 'Fahrplan ab der ersten Abfahrt' : v > 10 ? `${zeit(v)} zu spät` : v < -10 ? `Abfahrt in ${zeit(-v)}` : 'pünktlich';
     const wo = this.da ? (this.steigt < 1 ? `Fahrgäste steigen ein und aus ${Math.round(this.steigt * 100)} %` : 'alle eingestiegen') : `${Math.round(d)} m`;
-    return `Linie ${this.linie.linie} nach ${this.linie.nach} · ${this.letzter ? 'Endstation' : `Halt ${this.h + 1}/${this.linie.halte.length}`}: ${this.halt.name} · ${wo} · ${plan} · $${this.geld}`;
+    return `Linie ${this.linie.linie} nach ${this.linie.nach} · ${this.letzter ? 'Endstation' : `Halt ${this.h + 1}/${this.linie.halte.length}`}: ${this.halt.name} · ${wo} · ${plan} · ${this.geld} €`;
   }
 }
 

@@ -4,8 +4,10 @@ import { plateText } from '../vehicles/carDetail';
 import type { ChunkManager } from '../world/chunkManager';
 import { groundHeight } from '../world/city';
 import { inBonn } from '../bonn/region';
+import { KLINIKEN, naechsterOrt, WACHEN } from '../bonn/aufwachen';
+import { bonnSpots } from '../bonn/sights';
 import { freeParkingSpot } from '../world/parking';
-import { travelSpots } from '../world/travelSpots';
+import { allSpots, travelSpots } from '../world/travelSpots';
 import { BASE_GATES } from '../world/military';
 import { AIRPORT_DOOR } from '../world/airport';
 import { FIELD_DOOR } from '../world/airfield';
@@ -20,6 +22,8 @@ import type { Radio } from '../audio/radio';
 import { money } from '../ui/html';
 
 type Spot = { x: number; z: number };
+/** Name in `SIGHTS` (`bonn/sights.ts`). */
+const BONN_HBF = 'Bonn Hauptbahnhof';
 
 export interface PhoneDeps {
   stats: PlayerStats;
@@ -102,7 +106,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       if (kind === 'ambulance' && stats.money < info.fee) return `Zu teuer: ${money(info.fee)} nötig.`;
       if (kind === 'fire' && !vehicles.some((v) => v.wrecked && v.burn > 0 && Math.hypot(v.x - p.x, v.z - p.z) < 90)) return 'Hier brennt nichts.';
       if (!dispatch.call(kind, p.x, p.z)) return 'Kein Fahrzeug verfügbar. Versuch es auf einer Straße in der Stadt.';
-      return kind === 'ambulance' ? `Rettungswagen unterwegs. Bleib auf der Straße (${'$'}${info.fee} bei Behandlung).` : `${info.name} ist unterwegs.`;
+      return kind === 'ambulance' ? `Rettungswagen unterwegs. Bleib auf der Straße (${money(info.fee)} bei Behandlung).` : `${info.name} ist unterwegs.`;
     },
     taxiToWaypoint: () => {
       const bl = d.blocked(); if (bl) return bl;
@@ -153,6 +157,12 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       const add = (label: string, t: Spot | undefined | null) => { if (t) out.push({ label, x: t.x, z: t.z, dist: Math.hypot(t.x - p.x, t.z - p.z) }); };
       for (const t of travelSpots(home.properties, d.playerStart.x, d.playerStart.z)) if (home.properties.some((id) => PROPERTIES[id].name === t.name)) add(t.name, t);
       add('Tankstelle', city.pumpNear(p.x, p.z, 1500));
+      if (inBonn(p.x, p.z)) { // Hauptstadt: eigene Wachen und Kliniken, Hauptbahnhof und die nächsten Sehenswürdigkeiten; die Ziele der alten Stadt stehen unter „Alle Orte“
+        add('Krankenhaus', naechsterOrt(KLINIKEN, p.x, p.z)); add('Polizeiwache', naechsterOrt(WACHEN, p.x, p.z));
+        const [hbf, andere] = [bonnSpots().filter((s) => s.name === BONN_HBF), bonnSpots().filter((s) => s.name !== BONN_HBF && distTo(s) > 30)];
+        for (const s of [...hbf, ...andere.sort((a, b) => distTo(a) - distTo(b)).slice(0, 2)]) add(s.name, s);
+        return out.sort((a, b) => a.dist - b.dist);
+      }
       for (const [kind, label] of [['hospital', 'Krankenhaus'], ['police', 'Polizeiwache'], ['fire', 'Feuerwache'], ['fbi', 'FBI-Hauptquartier']] as const) add(label, near(city.stationsNear(p.x, p.z, 1500).filter((st) => (st.kind ?? 'police') === kind)));
       out.sort((a, b) => a.dist - b.dist);
       // feste Ziele außerhalb der Stadt immer am Ende: Militärbasis (vor dem Westtor) und Flughafen (vor dem Terminal)
@@ -161,7 +171,7 @@ export function createPhoneEnv(d: PhoneDeps): PhoneEnv {
       add('Stadtflughafen (Terminal)', FIELD_DOOR);
       return out;
     },
-    places: () => travelSpots(d.home().properties, d.playerStart.x, d.playerStart.z).map((t) => ({ group: t.group, label: t.name, x: t.x, z: t.z, dist: distTo(t) })),
+    places: () => { const p = d.pos(), vorn = Number(inBonn(p.x, p.z)), alle = allSpots(d.home().properties, d.playerStart.x, d.playerStart.z), bonn = (t: Spot) => Number(inBonn(t.x, t.z)) === vorn; return [...alle.filter(bonn), ...alle.filter((t) => !bonn(t))].map((t) => ({ group: t.group, label: t.name, x: t.x, z: t.z, dist: distTo(t) })); },
     funk: d.funk,
     waypoint: () => { const w = d.waypoint(); return w && { label: w === labelAt ? label : 'Markierung', x: w.x, z: w.z, dist: distTo(w) }; },
     setWaypoint: (x, z, name) => { label = name; d.setWaypoint(labelAt = { x, z }); return `Navi: ${name}. Markierung gesetzt.`; },

@@ -31,12 +31,12 @@ describe('HUD', () => {
     hud.stats(0.1, S);
     expect(of('cash').cls.has('on')).toBe(false);
     hud.stats(0.1, { ...S, money: 550 }); hud.stats(0.1, { ...S, money: 620 });
-    expect(of('cash').text).toBe('+$120');
+    expect(of('cash').text).toBe('+120 €');
     expect(of('cash').cls.has('on')).toBe(true);
     hud.stats(DELTA_SHOW + 0.1, { ...S, money: 620 });
     expect(of('cash').cls.has('on')).toBe(false);
     hud.stats(0.1, { ...S, money: 600 });
-    expect(of('cash').text).toBe('−$20');
+    expect(of('cash').text).toBe('−20 €');
     expect(of('cash').cls.has('minus')).toBe(true);
   });
   it('warnt bei wenig Leben und blendet die leere Weste aus', () => {

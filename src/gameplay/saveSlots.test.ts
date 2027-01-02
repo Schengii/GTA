@@ -59,7 +59,7 @@ describe('Übersicht', () => {
     s.m.set(slotKey(1), 'kaputt');
     const [a, b, c] = allSlots(s);
     expect(a).toMatchObject({ empty: false, broken: false, cash: 3500, story: 4, level: 1 });
-    expect(slotLabel(a)).toBe('Level 1 · 4 Kapitel geschafft · $3.500 · 1 Std. 05 Min. · 08.12. 14:32');
+    expect(slotLabel(a)).toBe('Level 1 · 4 Kapitel geschafft · 3.500 € · 1 Std. 05 Min. · 08.12. 14:32');
     expect(slotLabel(b)).toBe('beschädigt');
     expect(slotLabel(c)).toBe('leer');
   });
