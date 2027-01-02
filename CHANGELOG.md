@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- **Polizei und Gegner nutzen das Gelände.** Zu Fuß klettern sie dir über Mauern und Zäune nach, etwas langsamer als du. Schießt du, gehen Streifenbeamte hinter Autos und niedrigen Mauern in Deckung, tauchen zum Schießen auf und rücken nach einer Weile vor; Gegner in Aufträgen ebenso.
 - **Deckung.** C kurz antippen: Die Figur lehnt sich an Hauswand, Mauer, Baum oder Auto und geht daran entlang. Aus der Deckung zielen heißt aufstehen oder sich um die Ecke lehnen. Schüsse und Blicke von der anderen Seite kommen nicht durch, von hinten schon. C halten duckt wie bisher.
 - **Klettern.** Die Leertaste vor einer Mauer, einem Zaun oder einem stehenden Auto klettert darüber, bis rund 2,3 m Höhe.
 - **Bonn: Häuser verdecken vor der Polizei.** Blick und Schüsse der Beamten rechneten mit dem Boden der alten Stadt; in Bonn lag die Sichtlinie unter den Häusern.

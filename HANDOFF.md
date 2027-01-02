@@ -10,7 +10,8 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 - Obsidian-Ablage für alle Etappen nachgetragen.
 - In `main`: ebene Wege am Rhein, erweiterter Funk (`src/bonn/funklage.ts`) mit Stimme.
 - In `main`: Euro statt Dollar, Bonner Ziele in Navi und Taxi, Kartenlegende je Stadt (`src/ui/mapLegend.ts`).
-- Branch `feat/deckung-klettern` (nicht in `main`): Deckung, Klettern, Sichtlinie und Schüsse der Polizei auf Bonner Bodenhöhe.
+- In `main`: Deckung, Klettern, Sichtlinie und Schüsse der Polizei auf Bonner Bodenhöhe.
+- Branch `feat/gegner-deckung` (nicht in `main`): Polizei und Missionsgegner klettern und gehen in Deckung.
 
 ## Entscheidungen
 - Rotlicht zählt nur vor einer Streife: Für Bonn ist kein fester Rotlichtblitzer belegt.
@@ -18,7 +19,7 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 - Räumstufen nach bonnorange; Farbe und Aufbau des Räumfahrzeugs, Abschleppkosten und genaue Lage des Verwahrplatzes sind angenommen.
 
 ## Offene Punkte
-- Gegner nutzen weder Deckung noch Klettern: Verfolger zu Fuß kommen nicht über Zäune. An Nischen in der Fassade endet das Entlanggehen.
+- Kopfgeld-Ziele, das FBI der alten Stadt und die Gegner der Zufallsereignisse nutzen Deckung und Klettern noch nicht. Gegner decken sich nur hinter Niedrigem, nicht an Hausecken. An Nischen in der Fassade endet das Entlanggehen.
 - CI auf `main` war zuletzt rot durch `e2e/bonntreiben.e2e.ts` (Zeuge ruft beim Einbruch die Polizei); Korrektur `a28c9c90` ist mitgemergt, Ergebnis prüfen. `e2e/bonnwerktag.e2e.ts:12` bestand dort erst im zweiten Versuch, Ursache offen.
 - Klang von Passanten- und Funkstimmen nicht angehört; am Rhein noch 150 Stellen über 30 % quer (`scripts/bonn/ufermessen.mjs`); Abschleppen ist nicht zu sehen; A 59 mit leichten dunklen Flecken; Krankenhauszufahrten und einzelne Buslinien ohne eigene Räumstufe.
 - `AGENTS.md` (Codex-Fassung von `CLAUDE.md`) um die neuen Module ergänzen.
