@@ -6,7 +6,7 @@ describe('esc', () => {
     expect(esc('<b>"Hi" & \'du\'</b>')).toBe('&lt;b&gt;&quot;Hi&quot; &amp; &#39;du&#39;&lt;/b&gt;');
   });
   it('lässt normalen Text, Umlaute, Geldbeträge und Sonderzeichen wie · unverändert', () => {
-    expect(esc('Burger-Bude · Käufer $1.500 (3/5) – Stufe 2')).toBe('Burger-Bude · Käufer $1.500 (3/5) – Stufe 2');
+    expect(esc('Burger-Bude · Käufer 1.500 € (3/5) – Stufe 2')).toBe('Burger-Bude · Käufer 1.500 € (3/5) – Stufe 2');
   });
   it('maskiert & nur einmal (kein doppeltes Maskieren innerhalb eines Aufrufs)', () => {
     expect(esc('a&b')).toBe('a&amp;b');

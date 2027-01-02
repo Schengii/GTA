@@ -28,12 +28,12 @@ describe('footActions', () => {
     createFootActions(env).update();
     expect(hint.textContent).toContain('im Bus mitfahren');
     expect(stats.money).toBe(10 - BUS_FARE);
-    expect(log).toEqual([`FAHRSCHEIN -$${BUS_FARE}`, 'riding']);
+    expect(log).toEqual([`FAHRSCHEIN -${BUS_FARE} €`, 'riding']);
   });
   it('Bus: zu wenig Geld, keine Fahrt', () => {
     const { env, log, stats } = makeEnv(1);
     createFootActions(env).update();
     expect(stats.money).toBe(1);
-    expect(log).toEqual([`FAHRSCHEIN $${BUS_FARE} – ZU WENIG GELD`]);
+    expect(log).toEqual([`FAHRSCHEIN ${BUS_FARE} € – ZU WENIG GELD`]);
   });
 });

@@ -140,7 +140,7 @@ export class Inbox {
   others() { const own = new Set(JOB_CONTACTS.map((c) => c.name)); return [...this.threads].filter(([n]) => !own.has(n)).reverse().map(([n]) => n); }
 }
 
-/** Taxipreis nach Luftlinie: 1 $ je 12 m, mindestens 15 $. */
+/** Taxipreis nach Luftlinie: 1 € je 12 m, mindestens 15 €. */
 export function taxiFare(dist: number) { return Math.max(15, Math.round(dist / 12)); }
 /** Preis fürs Holen des Wagens. */
 export const FETCH_FEE = 50;
@@ -189,7 +189,7 @@ function cameraPage(env: PhoneEnv): PhonePage {
   };
 }
 
-/** „3 / 5 · $200“ → 0,6; „erledigt“ → 1. */
+/** „3 / 5 · 200 €“ → 0,6; „erledigt“ → 1. */
 const share = (hint: string) => { const m = /(\d+)\s*\/\s*(\d+)/.exec(hint); return hint.startsWith('erledigt') ? 1 : m && +m[2] > 0 ? Math.min(1, +m[1] / +m[2]) : undefined; };
 
 function aimsPage(env: PhoneEnv): PhonePage {
@@ -211,7 +211,7 @@ function emergencyPage(env: PhoneEnv): PhonePage {
     title: 'Notruf', icon: 'call',
     items: [
       { label: 'Polizei (110)', hint: env.stars() > 0 ? 'Achtung: du wirst gesucht!' : 'Streife kommt', run: () => env.emergency('police') },
-      { label: 'Rettungswagen (112)', hint: '$150, heilt dich', run: () => env.emergency('ambulance') },
+      { label: 'Rettungswagen (112)', hint: '150 €, heilt dich', run: () => env.emergency('ambulance') },
       { label: 'Feuerwehr', hint: 'löscht Brände in der Nähe', run: () => env.emergency('fire') },
     ],
   };
@@ -255,7 +255,7 @@ function carPage(env: PhoneEnv, i: number): PhonePage {
       { label: 'Herbringen lassen', hint: money(FETCH_FEE), run: () => env.fetchCar(i) },
       { label: 'Auf der Karte zeigen', hint: CAR_STATE[c.state] || `${fmt(c.dist)} entfernt`, run: () => env.locateCar?.(i) ?? '' },
       ...(c.plate ? [{ label: 'Kennzeichen', hint: `${c.plate}${c.hot ? ' · gesucht' : ''}`, run: () => (c.hot ? 'Die Polizei sucht den Wagen. Eine Neulackierung in der Werkstatt hilft.' : 'Nach dem Wagen sucht niemand.') }] : []),
-      { label: 'Zustand', hint: `${Math.round(c.hp * 100)} %`, bar: c.hp, run: () => (c.hp > 0.7 ? 'Alles in Ordnung.' : c.hp > 0 ? 'Die Werkstatt repariert ihn für $150.' : 'Da hilft nur ein neuer Wagen.') },
+      { label: 'Zustand', hint: `${Math.round(c.hp * 100)} %`, bar: c.hp, run: () => (c.hp > 0.7 ? 'Alles in Ordnung.' : c.hp > 0 ? 'Die Werkstatt repariert ihn für 150 €.' : 'Da hilft nur ein neuer Wagen.') },
     ],
   };
 }
@@ -265,12 +265,12 @@ function bankPage(env: PhoneEnv, inbox: Inbox): PhonePage {
     rebuild: () => bankPage(env, inbox),
     title: 'Bank', icon: 'bank', hero: { kind: 'bank', bank: money(env.bank()), cash: money(env.money()), log: bankLog },
     items: [
-      { label: 'Einzahlen $100', run: () => booked(env, () => env.deposit(100)) },
+      { label: 'Einzahlen 100 €', run: () => booked(env, () => env.deposit(100)) },
       { label: 'Alles einzahlen', run: () => booked(env, () => env.deposit('all')) },
-      { label: 'Abheben $100', run: () => booked(env, () => env.withdraw(100)) },
+      { label: 'Abheben 100 €', run: () => booked(env, () => env.withdraw(100)) },
       { label: 'Alles abheben', run: () => booked(env, () => env.withdraw('all')) },
-      { label: 'Einzahlen $1.000', run: () => booked(env, () => env.deposit(1000)) },
-      { label: 'Abheben $1.000', run: () => booked(env, () => env.withdraw(1000)) },
+      { label: 'Einzahlen 1.000 €', run: () => booked(env, () => env.deposit(1000)) },
+      { label: 'Abheben 1.000 €', run: () => booked(env, () => env.withdraw(1000)) },
     ],
   };
 }

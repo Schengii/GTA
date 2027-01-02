@@ -34,7 +34,7 @@ describe('Mitfahrt im Zug', () => {
     expect(t.stopped()).toBe(0);
     expect(t.banners.at(-1)).toMatch(/SCHON AM HAUPTBAHNHOF/);
   });
-  it('Schnellreise zu einem anderen Bahnhof kostet $10 und setzt den Spieler auf den Bahnsteig', () => {
+  it('Schnellreise zu einem anderen Bahnhof kostet 10 € und setzt den Spieler auf den Bahnsteig', () => {
     const t = setup();
     t.pressed.add('Digit1');
     t.ride.train(t.trains.cars[0]);

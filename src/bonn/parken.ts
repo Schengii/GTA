@@ -52,7 +52,7 @@ export class Parken {
       if (w !== v || (p && bodenAn(p, w.x, w.z, w.group.position.y) !== null)) continue;
       const n = Math.min(parkgebuehr(env.jetzt() - s.seit), Math.max(0, env.geld()));
       this.streiche(s); if (!s.eigen) w.disposable = true;
-      if (n > 0) env.zahle(n); env.banner(`PARKGEBÜHR BEZAHLT  -$${n}`);
+      if (n > 0) env.zahle(n); env.banner(`PARKGEBÜHR BEZAHLT  -${n} €`);
     }
   }
 

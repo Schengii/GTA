@@ -108,7 +108,7 @@ describe('Hinweistexte folgen der Belegung', () => {
   it('lässt Text ohne Kürzel und die Standardbelegung unverändert', () => {
     expect(localizeKeys('Händler: Hände hoch …', b)).toBe('Händler: Hände hoch …'); // „r:“ ist kein Großbuchstabe allein
     expect(localizeKeys('E: Geldautomat', {})).toBe('E: Geldautomat');
-    expect(localizeKeys('Stufe 2/3 · E: kaufen $50', b)).toBe('Stufe 2/3 · T: kaufen $50');
+    expect(localizeKeys('Stufe 2/3 · E: kaufen 50 €', b)).toBe('Stufe 2/3 · T: kaufen 50 €');
   });
   it('ändert nur Kürzel, keine Wörter mit Großbuchstaben am Anfang', () => {
     expect(localizeKeys('Esc: zurück', b)).toBe('Esc: zurück');

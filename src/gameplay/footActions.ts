@@ -185,13 +185,13 @@ export function createFootActions(env: FootActionsEnv) {
   /** Einsteigen: Bus, Zug, Flugzeug, Fahrzeug. */
   function board({ near, plane, bus, trainCar, tramCar, ringCar, door }: Targets) {
     const ride = (r: Boardable, fare: number, ticket: string, msg: string) => {
-      if (stats.money < fare) { env.banner(`${ticket} $${fare} – ZU WENIG GELD`); return false; }
+      if (stats.money < fare) { env.banner(`${ticket} ${fare} € – ZU WENIG GELD`); return false; }
       stats.earn(-fare); env.banner(msg); env.setRiding(r); env.player().visible = false; env.mouse.dragging = false; return true;
     };
-    if (ringCar && pressed.has('KeyB') && ride(ringCar, TRAIN_FARE, 'FAHRKARTE', 'FAHRKARTE -$' + TRAIN_FARE)) return;
-    if (bus && pressed.has('KeyB') && ride(bus, BUS_FARE, 'FAHRSCHEIN', 'FAHRSCHEIN -$' + BUS_FARE)) return;
-    if (trainCar && pressed.has('KeyB') && ride(trainCar, TRAIN_FARE, 'FAHRKARTE', 'FAHRKARTE -$' + TRAIN_FARE)) return;
-    if (tramCar && pressed.has('KeyB') && ride(tramCar, tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE, 'FAHRSCHEIN', tramCar.tram.label ? tramCar.tram.label.toUpperCase() : 'STRASSENBAHN -$' + TRAM_FARE)) return;
+    if (ringCar && pressed.has('KeyB') && ride(ringCar, TRAIN_FARE, 'FAHRKARTE', `FAHRKARTE -${TRAIN_FARE} €`)) return;
+    if (bus && pressed.has('KeyB') && ride(bus, BUS_FARE, 'FAHRSCHEIN', `FAHRSCHEIN -${BUS_FARE} €`)) return;
+    if (trainCar && pressed.has('KeyB') && ride(trainCar, TRAIN_FARE, 'FAHRKARTE', `FAHRKARTE -${TRAIN_FARE} €`)) return;
+    if (tramCar && pressed.has('KeyB') && ride(tramCar, tramCar.tram.regio ? TRAIN_FARE : TRAM_FARE, 'FAHRSCHEIN', tramCar.tram.label ? tramCar.tram.label.toUpperCase() : `STRASSENBAHN -${TRAM_FARE} €`)) return;
     if (plane && !door) hintEl.textContent = `F: ${plane.name} einsteigen`;
     if (plane && pressed.has('KeyF') && !door) { env.setFlying(plane); env.player().visible = false; env.mouse.dragging = false; env.banner(plane.name.toUpperCase()); return; }
     if (!near && !plane && !door && pressed.has('KeyF')) { // F ins Leere: sagen, welcher Wagen gemeint und wie weit er weg ist

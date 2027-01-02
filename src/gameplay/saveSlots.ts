@@ -38,7 +38,7 @@ export function allSlots(store: Pick<SlotStore, 'getItem'>): SlotInfo[] {
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** Kurzbeschreibung für das Menü, z. B. „Level 12 · 4 Kapitel geschafft · $87.000 · 3 Std. 10 Min. · 08.12. 14:32“. */
+/** Kurzbeschreibung für das Menü, z. B. „Level 12 · 4 Kapitel geschafft · 87.000 € · 3 Std. 10 Min. · 08.12. 14:32“. */
 export function slotLabel(s: SlotInfo): string {
   if (s.empty) return 'leer';
   if (s.broken) return 'beschädigt';

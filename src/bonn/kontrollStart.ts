@@ -21,7 +21,7 @@ export async function ladeKontrolle(scene: THREE.Scene, city: ChunkManager, warm
     blitzer: null as Blitzer | null, stellen: null as Kontrollen | null, recht: null as Verkehrsrecht | null, akte: leereAkte(),
     /** Verbindung zum Spiel (Geld, Fahndung, Töne), einmal von `main.ts`. */
     verbinde(s: SpielEnv, stand: RechtStand | null) {
-      const akte = this.akte = parseAkte(stand?.akte, s.jetzt()), ahnde = (was: string, f: Ahndung, tempo = 0) => { const n = f.betrag ? s.zahle(f.betrag) : 0; s.banner([f.betrag ? `${was}  -$${n}` : was, ...ahndeAkte(akte, f, s.jetzt(), tempo)].join(' · ')); };
+      const akte = this.akte = parseAkte(stand?.akte, s.jetzt()), ahnde = (was: string, f: Ahndung, tempo = 0) => { const n = f.betrag ? s.zahle(f.betrag) : 0; s.banner([f.betrag ? `${was}  -${n} €` : was, ...ahndeAkte(akte, f, s.jetzt(), tempo)].join(' · ')); };
       const e = { ...s, scene, ahnde, schein: () => darfFahren(akte, s.jetzt()), drivers: () => traffic.drivers, stellplatz: (x: number, z: number) => city.parkingNear(x, z, 1.8).length > 0, frei: (x: number, z: number, r: number) => !city.pushOutCircle(x, z, r), geblitzt: (q: Verstoss, m: Messstelle, v: Vehicle) => { if (s.geblitzt(q, m, v)) ahnde(`GEBLITZT: ${q.kmh} STATT ${m.erlaubt} KM/H`, { betrag: q.betrag, ...tempoFolgen(q.zuviel, m.innerorts) }, q.zuviel); } };
       this.blitzer = new Blitzer(scene, city, traffic.roads, e); this.stellen = new Kontrollen(scene, city, traffic.roads, e); this.recht = new Verkehrsrecht(traffic.roads, e); this.recht.hof = parseVerwahrt(stand?.hof, s.jetzt());
     },

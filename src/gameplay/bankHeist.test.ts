@@ -168,7 +168,7 @@ describe('Planung', () => {
 });
 
 describe('Ziel Juwelier', () => {
-  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `$${n}` };
+  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `${n} €` };
   const pick = { hacker: 0, driver: 0, gunman: 0 } as const;
   it('bringt weniger Beute, einen kürzeren Tresor und betritt den Juwelier', () => {
     const ch = makeHeistChapter({ bank: { x: 10, z: 20 }, pick: { ...pick }, done: 0, target: 'jewelry' }, deps);
@@ -185,7 +185,7 @@ describe('Ziel Juwelier', () => {
 });
 
 describe('Ziel Geldtransporter-Konvoi', () => {
-  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `$${n}` };
+  const deps = { cellOf: (v: number) => Math.round(v / 100), money: (n: number) => `${n} €` };
   const pick = { hacker: 0, driver: 0, gunman: 0 } as const;
   it('hat kein Gebäudeziel: Transporter nehmen, ins Versteck, abschütteln', () => {
     const ch = makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { ...pick }, done: 0, target: 'convoy' }, deps);
@@ -203,7 +203,7 @@ describe('Ziel Geldtransporter-Konvoi', () => {
 });
 
 describe('Funksprüche der Crew', () => {
-  const deps = { cellOf: (v: number) => Math.round(v / 62), money: (n: number) => `$${n}` };
+  const deps = { cellOf: (v: number) => Math.round(v / 62), money: (n: number) => `${n} €` };
   const mk = (i: 0 | 1, target: 'bank' | 'convoy') => makeHeistChapter({ bank: { x: 0, z: 0 }, pick: { hacker: i, driver: i, gunman: i }, done: 0, target }, deps).objectives;
   it('jede Rolle meldet sich, Profi und Anfänger verschieden', () => {
     for (const target of ['bank', 'convoy'] as const) {

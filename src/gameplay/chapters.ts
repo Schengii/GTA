@@ -253,7 +253,7 @@ export const CHAPTERS: Chapter[] = [
         say: [{ who: 'Rico', text: 'Schon gut, schon gut! Nicht schießen. Dante hat das Nest am Weberweg, Schrottplatz, hinten links liegt sein Kassenbuch.' }, { who: 'Rico', text: 'Lass mich laufen, und ich sorge dafür, dass ein paar seiner Jungs heute Nacht zu Hause bleiben.' }],
         options: [
           { id: 'laufen', label: 'Laufen lassen', desc: 'Rico hält sein Wort: weniger Wachen im Nest und am Ende weniger Verstärkung für Dante', say: [{ who: 'Rico', text: 'Das vergesse ich dir nicht, Kai. Wenn du mal einen Fahrer brauchst …' }] },
-          { id: 'fbi', label: 'Dem FBI übergeben', desc: '$3.000 Belohnung sofort. Dante ist gewarnt und stellt mehr Leute auf', money: 3000, say: [{ who: 'Agentin Kern', text: 'Den suchen wir seit drei Jahren. Die Belohnung ist unterwegs, und ich merke mir Ihren Namen, Kai.' }] },
+          { id: 'fbi', label: 'Dem FBI übergeben', desc: '3.000 € Belohnung sofort. Dante ist gewarnt und stellt mehr Leute auf', money: 3000, say: [{ who: 'Agentin Kern', text: 'Den suchen wir seit drei Jahren. Die Belohnung ist unterwegs, und ich merke mir Ihren Namen, Kai.' }] },
         ] },
     ],
     outro: [
@@ -311,9 +311,9 @@ export const CHAPTERS: Chapter[] = [
       { type: 'choice', choice: 'dante', title: 'Dante kniet im Sand', text: 'Hinter ihm wartet das Boot mit vier Koffern. Was geschieht mit ihm? Die Folgen bleiben.',
         say: [{ who: 'Dante', text: 'Genug. Ich habe verloren. Im Boot liegt mehr Geld, als du in zehn Jahren verdienst. Lass uns reden, Kai.' }],
         options: [
-          { id: 'fbi', label: 'Dem FBI übergeben', desc: '$8.000 Belohnung. Das FBI legt ein gutes Wort ein: Fahndungen klingen dauerhaft schneller ab', money: 8000, say: [{ who: 'Agentin Kern', text: 'Dante in Handschellen. Ab heute schaut mein Büro bei Ihnen manchmal weg, Kai. Übertreiben Sie es nicht.' }] },
-          { id: 'geld', label: 'Koffer nehmen, Dante laufen lassen', desc: '$25.000 sofort. Dante setzt dafür ein Kopfgeld von $10.000 auf dich aus', money: 25000, bounty: 10000, say: [{ who: 'Dante', text: 'Ein Geschäftsmann! Genieß das Geld, solange du kannst. Ich kenne Leute, die dich gern besuchen.' }] },
-          { id: 'voss', label: 'Voss überlassen', desc: '$4.000 Anteil. Voss dankt es dir: Waffen und Munition kosten dauerhaft 25 % weniger', money: 4000, say: [{ who: 'Voss', text: 'Meine Leute holen ihn ab. Frag nicht, wohin. Und im Waffenladen kennst du ab heute den Besitzer: mich.' }] },
+          { id: 'fbi', label: 'Dem FBI übergeben', desc: '8.000 € Belohnung. Das FBI legt ein gutes Wort ein: Fahndungen klingen dauerhaft schneller ab', money: 8000, say: [{ who: 'Agentin Kern', text: 'Dante in Handschellen. Ab heute schaut mein Büro bei Ihnen manchmal weg, Kai. Übertreiben Sie es nicht.' }] },
+          { id: 'geld', label: 'Koffer nehmen, Dante laufen lassen', desc: '25.000 € sofort. Dante setzt dafür ein Kopfgeld von 10.000 € auf dich aus', money: 25000, bounty: 10000, say: [{ who: 'Dante', text: 'Ein Geschäftsmann! Genieß das Geld, solange du kannst. Ich kenne Leute, die dich gern besuchen.' }] },
+          { id: 'voss', label: 'Voss überlassen', desc: '4.000 € Anteil. Voss dankt es dir: Waffen und Munition kosten dauerhaft 25 % weniger', money: 4000, say: [{ who: 'Voss', text: 'Meine Leute holen ihn ab. Frag nicht, wohin. Und im Waffenladen kennst du ab heute den Besitzer: mich.' }] },
         ] },
       { type: 'escape', heat: 5, radio: 'SCHÜSSE AM STRAND GEMELDET', text: 'Die Polizei abschütteln' },
       { type: 'goto', x: 980, z: 1140, radius: 5, nav: true, text: 'Zum Ende des Piers gehen' },
@@ -623,7 +623,7 @@ export const sideChapters = ({ doorOf, PIER_X, PIER_Z, PIER_LEN }: SideDeps): Ch
       { type: 'chase', tag: 'side-cabrio1', spec: 'cabrio', ci: 3, cj: -3, text: 'Das Cabrio des Schuldners stoppen' },
       { type: 'choice', choice: 'pohl', title: 'Herr Pohl hebt die Hände', text: 'Er hat das Geld nicht dabei, nur eine goldene Uhr.', say: [{ who: 'Pohl', text: 'Bitte! Nächste Woche habe ich alles. Meine Frau weiß nicht einmal, dass wir ein Cabrio haben.' }],
         options: [
-          { id: 'uhr', label: 'Die Uhr nehmen', desc: '$1.200 extra, aber Pohl ruft die Polizei', money: 1200, heat: 3, say: [{ who: 'Pohl', text: 'Das melde ich! Das melde ich alles!' }] },
+          { id: 'uhr', label: 'Die Uhr nehmen', desc: '1.200 € extra, aber Pohl ruft die Polizei', money: 1200, heat: 3, say: [{ who: 'Pohl', text: 'Das melde ich! Das melde ich alles!' }] },
           { id: 'frist', label: 'Eine Woche Frist geben', desc: 'kein Geld extra, kein Ärger', say: [{ who: 'Pohl', text: 'Danke. Wirklich, danke. Vinnie bekommt jeden Cent.' }] },
         ] },
       { type: 'escape', heat: 0, text: 'Pohl hat angerufen: die Polizei abschütteln', when: { choice: 'pohl', is: 'uhr' } },

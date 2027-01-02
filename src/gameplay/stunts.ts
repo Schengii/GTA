@@ -75,7 +75,7 @@ export class StuntTracker {
   reset() { this.jump = null; }
 }
 
-/** Meldung nach der Landung, z. B. „STUNT-SPRUNG 34 m · 1,6 s Luft · +$352“. */
+/** Meldung nach der Landung, z. B. „STUNT-SPRUNG 34 m · 1,6 s Luft · +352 €“. */
 export function stuntMessage(r: StuntResult, done: number, total: number): string {
   const f = (n: number) => n.toFixed(1).replace('.', ',');
   const head = r.first ? `EINZIGARTIGER SPRUNG ${done}/${total}` : 'STUNT-SPRUNG';

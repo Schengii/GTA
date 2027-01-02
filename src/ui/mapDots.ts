@@ -15,6 +15,8 @@ import { AIRPORT_DOOR } from '../world/airport';
 import { FIELD_DOOR } from '../world/airfield';
 import { BASE_CENTER } from '../world/military';
 import { hasStunt } from '../gameplay/stunts';
+import { inBonn } from '../bonn/region';
+import { KLINIKEN, WACHEN } from '../bonn/aufwachen';
 
 export const STATION_COLORS = { police: '#2a6bff', hospital: '#ff3b3b', prison: '#9aa0a6', school: '#f2c200', military: '#6b8e3a', airport: '#7fd0ff', fire: '#ff6a1a', ems: '#e8453c', fbi: '#f2c200' };
 
@@ -70,6 +72,12 @@ export function railCarDots(src: Pick<MapSource, 'railCars'>, px: number, pz: nu
 
 /** In der Bonner Innenstadt liegt Laden an Laden: Minikarte nur die nächsten (m), große Karte erst nah herangeholt. */
 export const BONN_SHOP_DOTS = 45, BONN_SHOP_RANGE = 260;
+/** Bonner Polizeiwachen und Krankenhäuser (dort baut kein Stadtteil `stations`). */
+export function bonnWachen(px: number, pz: number, r: number): MapDot[] {
+  if (!inBonn(px, pz)) return [];
+  const von = (art: 'police' | 'hospital', liste: typeof WACHEN) => liste.filter(([x, z]) => Math.hypot(x - px, z - pz) < r).map(([x, z]): MapDot => ({ x, z, color: STATION_COLORS[art], r: 7, ring: '#ffffff', kind: art === 'police' ? 'police' : 'civic', glyph: STATION_SYMBOLS[art].glyph }));
+  return [...von('police', WACHEN), ...von('hospital', KLINIKEN)];
+}
 /** Punkte der runden Minikarte um (px, pz). */
 export function minimapDots(src: MapSource, px: number, pz: number): MapDot[] {
   const { city, police, onMission, flash } = src;
@@ -82,6 +90,7 @@ export function minimapDots(src: MapSource, px: number, pz: number): MapDot[] {
   for (const c of src.cams ?? []) if (Math.hypot(c.x - px, c.z - pz) < CAM_DOT_RANGE) dots.push(c.off ? { x: c.x, z: c.z, color: '#6b7078', r: 2.4, kind: 'camera' } : { x: c.x, z: c.z, color: '#2b2f36', r: 2.8, ring: '#ff5a50', kind: 'camera' });
   for (const d of tramDots(src, px, pz, 220)) dots.push(d);
   for (const d of railCarDots(src, px, pz, 220)) dots.push(d);
+  dots.push(...bonnWachen(px, pz, 200));
   for (const p of city.stationsNear(px, pz, 200)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 7 : 5, ring: '#ffffff', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
   for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, glyph: RAIL_SYMBOL.glyph });
   src.trainXs.forEach((x, n) => dots.push({ x, z: TRACK_ZS[n], color: '#ffffff', r: 3.2 }));
@@ -118,6 +127,7 @@ export function bigMapDots(src: MapSource, px: number, pz: number, range: number
   for (const b of city.busStopsNear(px, pz, R, true)) dots.push({ x: b.x, z: b.z, color: BUS_COLOR, r: 2.6, kind: 'bus' });
   for (const d of tramDots(src, px, pz, R)) dots.push(d);
   for (const d of railCarDots(src, px, pz, R)) dots.push(d);
+  dots.push(...bonnWachen(px, pz, R));
   for (const p of city.stationsNear(px, pz, R)) dots.push({ x: p.x, z: p.z, color: STATION_COLORS[p.kind ?? 'police'], r: p.big ? 8 : 5, ring: '#ffffff', kind: p.kind === 'police' || !p.kind ? 'police' : 'civic', glyph: STATION_SYMBOLS[p.kind ?? 'police'].glyph });
   for (const s of STATIONS) dots.push({ x: stationX(s), z: RAIL_Z, color: RAIL_SYMBOL.color, r: 5, kind: 'rail', glyph: RAIL_SYMBOL.glyph });
   src.trainXs.forEach((x, n) => dots.push({ x, z: TRACK_ZS[n], color: '#ffffff', r: 3.5, kind: 'rail' }));

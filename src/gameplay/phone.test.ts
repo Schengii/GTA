@@ -24,7 +24,7 @@ function env(over: Partial<PhoneEnv> = {}) {
 }
 
 describe('Handy', () => {
-  it('Taxipreis: 1 $ je 12 m, mindestens 15 $', () => {
+  it('Taxipreis: 1 € je 12 m, mindestens 15 €', () => {
     expect(taxiFare(10)).toBe(15);
     expect(taxiFare(1200)).toBe(100);
   });
@@ -58,9 +58,9 @@ describe('Handy', () => {
   it('Bank: Zahlen aktualisieren sich nach dem Einzahlen', () => {
     const { e } = env();
     const m = new PhoneMenu(e); m.show(); m.choose(4);
-    expect(m.view()!.hero).toMatchObject({ kind: 'bank', bank: '$1.000' });
+    expect(m.view()!.hero).toMatchObject({ kind: 'bank', bank: '1.000 €' });
     m.choose(1);
-    expect(m.view()!.hero).toMatchObject({ bank: '$1.100', cash: '$400' });
+    expect(m.view()!.hero).toMatchObject({ bank: '1.100 €', cash: '400 €' });
     expect((m.view()!.hero as { log: { amount: number }[] }).log[0].amount).toBe(100); // Kontoauszug
   });
   it('Navi: Ziele mit Entfernung, Auswahl setzt die Markierung', () => {
@@ -109,7 +109,7 @@ describe('Handy', () => {
 
 describe('Handy-Startseite', () => {
   it('bleibt mit allen Funktionen bei neun Apps, alles per Ziffer erreichbar', () => {
-    const { e, log } = env({ shot: () => 'gespeichert', cycleFilter: () => 'Filter: Sepia', filterName: () => 'Normal', fish: () => 'ausgeworfen', goals: () => [{ label: 'Ziel', hint: '1 / 4 · $50' }], achievements: () => [{ label: '✓ Erster', hint: 'x' }, { label: 'Zweiter', hint: 'y (1/2)' }] });
+    const { e, log } = env({ shot: () => 'gespeichert', cycleFilter: () => 'Filter: Sepia', filterName: () => 'Normal', fish: () => 'ausgeworfen', goals: () => [{ label: 'Ziel', hint: '1 / 4 · 50 €' }], achievements: () => [{ label: '✓ Erster', hint: 'x' }, { label: 'Zweiter', hint: 'y (1/2)' }] });
     const m = new PhoneMenu(e); m.show();
     expect(m.view()!.items.length).toBe(9);
     m.choose(7); // Kamera mit Fotomodus: Unterseite mit Sucher
@@ -143,7 +143,7 @@ describe('Handy-Startseite', () => {
     const { e } = env({ taxiTo: (x, z) => { rides.push([x, z]); return 'los'; }, taxiPrice: () => 70, places: () => [{ group: 'Stadt', label: 'Turm', x: 9, z: 9, dist: 900 }, { group: 'Stadt', label: 'Markt', x: 5, z: 5, dist: 300 }, { group: 'Ausflug', label: 'Strand', x: 7, z: 7, dist: 2000 }] });
     const m = new PhoneMenu(e); m.show(); m.choose(2);
     expect(m.view()!.items.map((i) => i.label)).toEqual(['Zur Markierung', 'Tankstelle', 'Weitere Ziele']); // 40 m sind zu nah
-    expect(m.view()!.items[1].hint).toContain('$70');
+    expect(m.view()!.items[1].hint).toContain('70 €');
     m.choose(3); expect(m.view()!.items.map((i) => i.label)).toEqual(['Stadt', 'Ausflug']);
     m.choose(1); expect(m.view()!.items.map((i) => i.label)).toEqual(['Markt', 'Turm']);
     expect(m.choose(1)).toBe('los');

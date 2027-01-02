@@ -68,11 +68,11 @@ export function createRiding(env: RidingEnv) {
       if (!pressed.has(`Digit${n + 1}`)) continue;
       if (!trains.service.stops.includes(n)) { env.banner(`${STATIONS[n].name.toUpperCase()}: KEIN HALT DER ${trains.service.code} – UMSTEIGEN AM HAUPTBAHNHOF`); break; }
       if (at === STATIONS[n]) { env.banner(`DU BIST SCHON AM ${STATIONS[n].name.toUpperCase()} – B: AUSSTEIGEN`); break; }
-      if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
+      if (env.stats.money < 10) { env.banner('SCHNELLREISE 10 € – ZU WENIG GELD'); break; }
       env.stats.earn(-10);
       trains.manual = false;
       getOut(stationX(STATIONS[n]) + 6, platformZ(n), Math.PI);
-      env.banner(`SCHNELLREISE: ${STATIONS[n].name.toUpperCase()}  -$10`);
+      env.banner(`SCHNELLREISE: ${STATIONS[n].name.toUpperCase()}  -10 €`);
       return;
     }
     if (pressed.has('KeyF')) { // Zugführer-Modus: nur am Bahnsteig übernehmen, nur im Stand abgeben
@@ -83,7 +83,7 @@ export function createRiding(env: RidingEnv) {
       trains.input = (env.keys.has('KeyW') ? 1 : 0) - (env.keys.has('KeyS') ? 1 : 0);
       if (pressed.has('KeyE')) trains.reverse();
     }
-    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `${trains.service.code} → ${serviceDest(trains.service, trains.dir)} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · Y: Zeitraffer · V: Fensterblick · ${trains.service.stops.map((q) => q + 1).join('/')}: Schnellreise ($10)`));
+    env.hint((trains.manual ? `Zugführer · ${Math.round(trains.speed * 3.6)} km/h · nächster Halt ${nx.name} in ${Math.round(nx.dist)} m · W Gas · S Bremse · E Richtung · F abgeben` : (at ? `B: aussteigen (${at.name}) · F: Zugführer` : `${trains.service.code} → ${serviceDest(trains.service, trains.dir)} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · Y: Zeitraffer · V: Fensterblick · ${trains.service.stops.map((q) => q + 1).join('/')}: Schnellreise (10 €)`));
     if (pressed.has('KeyB') && at && !trains.manual) getOut(car.x, platformZ(STATIONS.indexOf(at)), Math.PI);
   }
 
@@ -151,16 +151,16 @@ export function createRiding(env: RidingEnv) {
     const rt = car.train;
     env.player().position.set(car.x, car.group.position.y, car.z);
     const at = rt.atStation, nx = rt.nextStop;
-    env.hint((at ? `B: aussteigen (${at.name})` : `In der ${rt.label} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · 1-${rt.stations.length}: Schnellreise ($10) · Y: Zeitraffer (halten) · V: Fensterblick`);
+    env.hint((at ? `B: aussteigen (${at.name})` : `In der ${rt.label} – nächster Halt ${nx.name} in ${Math.round(nx.dist)} m`) + ` · 1-${rt.stations.length}: Schnellreise (10 €) · Y: Zeitraffer (halten) · V: Fensterblick`);
     for (let n = 0; n < rt.stations.length; n++) { // Schnellreise: sofort zum Aufgang eines Halts dieser Linie
       if (!pressed.has(`Digit${n + 1}`)) continue;
       const st = rt.stations[n];
       if (at === st) { env.banner(`DU BIST SCHON AM ${st.name.toUpperCase()} – B: AUSSTEIGEN`); break; }
-      if (env.stats.money < 10) { env.banner('SCHNELLREISE $10 – ZU WENIG GELD'); break; }
+      if (env.stats.money < 10) { env.banner('SCHNELLREISE 10 € – ZU WENIG GELD'); break; }
       env.stats.earn(-10);
       const o = Math.atan2(-st.ex, -st.ez);
       getOut(st.ex + Math.sin(o) * 3, st.ez + Math.cos(o) * 3, o);
-      env.banner(`SCHNELLREISE: ${st.name.toUpperCase()}  -$10`);
+      env.banner(`SCHNELLREISE: ${st.name.toUpperCase()}  -10 €`);
       return;
     }
     if (pressed.has('KeyB') && at) {

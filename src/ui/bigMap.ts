@@ -1,3 +1,5 @@
+import type { LegendEntry } from './mapLegend';
+export { LEGENDE } from './mapLegend';
 import { pathLength } from './navRoute';
 /** Große Karte (Taste M), nachgeladen; gemeinsame Zeichenroutinen stehen in `minimap.ts`. */
 import { labelSpot, type LabelBox } from './labelSpot';
@@ -58,8 +60,6 @@ export function toMap(x: number, z: number, px: number, pz: number, size: number
   return { x: size / 2 + (x - px) * k, y: size / 2 + (z - pz) * k };
 }
 
-/** Zeile der Legende: Eintrag (mit `key` anklickbar) oder Überschrift einer Gruppe. */
-export type LegendEntry = { color: string; label: string; key?: string; glyph?: string } | { heading: string };
 
 /** Große Kartenansicht (Taste M): Vollbild-Overlay, Norden oben, zoombar, mit Legende. */
 export class BigMap {
@@ -75,7 +75,7 @@ export class BigMap {
   private last = { px: 0, pz: 0 };
   private leg!: HTMLElement;
 
-  constructor(legend: LegendEntry[]) {
+  constructor(legend: readonly LegendEntry[]) {
     this.root.id = 'bigmap';
     this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-modal', 'true'); this.root.setAttribute('aria-label', 'Große Karte');
     this.root.style.display = 'none';
@@ -94,7 +94,7 @@ export class BigMap {
       button.addEventListener('click', () => { this.hidden.clear(); hidden.forEach((key) => this.hidden.add(key)); this.syncFilters(); });
       presets.appendChild(button);
     }
-    leg.innerHTML = legend.map((l) => 'heading' in l ? `<span class="bm-head">${esc(l.heading)}</span>` : `<span${l.key ? ` data-key="${esc(l.key)}" class="bm-f"` : ''}><i style="background:${esc(l.color)}">${esc(l.glyph ?? '')}</i>${esc(l.label)}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
+    leg.innerHTML = legend.map((l) => 'heading' in l ? `<span class="bm-head">${esc(l.heading)}</span>` : `<span${l.key ? ` data-key="${esc(l.key)}" class="bm-f"` : ''} data-nur="${esc(l.stadt ? 'stadt' : l.bonn ? 'bonn' : '')}"><i style="background:${esc(l.color)}">${esc(l.glyph ?? '')}</i>${esc(l.label)}</span>`).join('') + '<span class="bm-keys">Mausrad: Zoom · Klick: Markierung setzen oder entfernen · Legende anklicken: ein- und ausblenden · M oder Esc: schließen</span>';
     leg.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]'); if (!el) return; const k = el.dataset.key!; if (this.hidden.has(k)) this.hidden.delete(k); else this.hidden.add(k); for (const s of leg.querySelectorAll<HTMLElement>(`[data-key="${k}"]`)) s.classList.toggle('off', this.hidden.has(k)); });
     this.canvas.addEventListener('click', (e) => { const r = this.canvas.getBoundingClientRect(); const w = fromMap((e.clientX - r.left) * (this.size / r.width), (e.clientY - r.top) * (this.size / r.height), this.last.px, this.last.pz, this.size, this.range); this.onPick?.(w.x, w.z); });
     const main = document.createElement('div');
@@ -110,7 +110,8 @@ export class BigMap {
   }
 
   get visible() { return this.root.style.display !== 'none'; }
-  open() { document.body.classList.add('in-map'); this.root.style.display = 'flex'; this.resize(); }
+  /** `bonn`: Einträge ausblenden, die es nur in der anderen Stadt gibt. */
+  open(bonn = false) { for (const el of this.leg.querySelectorAll<HTMLElement>('[data-nur]')) el.style.display = el.dataset.nur === (bonn ? 'stadt' : 'bonn') ? 'none' : ''; document.body.classList.add('in-map'); this.root.style.display = 'flex'; this.resize(); }
   close() { document.body.classList.remove('in-map'); this.root.style.display = 'none'; }
 
   private syncFilters() {

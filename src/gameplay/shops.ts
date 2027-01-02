@@ -88,8 +88,8 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
   bank: {
     name: 'Bank', clerk: 'Kassiererin',
     items: [
-      { label: 'Abheben: $100', price: 0 }, { label: 'Abheben: $500', price: 0 }, { label: 'Alles abheben', price: 0 },
-      { label: 'Einzahlen: $500', price: 0 }, { label: 'Alles einzahlen', price: 0 }, { label: 'Starthilfe: $300 (nur bei Geldnot)', price: 0 },
+      { label: 'Abheben: 100 €', price: 0 }, { label: 'Abheben: 500 €', price: 0 }, { label: 'Alles abheben', price: 0 },
+      { label: 'Einzahlen: 500 €', price: 0 }, { label: 'Alles einzahlen', price: 0 }, { label: 'Starthilfe: 300 € (nur bei Geldnot)', price: 0 },
     ],
   },
   hospital: {

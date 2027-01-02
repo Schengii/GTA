@@ -3,7 +3,7 @@ import { shopMenuHtml, homeMenuHtml, interiorHint, type ShopMenuView } from './s
 import { SHOPS } from '../gameplay/shops';
 import { TUNES, TUNE_MAX } from '../gameplay/tuning';
 
-const view = (o: Partial<ShopMenuView>): ShopMenuView => ({ kind: 'food', priceFactor: 1, fuelDebt: 0, msg: 'Du hast $100', ...o });
+const view = (o: Partial<ShopMenuView>): ShopMenuView => ({ kind: 'food', priceFactor: 1, fuelDebt: 0, msg: 'Du hast 100 €', ...o });
 const count = (html: string) => (html.match(/class="sh-item"/g) ?? []).length;
 
 describe('Laden-Menü (HTML)', () => {
@@ -11,12 +11,12 @@ describe('Laden-Menü (HTML)', () => {
     const html = shopMenuHtml(view({ priceFactor: 0.5 }));
     expect(html).toContain(SHOPS.food.name + ' · ' + SHOPS.food.clerk);
     expect(count(html)).toBe(SHOPS.food.items.length);
-    expect(html).toContain(`<span class="sh-p">$${Math.round(SHOPS.food.items[0].price * 0.5)}</span>`);
-    expect(html).toContain('Du hast $100');
+    expect(html).toContain(`<span class="sh-p">${Math.round(SHOPS.food.items[0].price * 0.5)} €</span>`);
+    expect(html).toContain('Du hast 100 €');
     expect(html).toContain(`Taste 1-${SHOPS.food.items.length}`);
   });
   it('Kiosk: erste Zeile ist die Tankrechnung', () => {
-    expect(shopMenuHtml(view({ kind: 'kiosk', fuelDebt: 12.2 }))).toContain('Tankrechnung bezahlen</span><span class="sh-p">$13</span>');
+    expect(shopMenuHtml(view({ kind: 'kiosk', fuelDebt: 12.2 }))).toContain('Tankrechnung bezahlen</span><span class="sh-p">13 €</span>');
     expect(shopMenuHtml(view({ kind: 'kiosk' }))).toContain('keine offen');
   });
   it('Polizeiwache ohne Fahndung: Verwarngeld und Stellen ohne Preis', () => {
@@ -35,14 +35,14 @@ describe('Laden-Menü (HTML)', () => {
   });
   it('Krankenhaus mit wartendem Patient: zwei Zusatzeinträge, Tasten bis 5', () => {
     const html = shopMenuHtml(view({ kind: 'hospital', patient: { bribe: 400, ammo: 30 } }));
-    expect(html).toContain('Pfleger bestechen</span><span class="sh-p">$400</span>');
+    expect(html).toContain('Pfleger bestechen</span><span class="sh-p">400 €</span>');
     expect(html).toContain('30 Schuss');
     expect(html).toContain('Taste 1-5');
   });
   it('Preise mit Tausenderpunkt, Preis in eigener Spalte ohne Umbruch', () => {
     const html = shopMenuHtml(view({ kind: 'realtor' }));
-    expect(html).toContain('<span class="sh-p">$120.000</span>');
-    expect(html).not.toMatch(/\$\d{4,}/);
+    expect(html).toContain('<span class="sh-p">120.000 €</span>');
+    expect(html).not.toMatch(/\d{4,} €/);
   });
   it('Titel ohne Ansprechpartner hat keinen hängenden Punkt', () => {
     const html = shopMenuHtml(view({ kind: 'office' }));
@@ -55,7 +55,7 @@ describe('Laden-Menü (HTML)', () => {
     expect(home).not.toMatch(/<script>|<i>/);
   });
   it('Zuhause-Menü: nummerierte Einträge, Hinweis schließen/zurück', () => {
-    const html = homeMenuHtml('Zuhause', ['Schlafen', 'Garage'], 'Du hast $5', true);
+    const html = homeMenuHtml('Zuhause', ['Schlafen', 'Garage'], 'Du hast 5 €', true);
     expect(count(html)).toBe(2);
     expect(html).toMatch(/<b>2<\/b>\s*(<span class="sh-l">)?Garage/);
     expect(html).toContain('E/Esc: schließen');

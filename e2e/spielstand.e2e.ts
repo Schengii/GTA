@@ -19,7 +19,7 @@ test('Neuladen umgeht weder Tod noch Fahndung noch Haft', async ({ page }) => {
   await reload(page);
   const afterDeath = await g<{ money: number; health: number; max: number; stars: number }>(page,
     '(q) => ({ money: q.stats.money, health: q.stats.health, max: q.stats.maxHealth, stars: q.wanted.stars })');
-  expect(afterDeath.money).toBe(2150 - 200); // 10 % von $2000 über dem Freibetrag (Level 1: höchstens $300)
+  expect(afterDeath.money).toBe(2150 - 200); // 10 % von 2000 € über dem Freibetrag (Level 1: höchstens 300 €)
   expect(afterDeath.health).toBe(afterDeath.max);
   expect(afterDeath.stars).toBe(0);
 
@@ -51,7 +51,7 @@ test('Neuladen umgeht weder Tod noch Fahndung noch Haft', async ({ page }) => {
     return q.ui.state() + ' ' + (document.querySelector('#menus')?.textContent ?? '');
   }`);
   expect(menu).toContain('dead');
-  expect(menu).toMatch(/Verlust: \$\d+, Waffen eingezogen/);
+  expect(menu).toMatch(/Verlust: [\d.]+ €, Waffen eingezogen/);
   await reload(page);
   expect(await g<string[]>(page, '(q) => [...q.loadout.owned]')).toEqual(['pistol']);
 });
