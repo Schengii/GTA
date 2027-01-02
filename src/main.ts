@@ -690,9 +690,11 @@ const stationsReady = retryLoad(() => import('./traffic/stationRuns')).then((m) 
 void stationsReady.catch(() => {});
 /** Sichtlinie des Hubschraubers zum Spieler (Gebäude verdecken). */
 police.copLos = (ax, az, bx, bz) => {
-  const d = Math.hypot(bx - ax, bz - az) || 1;
+  const d = Math.hypot(bx - ax, bz - az) || 1, me = !driving && Math.hypot(bx - player.position.x, bz - player.position.z) < 1;
+  if (me && d > 6 && parkour?.deckung.schuetzt(bx - ax, bz - az)) return false; // in Deckung, der Beobachter steht auf der anderen Seite
   if (isCrouched() && !driving && Math.hypot(bx - player.position.x, bz - player.position.z) < 1 && carCover(ax, az, bx, bz, vehicles)) return false; // hockt hinter einem Wagen
-  return !city.rayHit({ ox: ax, oy: 1.6, oz: az, dx: (bx - ax) / d, dy: 0, dz: (bz - az) / d }, d - 1.5, 'building');
+  const hoch = player.position.y + 4, ay = groundHeight(ax, az, hoch) + 1.6, by = groundHeight(bx, bz, hoch) + 1.6, l = Math.hypot(d, by - ay); // Augenhöhe über dem Boden: in Bonn und im Umland liegt er nicht auf null
+  return !city.rayHit({ ox: ax, oy: ay, oz: az, dx: (bx - ax) / l, dy: (by - ay) / l, dz: (bz - az) / l }, l - 1.5, 'building');
 };
 police.onStrip.push((v) => { if (v === driving) banner('NAGELBAND – REIFEN PLATT'); sfx.crash(6); });
 police.spikes.onThrow.push(() => { if (driving) banner('POLIZEI WIRFT NAGELBAND – AUSWEICHEN!'); });
@@ -1215,6 +1217,13 @@ void kitLoad.then((m) => { ride = m.createRiding({
   stop: () => { player.visible = true; riding = null; }, buslinie: (v) => bonnGate.traffic?.busse?.info(v) ?? null,
 }); }).catch(() => {});
 
+/** Deckung und Klettern (gameplay/parkour.ts). */
+let parkour: import('./gameplay/parkour').Parkour | null = null;
+void kitLoad.then((m) => { parkour = m.createParkour({
+  city, vehicles, player: () => player, figur: () => playerHuman, keys, pressed, groundHeight, hinweis: hintEl, sfx, zielen: () => aiming(), gefahr: () => wanted.stars > 0 || aiming(),
+  frei: () => !driving && !flying && !riding && !interior && !swimming && !cineCtl.current, vy: { get: () => vy, set: (v) => { vy = v; } },
+}); }).catch(() => {});
+
 /** Zielen: G halten (nur zu Fuß, nicht im Laden). */
 const aiming = () => !driving && !flying && (!interior || range.active) && gunDown();
 
@@ -1224,7 +1233,7 @@ let crouchK = 0;
 const CROUCH_HEIGHT = 1.3, CROUCH_SIGHT = 0.65;
 const isCrouched = () => crouchK > 0.6;
 function updateCrouch(dt: number) {
-  const want = keys.has('KeyC') && !driving && (!interior || !!burglary?.inside) && !swimming;
+  const want = (keys.has('KeyC') || !!parkour?.hocke) && !driving && (!interior || !!burglary?.inside) && !swimming;
   crouchK += ((want ? 1 : 0) - crouchK) * Math.min(1, dt * 12);
   if (Math.abs(crouchK) < 0.01) crouchK = 0;
   playerHuman.crouch(crouchK);
@@ -1322,10 +1331,12 @@ void kitLoad.then((m) => { footActions = m.createFootActions({
 
 function updateOnFoot(dt: number) {
   farHint.t = Math.max(0, farHint.t - dt);
+  if (parkour?.vorher(dt)) return; // klettert gerade
   footMove(dt);
   if (interior) { footInterior(dt); return; }
   footWorld(dt);
   footActions?.update();
+  parkour?.hinweise(dt);
 }
 
 /** Zu Fuß: Laufen (Tasten oder Stick), Drehen, Zielen, Schwerkraft. */
@@ -1339,8 +1350,8 @@ function footMove(dt: number) {
   const stickMove = gamepad?.analog, tilt = stickMove ? Math.hypot(stickMove.moveX, stickMove.moveY) : 0;
   if (tilt > 0) dir.set(stickMove!.moveX, 0, stickMove!.moveY); // Stick: Richtung und Tempo stufenlos
   playerHuman.swim(swimming); // Haltung vom letzten Bild (Wasserprüfung folgt unten)
-  if (dir.lengthSq() > 0) {
-    dir.normalize().applyAxisAngle(up, yaw);
+  if (dir.lengthSq() > 0) dir.normalize().applyAxisAngle(up, yaw);
+  if (parkour?.lauf(dt, dir)) { /* in Deckung an der Wand entlang */ } else if (dir.lengthSq() > 0) {
     const speed = (keys.has('ShiftLeft') && !aiming() && !isCrouched() ? 9 : 4.5) * (swimming ? 0.45 : 1) * (1 - 0.55 * crouchK) * (tilt > 0 ? Math.max(0.35, tilt) : 1);
     player.position.addScaledVector(dir, speed * dt);
     const target = Math.atan2(dir.x, dir.z);
@@ -2214,11 +2225,11 @@ type Kit = typeof import('./playKit');
 let gunplay: { shots: ReturnType<Kit['createBulletHits']>; fire: ReturnType<Kit['createPlayerFire']> } | null = null;
 const bulletEnv: Parameters<Kit['createBulletHits']>[0] = {
   bullets, city, vehicles, pedestrians, police, particles, sfx, wanted, stats,
-  player: () => player, driving: () => driving, indoors: () => !!interior, playerHeight: () => (isCrouched() ? CROUCH_HEIGHT : HUMAN.height),
+  player: () => player, driving: () => driving, indoors: () => !!interior, playerHeight: () => (parkour?.hocke ? 1 : isCrouched() ? CROUCH_HEIGHT : HUMAN.height),
   isStoryVehicle, damageVehicle, hitMarker, hurtFlash: (t) => { hurtEl.style.opacity = '1'; hurtT = t; }, onKill,
   shake: (n) => { shakeT = n; },
   cameraHeads: () => camHeads,
-  cover: () => (flying?.armor ? 0.2 : 1),
+  cover: (b) => (flying?.armor ? 0.2 : !driving && parkour?.deckung.schuetzt(b.vx, b.vz) ? 0 : 1),
   impact: (x, y, z, wall, floor, dmg) => gunFx?.impact(x, y, z, wall, floor, dmg > 60 ? 1.5 : dmg < 13 ? 0.75 : 1),
   shotAt: (x, y, z, m) => buildingFire?.shotAt(x, y, z, m),
   foes: () => allFoes(), onBlast: (x, z) => powerWorks?.blast(x, z), air: () => airTargets(),
@@ -3402,7 +3413,7 @@ if (import.meta.env.DEV) void Promise.allSettled([cityBuilt, wildReady, beachLif
   medics,
   get player() { return player; },
   /** Figur des Spielers (Posen wie handsUp); Getter, weil setOutfit sie ersetzt. */
-  get playerHuman() { return playerHuman; },
+  get playerHuman() { return playerHuman; }, get parkour() { return parkour; },
   get trams() { return trams; },
   vehicles,
   traffic,

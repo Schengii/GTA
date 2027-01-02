@@ -9,7 +9,8 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 - Typen, 2512 Tests und Build grün (Start 825,8 von 900 kB), 46 von 47 Bonner Browserszenarien grün; die Szenarien außerhalb Bonns liefen nicht.
 - Obsidian-Ablage für alle Etappen nachgetragen.
 - In `main`: ebene Wege am Rhein, erweiterter Funk (`src/bonn/funklage.ts`) mit Stimme.
-- Branch `feat/bonn-euro-navi` (nicht in `main`): Euro statt Dollar, Bonner Ziele in Navi und Taxi, Kartenlegende je Stadt (`src/ui/mapLegend.ts`).
+- In `main`: Euro statt Dollar, Bonner Ziele in Navi und Taxi, Kartenlegende je Stadt (`src/ui/mapLegend.ts`).
+- Branch `feat/deckung-klettern` (nicht in `main`): Deckung, Klettern, Sichtlinie und Schüsse der Polizei auf Bonner Bodenhöhe.
 
 ## Entscheidungen
 - Rotlicht zählt nur vor einer Streife: Für Bonn ist kein fester Rotlichtblitzer belegt.
@@ -17,10 +18,10 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 - Räumstufen nach bonnorange; Farbe und Aufbau des Räumfahrzeugs, Abschleppkosten und genaue Lage des Verwahrplatzes sind angenommen.
 
 ## Offene Punkte
+- Gegner nutzen weder Deckung noch Klettern: Verfolger zu Fuß kommen nicht über Zäune. An Nischen in der Fassade endet das Entlanggehen.
 - CI auf `main` war zuletzt rot durch `e2e/bonntreiben.e2e.ts` (Zeuge ruft beim Einbruch die Polizei); Korrektur `a28c9c90` ist mitgemergt, Ergebnis prüfen. `e2e/bonnwerktag.e2e.ts:12` bestand dort erst im zweiten Versuch, Ursache offen.
 - Klang von Passanten- und Funkstimmen nicht angehört; am Rhein noch 150 Stellen über 30 % quer (`scripts/bonn/ufermessen.mjs`); Abschleppen ist nicht zu sehen; A 59 mit leichten dunklen Flecken; Krankenhauszufahrten und einzelne Buslinien ohne eigene Räumstufe.
 - `AGENTS.md` (Codex-Fassung von `CLAUDE.md`) um die neuen Module ergänzen.
-- `e2e/bonnmissionen.e2e.ts` „Lenz“ ist wackelig, auch auf `main` (1 von 4 Läufen): Die Fahrt braucht je nach Verkehr 260 bis über 400 s, mehr als der Test abwartet.
 - Die Spurprüfung (`sperren.mjs`) meldet drei alte Hindernisse (Rampen A 562 und Nordbrücke: Schutzplanke in der Spur, Am Boeselagerhof: Hauskante). Sperren an diesen Stellen trennen das Netz zu stark (`traffic.test.ts`), deshalb nicht übernommen.
 - Ältere offene Punkte: `docs/VERBESSERUNGEN-BONN.md`; Nagelband (Streifenwagen erscheint ohne Anfahrt, Wurf beim Abbiegen daneben) in `src/npc/spikeCrew.ts`.
 

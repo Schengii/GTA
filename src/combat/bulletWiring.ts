@@ -68,7 +68,7 @@ export interface BulletEnv {
   onKill: (kind: 'ped' | 'cop', x: number, z: number) => void;
   /** Gehäuse der intakten Überwachungskameras in der Nähe (Mitte in Weltkoordinaten); fehlt: keine. */
   /** Schadensfaktor durch Deckung (gepanzertes Flugzeug), 1 = ungeschützt. */
-  cover?: () => number;
+  cover?: (b: Bullet) => number;
   cameraHeads?: () => readonly { id: string; x: number; y: number; z: number }[];
   /** Kamera zerschossen. */
   onCameraHit?: (id: string, x: number, y: number, z: number) => void;
@@ -231,7 +231,7 @@ export function createBulletHits(env: BulletEnv) {
       }
       case 'player':
         blood(px, py, pz);
-        stats.damage((h.zone === 'head' ? b.damage * 2.2 : b.damage) * (env.cover?.() ?? 1), 0.08);
+        stats.damage((h.zone === 'head' ? b.damage * 2.2 : b.damage) * (env.cover?.(b) ?? 1), 0.08);
         env.hurtFlash(0.4);
         break;
     }
@@ -334,13 +334,14 @@ export function createBulletHits(env: BulletEnv) {
   function officerFire(x: number, z: number, tx: number, tz: number, army = false) {
     pedestrians.alarm(x, z, 35, 5);
     env.sfx.shot();
-    particles.flash(x, 1.4, z);
+    const fuss = groundHeight(x, z, env.player().position.y + 4); // Standhöhe des Schützen: Bonn und das Umland liegen nicht auf null
+    particles.flash(x, fuss + 1.4, z);
     const crouched = env.playerHeight() < HUMAN.height;
-    const ty = env.driving() ? 0.9 : env.player().position.y + (crouched ? 0.8 : 1.15);
+    const ty = env.driving() ? env.driving()!.group.position.y + 0.9 : env.player().position.y + (crouched ? 0.8 : 1.15);
     const dist = Math.hypot(tx - x, tz - z);
     const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-    const a = aimAt(x, 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
-    if (a) env.bullets.fire(x, 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy').from = { x, z };
+    const a = aimAt(x, fuss + 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
+    if (a) env.bullets.fire(x, fuss + 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy').from = { x, z };
   }
 
   /** Hubschrauber feuert von oben (Armee: stärker). */

@@ -6,6 +6,7 @@ export { createBulletHits } from './combat/bulletWiring';
 export { createPlayerFire } from './combat/playerFire';
 export { createFootActions } from './gameplay/footActions';
 export { interiorStep } from './gameplay/interiorActions';
+export { createParkour } from './gameplay/parkour';
 export { createRiding } from './gameplay/ridingWiring';
 export { buy } from './gameplay/shopBuy';
 export { bigMapDots, minimapDots } from './ui/mapDots';

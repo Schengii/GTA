@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- **Deckung.** C kurz antippen: Die Figur lehnt sich an Hauswand, Mauer, Baum oder Auto und geht daran entlang. Aus der Deckung zielen heißt aufstehen oder sich um die Ecke lehnen. Schüsse und Blicke von der anderen Seite kommen nicht durch, von hinten schon. C halten duckt wie bisher.
+- **Klettern.** Die Leertaste vor einer Mauer, einem Zaun oder einem stehenden Auto klettert darüber, bis rund 2,3 m Höhe.
+- **Bonn: Häuser verdecken vor der Polizei.** Blick und Schüsse der Beamten rechneten mit dem Boden der alten Stadt; in Bonn lag die Sichtlinie unter den Häusern.
 - **Euro statt Dollar.** Alle Beträge im Spiel stehen jetzt in deutscher Schreibweise da (1.200 €). Die Zahlen selbst sind gleich geblieben.
 - **Bonn: Navi und Taxi kennen die Stadt.** In Bonn stehen die nächste Polizeiwache, das nächste Krankenhaus, der Hauptbahnhof und die nächsten Sehenswürdigkeiten oben, „Alle Orte“ beginnt mit Bonn. Das Taxi setzt dich nicht mehr in einem Haus ab.
 - **Bonn: Karte ohne FBI.** Die Legende zeigt nur, was es in der jeweiligen Stadt gibt; Wachen und Krankenhäuser sind in Bonn eingezeichnet.
