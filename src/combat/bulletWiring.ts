@@ -11,6 +11,7 @@ import { groundHeight } from '../world/city';
 import { biomeAt } from '../world/terrain';
 import type { PedestrianManager, Ped } from '../npc/pedestrians';
 import { OFFICER_DAMAGE, ARMY_HELI_DAMAGE, type PoliceManager, type Officer } from '../npc/police';
+import { HOCKE } from '../npc/gelaende';
 import { HELI_DAMAGE } from '../npc/heliRules';
 import type { Particles } from '../render/particles';
 import type { Sfx } from '../audio/sfx';
@@ -130,18 +131,18 @@ export function createBulletHits(env: BulletEnv) {
     if (b.owner === 'player') {
       for (const o of police.officers) {
         if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1) continue;
-        const h = human(o.x, o.z, groundHeight(o.x, o.z));
+        const h = human(o.x, o.z, o.taktik?.y ?? groundHeight(o.x, o.z), o.taktik?.hockt ? HOCKE : undefined);
         if (h) take({ ...h, kind: 'officer', o });
       }
       for (const f of env.foes?.() ?? []) {
         if (Math.hypot(f.x - ox, f.z - oz) > len + 1) continue;
-        const h = human(f.x, f.z, f.feetY);
+        const h = human(f.x, f.z, f.feetY, f.hockt ? HOCKE : undefined);
         if (h) take({ ...h, kind: 'foe', f });
       }
     } else {
       for (const o of police.officers) { // Querschläger der Kollegen
         if (o.state !== 'run' || Math.hypot(o.x - ox, o.z - oz) > len + 1 || (b.from && Math.hypot(o.x - b.from.x, o.z - b.from.z) < SHOOTER_SKIP)) continue;
-        const h = human(o.x, o.z, groundHeight(o.x, o.z));
+        const h = human(o.x, o.z, o.taktik?.y ?? groundHeight(o.x, o.z), o.taktik?.hockt ? HOCKE : undefined);
         if (h) take({ ...h, kind: 'officer', o });
       }
     }
@@ -331,7 +332,7 @@ export function createBulletHits(env: BulletEnv) {
   }
 
   /** Polizisten schießen echte Geschosse: Streuung wächst mit der Entfernung (Soldaten: Sturmgewehr, schneller und härter). */
-  function officerFire(x: number, z: number, tx: number, tz: number, army = false) {
+  function officerFire(x: number, z: number, tx: number, tz: number, army = false, hoch = 1.35) {
     pedestrians.alarm(x, z, 35, 5);
     env.sfx.shot();
     const fuss = groundHeight(x, z, env.player().position.y + 4); // Standhöhe des Schützen: Bonn und das Umland liegen nicht auf null
@@ -340,8 +341,8 @@ export function createBulletHits(env: BulletEnv) {
     const ty = env.driving() ? env.driving()!.group.position.y + 0.9 : env.player().position.y + (crouched ? 0.8 : 1.15);
     const dist = Math.hypot(tx - x, tz - z);
     const spread = 0.02 + dist * 0.0013, rnd = () => (Math.random() - 0.5) * 2 * spread * dist;
-    const a = aimAt(x, fuss + 1.35, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
-    if (a) env.bullets.fire(x, fuss + 1.35, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy').from = { x, z };
+    const a = aimAt(x, fuss + hoch, z, tx + rnd(), ty + rnd() * 0.6, tz + rnd());
+    if (a) env.bullets.fire(x, fuss + hoch, z, a.dx, a.dy, a.dz, army ? 90 : 70, OFFICER_DAMAGE * (army ? 2 : 1), 'enemy').from = { x, z };
   }
 
   /** Hubschrauber feuert von oben (Armee: stärker). */

@@ -6,6 +6,8 @@ import type { ChunkManager } from '../world/chunkManager';
 import { rayObb, type Ray } from '../combat/hitbox';
 import { bodyHeight } from '../vehicles/realDrive';
 import { Deckung, sucheWand } from './deckung';
+import { gelaende } from '../npc/gelaende';
+import { createNpcTaktik } from './npcTaktik';
 import { kletterlage, kletterweg, type Kletterweg, type Umwelt } from './klettern';
 
 /** So kurz (s) gedrückt gilt C als Antippen (Deckung), länger als Ducken. */
@@ -41,6 +43,7 @@ export function createParkour(env: ParkourEnv) {
     },
     boden: (x, z, y) => env.groundHeight(x, z, y),
   };
+  gelaende.an = createNpcTaktik({ strahl: (r, max) => env.city.rayHit(r, max)?.t ?? null, fest: (x, y, z, r) => env.city.solidAt(x, y, z, r), boden: u.boden }, u);
   const deckung = new Deckung(); let weg: Kletterweg | null = null, t = 0, cZeit = 0, suchT = 0, nah = false;
   const richtung = (yaw: number) => [Math.sin(yaw), Math.cos(yaw)] as const;
 

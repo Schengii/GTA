@@ -3,6 +3,7 @@
  * mit Sichtkegel und Rundgang, Gegner im Schusswechsel samt Anführer und Verstärkung, wartende Gruppen für Fotoaufträge.
  * Die Regeln der Ziele stehen in `story.ts`; hier entsteht nur der Zustand (`ActorState`), den der `StoryRunner` auswertet.
  */
+import { gelaende, type Taktik } from '../npc/gelaende';
 import * as THREE from 'three';
 import { Vehicle, VEHICLE_SPECS } from '../vehicles/vehicle';
 import { aufBonn, fahre, fluchtziel, startplatz, verfolger, weiter } from '../bonn/auftrag';
@@ -68,6 +69,7 @@ interface Driver {
 }
 interface Raider { v: Vehicle; st: RouteState; cd: number; still: number; ref: { x: number; z: number }; out: boolean }
 interface Member {
+  /** Klettern und Deckung (`npc/gelaende.ts`) */ taktik?: Taktik;
   m: GangMember; h: Human; x: number; y: number; z: number; face: number; hp: number; max: number;
   /** Rundgang: nächster Punkt, Pause dort. */ leg: number; rest: number;
   alert: number; downT: number; stun: number; cd: number; burst: number; strafe: number; strafeT: number; look: number; sees: boolean; lookT: number;
@@ -314,6 +316,7 @@ export function createStoryActors(env: ActorEnv) {
       const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz) || 1;
       if (m.hp > 0 && m.stun <= 0) runOver(g, m);
       if (m.hp <= 0 || m.stun > 0) {
+        if (m.taktik) { m.taktik = undefined; m.h.crouch(0); m.h.handsUp(0); m.y = env.groundHeight(m.x, m.z, m.y + 0.5); m.h.group.position.y = m.y; } // fällt von der Mauer
         m.downT += dt;
         if (m.hp <= 0 && m.m.boss) { m.h.setAim(false); m.h.hold(null); m.h.kneel(Math.min(1, m.downT / 0.6)); m.h.handsUp(Math.min(1, m.downT / 0.6)); } // der Anführer gibt auf
         else m.h.fall(Math.min(1, m.downT / 0.35));
@@ -366,14 +369,18 @@ export function createStoryActors(env: ActorEnv) {
   /** Feuerkampf: auf Schussweite heran, seitlich ausweichen, Salven; ohne Sicht dem Spieler nach. */
   function fight(m: Member, dt: number, dx: number, dz: number, d: number, crowd: number, cars: readonly Vehicle[]): number {
     const f = FIRE[m.m.weapon ?? 'pistol'], to = Math.atan2(dx, dz);
-    let speed = 0;
+    let speed = 0; const G = gelaende.an, p = env.player();
+    const platz = G?.deckung(m, m.h, m.y, p.x, p.z, dt, d > 5 && d < f.range + 6 && !m.m.boss && !env.playerCar() && m.taktik?.y == null) ?? null, kletter = platz ? null : m.sees ? (m.taktik?.y != null ? G?.klettern(m, m.h, m.y, p.x, p.z, dt) : null) : G?.klettern(m, m.h, m.y, p.x, p.z, dt);
+    if (kletter === 'klettert') { m.h.setAim(false); m.y = m.taktik?.y ?? env.groundHeight(m.x, m.z, m.y + 0.5); return 0; }
     m.strafeT -= dt;
     if (m.strafeT <= 0) { m.strafeT = 1.4 + env.rnd() * 2.2; m.strafe = env.rnd() < 0.35 ? 0 : -m.strafe || (env.rnd() < 0.5 ? 1 : -1); }
-    if (!m.sees || d > f.range + 5) { if (walk(m, to + (m.sees ? 0 : m.strafe * 0.5), RUN, dt, cars)) speed = RUN; }
+    if (platz) { const a = platz.x - m.x, b = platz.z - m.z, w = Math.hypot(a, b); if (!platz.da) { const s = Math.min(RUN, w / dt); m.x += (a / (w || 1)) * s * dt; m.z += (b / (w || 1)) * s * dt; m.y = env.groundHeight(m.x, m.z, m.y); speed = RUN; } }
+    else if (kletter === 'gerade') { m.x += Math.sin(to) * RUN * dt; m.z += Math.cos(to) * RUN * dt; m.y = env.groundHeight(m.x, m.z, m.y); speed = RUN; }
+    else if (!m.sees || d > f.range + 5) { if (walk(m, to + (m.sees ? 0 : m.strafe * 0.5), RUN, dt, cars)) speed = RUN; }
     else if (d < f.range * 0.45) { if (walk(m, to + Math.PI, WALK * 1.6, dt, cars)) speed = WALK * 1.6; }
     else if (m.strafe && m.burst <= 0) { if (walk(m, to + m.strafe * Math.PI / 2, WALK * 1.5, dt, cars)) speed = WALK * 1.5; }
     m.face = to; m.look = to;
-    const aiming = m.sees && d < FIRE_REACH;
+    const aiming = m.sees && d < FIRE_REACH && !(platz && platz.da && !platz.auf);
     m.h.setAim(aiming, AIM_POSES[m.m.weapon ?? 'pistol']);
     m.cd -= dt;
     if (!aiming || m.cd > 0 || !env.canBeShot()) return speed;
@@ -458,8 +465,8 @@ export function createStoryActors(env: ActorEnv) {
     },
     /** Treffbare Figuren (`threat` nur, wer angreift). */
     foes() {
-      const out: { x: number; z: number; feetY: number; threat: boolean; hit(dmg: number): 'hit' | 'killed' }[] = [];
-      for (const a of actors.values()) if (a.kind === 'gang') for (const m of a.members) if (m.hp > 0) out.push({ x: m.x, z: m.z, feetY: m.y, threat: a.mood !== 'meeting' && !a.over, hit: (dmg) => wound(a, m, dmg) });
+      const out: { x: number; z: number; feetY: number; hockt?: boolean; threat: boolean; hit(dmg: number): 'hit' | 'killed' }[] = [];
+      for (const a of actors.values()) if (a.kind === 'gang') for (const m of a.members) if (m.hp > 0) out.push({ x: m.x, z: m.z, feetY: m.y, hockt: m.taktik?.hockt, threat: a.mood !== 'meeting' && !a.over, hit: (dmg) => wound(a, m, dmg) });
       return out;
     },
     /** Schüsse im Umkreis laufender Kämpfe sind Teil des Auftrags (keine Fahndung). */

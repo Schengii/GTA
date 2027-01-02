@@ -2278,7 +2278,7 @@ const kitReady = kitLoad.then((m) => {
   aimAssist, crosshairAssist, crosshairPoint, shotHeard,
   crouched: isCrouched, aimed: () => mouse.aim, kick: (k) => playerHuman.kick(k),
   casing: (id, x, y, z, fx, fz) => gunFx?.casing(id, x, y, z, fx, fz),
-  onShot: (crime, muffled) => { progress.shots++; quests?.actors.noise(player.position.x, player.position.z, muffled); if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z) && !quests?.actors.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: muffled ? 14 : 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
+  onShot: (crime, muffled) => { progress.shots++; police.unterFeuer = 8; quests?.actors.noise(player.position.x, player.position.z, muffled); if (crime > 0 && !bizRun.selfDefense(player.position.x, player.position.z) && !bountyRun?.selfDefense(player.position.x, player.position.z) && !streetRun?.selfDefense(player.position.x, player.position.z) && !quests?.actors.selfDefense(player.position.x, player.position.z)) wanted.offense(crime, { r: muffled ? 14 : 70, heard: true, max: SHOT_HEAT_MAX }); }, // Notwehr am eigenen Laden
   noteShot: (x, z) => stalls?.noteShot(x, z),
   crime: (n) => { wanted.offense(n, { r: 40 }); },
   recoil: (t) => { recoilT = t; },
