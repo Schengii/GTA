@@ -11,9 +11,11 @@ Bonn zu einem realistischeren „GTA in Deutschland“ ausbauen. Reihenfolge: Re
 - In `main`: ebene Wege am Rhein, erweiterter Funk (`src/bonn/funklage.ts`) mit Stimme.
 - In `main`: Euro statt Dollar, Bonner Ziele in Navi und Taxi, Kartenlegende je Stadt (`src/ui/mapLegend.ts`).
 - In `main`: Deckung, Klettern, Sichtlinie und Schüsse der Polizei auf Bonner Bodenhöhe.
-- Branch `feat/gegner-deckung` (nicht in `main`): Polizei und Missionsgegner klettern und gehen in Deckung.
+- In `main`: Polizei und Missionsgegner klettern und gehen in Deckung.
+- Branch `feat/fahrkarten` (nicht in `main`): Fahrkartenkontrolle in Bus und Bahn.
 
 ## Entscheidungen
+- 60 € und 63 € (Deutschlandticket) nach Stand 2026 aus dem Gedächtnis, nicht nachgeschlagen; Geldstrafe (300 €), Häufigkeit (16 % je Abfahrt) und Gültigkeit der Fahrscheine sind angenommen.
 - Rotlicht zählt nur vor einer Streife: Für Bonn ist kein fester Rotlichtblitzer belegt.
 - Passanten sprechen rheinische Umgangssprache, kein Bönnsch (keine lesbare Quelle); bei laufendem Radio nur Text.
 - Räumstufen nach bonnorange; Farbe und Aufbau des Räumfahrzeugs, Abschleppkosten und genaue Lage des Verwahrplatzes sind angenommen.
