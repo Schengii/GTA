@@ -14,8 +14,8 @@ npm run dev
 | --- | --- | --- |
 | WASD | laufen und fahren | Gehen |
 | Shift | rennen | Gehen |
-| Leertaste | springen | Gehen |
-| C | ducken | Gehen |
+| Leertaste | springen, vor Mauern, Zäunen und Autos klettern | Gehen |
+| C | halten: ducken, antippen: an Wand oder Auto in Deckung | Gehen |
 | Maus | Kamera drehen (Klick ins Spiel fängt den Zeiger, Esc gibt ihn frei; sonst ziehen) | Gehen |
 | F | ein/aus | Auto |
 | W/S | Gas/Bremse | Auto |

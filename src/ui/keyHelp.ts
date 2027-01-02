@@ -29,8 +29,8 @@ export interface KeyHelp {
 export const KEY_HELP: readonly KeyHelp[] = [
   { keys: 'WASD', action: 'laufen und fahren', group: 'Gehen', inGameHelp: true, text: 'WASD' },
   { keys: 'Shift', action: 'rennen', group: 'Gehen', inGameHelp: true },
-  { keys: 'Leertaste', action: 'springen', group: 'Gehen', inGameHelp: true },
-  { keys: 'C', action: 'ducken', group: 'Gehen', inGameHelp: true },
+  { keys: 'Leertaste', action: 'springen, vor Mauern, Zäunen und Autos klettern', group: 'Gehen', inGameHelp: true, text: 'Leertaste springen/klettern' },
+  { keys: 'C', action: 'halten: ducken, antippen: an Wand oder Auto in Deckung', group: 'Gehen', inGameHelp: true, text: 'C ducken (antippen: Deckung)' },
   { keys: 'Maus', action: 'Kamera drehen (Klick ins Spiel fängt den Zeiger, Esc gibt ihn frei; sonst ziehen)', group: 'Gehen', inGameHelp: true, text: 'Maus Kamera' },
   { keys: 'F', action: 'ein/aus', group: 'Auto', inGameHelp: true },
   { keys: 'W/S', action: 'Gas/Bremse', group: 'Auto', inGameHelp: true },
